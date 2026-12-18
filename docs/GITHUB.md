@@ -8,11 +8,11 @@
 - **分支（Branch）** 让你单独试验改动。一般把稳定版本放在主分支 `main`。
 - **GitHub Pages** 可以把仓库里的 HTML、CSS 和 JavaScript 发布成可访问的网页。
 
-## 已有仓库怎样保存源码
+## 本项目的发布目录
 
-如果仓库的 `main` 分支正在用 GitHub Pages 发布单文件游戏，可以从该分支创建 `game-source` 存放多文件源码。分支继续保留原来的发布历史。只更新源码分支时，发布源设为 `main` 的网站会保持现状。
+源码和发布页一同提交到 [lingxi-arena](https://github.com/tpbl543/lingxi-arena) 的 `main` 分支。根目录的 `index.html` 加载各个源码文件。`gh-pages/index.html` 是独立游戏页面，包含运行所需的脚本、样式和字体。
 
-在 GitHub 的 **Code** 页面打开分支下拉菜单，选择 `game-source` 查看源码。使用 Git 时，先克隆仓库，再执行 `git switch game-source`。用 `git status` 确认当前分支后再提交。第 4 节列出了日常更新命令。
+GitHub Pages 的分支发布方式可以选择仓库根目录或 `/docs`。本项目的 `docs/` 存放文档。发布源使用 `main` 的 `/ (root)` 时，原网址继续访问根目录入口，独立版网址为 `https://tpbl543.github.io/lingxi-arena/gh-pages/`。
 
 ## 一、新建仓库保存第一版
 
@@ -50,7 +50,7 @@
 ```
 
 3. 点 **Commit changes**，填写「重压冷却缩短到 3 秒」。可以直接提交到 main。想先练习分支，也可以选新建分支，命名为 `balance-gravity`，再点 **Propose changes**。
-4. 如果选择了分支，通过 **Create pull request** 发起合并请求。在 **Files changed** 核对只有一行变更，点 **Merge pull request → Confirm merge**。合并到 main 后 Pages 会自动更新。
+4. 如果选择了分支，通过 **Create pull request** 发起合并请求。在 **Files changed** 核对只有一行变更，点 **Merge pull request → Confirm merge**。合并到 main 后 Pages 会自动更新根目录入口。独立版还需要按第 4 节重新构建并提交。
 5. 到游戏中选重力，鼠标停在 Q 技能上检查冷却提示，再开一局施放验证。修改后仍看到旧数字时，等待部署完成并强制刷新页面。
 
 **想撤销这次修改**，可以把 3 改回 4 再提交。若改动较多，打开文件的 **History**，找到改动前的版本，复制旧内容到当前文件并提交。这样能保留前后两次的修改记录。
@@ -68,14 +68,16 @@ git log --oneline -5
 每次要改之前，先在项目目录运行 `git pull --ff-only` 拉取更新。用编辑器修改、保存 `powers.js`，在本地试玩后依次执行下面的命令。
 
 ```bash
+node pack.cjs
+node --test test.cjs
 git status
-git diff
-git add powers.js
-git commit -m "调整重压技能冷却"
-git push
+git diff --stat
+git add powers.js gh-pages/index.html
+git commit -m "调整重压技能冷却并更新发布页"
+git push origin main
 ```
 
-前两行检查哪些文件发生了变化。第三行选择要存档的文件，第四行创建本地存档，第五行才会把提交传到 GitHub。若 Git 提示缺少身份，请按提示配置提交姓名和邮箱，可以使用 GitHub 在 **Settings → Emails** 提供的隐私邮箱。首次推送跟随系统提示在浏览器登录即可。
+在本地生成发布页并通过测试后，检查文件列表，选择改动的源码和发布页一同提交，最后推送到 GitHub。若 Git 提示缺少身份，请按提示配置提交姓名和邮箱，可以使用 GitHub 在 **Settings → Emails** 提供的隐私邮箱。首次推送跟随系统提示在浏览器登录即可。
 
 刚开始记住这个习惯就够了。每次只改一件事，试玩成功就提交一次，说明写清楚改了什么。
 

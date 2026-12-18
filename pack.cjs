@@ -23,8 +23,8 @@ function buildHtml() {
 
 module.exports = { buildHtml };
 if (require.main === module) {
-  const dir = path.join(__dirname, 'dist');
+  const dir = path.join(__dirname, 'gh-pages');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.html'), buildHtml());
-  console.log('已生成 dist/index.html');
+  console.log('已生成 gh-pages/index.html');
 }

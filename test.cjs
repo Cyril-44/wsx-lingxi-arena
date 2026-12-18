@@ -191,3 +191,13 @@ test('离线包只包含游戏和必要的字体许可，项目文档留在 docs
     assert.ok(!('note' in card || 'book' in card), card.ability);
   }
 });
+
+test('gh-pages 发布页与当前源码一致，可作为单文件运行', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { buildHtml } = require('./pack.cjs');
+  const html = fs.readFileSync(path.join(__dirname, 'gh-pages', 'index.html'), 'utf8');
+  assert.ok(html === buildHtml(), '发布页已过期，请运行 node pack.cjs');
+  assert.doesNotMatch(html, /<script\b[^>]*\bsrc=|<link\b[^>]*rel=["']stylesheet|url\(display\.ttf\)/i);
+  assert.match(html, /data:font\/ttf;base64,/);
+});
