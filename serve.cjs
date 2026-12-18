@@ -1,0 +1,23 @@
+// 用 node serve.cjs 启动，仅提供游戏需要的资源。
+const http = require('node:http');
+const fs = require('node:fs');
+const types = {
+  'index.html': 'text/html; charset=utf-8',
+  'style.css': 'text/css',
+  'display.ttf': 'font/ttf',
+  'powers.js': 'text/javascript',
+  'app.js': 'text/javascript',
+  'battle.js': 'text/javascript',
+  'portraits.js': 'text/javascript',
+  'draw.js': 'text/javascript',
+};
+http
+  .createServer((req, res) => {
+    const name = req.url.split('?')[0].slice(1) || 'index.html';
+    if (!Object.hasOwn(types, name)) return res.writeHead(name === 'favicon.ico' ? 204 : 404).end();
+    fs.readFile(__dirname + '/' + name, (err, content) => {
+      if (err) return res.writeHead(404).end();
+      res.writeHead(200, { 'Content-Type': types[name], 'Cache-Control': 'no-store' }).end(content);
+    });
+  })
+  .listen(3000, '0.0.0.0');
