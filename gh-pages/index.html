@@ -9213,8 +9213,9 @@ const gameProfiles = (() => {
     const bits = new Uint8Array(await crypto.subtle.deriveBits({
       name:'PBKDF2', salt:enc.encode('lx.game.v1/' + name.toLowerCase()), hash:'SHA-256', iterations:600000,
     }, k, 512));
+    const aesKey = hex(bits.slice(32));
     const secret = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return { name, key:hex(bits.slice(0,32)), secret, queue:[], prefix:'lx.sync.' + name.toLowerCase() + '.' };
+    return { name, key:hex(bits.slice(0,32)), aesKey, secret, queue:[], prefix:'lx.sync.' + name.toLowerCase() + '.' };
   }
   const nickname = raw => raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
   async function call(u, action, data = {}) {
@@ -9282,6 +9283,31 @@ const gameProfiles = (() => {
       }
     })();
     try { await u.sync; } finally { u.sync = null; }
+  }
+  const sessionKey = 'lx.account.session.v1';
+  async function restore() {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch {}
+    if (!saved || typeof saved.name !== 'string' || !/^[0-9a-f]{64}$/.test(saved.key || '') ||
+        !/^[0-9a-f]{64}$/.test(saved.aesKey || '')) return false;
+    try {
+      const secret = await crypto.subtle.importKey('raw',
+        Uint8Array.from(saved.aesKey.match(/../g), x => parseInt(x,16)),
+        'AES-GCM', false, ['encrypt','decrypt']);
+      const u = {name:saved.name,key:saved.key,aesKey:saved.aesKey,secret,queue:[],
+        prefix:'lx.sync.' + saved.name.toLowerCase() + '.'};
+      const page = await call(u,'history');
+      if (page.name?.toLowerCase() !== u.name.toLowerCase()) throw Error('账号校验失败');
+      await recover(u);
+      user = u;
+      update();
+      return true;
+    } catch (e) {
+      if (e.status === 401 || e.status === 403 || /账号校验失败/.test(e.message)) {
+        try { sessionStorage.removeItem(sessionKey); } catch {}
+      }
+      return false;
+    }
   }
   function update() {
     const btn = $('#accountBtn');
@@ -9573,6 +9599,7 @@ const gameProfiles = (() => {
         await recover(u);
         if (!attached()) return;
         user = u;
+        try { sessionStorage.setItem(sessionKey,JSON.stringify({name:u.name,key:u.key,aesKey:u.aesKey})); } catch {}
         save('hasAccount','1');
         update();
         if (page.recovery) showCode(page.recovery, null, signup);
@@ -9656,7 +9683,7 @@ const gameProfiles = (() => {
     }).catch(()=>{}).finally(update);
   }
   window.addEventListener('online', () => { nextCheck=0; if(user) saving=saving.then(()=>user && flush(user)).catch(()=>{}).finally(update); });
-  return {update, menu, record, logout(){user=null;running=null;update();back();}};
+  return {update, menu, record, restore, logout(){user=null;running=null;try{sessionStorage.removeItem(sessionKey);}catch{}update();back();}};
 })();
 </script>
     <script>'use strict';
@@ -11048,6 +11075,7 @@ function frame(now) {
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
   gameProfiles.update();
+  gameProfiles.restore();
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
