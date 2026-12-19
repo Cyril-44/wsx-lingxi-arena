@@ -9,6 +9,7 @@ const types = {
   'powers.js': 'text/javascript',
   'peerjs.js': 'text/javascript',
   'presence.js': 'text/javascript',
+  'recovery.js': 'text/javascript',
   'online.js': 'text/javascript',
   'accounts.js': 'text/javascript',
   'app.js': 'text/javascript',

@@ -2249,3 +2249,8 @@ nav [data-action='bindings'] {
 }
 .secondaryLink { background:#303953; color:#edf6ff; }
 .gameAddress { overflow-wrap:anywhere; user-select:text; }
+#returnGame {
+  position: fixed; right: 16px; bottom: 16px; z-index: 6;
+  color:#101329; background:var(--lime); padding:12px 20px;
+  font-weight:bold; box-shadow:0 4px 20px #08142c80; border-radius:10px;
+}

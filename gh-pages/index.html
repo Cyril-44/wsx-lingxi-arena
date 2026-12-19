@@ -2256,6 +2256,11 @@ nav [data-action='bindings'] {
 }
 .secondaryLink { background:#303953; color:#edf6ff; }
 .gameAddress { overflow-wrap:anywhere; user-select:text; }
+#returnGame {
+  position: fixed; right: 16px; bottom: 16px; z-index: 6;
+  color:#101329; background:var(--lime); padding:12px 20px;
+  font-weight:bold; box-shadow:0 4px 20px #08142c80; border-radius:10px;
+}
 </style>
   </head>
   <body>
@@ -2499,6 +2504,7 @@ nav [data-action='bindings'] {
           <button data-action="online" class="secondary">联机房间</button>
         </div>
       </section>
+      <button id="returnGame" data-action="returnGame" hidden>返回房间</button>
     </main>
     <section id="game" hidden>
       <canvas id="field"></canvas>
@@ -7708,6 +7714,7 @@ function closeRoom(finished = false) {
   if (!room) return;
   const r = room;
   room = null;
+  if (finished) deleteReturn(r.record);
   clearTimeout(r.timer);
   clearTimeout(r.reconnect);
   clearTimeout(r.nextTry);
@@ -7793,6 +7800,9 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   const quick = minimum !== null;
   closeRoom();
   const host = !code;
+  if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) {
+    try { history.replaceState(null,'',location.pathname + location.search); } catch {}
+  }
   const config = { mode: format, size, level: difficulty, map: resolveMap(), online: true };
   config.seats = Array(seatCount(config)).fill(null);
   config.seats[0] = { p: quick ? selected : null };
@@ -7929,15 +7939,15 @@ function openRecovery(r) {
     r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
   }
 }
-function reconnectSeat(r) {
+function reconnectSeat(r, ttl = holdMs) {
   if (r !== room || r.host || !r.ticket || r.rejoining) return;
-  r.rejoining = performance.now() + holdMs;
+  r.rejoining = performance.now() + ttl;
   r.server = null;
   r.previous = null;
   clearInput();
   if (!r.active) {
     r.deadline = 0;
-    $('#netStatus').textContent = '网络中断，正在自动重连，保留原席位 3 分钟…';
+    $('#netStatus').textContent = '正在寻找原房间，若房主掉线请等房主回来…';
   }
   const tryAgain = () => {
     if (room !== r || !r.rejoining) return;
@@ -7966,6 +7976,10 @@ function reconnectSeat(r) {
         attach(c, r);
       });
     } catch {}
+  };
+  r.retryNow = () => {
+    clearTimeout(r.nextTry);
+    tryAgain();
   };
   r.nextTry = setTimeout(tryAgain, 650);
 }
@@ -7997,10 +8011,11 @@ function restoreSeat(r, c) {
   transmit(c, { type: 'resume', slot, config: r.config });
   transmit(c, encodeWorld(match, clock));
   match.hint('P' + (slot + 1) + ' 已重连');
+  saveReturn(r,true);
 }
 function releaseSeat(r, i) {
   r.config.seats[i] = null;
-  if (r.active) return;
+  if (r.active) return saveReturn(r,true);
   // 只有确认离开或保留超时才回收席位。掉线期间不移动其他席位。
   if (r.quick && !r.holds.size && r.config.mode !== 'solo') {
     for (const [player, slot] of r.links) {
@@ -8015,9 +8030,12 @@ function releaseSeat(r, i) {
 }
 function watchRoom(r) {
   if (room !== r) return;
+  saveReturn(r);
   const now = performance.now();
   if (!r.host) {
     if (r.rejoining) {
+      if (!r.active && $('#netStatus')) $('#netStatus').textContent =
+        '正在重连 · 剩余 ' + Math.max(0,Math.ceil((r.rejoining-now)/1000)) + ' 秒。若房主掉线，请等房主回来。';
       if (now >= r.rejoining) netFail('重连超时，请重新加入。');
       return;
     }
@@ -8136,10 +8154,11 @@ function attach(c, r) {
         if (r.active && m.type === 'input') r.inputs[i] = cleanInput(m, r.inputs[i], c.lastSeen);
       } else {
         if (m.type === 'ended') {
-          if (r.quick && !r.active) return r.retry();
+          deleteReturn(r.record);
+          if (r.quick && !r.active && r.retry) return r.retry();
           return netFail('房主已主动解散房间。');
         }
-        if (m.type === 'resume' && r.rejoining && validConfig(m.config) && m.slot === r.slot) {
+        if (m.type === 'resume' && r.rejoining && validConfig(m.config) && m.config.seats[m.slot] && m.slot === r.slot) {
           r.config = m.config;
           r.lastSeen = performance.now();
           r.rejoining = 0;
@@ -8149,6 +8168,7 @@ function attach(c, r) {
             start(r.config);
           }
           match.hint('已重连 · 恢复原席位');
+          saveReturn(r,true);
           return;
         }
         if (m.type === 'chat' && r.ready) {
@@ -8191,12 +8211,14 @@ function attach(c, r) {
           r.ready = true;
           r.config = m.config;
           r.slot = m.slot;
+          saveReturn(r,true);
           showSeats();
         }
         if (m.type === 'begin' && r.ready && !r.active && canLaunch(r.config)) {
           r.active = true;
           r.lastSeen = performance.now();
           start({ ...r.config, online: true, openingCarrier: m.openingCarrier });
+          saveReturn(r,true);
         }
         if ((m.type === 'frame' || m.type === 'delta') && r.active) {
           if (m.type === 'delta' && !r.previous) return;
@@ -8234,6 +8256,7 @@ function attach(c, r) {
     r.config.seats[i].away = true;
     r.holds.set(c.ticket, { slot: i, minimum: c.minimum, until: performance.now() + holdMs });
     if (!r.active) reportSeats();
+    else saveReturn(r,true);
   });
 }
 function sendSeat(c, slot, r, remaining) {
@@ -8250,6 +8273,7 @@ function reportSeats() {
   const now = performance.now();
   if (r.quick) refreshMinimum(r, now);
   sendRoster(r, remainingTime(r));
+  saveReturn(r,true);
   showSeats();
 }
 function pickInRoom(p) {
@@ -8399,6 +8423,7 @@ function launchRoom() {
     c.lastSeen = performance.now();
     transmit(c, { type: 'begin', openingCarrier });
   }
+  saveReturn(room,true);
 }
 function cleanInput(m, previous, now) {
   const number = (v, limit) => (Number.isFinite(v) ? clamp(v, -limit, limit) : 0);
@@ -8639,6 +8664,195 @@ function smoothGuests(now) {
 }
 </script>
     <script>'use strict';
+// 恢复仅使用本机对局和原有席位票据，不保存账号、私聊、头像或输入。
+const returnPrefix = 'lx.return.' + protocolPrefix;
+const returnMarker = returnPrefix + 'latest';
+const validTicket = value => typeof value === 'string' && /^[A-Z2-9]{32}$/.test(value);
+function packBattle(b) {
+  const {me, fighters, shots, fields, play, castList, ai, grid, fx, special, structureHits, ...world} = b;
+  // 只存对象编号，反序列化后重新绑定到唯一的英雄、营地或建筑。
+  const projectile = ({f,...p}) => ({...p,ownerId:f.id});
+  world.shots = shots.map(projectile);
+  world.fields = fields.map(projectile);
+  world.fighters = fighters.map(({profile, aim, farm, healPopup, ...f}) => ({
+    ...f, aim:{x:aim.x,y:aim.y}, camp:b.camps.indexOf(farm),
+  }));
+  if (structureHits) world.structures = Array.from(structureHits, ([tower,{kind,hits}]) =>
+    [b.towers.indexOf(tower),kind,[...hits]]);
+  return world;
+}
+function unpackBattle(b, world) {
+  const {fighters, shots, fields, structures, ...snapshot} = world;
+  if (fighters.length !== b.fighters.length || b.mode !== snapshot.mode || !snapshot.online ||
+      fighters.some((f,i) => f.id !== i || !validPower(f.p) || f.gear.length !== equipment.length))
+    throw Error('无法载入这场战斗');
+  Object.assign(b,snapshot,{fx:[],grid:null,special:null});
+  const cards = onlineCards();
+  b.fighters = fighters.map(({camp,...f}) => ({
+    ...f, farm:b.camps[camp] || null, profile:cards.find(c => c.p === f.p),
+    shooting:false, sprint:false, interact:false, mx:0, my:0,
+  }));
+  b.me = b.fighters[0];
+  const projectile = ({ownerId,...p}) => ({...p,f:b.fighters[ownerId]});
+  b.shots = shots.map(projectile);
+  b.fields = fields.map(projectile);
+  if (structures) b.structureHits = new Map(structures.map(([i,kind,hits]) =>
+    [b.towers[i],{kind,hits:new Map(hits)}]));
+}
+function deleteReturn(key) {
+  if (!key?.startsWith(returnPrefix)) return;
+  try {
+    localStorage.removeItem(key);
+    for (const store of [sessionStorage,localStorage])
+      if (store.getItem(returnMarker) === key) store.removeItem(returnMarker);
+  } catch {}
+}
+function saveReturn(r,force=false) {
+  if (!r?.ready || !r.recoveryId || r.rejoining || (r.quick && !r.active) ||
+      (!r.host && !validTicket(r.ticket)) || (r.active && (!match || match.rank))) return;
+  const now = Date.now();
+  if (!force && now < r.nextSave) return;
+  r.nextSave = now + (r.host && r.active ? 1000 : 5000);
+  try {
+    const key = returnPrefix + r.recoveryId + '.' + r.slot;
+    const record = {
+      host:r.host, slot:r.slot, quick:r.quick, minimum:r.minimum, code:r.code, active:r.active,
+      recoveryId:r.recoveryId, ticket:r.ticket, expires:now + holdMs, config:r.config,
+    };
+    if (r.host) {
+      const tick = performance.now();
+      record.guests = [];
+      for (const [c,slot] of r.links)
+        record.guests.push({ticket:c.ticket, slot, minimum:c.minimum, expires:record.expires});
+      for (const [ticket,hold] of r.holds)
+        record.guests.push({ticket,slot:hold.slot,minimum:hold.minimum,expires:now+hold.until-tick});
+      if (!record.guests.length && !r.active) return deleteReturn(r.record);
+      if (r.active) {
+        record.world = packBattle(match);
+        record.clock = clock;
+      }
+    }
+    localStorage.setItem(key,JSON.stringify(record));
+    if (r.record !== key || force) {
+      localStorage.setItem(returnMarker,key);
+      sessionStorage.setItem(returnMarker,key);
+      if (r.record && r.record !== key) deleteReturn(r.record);
+      r.record = key;
+    }
+  } catch {
+    if (r.active && !r.warned) match.hint('无法保存返房进度，请保持页面打开',4);
+    r.warned = true;
+  }
+}
+function readReturn() {
+  try {
+    // 清理上次卡退且已超时的记录，不清除其他标签页仍在使用的房间。
+    for (const key of Object.keys(localStorage)) {
+      if (key === returnMarker || !key.startsWith(returnPrefix)) continue;
+      try { if (!(JSON.parse(localStorage.getItem(key))?.expires > Date.now())) deleteReturn(key); }
+      catch { deleteReturn(key); }
+    }
+    for (const store of [sessionStorage,localStorage]) {
+      const key = store.getItem(returnMarker);
+      if (!key?.startsWith(returnPrefix)) continue;
+      const s = JSON.parse(localStorage.getItem(key));
+      if (s && s.expires > Date.now() && validConfig(s.config) && s.config.online &&
+          /^resume-[A-Z2-9]{16}$/.test(s.recoveryId) && s.config.seats[s.slot] &&
+          (s.host ? s.slot===0 && Array.isArray(s.guests) : validTicket(s.ticket))) return {...s,record:key};
+    }
+  } catch {}
+  return null;
+}
+function offerReturn() {
+  const saved = readReturn();
+  $('#returnGame').hidden = !saved;
+  if (!saved || (location.hash.startsWith('#room=') && location.hash.slice(6)!==saved.code)) return false;
+  let sameTab = false;
+  try {
+    sameTab = sessionStorage.getItem(returnMarker + '.returning') === saved.record;
+    sessionStorage.removeItem(returnMarker + '.returning');
+  } catch {}
+  if (sameTab || performance.getEntriesByType('navigation')[0]?.type === 'reload' ||
+      performance.navigation?.type === 1) return resumeGame(saved);
+  state = 'room';
+  show(saved.active ? '对局尚未结束' : '返回选人房间',
+    '<p>' + modeTitle(saved.config.mode,saved.config.size) + ' · ' + (saved.host ? '房主' : 'P' + (saved.slot+1)) +
+    '</p>' + button('returnGame',saved.host ? '恢复房间' : '回到原席位') + button('back','先回大厅','secondary'));
+  return true;
+}
+// 已开战的房主只重开本房重连入口，绝不占用正在匹配的公共队列。
+function resumeGame(saved=readReturn()) {
+  if (!saved) {
+    $('#returnGame').hidden=true;
+    back();
+    return false;
+  }
+  const {world, clock:timeLeft, guests, expires, ...data} = saved;
+  const r = room = {...data, active:false, ready:true, stamp:0, waitSince:performance.now(),
+    lastSeen:performance.now(), links:new Map(), holds:new Map(), inputs:{}};
+  state='room';
+  $('#returnGame').hidden=true;
+  r.watch=setInterval(()=>watchRoom(r),2000);
+  try {
+    if (!r.host) {
+      show('正在返回房间','<p id="netStatus" role="status"></p>'+button('back','退出重连','secondary'));
+      reconnectSeat(r,expires-Date.now());
+      return true;
+    }
+    if (saved.active) {
+      r.active=true;
+      start(r.config);
+      unpackBattle(match,world);
+      clock=timeLeft;
+      refreshShop();
+    }
+    for (const guest of guests) {
+      const {slot,ticket,minimum} = guest;
+      if (!validTicket(ticket) || !slot || !r.config.seats[slot]) continue;
+      if (r.active) {
+        const f = match.fighters[slot];
+        f.human=false;
+        f.name='AI·'+abilityLabel(f.p);
+      }
+      r.config.seats[slot].away=true;
+      r.holds.set(ticket,{slot,minimum,until:performance.now()+guest.expires-Date.now()});
+    }
+    openRecovery(r);
+    if (r.active) match.hint('战局已恢复 · 等待队友重连',3);
+    else {
+      showSeats();
+      reopenLobby(r);
+    }
+    saveReturn(r,true);
+  } catch {
+    deleteReturn(r.record);
+    netFail('未能恢复这场对局，请重新建房。');
+  }
+  return true;
+}
+function reopenLobby(r) {
+  if (r !== room || r.active) return;
+  const retry = () => {
+    if (r !== room || r.active) return;
+    clearTimeout(r.reconnect);
+    r.reconnect = setTimeout(() => {
+      if (r !== room || r.active) return;
+      r.peer?.destroy();
+      reopenLobby(r);
+    },2500);
+  };
+  try {
+    const peer = r.peer = createPeer(protocolPrefix + r.code);
+    peer.on('connection', c => {
+      if (room !== r || c.serialization !== 'raw') c.close();
+      else attach(c,r);
+    });
+    peer.on('error', () => { if (!peer.open) retry(); });
+    peer.on('disconnected',retry);
+  } catch { retry(); }
+}
+</script>
+    <script>'use strict';
 
 // 统计连接独立于房间。占用公共 ID 的页面只汇总连接数，退出后由其余页面重新竞争。
 const presenceId = typeof protocolPrefix === 'string' ? protocolPrefix + 'online' : null;
@@ -8862,8 +9076,8 @@ const gameProfiles = (() => {
     btn.title = user ? '个人比赛记录' : '注册或登录全站账号';
   }
   function close() { return button('back', icon('cross') + '<span class="sr">返回</span>', 'close'); }
-  function showCode(code, target) {
-    show(target ? '临时重置码' : '保存你的找回码', close() +
+  function showCode(code, target, created=false) {
+    show(target ? '临时重置码' : created ? '注册成功 · 保存找回码' : '保存你的找回码', close() +
       '<p id="codeHelp"></p><input id="recoveryCode" aria-label="找回码" readonly>' +
       '<button id="copyCode" class="primary">复制</button>' + button('accounts','返回个人战绩','secondary'));
     $('#codeHelp').textContent = target
@@ -9056,7 +9270,7 @@ const gameProfiles = (() => {
         user = u;
         save('hasAccount','1');
         update();
-        if (page.recovery) showCode(page.recovery);
+        if (page.recovery) showCode(page.recovery, null, signup);
         else if (signup) show('账号已确认', close() +
           '<p>登录成功。若未收到找回码，请进入个人战绩，点击「生成找回码」并妥善保存。</p>' + button('accounts','进入个人战绩'));
         else historyPage(u, u.queue.length ? null : page);
@@ -10002,7 +10216,9 @@ function finish() {
   showMedal();
 }
 function back() {
+  if (room) deleteReturn(room.record);
   closeRoom();
+  $('#returnGame').hidden = !readReturn();
   closeMenu();
   state = 'lobby';
   match = null;
@@ -10089,6 +10305,9 @@ document.addEventListener('click', async (e) => {
       break;
     case 'drop':
       if (state === 'battle' && !clock) queue.push('g');
+      break;
+    case 'returnGame':
+      resumeGame();
       break;
     case 'online':
       onlineMenu(el.dataset.invite);
@@ -10288,7 +10507,10 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => (match?.online ? clearInput() : pause()));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) match?.online ? clearInput() : pause();
+  if (document.hidden) {
+    saveReturn(room,true);
+    match?.online ? clearInput() : pause();
+  }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };
@@ -10438,7 +10660,10 @@ function frame(now) {
       }
     }
   }
-  if (room?.host) sendWorld(now);
+  if (room?.host) {
+    saveReturn(room);
+    sendWorld(now);
+  }
   if (match.me.dead || match.pauseRound) {
     previewKey = '';
     fingerAim = null;
@@ -10460,8 +10685,25 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
-  else if (['#register','#login'].includes(location.hash)) gameProfiles.menu(location.hash === '#register');
+  if (['#register','#login'].includes(location.hash)) {
+    gameProfiles.menu(location.hash === '#register');
+    try { history.replaceState(null,'',location.pathname+location.search); } catch {}
+  } else if (!offerReturn() && /^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+  window.addEventListener('online', () => {
+    if (room?.rejoining) room.retryNow?.();
+    if (room?.host && !room.recovery && room.links.size + room.holds.size) openRecovery(room);
+  });
+  window.addEventListener('pagehide', () => {
+    if (!room) return;
+    const r = room;
+    saveReturn(r,true);
+    try { if (r.record) sessionStorage.setItem(returnMarker + '.returning',r.record); } catch {}
+    // 页面卸载不同于主动离开，不发送解散或让出席位的消息。
+    room = null;
+    r.peer?.destroy();
+    r.recovery?.destroy();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 }
 </script>
     <script>

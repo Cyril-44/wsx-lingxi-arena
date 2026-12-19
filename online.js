@@ -180,6 +180,7 @@ function closeRoom(finished = false) {
   if (!room) return;
   const r = room;
   room = null;
+  if (finished) deleteReturn(r.record);
   clearTimeout(r.timer);
   clearTimeout(r.reconnect);
   clearTimeout(r.nextTry);
@@ -265,6 +266,9 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   const quick = minimum !== null;
   closeRoom();
   const host = !code;
+  if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) {
+    try { history.replaceState(null,'',location.pathname + location.search); } catch {}
+  }
   const config = { mode: format, size, level: difficulty, map: resolveMap(), online: true };
   config.seats = Array(seatCount(config)).fill(null);
   config.seats[0] = { p: quick ? selected : null };
@@ -401,15 +405,15 @@ function openRecovery(r) {
     r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
   }
 }
-function reconnectSeat(r) {
+function reconnectSeat(r, ttl = holdMs) {
   if (r !== room || r.host || !r.ticket || r.rejoining) return;
-  r.rejoining = performance.now() + holdMs;
+  r.rejoining = performance.now() + ttl;
   r.server = null;
   r.previous = null;
   clearInput();
   if (!r.active) {
     r.deadline = 0;
-    $('#netStatus').textContent = '网络中断，正在自动重连，保留原席位 3 分钟…';
+    $('#netStatus').textContent = '正在寻找原房间，若房主掉线请等房主回来…';
   }
   const tryAgain = () => {
     if (room !== r || !r.rejoining) return;
@@ -438,6 +442,10 @@ function reconnectSeat(r) {
         attach(c, r);
       });
     } catch {}
+  };
+  r.retryNow = () => {
+    clearTimeout(r.nextTry);
+    tryAgain();
   };
   r.nextTry = setTimeout(tryAgain, 650);
 }
@@ -469,10 +477,11 @@ function restoreSeat(r, c) {
   transmit(c, { type: 'resume', slot, config: r.config });
   transmit(c, encodeWorld(match, clock));
   match.hint('P' + (slot + 1) + ' 已重连');
+  saveReturn(r,true);
 }
 function releaseSeat(r, i) {
   r.config.seats[i] = null;
-  if (r.active) return;
+  if (r.active) return saveReturn(r,true);
   // 只有确认离开或保留超时才回收席位。掉线期间不移动其他席位。
   if (r.quick && !r.holds.size && r.config.mode !== 'solo') {
     for (const [player, slot] of r.links) {
@@ -487,9 +496,12 @@ function releaseSeat(r, i) {
 }
 function watchRoom(r) {
   if (room !== r) return;
+  saveReturn(r);
   const now = performance.now();
   if (!r.host) {
     if (r.rejoining) {
+      if (!r.active && $('#netStatus')) $('#netStatus').textContent =
+        '正在重连 · 剩余 ' + Math.max(0,Math.ceil((r.rejoining-now)/1000)) + ' 秒。若房主掉线，请等房主回来。';
       if (now >= r.rejoining) netFail('重连超时，请重新加入。');
       return;
     }
@@ -608,10 +620,11 @@ function attach(c, r) {
         if (r.active && m.type === 'input') r.inputs[i] = cleanInput(m, r.inputs[i], c.lastSeen);
       } else {
         if (m.type === 'ended') {
-          if (r.quick && !r.active) return r.retry();
+          deleteReturn(r.record);
+          if (r.quick && !r.active && r.retry) return r.retry();
           return netFail('房主已主动解散房间。');
         }
-        if (m.type === 'resume' && r.rejoining && validConfig(m.config) && m.slot === r.slot) {
+        if (m.type === 'resume' && r.rejoining && validConfig(m.config) && m.config.seats[m.slot] && m.slot === r.slot) {
           r.config = m.config;
           r.lastSeen = performance.now();
           r.rejoining = 0;
@@ -621,6 +634,7 @@ function attach(c, r) {
             start(r.config);
           }
           match.hint('已重连 · 恢复原席位');
+          saveReturn(r,true);
           return;
         }
         if (m.type === 'chat' && r.ready) {
@@ -663,12 +677,14 @@ function attach(c, r) {
           r.ready = true;
           r.config = m.config;
           r.slot = m.slot;
+          saveReturn(r,true);
           showSeats();
         }
         if (m.type === 'begin' && r.ready && !r.active && canLaunch(r.config)) {
           r.active = true;
           r.lastSeen = performance.now();
           start({ ...r.config, online: true, openingCarrier: m.openingCarrier });
+          saveReturn(r,true);
         }
         if ((m.type === 'frame' || m.type === 'delta') && r.active) {
           if (m.type === 'delta' && !r.previous) return;
@@ -706,6 +722,7 @@ function attach(c, r) {
     r.config.seats[i].away = true;
     r.holds.set(c.ticket, { slot: i, minimum: c.minimum, until: performance.now() + holdMs });
     if (!r.active) reportSeats();
+    else saveReturn(r,true);
   });
 }
 function sendSeat(c, slot, r, remaining) {
@@ -722,6 +739,7 @@ function reportSeats() {
   const now = performance.now();
   if (r.quick) refreshMinimum(r, now);
   sendRoster(r, remainingTime(r));
+  saveReturn(r,true);
   showSeats();
 }
 function pickInRoom(p) {
@@ -871,6 +889,7 @@ function launchRoom() {
     c.lastSeen = performance.now();
     transmit(c, { type: 'begin', openingCarrier });
   }
+  saveReturn(room,true);
 }
 function cleanInput(m, previous, now) {
   const number = (v, limit) => (Number.isFinite(v) ? clamp(v, -limit, limit) : 0);

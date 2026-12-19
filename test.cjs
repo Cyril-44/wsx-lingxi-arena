@@ -523,7 +523,8 @@ test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同'
 function networkContext(extra = {}) {
   const vm = require('node:vm');
   const context = vm.createContext({ POWERS, LEVELS, arenas, equipment: require('./tactics.js').equipment, timers: [], ...extra });
-  vm.runInContext(require('node:fs').readFileSync(require.resolve('./online.js'), 'utf8'), context);
+  for (const file of ['./online.js', './recovery.js'])
+    vm.runInContext(require('node:fs').readFileSync(require.resolve(file), 'utf8'), context);
   return context;
 }
 
@@ -1361,4 +1362,68 @@ test('临时故障后仅重试一次注册，重名和限流直接提示',async(
       assert.deepEqual(calls,['register']);
     }
   }
+});
+
+test('三种模式恢复房主进度，保留装备、技能归属、阵营、兵线和塔伤记录',()=>{
+  const api=networkContext({CAST,players:CAST});
+  for(const mode of ['bomb','tower','solo']){
+    const config={mode,online:true,size:5,map:3,seats:[{p:0},{p:1}]};
+    const before=new Battle(0,2,()=>{},CAST,config);
+    advance(before,120);
+    const guest=before.fighters[1];
+    before.me.aim=guest;
+    guest.aim=before.me;
+    guest.gear[2]=1;
+    guest.gold=270;
+    before.shoot(guest,0);
+    before.zone(guest,guest,100,4,'fire',10);
+    if(mode==='tower'){
+      guest.farm=before.camps[2];
+      before.structureHits.get(before.towers[0]).hits.set(1,1.7);
+    }
+    const restored=new Battle(0,2,()=>{},CAST,config);
+    const saved=JSON.parse(JSON.stringify(api.packBattle(before)));
+    api.unpackBattle(restored,saved);
+    assert.equal(restored.time,before.time);
+    assert.equal(restored.me,restored.fighters[0]);
+    assert.equal(restored.shots.at(-1).f,restored.fighters[1]);
+    assert.equal(restored.fields.at(-1).f,restored.fighters[1]);
+    assert.equal(restored.fighters[1].gold,270);
+    assert.equal(restored.fighters[1].gear[2],1);
+    assert.equal(restored.bomb?.owner,before.bomb?.owner);
+    assert.equal(restored.wave,before.wave);
+    if(mode==='tower'){
+      assert.equal(restored.fighters[1].farm,restored.camps[2]);
+      assert.equal(restored.structureHits.get(restored.towers[0]).hits.get(1),1.7);
+    }
+    advance(restored,60);
+    assert.ok(restored.time>before.time);
+  }
+});
+test('返房记录按席位分开，过期或退出后不再显示，不保存登录凭据',()=>{
+  function storage(){
+    return Object.create({
+      getItem(k){return this[k]??null;}, setItem(k,v){this[k]=v;}, removeItem(k){delete this[k];},
+    });
+  }
+  let wall=100000;
+  const localStorage=storage(),sessionStorage=storage();
+  const api=networkContext({localStorage,sessionStorage,Date:{now:()=>wall},match:null});
+  const r={ready:true,host:false,quick:false,recoveryId:'resume-'+'A'.repeat(16),ticket:'B'.repeat(32),
+    code:'ABCDEFGH',slot:1,active:false,secret:'private',
+    config:{mode:'bomb',size:3,level:2,map:0,online:true,seats:[{p:0},{p:1},null,null,null,null]}};
+  api.saveReturn(r,true);
+  assert.equal(api.readReturn().slot,1);
+  assert.ok(!JSON.stringify(localStorage).includes('private'));
+  const old=r.record;
+  r.slot=2;r.config.seats[2]=r.config.seats[1];r.config.seats[1]=null;
+  api.saveReturn(r,true);
+  assert.equal(localStorage.getItem(old),null);
+  assert.equal(api.readReturn().slot,2);
+  api.deleteReturn(r.record);
+  assert.equal(api.readReturn(),null);
+  api.saveReturn(r,true);
+  wall+=180001;
+  assert.equal(api.readReturn(),null);
+  assert.equal(localStorage.getItem(r.record),null);
 });

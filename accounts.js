@@ -82,8 +82,8 @@ const gameProfiles = (() => {
     btn.title = user ? '个人比赛记录' : '注册或登录全站账号';
   }
   function close() { return button('back', icon('cross') + '<span class="sr">返回</span>', 'close'); }
-  function showCode(code, target) {
-    show(target ? '临时重置码' : '保存你的找回码', close() +
+  function showCode(code, target, created=false) {
+    show(target ? '临时重置码' : created ? '注册成功 · 保存找回码' : '保存你的找回码', close() +
       '<p id="codeHelp"></p><input id="recoveryCode" aria-label="找回码" readonly>' +
       '<button id="copyCode" class="primary">复制</button>' + button('accounts','返回个人战绩','secondary'));
     $('#codeHelp').textContent = target
@@ -276,7 +276,7 @@ const gameProfiles = (() => {
         user = u;
         save('hasAccount','1');
         update();
-        if (page.recovery) showCode(page.recovery);
+        if (page.recovery) showCode(page.recovery, null, signup);
         else if (signup) show('账号已确认', close() +
           '<p>登录成功。若未收到找回码，请进入个人战绩，点击「生成找回码」并妥善保存。</p>' + button('accounts','进入个人战绩'));
         else historyPage(u, u.queue.length ? null : page);

@@ -860,7 +860,9 @@ function finish() {
   showMedal();
 }
 function back() {
+  if (room) deleteReturn(room.record);
   closeRoom();
+  $('#returnGame').hidden = !readReturn();
   closeMenu();
   state = 'lobby';
   match = null;
@@ -947,6 +949,9 @@ document.addEventListener('click', async (e) => {
       break;
     case 'drop':
       if (state === 'battle' && !clock) queue.push('g');
+      break;
+    case 'returnGame':
+      resumeGame();
       break;
     case 'online':
       onlineMenu(el.dataset.invite);
@@ -1146,7 +1151,10 @@ window.addEventListener('keyup', (e) => {
 });
 window.addEventListener('blur', () => (match?.online ? clearInput() : pause()));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) match?.online ? clearInput() : pause();
+  if (document.hidden) {
+    saveReturn(room,true);
+    match?.online ? clearInput() : pause();
+  }
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };
@@ -1296,7 +1304,10 @@ function frame(now) {
       }
     }
   }
-  if (room?.host) sendWorld(now);
+  if (room?.host) {
+    saveReturn(room);
+    sendWorld(now);
+  }
   if (match.me.dead || match.pauseRound) {
     previewKey = '';
     fingerAim = null;
@@ -1318,6 +1329,23 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
-  else if (['#register','#login'].includes(location.hash)) gameProfiles.menu(location.hash === '#register');
+  if (['#register','#login'].includes(location.hash)) {
+    gameProfiles.menu(location.hash === '#register');
+    try { history.replaceState(null,'',location.pathname+location.search); } catch {}
+  } else if (!offerReturn() && /^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+  window.addEventListener('online', () => {
+    if (room?.rejoining) room.retryNow?.();
+    if (room?.host && !room.recovery && room.links.size + room.holds.size) openRecovery(room);
+  });
+  window.addEventListener('pagehide', () => {
+    if (!room) return;
+    const r = room;
+    saveReturn(r,true);
+    try { if (r.record) sessionStorage.setItem(returnMarker + '.returning',r.record); } catch {}
+    // 页面卸载不同于主动离开，不发送解散或让出席位的消息。
+    room = null;
+    r.peer?.destroy();
+    r.recovery?.destroy();
+  });
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 }
