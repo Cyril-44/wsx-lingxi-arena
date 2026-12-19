@@ -15,18 +15,42 @@ const gameProfiles = (() => {
     const secret = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
     return { name, key:hex(bits.slice(0,32)), secret, queue:[], prefix:'lx.sync.' + name.toLowerCase() + '.' };
   }
+  const nickname = raw => raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
   async function call(u, action, data = {}) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12000);
     try {
       const res = await fetch(endpoint, {method:'POST', credentials:'omit', referrerPolicy:'no-referrer',
-        body:JSON.stringify({action,name:u.name,key:u.key,...data}), signal:controller.signal, keepalive:true});
+        body:JSON.stringify({action,name:u.name,key:u.key,...data}), signal:controller.signal, keepalive:action === 'save'});
+      if (res.status === 429) throw Object.assign(Error('请求过于频繁，请稍后再试。'),{status:429});
+      if (res.status >= 500 || res.status === 408) throw Error();
       const result = await res.json();
-      if (!res.ok || result.error) throw Object.assign(new Error(result.error || '同步失败'), {cloud:true});
+      if (!res.ok || result.error) throw Object.assign(new Error(result.error || '同步失败'), {status:res.status});
+      if ((action === 'register' || action === 'history') && result.name?.toLowerCase() !== u.name.toLowerCase())
+        throw Error();
       return result;
     } catch (e) {
-      if (e.cloud) throw e;
-      throw Error('暂时连不上账号服务，请检查网络后重试。仍可作为游客游玩。');
+      if (e.status) throw e;
+      throw Object.assign(Error(navigator.onLine === false ? '当前已离线，请联网后再试。' :
+        '账号服务连接中断，请检查网络后重试。若刚提交过注册，可用相同昵称和密码登录。'), {temporary:true});
     } finally { clearTimeout(timer); }
+  }
+  // 注册回包丢失时，先用刚才输入的凭据确认是否已经创建。避免重试后把成功注册误报成重名。
+  async function enterAccount(u,signup,attached,notify) {
+    const action = signup ? 'register' : 'history';
+    try { return await call(u,action); }
+    catch (error) {
+      if (!error.temporary || !attached() || navigator.onLine === false) throw error;
+      notify(signup ? '连接中断，正在确认注册结果…' : '连接中断，正在重新登录…');
+      await new Promise(resolve => setTimeout(resolve,800));
+      if (!attached()) throw error;
+      if (!signup) return call(u,action);
+      try { return await call(u,'history'); }
+      catch (check) {
+        if (!attached() || check.status === 429) throw check;
+        if (check.temporary) throw error;
+      }
+      return call(u,action);
+    }
   }
   // 只暂存未确认的比赛。使用单独的本地密钥加密，重试沿用原比赛编号。
   async function recover(u) {
@@ -54,7 +78,7 @@ const gameProfiles = (() => {
   }
   function update() {
     const btn = $('#accountBtn');
-    btn.textContent = user ? user.name + (user.queue.length ? ' ↑' : '') : '游客 · 账号';
+    btn.textContent = user ? user.name + (user.queue.length ? ' ↑' : '') : '注册 / 登录';
     btn.title = user ? '个人比赛记录' : '注册或登录全站账号';
   }
   function close() { return button('back', icon('cross') + '<span class="sr">返回</span>', 'close'); }
@@ -90,7 +114,7 @@ const gameProfiles = (() => {
     form.onsubmit=async e=>{
       e.preventDefault();
       if (submit.disabled) return;
-      const pass=fields.pass.value, name=fields.nickname.value.trim();
+      const pass=fields.pass.value, name=nickname(fields.nickname.value);
       if (pass!==fields.repeat.value) { msg.textContent='两次输入的新密码不一致。'; return; }
       submit.disabled=true;
       msg.textContent='正在更新…';
@@ -107,6 +131,7 @@ const gameProfiles = (() => {
         if (!form.isConnected || state!=='help') return;
         next.name=page.name;
         user=next;
+        save('hasAccount','1');
         update();
         showCode(page.recovery);
       } catch(err) {msg.textContent=err.message;}
@@ -163,44 +188,104 @@ const gameProfiles = (() => {
     more.onclick=loadPlayers;
     await loadPlayers();
   }
-  function menu(signup = false) {
+  function menu(signup) {
     state = 'help';
     if (user) return historyPage(user);
-    show(signup ? '注册全站账号' : '登录全站账号', close() +
-      '<p>换设备可用同一昵称和密码登录。登录后的比赛记录保存在云端，仅你可见。页面刷新后需重新登录。</p>' +
-      '<form id="accountForm"><label>游戏昵称<input name="nickname" required minlength="2" maxlength="12" placeholder="2–12 个汉字、字母或数字" autocomplete="username"></label>' +
-      '<label>游戏密码<input type="password" name="pass" minlength="8" maxlength="80" required placeholder="至少 8 位，请使用独立密码" autocomplete="' +
-      (signup ? 'new-password' : 'current-password') + '"></label><p id="accountError" role="alert"></p>' +
-      '<button type="submit" class="primary">' + (signup ? '注册并登录' : '登录') + '</button></form>' +
-      button(signup ? 'accounts' : 'register', signup ? '已有账号，去登录' : '注册新账号', 'secondary') +
-      (!signup ? '<button id="forgotPass" class="secondary">忘记密码</button>' : '') +
-      button('back', '继续游客模式', 'secondary') +
-      '<p>旧版本机账号未上传，请另行注册。请妥善保存注册后显示的找回码。</p>');
-    const form = $('#accountForm');
-    if (!signup) $('#forgotPass').onclick = () => resetPage(null, form.elements.nickname.value.trim());
+    if (signup == null) signup = !pref('hasAccount','');
+    const official = 'https://tpbl543.github.io/lingxi-arena/gh-pages/';
+    if (location.origin !== new URL(official).origin || !window.crypto?.subtle) {
+      const unsupported = location.origin === new URL(official).origin;
+      show('游戏账号', close() +
+        '<p>' + (unsupported ? '此浏览器不支持安全登录。请复制下方网址，在新版浏览器中打开。' :
+          '本地文件和其他网址可以练习。注册、登录和同步战绩请使用正式游戏网址。') + '</p>' +
+        '<a class="accountLink" href="'+official+'#register" target="_blank" rel="noopener noreferrer">打开正式注册页</a>' +
+        '<a class="accountLink secondaryLink" href="'+official+'#login" target="_blank" rel="noopener noreferrer">已有账号，去登录</a>' +
+        '<p class="gameAddress">'+official+'</p>' + button('back','返回大厅','secondary'));
+      return;
+    }
+    show('游戏账号', close() +
+      '<div id="accountTabs" role="group" aria-label="账号操作">' +
+      '<button data-action="register">注册新账号</button><button data-action="login">登录</button></div>' +
+      '<form id="accountForm" novalidate><div class="accountLine"><label for="gameName">游戏昵称</label>' +
+      '<button id="suggestName" type="button">随机昵称</button></div>' +
+      '<input id="gameName" name="nickname" required placeholder="2–12 个汉字、字母或数字" autocomplete="username" autocapitalize="none" spellcheck="false">' +
+      '<div class="accountLine"><label for="gamePass">游戏密码</label><button id="revealPass" type="button" aria-pressed="false">显示密码</button></div>' +
+      '<input id="gamePass" type="password" name="pass" required placeholder="8–80 位，请使用独立密码">' +
+      '<p id="accountError" role="alert"></p><button type="submit" class="primary"></button></form>' +
+      '<button id="forgotPass" class="secondary">忘记密码</button><p id="accountNote"></p>' + button('back','继续游客模式','secondary'));
+    const form = $('#accountForm'), fields = form.elements, msg = $('#accountError');
+    const submit = form.querySelector('[type=submit]'), suggest = $('#suggestName'), reveal = $('#revealPass');
+    const tabs = [...$('#accountTabs').querySelectorAll('button')];
+    const attached = () => state === 'help' && form.isConnected;
+    function toggle(next) {
+      signup = next;
+      msg.textContent = '';
+      tabs.forEach((tab,i) => tab.setAttribute('aria-pressed', String((i === 0) === signup)));
+      fields.pass.autocomplete = signup ? 'new-password' : 'current-password';
+      submit.textContent = signup ? '注册并登录' : '登录';
+      suggest.hidden = !signup;
+      $('#forgotPass').hidden = signup;
+      $('#accountNote').textContent = signup
+        ? '昵称全站唯一。注册后请保存找回码，换设备也能登录。'
+        : '用注册时的昵称和密码登录。旧版本机账号请先注册全站账号。';
+    }
+    toggle(signup);
+    tabs.forEach((tab,i) => tab.onclick = e => { e.stopPropagation(); toggle(i===0); });
+    reveal.onclick = () => {
+      const visible = fields.pass.type === 'password';
+      fields.pass.type = visible ? 'text' : 'password';
+      reveal.textContent = visible ? '隐藏密码' : '显示密码';
+      reveal.setAttribute('aria-pressed', String(visible));
+    };
+    suggest.onclick = () => {
+      const base = nickname(fields.nickname.value).replace(/[^一-鿿a-zA-Z0-9]/g,'').replace(/\d+$/,'').slice(0,6);
+      fields.nickname.value = (base || '灵犀') + hex(random(3));
+      msg.textContent = '';
+      fields.pass.focus();
+    };
+    $('#forgotPass').onclick = () => resetPage(null,nickname(fields.nickname.value));
     form.onsubmit = async e => {
       e.preventDefault();
-      const msg = $('#accountError'), submit = form.querySelector('button');
-      const name = form.elements.nickname.value.trim(), pass = form.elements.pass.value;
+      if (submit.disabled) return;
+      const name = nickname(fields.nickname.value), pass = fields.pass.value;
+      fields.nickname.value = name;
       if (!/^[一-鿿a-zA-Z0-9]{2,12}$/.test(name)) {
-        msg.textContent = '昵称限 2–12 个汉字、字母或数字。';
+        msg.textContent = '昵称限 2–12 个汉字、字母或数字。' + (signup ? '也可以点「随机昵称」。' : '');
+        fields.nickname.focus();
         return;
       }
-      submit.disabled = true;
-      msg.textContent = '正在连接…';
+      if (pass.length < 8 || pass.length > 80) {
+        msg.textContent = '密码需要 8–80 位，当前为 ' + pass.length + ' 位。';
+        fields.pass.focus();
+        return;
+      }
+      function busy(value) {
+        for (const el of [...tabs, submit, suggest, $('#forgotPass')]) if(el) el.disabled = value;
+        fields.pass.readOnly = fields.nickname.readOnly = value;
+      }
+      busy(true);
+      msg.textContent = signup ? '正在注册…' : '正在登录…';
       try {
         const u = await credential(name, pass);
-        if (state !== 'help' || $('#accountForm') !== form) return;
-        const page = await call(u, signup ? 'register' : 'history');
+        if (!attached()) return;
+        const page = await enterAccount(u,signup,attached,tip => {msg.textContent = tip;});
+        if (!attached()) return;
         u.name = page.name;
         await recover(u);
-        if (state !== 'help' || $('#accountForm') !== form) return;
+        if (!attached()) return;
         user = u;
+        save('hasAccount','1');
         update();
-        if(page.recovery) showCode(page.recovery);
+        if (page.recovery) showCode(page.recovery);
+        else if (signup) show('账号已确认', close() +
+          '<p>登录成功。若未收到找回码，请进入个人战绩，点击「生成找回码」并妥善保存。</p>' + button('accounts','进入个人战绩'));
         else historyPage(u, u.queue.length ? null : page);
-      } catch (err) { msg.textContent = err.message; }
-      finally { submit.disabled = false; }
+      } catch (err) {
+        if (!attached()) return;
+        const duplicate = signup && (err.status === 409 || /已被|已存在|重名|占用|已注册/.test(err.message));
+        msg.textContent = duplicate ? '昵称已被使用。点「随机昵称」换一个，或切换到「登录」。' : err.message;
+        if (duplicate) suggest.textContent = '换个随机昵称';
+      } finally { if (attached()) busy(false); }
     };
   }
   async function historyPage(u, page) {

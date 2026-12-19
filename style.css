@@ -2235,3 +2235,17 @@ nav [data-action='bindings'] {
   font:600 clamp(12px,3.3vw,19px)/2 monospace; text-align:center;
   border:1px solid #628299; border-radius:7px; padding:8px 2px;
 }
+#accountTabs, .accountLine { display:flex; align-items:center; justify-content:space-between; }
+#accountTabs { padding:4px; background:#0d1225; border-radius:10px; margin-bottom:16px; }
+#accountTabs button { padding:10px 6px; border-radius:7px; color:#bac6e3; font-weight:700; font-size:16px; }
+#accountTabs [aria-pressed="true"] { color:var(--lime); background:#2c3651; }
+.accountLine button { width:auto; padding:5px 0 5px 12px; color:#9ce6ff; font-size:14px; }
+#accountForm .accountLine label { width:auto; }
+#accountForm input:focus { outline:2px solid #9ce6ff; }
+#accountError:empty { display:none; }
+.accountLink {
+  display:block; padding:12px; border-radius:8px; margin-bottom:12px; background:var(--lime);
+  text-decoration:none; text-align:center; color:var(--ink); font-size:17px; font-weight:bold;
+}
+.secondaryLink { background:#303953; color:#edf6ff; }
+.gameAddress { overflow-wrap:anywhere; user-select:text; }

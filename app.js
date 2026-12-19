@@ -898,7 +898,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'accounts':
     case 'register':
-      gameProfiles.menu(action === 'register');
+      gameProfiles.menu(action === 'register' ? true : undefined);
       break;
     case 'logout':
       gameProfiles.logout();
@@ -1319,4 +1319,5 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
   if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+  else if (['#register','#login'].includes(location.hash)) gameProfiles.menu(location.hash === '#register');
 }

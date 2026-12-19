@@ -1304,3 +1304,50 @@ test('爆破金银 MVP 每轮单算，整场按累计表现重新评选',()=>{
   b.winner=1;
   assert.deepEqual([b.bestPlayer().id,b.bestPlayer(false,true).id],[1,0]);
 });
+
+function accountTest(request) {
+  const source = require('node:fs').readFileSync(require.resolve('./accounts.js'), 'utf8');
+  const context = { window:{addEventListener(){}}, navigator:{onLine:true}, AbortController,
+    setTimeout(callback,ms) { if (ms < 1000) callback(); }, clearTimeout(){},
+    fetch:async (url,opts) => {
+      assert.equal(new URL(url).protocol,'https:');
+      assert.equal(opts.credentials,'omit');
+      const body=JSON.parse(opts.body);
+      assert.equal(body.pass,undefined);
+      const {status=200,...reply}=request(body.action);
+      return {ok:status===200,status,json:async()=>reply};
+    } };
+  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, logout()', 'return {enterAccount, nickname, update, menu, record, logout()') +
+    '\n gameProfiles',context);
+}
+test('注册回包丢失先验证原账号，已创建时直接登录，不重复提交', async()=>{
+  const calls=[];
+  const api=accountTest(action=>{
+    calls.push(action);
+    if(action==='register')throw Error('offline');
+    return {name:'新玩家01',history:[]};
+  });
+  const name=api.nickname('  新玩家０１  ');
+  assert.equal(name,'新玩家01');
+  assert.equal((await api.enterAccount({name},true,()=>true,()=>{})).name,name);
+  assert.deepEqual(calls,['register','history']);
+});
+test('临时故障后仅重试一次注册，重名和限流直接提示',async()=>{
+  for(const status of [503,409,429]){
+    const calls=[];
+    const api=accountTest(action=>{
+      calls.push(action);
+      if(calls.length===1)return {status,error:'稍后再试'};
+      if(action==='history')return {status:401,error:'未登录'};
+      return {name:'新账号',recovery:'ok'};
+    });
+    const result=api.enterAccount({name:'新账号'},true,()=>true,()=>{});
+    if(status===503){
+      assert.equal((await result).recovery,'ok');
+      assert.deepEqual(calls,['register','history','register']);
+    }else{
+      await assert.rejects(result,e=>e.status===status);
+      assert.deepEqual(calls,['register']);
+    }
+  }
+});
