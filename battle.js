@@ -7,7 +7,12 @@ const combat =
     ? require('./tactics.js')
     : { tacticalRules, equipment, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
-const siegeTime = 360;
+const siegeTime = 360; // AI 转向推核心，不改变建筑生命。
+const towerBounty = {
+  outer: {gold:300, xp:100}, inner: {gold:450, xp:150},
+  assist: {gold:150, xp:50, window:12},
+};
+const coreGuard = {base:25, step:10, max:55, window:2};
 const spectatorSpeed = 10;
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
@@ -86,6 +91,7 @@ function fighter(id, p, pos, mode) {
     contributors: {},
     objectives: 0,
     siegeDamage: 0,
+    towerTakes: 0,
     total: 0,
     dead: false,
     stock: 0,
@@ -197,7 +203,7 @@ class Battle extends combat.tacticalRules({
   initTeams(openingCarrier) {
     this.round = (this.round || 0) + 1;
     this.roundBase = this.fighters.map((f) => this.performance(f));
-    this.roundMvp = null;
+    this.roundMvp = this.roundSilver = null;
     this.readySeats = [];
     if (this.mode === 'bomb') {
       // 首局从全场等概率抽取持包人，其所在队先攻。换边后只在新攻方抽取。
@@ -238,9 +244,13 @@ class Battle extends combat.tacticalRules({
     } else {
       this.wave = 0;
       this.towers = [];
+      // 命中记录只在模拟端保留，联机仅同步当前减伤和拆塔结果。
+      this.structureHits = new Map();
+      this.towerReward = null;
       this.minions = [];
       for (const team of [0, 1]) {
-        const build = (lane, x, hp, core = false) => {
+        const build = (lane, x, hp, kind) => {
+          const core = kind === 'core';
           const tower = {
             team, lane, x: team ? WORLD - x : x, y: core ? HALF : laneY(this.map, lane),
             hp, max: hp, r: core ? 53 : 41, core, reload: 0,
@@ -251,13 +261,15 @@ class Battle extends combat.tacticalRules({
             const py = laneHeight(this.map, lane, px) + (lane === 0 ? -68 : 68);
             tower.pack = { x: px, y: py, cooldown: 0 };
           }
+          if (core) tower.guard = coreGuard.base;
+          this.structureHits.set(tower, {kind, hits:new Map()});
           this.towers.push(tower);
         };
         for (const lane of lanes) {
-          build(lane, 1400, 670);
-          build(lane, 850, 810);
+          build(lane, 1400, 670, 'outer');
+          build(lane, 850, 810, 'inner');
         }
-        build(null, 145, 1150, true);
+        build(null, 145, 1150, 'core');
       }
     }
   }
@@ -275,6 +287,7 @@ class Battle extends combat.tacticalRules({
       assists: f.assists,
       objectives: f.objectives,
       siegeDamage: f.siegeDamage,
+      towerTakes: f.towerTakes,
       total: f.total,
       deaths: f.deaths || 0,
       level: f.level,
@@ -320,17 +333,25 @@ class Battle extends combat.tacticalRules({
   }
   performance(f) {
     return f.kills * 90 + f.assists * 45 + f.total * 0.32 + f.objectives * 95 +
-      f.siegeDamage * 0.18 - f.deaths * 32;
+      f.siegeDamage * 0.35 + f.towerTakes * 100 - f.deaths * 32;
   }
-  bestPlayer(round = false) {
-    const score = (f) => this.performance(f) - (round ? this.roundBase[f.id] : 0) +
-      (!this.teamGame && f.rank === 1 ? 100 : 0);
-    return this.fighters.reduce((best, f) => score(f) > score(best) ? f : best);
+  bestPlayer(round = false, silver = false) {
+    const winner = round ? this.roundWinner : this.winner;
+    const score = f => this.performance(f) - (round ? this.roundBase[f.id] : 0);
+    let best = null;
+    for (const f of this.fighters) {
+      const won = this.teamGame ? f.team === winner : f.rank === 1;
+      if (won === silver) continue;
+      if (!best || score(f) > score(best)) best = f;
+    }
+    return best;
   }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
+    this.roundWinner = team;
     this.roundMvp = this.bestPlayer(true).id;
+    this.roundSilver = this.bestPlayer(true, true).id;
     if (this.mode === 'bomb') for (const f of this.fighters) this.reward(f, f.team === team ? 480 : 360, 115);
     this.reason = reason;
     const won = this.score[team] >= bombRules.wins && this.score[team] - this.score[1 - team] >= 2;
@@ -339,7 +360,6 @@ class Battle extends combat.tacticalRules({
       this.rank = team === this.me.team ? 1 : 2;
     } else {
       this.pauseRound = 3.2;
-      this.roundWinner = team;
     }
   }
   bombAction(f) {
@@ -427,6 +447,36 @@ class Battle extends combat.tacticalRules({
     const foe = closest(f, this.targets(f), 520);
     return foe || closest(f, this.units(f)) || closest(f, this.targets(f)) || CENTER;
   }
+  refreshGuard(core) {
+    const {hits} = this.structureHits.get(core);
+    for (const [id, at] of hits) if (this.time - at >= coreGuard.window) hits.delete(id);
+    core.guard = Math.min(coreGuard.max, coreGuard.base + Math.max(0, hits.size - 1) * coreGuard.step);
+  }
+  rewardTower(tower) {
+    const {kind, hits} = this.structureHits.get(tower);
+    const team = 1 - tower.team, helpers = [];
+    for (const f of this.fighters) {
+      if (f.team !== team) continue;
+      const assist = hits.has(f.id) && this.time - hits.get(f.id) <= towerBounty.assist.window;
+      if (assist) {
+        helpers.push(f.id);
+        f.towerTakes++;
+      }
+      this.reward(f, towerBounty[kind].gold + (assist ? towerBounty.assist.gold : 0),
+        towerBounty[kind].xp + (assist ? towerBounty.assist.xp : 0));
+    }
+    this.towerReward = {team, kind, helpers, until:this.time + 2.6};
+    this.structureHits.delete(tower);
+  }
+  towerNotice() {
+    const r = this.towerReward;
+    if (!r || this.time >= r.until) return '';
+    const name = r.kind === 'inner' ? '内塔' : '外塔';
+    if (r.team !== this.me.team) return '我方' + name + '被摧毁';
+    const bonus = r.helpers.includes(this.me.id) ? towerBounty.assist : {gold:0,xp:0};
+    const base = towerBounty[r.kind];
+    return '拆' + name + ' +' + (base.gold + bonus.gold) + '金币 +' + (base.xp + bonus.xp) + '经验';
+  }
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
     if (!u.minion && !u.neutral && this.locked(u)) return;
@@ -442,8 +492,15 @@ class Battle extends combat.tacticalRules({
       const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
       amount *= covered ? 0.88 : 0.18;
     }
+    if (!u.minion && !u.neutral && amount > 0) {
+      if (!source.minion && source.id != null) this.structureHits.get(u).hits.set(source.id, this.time);
+      if (u.core) {
+        this.refreshGuard(u);
+        amount *= 1 - u.guard / 100;
+      }
+    }
     // 狂化的攻击加成也作用于兵线和建筑。
-    amount *= (source.dmg || 1) * (source.fury ? 1.42 : 1);
+    amount *= (source.dmg || 1) * (source.fury ? 1.3 : 1);
     // 只按敌兵、野怪实际失去的血量回血，排除溢出伤害、建筑和兵塔攻击。
     const dealt = Math.min(amount, u.hp);
     u.hp -= dealt;
@@ -454,7 +511,6 @@ class Battle extends combat.tacticalRules({
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
       if (!u.minion && !u.neutral) {
         this.play('kill');
-        this.hint((u.team === this.me.team ? '我方' : '敌方') + (u.core ? '核心' : '防御塔') + '被摧毁');
         if (u.core) this.endRound(source.team, '摧毁核心');
       }
     }
@@ -465,7 +521,7 @@ class Battle extends combat.tacticalRules({
       to: { x: v.x, y: v.y },
     });
     if (v.minion || v.core !== undefined) this.damageUnit(v, amount, u);
-    else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.36 : v.fury ? 0.64 : 1), 0, u);
+    else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.44 : v.fury ? 0.72 : 1), 0, u);
   }
   nearbyPack(f, range) {
     if (this.mode !== 'tower') return null;
@@ -488,20 +544,10 @@ class Battle extends combat.tacticalRules({
     if (ally === this.me) this.play('item');
   }
   tickTower(dt) {
-    if (this.time >= siegeTime) {
-      const fronts = this.towers.filter((u) => u.hp && !this.locked(u)).sort((a, b) => a.hp - b.hp);
-      for (const u of fronts) {
-        if (this.winner != null) return;
-        // 核心至少保留一点生命，需要由选手或兵线完成最后一击。
-        this.damageUnit(u, u.core ? Math.min(dt * 33, Math.max(0, u.hp - 1)) : dt * 33, {
-          team: 1 - u.team,
-          minion: true,
-        });
-      }
-    }
+    if (this.towerReward && this.time >= this.towerReward.until) this.towerReward = null;
     this.wave -= dt;
     if (this.wave <= 0) {
-      this.wave = this.time >= 90 ? 7 : 9;
+      this.wave = this.time >= 90 ? 13 : 16;
       const tier = Math.min(5, Math.floor(Math.max(0, this.time - 65) / 22));
       const hp = 75 + tier * 30;
       for (const team of [0, 1]) {
@@ -526,6 +572,7 @@ class Battle extends combat.tacticalRules({
     }
     for (const u of [...this.towers, ...this.minions]) {
       if (!u.hp) continue;
+      if (u.core && u.guard > coreGuard.base) this.refreshGuard(u);
       if (u.pack) this.tickPack(u, dt);
       u.reload -= dt;
       const range = u.minion ? 144 : 362;
@@ -1011,11 +1058,12 @@ class Battle extends combat.tacticalRules({
   hit(v, f, amount, knock = 0, from = f) {
     if (v.dead || (f && (v.team === f.team || v.ghost > 0))) return false;
 
-    if (v.hp < v.max * 0.35) amount *= 1 - 0.15 * combat.gearPower(v, 18);
+    const armor = (1 - 0.14 * combat.gearPower(v, 1)) *
+      (v.hp < v.max * 0.35 ? 1 - 0.15 * combat.gearPower(v, 18) : 1);
     if (f) {
       amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
-      amount *= v.block ? 0.36 : v.fury ? 0.64 : 1;
-      if (f.fury) amount *= 1.42;
+      const defense = v.block ? 0.44 : v.fury ? 0.72 : 1;
+      if (f.fury) amount *= 1.3;
       if (v.block && distance(v, f) < 160) {
         f.kx += Math.cos(angle(v, f)) * 280;
         f.ky += Math.sin(angle(v, f)) * 280;
@@ -1028,7 +1076,7 @@ class Battle extends combat.tacticalRules({
       }
       if (f.red) amount *= 1.15;
       if (v.hp < v.max * 0.35) amount *= 1 + 0.15 * combat.gearPower(f, 17);
-      if (v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+      amount *= Math.max(0.35, defense * armor);
       if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
       if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
       f.total += Math.min(amount, v.hp);
@@ -1037,7 +1085,7 @@ class Battle extends combat.tacticalRules({
       if (v === this.me || f === this.me || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
-    if (!f && v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+    if (!f) amount *= Math.max(0.35, armor);
     v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
@@ -1189,7 +1237,7 @@ class Battle extends combat.tacticalRules({
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
     f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (1 + 0.2 * combat.gearPower(f, 9));
-    this.shoot(f, a, (f.p === 5 ? 14 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
+    this.shoot(f, a, (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -1244,7 +1292,10 @@ class Battle extends combat.tacticalRules({
     }
     if (released === null) {
       if (!this.spend(f, skill[2] * (f.awake ? 0.65 : 1))) return false;
-      f.cd[i] = skill[3] * f.cooling * (f.awake ? 0.65 : 1) * (f.blue ? 0.8 : 1);
+      const rate = f.cooling * (f.awake ? 0.65 : 1) * (f.blue ? 0.8 : 1);
+      // 限制防御和恢复技能叠满冷却装备后的连续覆盖。
+      const guarded = [13, 16, 18, 31, 32, 37, 38, 48, 50, 61, 62].includes(code);
+      f.cd[i] = skill[3] * Math.max(guarded ? 0.6 : 0, rate);
       if (i === 2) {
         f.windup = { left: combat.windupSeconds, power: p, aim: { x: aim.x, y: aim.y } };
         return true;
@@ -1263,14 +1314,14 @@ class Battle extends combat.tacticalRules({
     }
     switch (code) {
       case 0:
-        this.zone(f, point, 126, 2, 'heavy', 6);
+        this.zone(f, point, 126, 2, 'heavy', 8);
         break;
       case 1:
-        this.blast(f, f, 192, 23, 860, c);
+        this.blast(f, f, 192, 27, 860, c);
         f.boost = 2;
         break;
       case 2:
-        this.zone(f, point, 186, 2.7, 'gravity', 5);
+        this.zone(f, point, 186, 2.7, 'gravity', 7);
         break;
       case 3:
         this.shoot(f, a, 53, 770, 'nova', c);
@@ -1298,7 +1349,7 @@ class Battle extends combat.tacticalRules({
         let prev = f;
         while (t && struck.size < 3) {
           this.effect('lightning', prev, c, 5, 0.27, { to: t });
-          this.hit(t, f, 32 - struck.size * 4);
+          this.hit(t, f, 29 - struck.size * 4);
           struck.add(t);
           prev = t;
           t = closest(
@@ -1328,11 +1379,11 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 168, 4.2, 'thorn', 8);
         break;
       case 12:
-        this.lunge(f, a, 255, 36, c, 230);
+        this.lunge(f, a, 255, 33, c, 230);
         f.ghost = 0.34;
         break;
       case 13:
-        f.boost = f.rapid = 3.4;
+        f.boost = f.rapid = 3;
         f.ghost = 0.28;
         this.ring(f, c, 97);
         break;
@@ -1347,7 +1398,7 @@ class Battle extends combat.tacticalRules({
         this.blast(f, f, 74, 9, 270, c, 105);
         break;
       case 16:
-        f.block = 3.4;
+        f.block = 2.9;
         this.blast(f, f, 129, 17, 460, c);
         break;
       case 17:
@@ -1367,7 +1418,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 176, 3, 'void', 5);
         break;
       case 24:
-        this.shoot(f, a, 39, 800, 'gust', c);
+        this.shoot(f, a, 42, 820, 'gust', c);
         for (const b of this.shots)
           if (b.f.team !== f.team && distance(b, f) < 205) {
             const wind = polar(a, 720);
@@ -1385,7 +1436,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 164, 3.6, 'wind', 9);
         break;
       case 27:
-        this.shoot(f, a, 38, 780, 'frost', c);
+        this.shoot(f, a, 44, 815, 'frost', c);
         break;
       case 28: {
         const o = offset(f, a, clamp(distance(f, point), 102, 284)),
@@ -1421,7 +1472,7 @@ class Battle extends combat.tacticalRules({
         this.ring(f, c, 96);
         break;
       case 32:
-        f.block = 3.4;
+        f.block = 2.9;
         this.blast(f, f, 205, 39, 820, c);
         break;
       case 33: {
@@ -1430,7 +1481,7 @@ class Battle extends combat.tacticalRules({
         this.shoot(
           f,
           angle(f, { x: t.x + (t.vx || 0) * lead, y: t.y + (t.vy || 0) * lead }),
-          37,
+          40,
           980,
           'aim',
           c,
@@ -1450,7 +1501,7 @@ class Battle extends combat.tacticalRules({
         this.ring(f, c, 155);
         break;
       case 36:
-        this.shoot(f, a, 29, 710, 'leech', c);
+        this.shoot(f, a, 33, 740, 'leech', c);
         break;
       case 37:
         f.regenTime = 5;
@@ -1458,7 +1509,7 @@ class Battle extends combat.tacticalRules({
         break;
       case 38:
         f.root = f.slow = f.burn = 0;
-        this.heal(f, 55);
+        this.heal(f, 48);
         this.blast(f, f, 165, 27, 300, c);
         break;
       case 39:
@@ -1519,14 +1570,14 @@ class Battle extends combat.tacticalRules({
           f.x = then.x;
           f.y = then.y;
           this.free(f);
-          this.heal(f, Math.max(0, then.hp - f.hp));
+          this.heal(f, Math.min(f.max * 0.25, Math.max(0, then.hp - f.hp) * 0.65));
         }
         f.ghost = 0.5;
         f.root = 0;
         this.ring(f, c, 75);
         if (code === 50) {
-          f.slow = f.cd[0] = f.cd[1] = 0;
-          this.heal(f, 32);
+          f.slow = 0;
+          for (const k of [0, 1]) f.cd[k] = Math.max(0, f.cd[k] - 2);
           this.blast(f, f, 145, 24, 230, c);
         }
         break;
@@ -1559,7 +1610,7 @@ class Battle extends combat.tacticalRules({
             b.f = f;
             b.color = c;
           }
-        this.blast(f, f, 225, 26, 700, c);
+        this.blast(f, f, 225, 30, 700, c);
         break;
       }
       case 55: {
@@ -1576,11 +1627,11 @@ class Battle extends combat.tacticalRules({
         break;
       }
       case 56:
-        this.zone(f, point, 148, 2.7, 'mind', 8);
+        this.zone(f, point, 148, 2.7, 'mind', 9);
         break;
       case 57: {
         this.effect('line', f, c, 4, 0.39, { to: target });
-        if (this.hit(target, f, 25, -745, f)) target.slow = 0.9;
+        if (this.hit(target, f, 28, -745, f)) target.slow = 0.9;
         break;
       }
       case 58: {
@@ -1595,16 +1646,16 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 176, 3.4, 'web', 8);
         break;
       case 60:
-        this.blast(f, f, 164, 38, 345, c, 80);
+        this.blast(f, f, 164, 35, 345, c, 80);
         break;
       case 61:
-        f.block = 2.85;
+        f.block = 2.5;
         f.boost = 2.7;
         this.ring(f, c, 81);
         break;
       case 62:
-        f.fury = 5.5;
-        f.rapid = 2.1;
+        f.fury = 5;
+        f.rapid = 1.8;
         this.blast(f, f, 180, 18, 240, c);
         break;
       case 53:
@@ -1926,7 +1977,7 @@ class Battle extends combat.tacticalRules({
         f.history.push({ time: this.time, x: f.x, y: f.y, hp: f.hp });
       while (f.history[0] && this.time - f.history[0].time > 3) f.history.shift();
     }
-    if (f.regenTime) this.heal(f, dt * 9);
+    if (f.regenTime) this.heal(f, dt * (this.time - (f.lastHurt ?? -10) < 1.5 ? 6 : 9));
     if (f.rapidAim && !f.reload) {
       const victim = closest(f, this.targets(f), 520);
       if (victim) {
@@ -1953,7 +2004,7 @@ class Battle extends combat.tacticalRules({
       } else f.combo = 0;
     }
     let speed =
-      198 * (f.p === 4 ? 1.16 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+      198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
     if (f.windup) speed *= 0.55;
     if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
     if (f.root || f.stun) speed = 0;

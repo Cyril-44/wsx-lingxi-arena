@@ -228,16 +228,16 @@ const gameProfiles = (() => {
       $('#managePlayers').hidden=!data.manager;
       $('#who').textContent=u.name+(data.manager?' · 管理员':'');
       $('#cloudStats').innerHTML = '<section class="stats"><div><b>' + Number(data.games) + '</b>场次</div><div><b>' +
-        Number(data.wins) + '</b>胜场</div><div><b>' + Number(data.mvp) + '</b>MVP</div></section>';
+        Number(data.wins) + '</b>胜场</div><div><b>' + Number(data.mvp) + '</b>金色 MVP</div><div><b>' + Number(data.silver || 0) + '</b>银色 MVP</div></section>';
       status.textContent = data.games ? '云端已同步 · 仅本人可见' : '还没有比赛记录，完成一场对战后再来看看。';
       for (const r of data.history) {
         const row = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('small');
         const result = r.mode === 'solo' ? '第 ' + r.rank + ' 名' : r.won ? '胜利' : '失利';
-        title.textContent = result + (r.mvp ? ' · MVP' : '') + '　' + modes[r.mode] + ' · ' + arenas[r.arena].name;
+        title.textContent = result + (r.mvp ? ' · 金色 MVP' : r.silver ? ' · 银色 MVP' : '') + '　' + modes[r.mode] + ' · ' + arenas[r.arena].name;
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
         detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.online ? '联机' : '单机');
         row.append(title, document.createTextNode(POWERS[r.power].name + '　' + r.kills + ' 击败 / ' + r.deaths +
-          ' 阵亡 / ' + r.assists + ' 助攻　' + r.damage + ' 伤害'), detail);
+          ' 阵亡 / ' + r.assists + ' 助攻　' + r.damage + ' 伤害' + (r.mode === 'tower' ? ' · 攻城 ' + (r.siege || 0) + ' · 参与拆塔 ' + (r.towers || 0) : '')), detail);
         list.append(row);
       }
       more.hidden = !data.more;
@@ -255,12 +255,12 @@ const gameProfiles = (() => {
       render(page || await call(u,'history'));
     } catch (e) { status.textContent = (u.queue.length ? '有 ' + u.queue.length + ' 场待同步。' : '') + e.message; }
   }
-  function record(won,mvp) {
+  function record(won,mvp,silver) {
     const u=user, m=match, f=m.me;
     if (!u || running === m) return;
     running=m;
     const r={ uuid:hex(random(16)),played:Date.now(),arena:m.map,mode:m.mode,power:f.p,rank:m.rank,
-      online:+m.online,won:+won,mvp:+mvp,kills:f.kills,deaths:f.deaths,assists:f.assists,damage:Math.round(f.total) };
+      online:+m.online,won:+won,mvp:+mvp,silver:+silver,siege:Math.round(f.siegeDamage),towers:f.towerTakes,kills:f.kills,deaths:f.deaths,assists:f.assists,damage:Math.round(f.total) };
     saving = saving.then(async () => {
       u.queue.push(r);
       try {

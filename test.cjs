@@ -116,7 +116,7 @@ test('回溯恢复位置和生命', () => {
   assert.ok(me.x > 1500);
   b.cast(me, 0, target);
   assert.ok(me.x < 1030);
-  assert.equal(me.hp, 180);
+  assert.equal(me.hp, 85);
 });
 test('四档难度各跑完一局，七名 AI 能移动且有唯一名次', () => {
   for (let l = 0; l < 4; l++) {
@@ -448,7 +448,7 @@ test('爆破真人出局会保留引爆结果，快进在本回合结束时停�
   assert.equal(b.round, 2);
   assert.ok(!b.fastForward && !b.me.dead);
 });
-test('推塔在真人复活时退出 10 倍速，决战的持续掉血不能直接摧毁核心', () => {
+test('推塔在真人复活时退出 10 倍速，超时后防御塔和核心均不会自行掉血', () => {
   const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', size: 5 });
   b.hit(b.me, null, 10000);
   advance(b, 30);
@@ -462,8 +462,9 @@ test('推塔在真人复活时退出 10 倍速，决战的持续掉血不能直�
   const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
   outer.hp = inner.hp = 0;
   core.hp = 1.1;
+  const hp = b.towers.map(t => t.hp);
   b.tickTower(0.1);
-  assert.equal(core.hp, 1);
+  assert.deepEqual(b.towers.map(t => t.hp), hp);
   assert.equal(b.winner, null);
 });
 test('吞噬储能已满不再回血，漩涡每次结算只回血一次', () => {
@@ -1220,4 +1221,86 @@ test('推塔联机丢弃拥塞帧后可按各连接基准还原完整快照，�
     }
   }
   assert.ok(total<baseline*0.75);
+});
+test('推塔拆塔奖全队共享，12 秒内参战者得额外奖励，兵线补刀不影响分配', () => {
+  const b = teamBattle('tower',5), lane = 1;
+  const [hero, enemy, helper, , early, , other] = b.fighters;
+  const tower = b.front(1,lane);
+  const attack = (f) => {
+    Object.assign(f,{x:tower.x-100,y:tower.y});
+    b.damageUnit(tower,20,f);
+  };
+  attack(early);
+  b.time=13;
+  attack(hero);attack(helper);attack(hero);
+  helper.dead=true;helper.hp=0;
+  b.damageUnit(tower,10000,{team:0,minion:true});
+  b.damageUnit(tower,10000,hero);
+  for(const f of [hero,helper])assert.deepEqual([f.gold,f.level,f.xp,f.towerTakes],[950,2,50,1]);
+  assert.equal(helper.hp,0);
+  for(const f of [early,other])assert.deepEqual([f.gold,f.level,f.xp,f.towerTakes],[800,2,0,0]);
+  assert.equal(enemy.gold,500);
+  assert.match(b.towerNotice(),/450金币/);
+  const inner=b.front(1,lane);
+  hero.x=inner.x-100;
+  b.damageUnit(inner,10000,hero);
+  assert.deepEqual([hero.gold,hero.level,hero.xp,hero.towerTakes],[1550,4,50,2]);
+  assert.deepEqual([other.gold,other.level,other.xp],[1250,3,50]);
+});
+test('水晶减伤按近两秒实际攻击者去重，最多 55%，小兵不叠层',()=>{
+  const b=teamBattle('tower',5), core=b.core(1);
+  const wave={team:0,minion:true};
+  for(let i=0;i<2;i++) b.damageUnit(b.front(1),10000,wave);
+  b.damageUnit(core,100,wave);
+  assert.equal(core.hp,core.max-75);
+  for(const [n,f] of b.fighters.filter(v=>v.team===0).entries()){
+    Object.assign(f,{x:core.x-100,y:core.y});
+    const hp=core.hp;
+    b.damageUnit(core,100,f);
+    b.damageUnit(core,100,f);
+    assert.equal(core.guard,Math.min(25+n*10,55));
+    assert.ok(Math.abs(hp-core.hp-36*f.dmg*(1-core.guard/100))<1e-6);
+  }
+  b.time=2.01;
+  b.tickTower(0.01);
+  assert.equal(core.guard,25);
+});
+test('三路首波立即出发，后续波次前期隔 16 秒，90 秒后隔 13 秒',()=>{
+  const b=teamBattle('tower');
+  b.tickTower(.01);
+  assert.equal(b.wave,16);
+  b.minions=[];
+  b.tickTower(15.99);
+  assert.equal(b.minions.length,0);
+  b.time=91;
+  b.tickTower(.02);
+  assert.equal(b.wave,13);
+  assert.equal(b.minions.length,12);
+});
+test('金银 MVP 分队评选，攻城伤害与参与拆塔能超过单纯击败',()=>{
+  const b=teamBattle('tower');
+  const [killer,loser,pusher]=b.fighters;
+  killer.kills=3;loser.kills=20;
+  pusher.siegeDamage=520;pusher.towerTakes=1;
+  b.endRound(0,'摧毁核心');
+  assert.equal(b.bestPlayer(),pusher);
+  assert.equal(b.bestPlayer(false,true),loser);
+  const msg=JSON.parse(networkContext().encodeWorld(b,0));
+  assert.deepEqual([msg.mvp,msg.silver,msg.towerTakes[2]],[2,1,1]);
+  const solo=duel().b;
+  solo.me.rank=1;solo.fighters[1].rank=2;solo.fighters[1].kills=12;
+  assert.equal(solo.bestPlayer(),solo.me);
+  assert.equal(solo.bestPlayer(false,true),solo.fighters[1]);
+});
+test('爆破金银 MVP 每轮单算，整场按累计表现重新评选',()=>{
+  const b=teamBattle('bomb');
+  b.fighters[0].kills=8;b.fighters[1].kills=7;
+  b.endRound(0,'歼灭');
+  assert.deepEqual([b.roundMvp,b.roundSilver],[0,1]);
+  b.step(3.3);
+  b.fighters[2].kills=1;b.fighters[3].objectives=2;
+  b.endRound(1,'拆除');
+  assert.deepEqual([b.roundMvp,b.roundSilver],[3,2]);
+  b.winner=1;
+  assert.deepEqual([b.bestPlayer().id,b.bestPlayer(false,true).id],[1,0]);
 });

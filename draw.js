@@ -911,7 +911,7 @@ function drawObjectives(c, b, viewer) {
       }
       label(
         c,
-        (u.core ? '核心' : '防御塔') + (locked ? ' · 护盾' : ''),
+        (u.core ? '水晶' : '防御塔') + (locked ? ' · 护盾' : u.core ? ' · 减伤 ' + (u.guard ?? 0) + '%' : ''),
         x,
         y - r - 28,
         14,
@@ -998,20 +998,14 @@ function teamHints(c, b, w, h, ratio) {
     tip = '生命偏低 · 靠近己方塔后血包';
   } else {
     const target = b.guide(m);
-    tip =
-      target?.core && target.hp <= 1
-        ? '决战 · 进攻击破核心'
-        : b.time >= siegeTime
-          ? '决战 · 双方前线建筑持续掉血'
-          : target?.core
-            ? '摧毁敌方核心'
-            : b.time >= 90
-              ? '强化兵线 · 推进拆塔'
-              : '上中下三路 · 打穿一路攻核心';
+    tip = target?.core ? '护送兵线 · 摧毁敌方水晶'
+      : b.time >= 90 ? '强化兵线 · 推进拆塔' : '上中下三路 · 打穿一路攻核心';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
+  if (b.pauseRound && b.fighters[b.roundSilver])
+    label(c, '败方 MVP · ' + b.fighters[b.roundSilver].name, w / 2, 171, 15, '#d5ddea', 'center', 4);
   if (b.pauseRound && b.fighters[b.roundMvp])
-    label(c, '本局 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
+    label(c, '胜方 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
   if (task && m.action) {
     rect(c, w / 2 - 82, 140, 164, 10, INK);
     rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
@@ -1435,13 +1429,14 @@ class View {
       path(c, [76, 0, 54, -12, 59, 0, 54, 12], LIME, INK, 2);
       c.restore();
     }
-    if (danger || b.noticeTime > 0)
+    const bounty = b.towerNotice();
+    if (danger || bounty || b.noticeTime > 0)
       label(
         c,
-        danger ? '离开风暴！跟随箭头' : b.notice,
+        danger ? '离开风暴！跟随箭头' : bounty || b.notice,
         width / 2,
         b.teamGame ? 174 : small ? 139 : 96,
-        17,
+        bounty && small ? 14 : 17,
         danger ? '#ff9fbb' : LIME,
         'center',
         5,

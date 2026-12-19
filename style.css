@@ -2190,7 +2190,7 @@ nav [data-action='bindings'] {
   #accountBtn { max-width: 5.6em; }
   #mapPick { padding-inline: 4px; }
 }
-#medal {
+#medal section {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -2202,7 +2202,10 @@ nav [data-action='bindings'] {
 #medal b { grid-row: span 2; color: #ffdb78; font: italic 900 26px Arial; }
 #medal span { font-weight: bold; }
 #medal small { color: #fff0c8; }
-.scoreRow { grid-template-columns: 1.3fr 1.2fr .6fr; }
+#medal .silver { background:linear-gradient(112deg,#64748e80,#202539); border-color:#bdcadd; margin-top:6px; }
+#medal .silver b, #medal .silver small { color:#d8e2f1; }
+#cloudStats .stats { display:grid; grid-template-columns: repeat(4, 1fr); }
+.scoreRow { grid-template-columns: 1.3fr 1.2fr 1fr; }
 #guideBtn { margin-left: auto; font: 600 12px/1.6 sans-serif; color: var(--lime); white-space: nowrap; }
 .moveNote { border-top: 1px solid #ffffff20; padding-top: 12px; }
 .moveNote small { float: right; color: #a6dcec; font-size: 12px; }

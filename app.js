@@ -493,7 +493,8 @@ function displayName(p) {
 }
 
 function moves(p) {
-  return POWERS[p].skills.map(([n, , cost, cd], i) =>
+  const type = POWERS[p].type;
+  return '<p><strong>' + type + '</strong>　' + schoolGuide[type] + '</p>' + POWERS[p].skills.map(([n, , cost, cd], i) =>
     '<article class="moveNote"><kbd>' + keyLabel('qer'[i]) + '</kbd> <strong>' + n +
     '</strong><small>' + cost + ' 体力 · 冷却 ' + cd + ' 秒</small><p>' + skillNotes[p][i] + '</p></article>').join('');
 }
@@ -533,7 +534,7 @@ function help() {
     button('back', icon('cross'), 'close') +
       '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
-      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
+      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
       '<div class="help-grid">' +
       [
         [keyGroup('wasd'), '移动'],
@@ -761,14 +762,24 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
-  const star = match.fighters[match.mvpId] || match.bestPlayer();
-  gameProfiles.record(won, star.id === f.id);
-  const medal = '<section id="medal"><b>MVP</b><span></span><small></small></section>';
+  const gold = match.fighters[match.mvpId] || match.bestPlayer();
+  const silver = match.fighters[match.silverId] || match.bestPlayer(false, true);
+  gameProfiles.record(won, gold === f, silver === f);
+  const medal = '<div id="medal"></div>';
   function showMedal() {
-    $('#medal span').textContent = star.name + (star === f ? ' · 你' : '');
-    $('#medal small').textContent = star.kills + ' 击败 · ' + star.assists + ' 助攻 · ' +
-      Math.round(star.total) + ' 伤害' + (star.siegeDamage ? ' · 拆塔 ' + Math.round(star.siegeDamage) : '') +
-      (star.objectives ? ' · 目标分 ' + star.objectives : '');
+    for (const star of [gold, silver]) {
+      if (!star) continue;
+      const first = star === gold;
+      const card = document.createElement('section');
+      card.className = first ? 'gold' : 'silver';
+      card.innerHTML = '<b>MVP</b><span></span><small></small>';
+      card.querySelector('span').textContent = (match.teamGame ? (first ? '胜方' : '败方') : (first ? '冠军' : '银牌')) +
+        ' · ' + star.name + (star === f ? ' · 你' : '');
+      card.querySelector('small').textContent = star.kills + ' 击败 · ' + star.assists + ' 助攻 · ' +
+        Math.round(star.total) + ' 伤害' + (match.mode === 'tower' ? ' · 攻城 ' + Math.round(star.siegeDamage) +
+        ' · 参与拆塔 ' + star.towerTakes : '') + (star.objectives ? ' · 目标分 ' + star.objectives : '');
+      $('#medal').append(card);
+    }
   }
   beep(won ? 'win' : 'lose');
   if (match.teamGame || match.online) {
@@ -790,7 +801,7 @@ function finish() {
             : '个人乱斗';
     const order = m.fighters
       .slice()
-      .sort((a, b) => (m.teamGame ? a.team - b.team || b.kills - a.kills : a.rank - b.rank));
+      .sort((a, b) => (m.teamGame ? a.team - b.team || m.performance(b) - m.performance(a) : a.rank - b.rank));
     const rows = order
       .map(
         (v) =>
@@ -801,7 +812,7 @@ function finish() {
           ' / ' +
           v.deaths + ' / ' + v.assists +
           '</span><span>' +
-          Math.round(v.total) +
+          Math.round(v.total) + (m.mode === 'tower' ? ' / ' + Math.round(v.siegeDamage) : '') +
           '</span></div>',
       )
       .join('');
@@ -811,14 +822,14 @@ function finish() {
       result,
       medal + '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
-        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>伤害</span></div>' +
+        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' + (m.mode === 'tower' ? '英雄 / 攻城' : '伤害') + '</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
         button('home', '返回大厅', online ? 'primary' : 'secondary'),
     );
     showMedal();
     $('#summary').textContent = summary + (m.mode === 'bomb' && m.fighters[m.roundMvp]
-      ? ' · 末局 MVP ' + m.fighters[m.roundMvp].name : '');
+      ? ' · 末局金牌 ' + m.fighters[m.roundMvp].name + (m.fighters[m.roundSilver] ? ' · 银牌 ' + m.fighters[m.roundSilver].name : '') : '');
     document
       .querySelectorAll('.scoreRow b')
       .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + order[i].name));

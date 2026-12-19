@@ -923,7 +923,7 @@ const fighterFields =
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound fastForward roundWinner roundMvp reason attacking bomb winner delivery wave camps clouds grenades'.split(
+  'time radius score timer round pauseRound fastForward roundWinner roundMvp roundSilver reason attacking bomb winner delivery wave camps clouds grenades towerReward'.split(
     ' ',
   );
 function encodeWorld(b, clock) {
@@ -966,7 +966,9 @@ function encodeWorld(b, clock) {
       news: b.news,
       towers: b.towers,
       minions: b.minions,
-      mvp: b.rank ? b.bestPlayer().id : null,
+      mvp: b.rank ? b.bestPlayer()?.id : null,
+      silver: b.rank ? b.bestPlayer(false, true)?.id : null,
+      towerTakes: b.rank && b.mode === 'tower' ? b.fighters.map(f => f.towerTakes) : undefined,
       result: b.rank ? b.fighters.map((f) => (b.teamGame ? (b.winner === f.team ? 1 : 2) : f.rank)) : null,
     },
     (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v),
@@ -1092,6 +1094,10 @@ function readWorld(m) {
     )
       throw Error();
     b.mvpId = m.mvp;
+    b.silverId = m.silver;
+    if (Array.isArray(m.towerTakes)) b.fighters.forEach((f,i) => {
+      if (Number.isInteger(m.towerTakes[i]) && m.towerTakes[i] >= 0 && m.towerTakes[i] <= 6) f.towerTakes = m.towerTakes[i];
+    });
     b.rank = m.result[room.slot];
     for (const f of b.fighters) f.rank = m.result[f.id];
   }

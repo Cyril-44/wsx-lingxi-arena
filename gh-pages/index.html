@@ -2197,7 +2197,7 @@ nav [data-action='bindings'] {
   #accountBtn { max-width: 5.6em; }
   #mapPick { padding-inline: 4px; }
 }
-#medal {
+#medal section {
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -2209,7 +2209,10 @@ nav [data-action='bindings'] {
 #medal b { grid-row: span 2; color: #ffdb78; font: italic 900 26px Arial; }
 #medal span { font-weight: bold; }
 #medal small { color: #fff0c8; }
-.scoreRow { grid-template-columns: 1.3fr 1.2fr .6fr; }
+#medal .silver { background:linear-gradient(112deg,#64748e80,#202539); border-color:#bdcadd; margin-top:6px; }
+#medal .silver b, #medal .silver small { color:#d8e2f1; }
+#cloudStats .stats { display:grid; grid-template-columns: repeat(4, 1fr); }
+.scoreRow { grid-template-columns: 1.3fr 1.2fr 1fr; }
 #guideBtn { margin-left: auto; font: 600 12px/1.6 sans-serif; color: var(--lime); white-space: nowrap; }
 .moveNote { border-top: 1px solid #ffffff20; padding-top: 12px; }
 .moveNote small { float: right; color: #a6dcec; font-size: 12px; }
@@ -2553,7 +2556,7 @@ const POWERS = [
     color: '#bd90ff',
     type: '召唤系',
     skills: [
-      ['重压', '范围减速伤害', 22, 4],
+      ['重压', '范围减速伤害', 20, 3.6],
       ['失重', '弹开周围敌人', 24, 6],
       ['引力核心', '牵引敌人与弹道', 40, 12],
     ],
@@ -2593,19 +2596,19 @@ const POWERS = [
   },
   {
     name: '速度',
-    health: { solo: 190, bomb: 205, tower: 205 },
+    health: { solo: 185, bomb: 190, tower: 190 },
     title: '速度强化',
     color: '#56dcff',
     type: '强化系',
     skills: [
-      ['瞬袭', '穿过敌人造成伤害', 16, 2.6],
+      ['瞬袭', '穿过敌人造成伤害', 16, 2.9],
       ['超频', '提升移速与射速', 24, 8],
       ['残影连斩', '追击附近的敌人', 38, 12],
     ],
   },
   {
     name: '力量',
-    health: { solo: 210, tower: 210 },
+    health: { solo: 190, tower: 195 },
     title: '力量强化',
     color: '#ffa351',
     type: '强化系',
@@ -2632,8 +2635,8 @@ const POWERS = [
     color: '#77a4ff',
     type: '异想系',
     skills: [
-      ['复刻', '施放目标的 Q', 20, 4.2],
-      ['镜像', '施放目标的 E', 24, 7],
+      ['复刻', '施放目标的 Q', 18, 3.7],
+      ['镜像', '施放目标的 E', 22, 6.5],
       ['万象', '施放目标的 R', 40, 13],
     ],
   },
@@ -2731,7 +2734,7 @@ const POWERS = [
     color: '#6ef1ba',
     type: '异想系',
     skills: [
-      ['回溯', '返回三秒前', 21, 5],
+      ['回溯', '返回三秒前', 23, 6],
       ['凝滞', '短暂停住敌人', 25, 7],
       ['重启', '恢复状态与冷却', 44, 14],
     ],
@@ -2751,7 +2754,7 @@ const POWERS = [
     name: '念力',
     title: '心灵引擎',
     color: '#fa96c5',
-    type: '牵引',
+    type: '异想系',
     skills: [
       ['念动', '击退飞行物', 18, 3],
       ['借力', '吸回最近的补给', 20, 6],
@@ -2762,19 +2765,19 @@ const POWERS = [
     name: '丝线',
     title: '千丝万缕',
     color: '#63e6b4',
-    type: '牵制',
+    type: '召唤系',
     skills: [
-      ['牵丝', '拉近对手', 19, 3.8],
+      ['牵丝', '拉近对手', 18, 3.5],
       ['飞索', '借力位移', 20, 5.5],
       ['天罗', '布网缠住敌人', 38, 11],
     ],
   },
   {
     name: '增幅',
-    health: { solo: 205, bomb: 165, tower: 220 },
+    health: { solo: 185, bomb: 170, tower: 190 },
     title: '魔高万丈',
     color: '#ff736a',
-    type: '压制',
+    type: '强化系',
     skills: [
       ['撼地', '近身震击', 16, 3],
       ['蓄势', '格挡并加速', 22, 7],
@@ -2782,29 +2785,36 @@ const POWERS = [
     ],
   },
 ];
+// 所有角色和复制技能共用这一份基础冷却，界面与模拟精确到十分之一秒。
+for (const power of POWERS) for (const skill of power.skills) skill[3] = Math.round(skill[3] * 11.5) / 10;
+const schoolGuide = {
+  召唤系: '控场封路 · 把技能放在敌人前方或狭窄入口，逼对手绕行。',
+  强化系: '把握强势期 · 开启自身强化后再交战，效果结束前留好退路。',
+  异想系: '反制与变招 · 观察对手的位置和出招时机，再用能力改变局势。',
+};
 // p 对应 POWERS 中的能力序号，alias 为空时显示能力名。
 const skillNotes = [
   ["在落点布下半径 126 的重压场，持续 2 秒，反复造成伤害与减速。", "震开半径 192 内的敌人，并加速 2 秒。可打断近身读条。", "制造半径 186 的引力场，持续 2.7 秒。把敌人拉向中心并扭转弹道。"],
   ["撞击时在半径 86 内爆炸，留下 1.5 秒火区。瞄准敌人身边的墙也可引爆。", "向前突进 206，沿途留下持续 2 秒的火径，切断追兵路线。", "在半径 159 的区域燃烧 4 秒。能点燃荆棘和龙卷风，适合封锁入口。"],
   ["瞄准附近敌人，闪电最多传导 3 人，每次跳跃距离 218。找不到目标时发射电弹。", "向瞄准方向移动最多 220，在终点震开半径 107 内的敌人。", "在半径 150 内连续落雷 3.3 秒，命中短暂麻痹，可中断拆除。"],
   ["射出种子，命中英雄后禁锢 1.25 秒。先定身再铺荆棘。", "立即回复 38 生命并加速 2.5 秒，适合脱离火力线。", "在落点生长半径 168 的荆棘，持续 4.2 秒并反复减速。遇火会爆开。"],
-  ["沿直线突进 255 并击退路径上的敌人，短暂无敌。", "同时提高移动与普攻速度 3.4 秒，开启瞬间短暂无敌。", "最多连续斩击 5 次，自动追击 300 范围内的敌人，还能波及邻近目标。"],
-  ["向前冲拳 155，把敌人击退并破坏终点附近掩体。", "格挡 3.4 秒并震开半径 129 内的敌人，适合顶住集火。", "震击周围半径 233 的区域，大幅击退敌人，对掩体破坏力强。"],
+  ["沿直线突进 255 并击退路径上的敌人，短暂无敌。", "同时提高移动与普攻速度 3 秒，开启瞬间短暂无敌。", "最多连续斩击 5 次，自动追击 300 范围内的敌人，还能波及邻近目标。"],
+  ["向前冲拳 155，把敌人击退并破坏终点附近掩体。", "格挡 2.9 秒并震开半径 129 内的敌人，适合顶住集火。", "震击周围半径 233 的区域，大幅击退敌人，对掩体破坏力强。"],
   ["开启 1.95 秒吸收，吞下靠近的敌方弹道。最多储存 6 发。", "扇形发射 3 发基础弹，再将储存的弹药一次放出。贴近能提高命中率。", "维持半径 176 的漩涡 3 秒，吞噬进入的敌弹，每次伤害结算最多回血一次。"],
   ["瞄准 600 范围内可见敌人，复制目标第一技能，用自己的体力和冷却结算。", "借用目标第二技能。对手有位移时可借此撤退，命中复制系则使用失重。", "复制目标大招，蓄力时锁定能力类型。优先借用能压制狭窄路口的技能。"],
   ["发出风刃，命中会击退并打断。周围 205 内的敌方弹道也会被吹偏。", "获得 3 秒加速和 0.58 秒无敌，可穿过危险区域。", "制造持续 3.6 秒的龙卷风，与火区接触会强化为火龙卷。"],
   ["命中敌人后使其短暂眩晕并减速 1.15 秒，适合先手打断。", "在前方放置一道可破坏的冰墙，持续 5 秒。空间不足时改为震退并格挡。", "在半径 154 内降温 4 秒，间歇冻结敌人。速度系能借冰面加速。"],
-  ["向前冲撞 170，击退路径上的敌人并短暂格挡。", "持续 1.8 秒反射近身的敌方弹道，将其送回射手方向。", "格挡 3.4 秒，同时将周围半径 205 内的敌人震开，适合守点。"],
+  ["向前冲撞 170，击退路径上的敌人并短暂格挡。", "持续 1.8 秒反射近身的敌方弹道，将其送回射手方向。", "格挡 2.9 秒，同时将周围半径 205 内的敌人震开，适合守点。"],
   ["根据目标速度预判落点，发出高速狙击弹。注意掩体仍能挡住弹道。", "开启 6 秒侦察，短暂无敌并加速 2 秒，可识别隐身与草丛伏击。", "自动射击 520 内最近的可见敌人，持续 4 秒。受强控会中断。"],
-  ["命中英雄时恢复 13 生命，利用中距离对射保持血线。", "持续 5 秒每秒恢复 9 生命，适合转点途中使用。", "解除禁锢、减速和灼烧，回复 55 生命并震开附近敌人。"],
+  ["命中英雄时恢复 13 生命，利用中距离对射保持血线。", "持续 5 秒，每秒恢复 9 生命。受伤后 1.5 秒内每秒只恢复 6 点。", "解除禁锢、减速和灼烧，回复 48 生命并震开附近敌人。"],
   ["向正前方散射 5 发弹丸，近距离命中多发时伤害更高。", "部署持续 5 秒的炮台，自动攻击 320 范围内最近的可见敌人。", "震击周围敌人并向 24 个方向发射碎片，适合被包围时破局。"],
   ["与准星附近的可见敌人互换位置，造成伤害和 1 秒减速。", "与 700 内靠近准星的补给换位，短暂无敌。预留补给可作撤离点。", "把目标周围 225 内的敌人搬到落点附近，短暂禁锢并引发爆炸。"],
   ["向前突袭 188，命中路径上的敌人，之后隐身 1 秒。", "同时隐身和加速 2.8 秒，近身或被侦察仍会暴露。", "在目标区域制造持续 3.6 秒的伤害区，自身隐身 2 秒。"],
-  ["回到最多 3 秒前的位置，补回期间损失的生命，解除禁锢并短暂无敌。", "冲击落点附近的敌人，造成 0.86 秒基础眩晕，能打断连续动作。", "回溯并额外恢复 32 生命，清除减速，重置前两个技能后震开敌人。"],
+  ["回到最多 3 秒前的位置，补回期间所失生命的 65%，最多回复最大生命的 25%，解除禁锢并短暂无敌。", "冲击落点附近的敌人，造成 0.86 秒基础眩晕，能打断连续动作。", "按回溯规则返回并回血，清除减速，前两招剩余冷却各减少 2 秒，震开敌人。"],
   ["锁住可见目标的影子，定身 0.75 秒，方便队友集火。", "闪现到敌人背后 45 的位置发动攻击，并获得短暂无敌。", "布下半径 158 的影牢，持续 3 秒，反复禁锢留在其中的敌人。"],
   ["把半径 225 内的敌弹转向准星，并震退靠近自己的敌人。", "将 370 内最近的一份补给拉到脚下，附近没有补给则直接回复 16 生命。", "在半径 148 内悬停敌弹 2.7 秒，间歇打断区域内的敌人。"],
   ["用丝线命中可见目标，将其拉向自己，并减速 0.9 秒。", "向落点飞跃最多 242，沿途造成伤害，随后短暂无敌并加速。", "在半径 176 内布网 3.4 秒，持续伤害并反复禁锢，封住撤退路线。"],
-  ["震击半径 164 的区域，击退敌人并破坏近处掩体。", "同时获得 2.85 秒格挡和 2.7 秒加速，适合接近远程敌人。", "强化攻防 5.5 秒，前 2.1 秒获得急速普攻，开启时震击附近敌人。"],
+  ["震击半径 164 的区域，击退敌人并破坏近处掩体。", "同时获得 2.5 秒格挡和 2.7 秒加速，适合接近远程敌人。", "强化攻防 5 秒，伤害提高 30%，受伤降低 28%，前 1.8 秒获得急速普攻，开启时震击附近敌人。"],
 ];
 const CAST = [
   {
@@ -3576,7 +3586,7 @@ function tacticalRules({
         for (const a of this.fighters)
           if (a !== f && !a.dead && a.team === f.team && distance(a, u) < 460) this.reward(a, 12, 8);
       } else if (!u.core) {
-        for (const a of this.fighters) if (a.team === f.team) this.reward(a, 95, 32);
+        this.rewardTower(u);
       }
     }
   };
@@ -3593,7 +3603,12 @@ const combat =
     ? require('./tactics.js')
     : { tacticalRules, equipment, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
-const siegeTime = 360;
+const siegeTime = 360; // AI 转向推核心，不改变建筑生命。
+const towerBounty = {
+  outer: {gold:300, xp:100}, inner: {gold:450, xp:150},
+  assist: {gold:150, xp:50, window:12},
+};
+const coreGuard = {base:25, step:10, max:55, window:2};
 const spectatorSpeed = 10;
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
@@ -3672,6 +3687,7 @@ function fighter(id, p, pos, mode) {
     contributors: {},
     objectives: 0,
     siegeDamage: 0,
+    towerTakes: 0,
     total: 0,
     dead: false,
     stock: 0,
@@ -3783,7 +3799,7 @@ class Battle extends combat.tacticalRules({
   initTeams(openingCarrier) {
     this.round = (this.round || 0) + 1;
     this.roundBase = this.fighters.map((f) => this.performance(f));
-    this.roundMvp = null;
+    this.roundMvp = this.roundSilver = null;
     this.readySeats = [];
     if (this.mode === 'bomb') {
       // 首局从全场等概率抽取持包人，其所在队先攻。换边后只在新攻方抽取。
@@ -3824,9 +3840,13 @@ class Battle extends combat.tacticalRules({
     } else {
       this.wave = 0;
       this.towers = [];
+      // 命中记录只在模拟端保留，联机仅同步当前减伤和拆塔结果。
+      this.structureHits = new Map();
+      this.towerReward = null;
       this.minions = [];
       for (const team of [0, 1]) {
-        const build = (lane, x, hp, core = false) => {
+        const build = (lane, x, hp, kind) => {
+          const core = kind === 'core';
           const tower = {
             team, lane, x: team ? WORLD - x : x, y: core ? HALF : laneY(this.map, lane),
             hp, max: hp, r: core ? 53 : 41, core, reload: 0,
@@ -3837,13 +3857,15 @@ class Battle extends combat.tacticalRules({
             const py = laneHeight(this.map, lane, px) + (lane === 0 ? -68 : 68);
             tower.pack = { x: px, y: py, cooldown: 0 };
           }
+          if (core) tower.guard = coreGuard.base;
+          this.structureHits.set(tower, {kind, hits:new Map()});
           this.towers.push(tower);
         };
         for (const lane of lanes) {
-          build(lane, 1400, 670);
-          build(lane, 850, 810);
+          build(lane, 1400, 670, 'outer');
+          build(lane, 850, 810, 'inner');
         }
-        build(null, 145, 1150, true);
+        build(null, 145, 1150, 'core');
       }
     }
   }
@@ -3861,6 +3883,7 @@ class Battle extends combat.tacticalRules({
       assists: f.assists,
       objectives: f.objectives,
       siegeDamage: f.siegeDamage,
+      towerTakes: f.towerTakes,
       total: f.total,
       deaths: f.deaths || 0,
       level: f.level,
@@ -3906,17 +3929,25 @@ class Battle extends combat.tacticalRules({
   }
   performance(f) {
     return f.kills * 90 + f.assists * 45 + f.total * 0.32 + f.objectives * 95 +
-      f.siegeDamage * 0.18 - f.deaths * 32;
+      f.siegeDamage * 0.35 + f.towerTakes * 100 - f.deaths * 32;
   }
-  bestPlayer(round = false) {
-    const score = (f) => this.performance(f) - (round ? this.roundBase[f.id] : 0) +
-      (!this.teamGame && f.rank === 1 ? 100 : 0);
-    return this.fighters.reduce((best, f) => score(f) > score(best) ? f : best);
+  bestPlayer(round = false, silver = false) {
+    const winner = round ? this.roundWinner : this.winner;
+    const score = f => this.performance(f) - (round ? this.roundBase[f.id] : 0);
+    let best = null;
+    for (const f of this.fighters) {
+      const won = this.teamGame ? f.team === winner : f.rank === 1;
+      if (won === silver) continue;
+      if (!best || score(f) > score(best)) best = f;
+    }
+    return best;
   }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
+    this.roundWinner = team;
     this.roundMvp = this.bestPlayer(true).id;
+    this.roundSilver = this.bestPlayer(true, true).id;
     if (this.mode === 'bomb') for (const f of this.fighters) this.reward(f, f.team === team ? 480 : 360, 115);
     this.reason = reason;
     const won = this.score[team] >= bombRules.wins && this.score[team] - this.score[1 - team] >= 2;
@@ -3925,7 +3956,6 @@ class Battle extends combat.tacticalRules({
       this.rank = team === this.me.team ? 1 : 2;
     } else {
       this.pauseRound = 3.2;
-      this.roundWinner = team;
     }
   }
   bombAction(f) {
@@ -4013,6 +4043,36 @@ class Battle extends combat.tacticalRules({
     const foe = closest(f, this.targets(f), 520);
     return foe || closest(f, this.units(f)) || closest(f, this.targets(f)) || CENTER;
   }
+  refreshGuard(core) {
+    const {hits} = this.structureHits.get(core);
+    for (const [id, at] of hits) if (this.time - at >= coreGuard.window) hits.delete(id);
+    core.guard = Math.min(coreGuard.max, coreGuard.base + Math.max(0, hits.size - 1) * coreGuard.step);
+  }
+  rewardTower(tower) {
+    const {kind, hits} = this.structureHits.get(tower);
+    const team = 1 - tower.team, helpers = [];
+    for (const f of this.fighters) {
+      if (f.team !== team) continue;
+      const assist = hits.has(f.id) && this.time - hits.get(f.id) <= towerBounty.assist.window;
+      if (assist) {
+        helpers.push(f.id);
+        f.towerTakes++;
+      }
+      this.reward(f, towerBounty[kind].gold + (assist ? towerBounty.assist.gold : 0),
+        towerBounty[kind].xp + (assist ? towerBounty.assist.xp : 0));
+    }
+    this.towerReward = {team, kind, helpers, until:this.time + 2.6};
+    this.structureHits.delete(tower);
+  }
+  towerNotice() {
+    const r = this.towerReward;
+    if (!r || this.time >= r.until) return '';
+    const name = r.kind === 'inner' ? '内塔' : '外塔';
+    if (r.team !== this.me.team) return '我方' + name + '被摧毁';
+    const bonus = r.helpers.includes(this.me.id) ? towerBounty.assist : {gold:0,xp:0};
+    const base = towerBounty[r.kind];
+    return '拆' + name + ' +' + (base.gold + bonus.gold) + '金币 +' + (base.xp + bonus.xp) + '经验';
+  }
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
     if (!u.minion && !u.neutral && this.locked(u)) return;
@@ -4028,8 +4088,15 @@ class Battle extends combat.tacticalRules({
       const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
       amount *= covered ? 0.88 : 0.18;
     }
+    if (!u.minion && !u.neutral && amount > 0) {
+      if (!source.minion && source.id != null) this.structureHits.get(u).hits.set(source.id, this.time);
+      if (u.core) {
+        this.refreshGuard(u);
+        amount *= 1 - u.guard / 100;
+      }
+    }
     // 狂化的攻击加成也作用于兵线和建筑。
-    amount *= (source.dmg || 1) * (source.fury ? 1.42 : 1);
+    amount *= (source.dmg || 1) * (source.fury ? 1.3 : 1);
     // 只按敌兵、野怪实际失去的血量回血，排除溢出伤害、建筑和兵塔攻击。
     const dealt = Math.min(amount, u.hp);
     u.hp -= dealt;
@@ -4040,7 +4107,6 @@ class Battle extends combat.tacticalRules({
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
       if (!u.minion && !u.neutral) {
         this.play('kill');
-        this.hint((u.team === this.me.team ? '我方' : '敌方') + (u.core ? '核心' : '防御塔') + '被摧毁');
         if (u.core) this.endRound(source.team, '摧毁核心');
       }
     }
@@ -4051,7 +4117,7 @@ class Battle extends combat.tacticalRules({
       to: { x: v.x, y: v.y },
     });
     if (v.minion || v.core !== undefined) this.damageUnit(v, amount, u);
-    else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.36 : v.fury ? 0.64 : 1), 0, u);
+    else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.44 : v.fury ? 0.72 : 1), 0, u);
   }
   nearbyPack(f, range) {
     if (this.mode !== 'tower') return null;
@@ -4074,20 +4140,10 @@ class Battle extends combat.tacticalRules({
     if (ally === this.me) this.play('item');
   }
   tickTower(dt) {
-    if (this.time >= siegeTime) {
-      const fronts = this.towers.filter((u) => u.hp && !this.locked(u)).sort((a, b) => a.hp - b.hp);
-      for (const u of fronts) {
-        if (this.winner != null) return;
-        // 核心至少保留一点生命，需要由选手或兵线完成最后一击。
-        this.damageUnit(u, u.core ? Math.min(dt * 33, Math.max(0, u.hp - 1)) : dt * 33, {
-          team: 1 - u.team,
-          minion: true,
-        });
-      }
-    }
+    if (this.towerReward && this.time >= this.towerReward.until) this.towerReward = null;
     this.wave -= dt;
     if (this.wave <= 0) {
-      this.wave = this.time >= 90 ? 7 : 9;
+      this.wave = this.time >= 90 ? 13 : 16;
       const tier = Math.min(5, Math.floor(Math.max(0, this.time - 65) / 22));
       const hp = 75 + tier * 30;
       for (const team of [0, 1]) {
@@ -4112,6 +4168,7 @@ class Battle extends combat.tacticalRules({
     }
     for (const u of [...this.towers, ...this.minions]) {
       if (!u.hp) continue;
+      if (u.core && u.guard > coreGuard.base) this.refreshGuard(u);
       if (u.pack) this.tickPack(u, dt);
       u.reload -= dt;
       const range = u.minion ? 144 : 362;
@@ -4597,11 +4654,12 @@ class Battle extends combat.tacticalRules({
   hit(v, f, amount, knock = 0, from = f) {
     if (v.dead || (f && (v.team === f.team || v.ghost > 0))) return false;
 
-    if (v.hp < v.max * 0.35) amount *= 1 - 0.15 * combat.gearPower(v, 18);
+    const armor = (1 - 0.14 * combat.gearPower(v, 1)) *
+      (v.hp < v.max * 0.35 ? 1 - 0.15 * combat.gearPower(v, 18) : 1);
     if (f) {
       amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
-      amount *= v.block ? 0.36 : v.fury ? 0.64 : 1;
-      if (f.fury) amount *= 1.42;
+      const defense = v.block ? 0.44 : v.fury ? 0.72 : 1;
+      if (f.fury) amount *= 1.3;
       if (v.block && distance(v, f) < 160) {
         f.kx += Math.cos(angle(v, f)) * 280;
         f.ky += Math.sin(angle(v, f)) * 280;
@@ -4614,7 +4672,7 @@ class Battle extends combat.tacticalRules({
       }
       if (f.red) amount *= 1.15;
       if (v.hp < v.max * 0.35) amount *= 1 + 0.15 * combat.gearPower(f, 17);
-      if (v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+      amount *= Math.max(0.35, defense * armor);
       if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
       if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
       f.total += Math.min(amount, v.hp);
@@ -4623,7 +4681,7 @@ class Battle extends combat.tacticalRules({
       if (v === this.me || f === this.me || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
-    if (!f && v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+    if (!f) amount *= Math.max(0.35, armor);
     v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
@@ -4775,7 +4833,7 @@ class Battle extends combat.tacticalRules({
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
     f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (1 + 0.2 * combat.gearPower(f, 9));
-    this.shoot(f, a, (f.p === 5 ? 14 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
+    this.shoot(f, a, (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -4830,7 +4888,10 @@ class Battle extends combat.tacticalRules({
     }
     if (released === null) {
       if (!this.spend(f, skill[2] * (f.awake ? 0.65 : 1))) return false;
-      f.cd[i] = skill[3] * f.cooling * (f.awake ? 0.65 : 1) * (f.blue ? 0.8 : 1);
+      const rate = f.cooling * (f.awake ? 0.65 : 1) * (f.blue ? 0.8 : 1);
+      // 限制防御和恢复技能叠满冷却装备后的连续覆盖。
+      const guarded = [13, 16, 18, 31, 32, 37, 38, 48, 50, 61, 62].includes(code);
+      f.cd[i] = skill[3] * Math.max(guarded ? 0.6 : 0, rate);
       if (i === 2) {
         f.windup = { left: combat.windupSeconds, power: p, aim: { x: aim.x, y: aim.y } };
         return true;
@@ -4849,14 +4910,14 @@ class Battle extends combat.tacticalRules({
     }
     switch (code) {
       case 0:
-        this.zone(f, point, 126, 2, 'heavy', 6);
+        this.zone(f, point, 126, 2, 'heavy', 8);
         break;
       case 1:
-        this.blast(f, f, 192, 23, 860, c);
+        this.blast(f, f, 192, 27, 860, c);
         f.boost = 2;
         break;
       case 2:
-        this.zone(f, point, 186, 2.7, 'gravity', 5);
+        this.zone(f, point, 186, 2.7, 'gravity', 7);
         break;
       case 3:
         this.shoot(f, a, 53, 770, 'nova', c);
@@ -4884,7 +4945,7 @@ class Battle extends combat.tacticalRules({
         let prev = f;
         while (t && struck.size < 3) {
           this.effect('lightning', prev, c, 5, 0.27, { to: t });
-          this.hit(t, f, 32 - struck.size * 4);
+          this.hit(t, f, 29 - struck.size * 4);
           struck.add(t);
           prev = t;
           t = closest(
@@ -4914,11 +4975,11 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 168, 4.2, 'thorn', 8);
         break;
       case 12:
-        this.lunge(f, a, 255, 36, c, 230);
+        this.lunge(f, a, 255, 33, c, 230);
         f.ghost = 0.34;
         break;
       case 13:
-        f.boost = f.rapid = 3.4;
+        f.boost = f.rapid = 3;
         f.ghost = 0.28;
         this.ring(f, c, 97);
         break;
@@ -4933,7 +4994,7 @@ class Battle extends combat.tacticalRules({
         this.blast(f, f, 74, 9, 270, c, 105);
         break;
       case 16:
-        f.block = 3.4;
+        f.block = 2.9;
         this.blast(f, f, 129, 17, 460, c);
         break;
       case 17:
@@ -4953,7 +5014,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 176, 3, 'void', 5);
         break;
       case 24:
-        this.shoot(f, a, 39, 800, 'gust', c);
+        this.shoot(f, a, 42, 820, 'gust', c);
         for (const b of this.shots)
           if (b.f.team !== f.team && distance(b, f) < 205) {
             const wind = polar(a, 720);
@@ -4971,7 +5032,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 164, 3.6, 'wind', 9);
         break;
       case 27:
-        this.shoot(f, a, 38, 780, 'frost', c);
+        this.shoot(f, a, 44, 815, 'frost', c);
         break;
       case 28: {
         const o = offset(f, a, clamp(distance(f, point), 102, 284)),
@@ -5007,7 +5068,7 @@ class Battle extends combat.tacticalRules({
         this.ring(f, c, 96);
         break;
       case 32:
-        f.block = 3.4;
+        f.block = 2.9;
         this.blast(f, f, 205, 39, 820, c);
         break;
       case 33: {
@@ -5016,7 +5077,7 @@ class Battle extends combat.tacticalRules({
         this.shoot(
           f,
           angle(f, { x: t.x + (t.vx || 0) * lead, y: t.y + (t.vy || 0) * lead }),
-          37,
+          40,
           980,
           'aim',
           c,
@@ -5036,7 +5097,7 @@ class Battle extends combat.tacticalRules({
         this.ring(f, c, 155);
         break;
       case 36:
-        this.shoot(f, a, 29, 710, 'leech', c);
+        this.shoot(f, a, 33, 740, 'leech', c);
         break;
       case 37:
         f.regenTime = 5;
@@ -5044,7 +5105,7 @@ class Battle extends combat.tacticalRules({
         break;
       case 38:
         f.root = f.slow = f.burn = 0;
-        this.heal(f, 55);
+        this.heal(f, 48);
         this.blast(f, f, 165, 27, 300, c);
         break;
       case 39:
@@ -5105,14 +5166,14 @@ class Battle extends combat.tacticalRules({
           f.x = then.x;
           f.y = then.y;
           this.free(f);
-          this.heal(f, Math.max(0, then.hp - f.hp));
+          this.heal(f, Math.min(f.max * 0.25, Math.max(0, then.hp - f.hp) * 0.65));
         }
         f.ghost = 0.5;
         f.root = 0;
         this.ring(f, c, 75);
         if (code === 50) {
-          f.slow = f.cd[0] = f.cd[1] = 0;
-          this.heal(f, 32);
+          f.slow = 0;
+          for (const k of [0, 1]) f.cd[k] = Math.max(0, f.cd[k] - 2);
           this.blast(f, f, 145, 24, 230, c);
         }
         break;
@@ -5145,7 +5206,7 @@ class Battle extends combat.tacticalRules({
             b.f = f;
             b.color = c;
           }
-        this.blast(f, f, 225, 26, 700, c);
+        this.blast(f, f, 225, 30, 700, c);
         break;
       }
       case 55: {
@@ -5162,11 +5223,11 @@ class Battle extends combat.tacticalRules({
         break;
       }
       case 56:
-        this.zone(f, point, 148, 2.7, 'mind', 8);
+        this.zone(f, point, 148, 2.7, 'mind', 9);
         break;
       case 57: {
         this.effect('line', f, c, 4, 0.39, { to: target });
-        if (this.hit(target, f, 25, -745, f)) target.slow = 0.9;
+        if (this.hit(target, f, 28, -745, f)) target.slow = 0.9;
         break;
       }
       case 58: {
@@ -5181,16 +5242,16 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 176, 3.4, 'web', 8);
         break;
       case 60:
-        this.blast(f, f, 164, 38, 345, c, 80);
+        this.blast(f, f, 164, 35, 345, c, 80);
         break;
       case 61:
-        f.block = 2.85;
+        f.block = 2.5;
         f.boost = 2.7;
         this.ring(f, c, 81);
         break;
       case 62:
-        f.fury = 5.5;
-        f.rapid = 2.1;
+        f.fury = 5;
+        f.rapid = 1.8;
         this.blast(f, f, 180, 18, 240, c);
         break;
       case 53:
@@ -5512,7 +5573,7 @@ class Battle extends combat.tacticalRules({
         f.history.push({ time: this.time, x: f.x, y: f.y, hp: f.hp });
       while (f.history[0] && this.time - f.history[0].time > 3) f.history.shift();
     }
-    if (f.regenTime) this.heal(f, dt * 9);
+    if (f.regenTime) this.heal(f, dt * (this.time - (f.lastHurt ?? -10) < 1.5 ? 6 : 9));
     if (f.rapidAim && !f.reload) {
       const victim = closest(f, this.targets(f), 520);
       if (victim) {
@@ -5539,7 +5600,7 @@ class Battle extends combat.tacticalRules({
       } else f.combo = 0;
     }
     let speed =
-      198 * (f.p === 4 ? 1.16 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+      198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
     if (f.windup) speed *= 0.55;
     if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
     if (f.root || f.stun) speed = 0;
@@ -6743,7 +6804,7 @@ function drawObjectives(c, b, viewer) {
       }
       label(
         c,
-        (u.core ? '核心' : '防御塔') + (locked ? ' · 护盾' : ''),
+        (u.core ? '水晶' : '防御塔') + (locked ? ' · 护盾' : u.core ? ' · 减伤 ' + (u.guard ?? 0) + '%' : ''),
         x,
         y - r - 28,
         14,
@@ -6830,20 +6891,14 @@ function teamHints(c, b, w, h, ratio) {
     tip = '生命偏低 · 靠近己方塔后血包';
   } else {
     const target = b.guide(m);
-    tip =
-      target?.core && target.hp <= 1
-        ? '决战 · 进攻击破核心'
-        : b.time >= siegeTime
-          ? '决战 · 双方前线建筑持续掉血'
-          : target?.core
-            ? '摧毁敌方核心'
-            : b.time >= 90
-              ? '强化兵线 · 推进拆塔'
-              : '上中下三路 · 打穿一路攻核心';
+    tip = target?.core ? '护送兵线 · 摧毁敌方水晶'
+      : b.time >= 90 ? '强化兵线 · 推进拆塔' : '上中下三路 · 打穿一路攻核心';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
+  if (b.pauseRound && b.fighters[b.roundSilver])
+    label(c, '败方 MVP · ' + b.fighters[b.roundSilver].name, w / 2, 171, 15, '#d5ddea', 'center', 4);
   if (b.pauseRound && b.fighters[b.roundMvp])
-    label(c, '本局 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
+    label(c, '胜方 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
   if (task && m.action) {
     rect(c, w / 2 - 82, 140, 164, 10, INK);
     rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
@@ -7267,13 +7322,14 @@ class View {
       path(c, [76, 0, 54, -12, 59, 0, 54, 12], LIME, INK, 2);
       c.restore();
     }
-    if (danger || b.noticeTime > 0)
+    const bounty = b.towerNotice();
+    if (danger || bounty || b.noticeTime > 0)
       label(
         c,
-        danger ? '离开风暴！跟随箭头' : b.notice,
+        danger ? '离开风暴！跟随箭头' : bounty || b.notice,
         width / 2,
         b.teamGame ? 174 : small ? 139 : 96,
-        17,
+        bounty && small ? 14 : 17,
         danger ? '#ff9fbb' : LIME,
         'center',
         5,
@@ -8378,7 +8434,7 @@ const fighterFields =
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound fastForward roundWinner roundMvp reason attacking bomb winner delivery wave camps clouds grenades'.split(
+  'time radius score timer round pauseRound fastForward roundWinner roundMvp roundSilver reason attacking bomb winner delivery wave camps clouds grenades towerReward'.split(
     ' ',
   );
 function encodeWorld(b, clock) {
@@ -8421,7 +8477,9 @@ function encodeWorld(b, clock) {
       news: b.news,
       towers: b.towers,
       minions: b.minions,
-      mvp: b.rank ? b.bestPlayer().id : null,
+      mvp: b.rank ? b.bestPlayer()?.id : null,
+      silver: b.rank ? b.bestPlayer(false, true)?.id : null,
+      towerTakes: b.rank && b.mode === 'tower' ? b.fighters.map(f => f.towerTakes) : undefined,
       result: b.rank ? b.fighters.map((f) => (b.teamGame ? (b.winner === f.team ? 1 : 2) : f.rank)) : null,
     },
     (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v),
@@ -8547,6 +8605,10 @@ function readWorld(m) {
     )
       throw Error();
     b.mvpId = m.mvp;
+    b.silverId = m.silver;
+    if (Array.isArray(m.towerTakes)) b.fighters.forEach((f,i) => {
+      if (Number.isInteger(m.towerTakes[i]) && m.towerTakes[i] >= 0 && m.towerTakes[i] <= 6) f.towerTakes = m.towerTakes[i];
+    });
     b.rank = m.result[room.slot];
     for (const f of b.fighters) f.rank = m.result[f.id];
   }
@@ -8929,16 +8991,16 @@ const gameProfiles = (() => {
       $('#managePlayers').hidden=!data.manager;
       $('#who').textContent=u.name+(data.manager?' · 管理员':'');
       $('#cloudStats').innerHTML = '<section class="stats"><div><b>' + Number(data.games) + '</b>场次</div><div><b>' +
-        Number(data.wins) + '</b>胜场</div><div><b>' + Number(data.mvp) + '</b>MVP</div></section>';
+        Number(data.wins) + '</b>胜场</div><div><b>' + Number(data.mvp) + '</b>金色 MVP</div><div><b>' + Number(data.silver || 0) + '</b>银色 MVP</div></section>';
       status.textContent = data.games ? '云端已同步 · 仅本人可见' : '还没有比赛记录，完成一场对战后再来看看。';
       for (const r of data.history) {
         const row = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('small');
         const result = r.mode === 'solo' ? '第 ' + r.rank + ' 名' : r.won ? '胜利' : '失利';
-        title.textContent = result + (r.mvp ? ' · MVP' : '') + '　' + modes[r.mode] + ' · ' + arenas[r.arena].name;
+        title.textContent = result + (r.mvp ? ' · 金色 MVP' : r.silver ? ' · 银色 MVP' : '') + '　' + modes[r.mode] + ' · ' + arenas[r.arena].name;
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
         detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.online ? '联机' : '单机');
         row.append(title, document.createTextNode(POWERS[r.power].name + '　' + r.kills + ' 击败 / ' + r.deaths +
-          ' 阵亡 / ' + r.assists + ' 助攻　' + r.damage + ' 伤害'), detail);
+          ' 阵亡 / ' + r.assists + ' 助攻　' + r.damage + ' 伤害' + (r.mode === 'tower' ? ' · 攻城 ' + (r.siege || 0) + ' · 参与拆塔 ' + (r.towers || 0) : '')), detail);
         list.append(row);
       }
       more.hidden = !data.more;
@@ -8956,12 +9018,12 @@ const gameProfiles = (() => {
       render(page || await call(u,'history'));
     } catch (e) { status.textContent = (u.queue.length ? '有 ' + u.queue.length + ' 场待同步。' : '') + e.message; }
   }
-  function record(won,mvp) {
+  function record(won,mvp,silver) {
     const u=user, m=match, f=m.me;
     if (!u || running === m) return;
     running=m;
     const r={ uuid:hex(random(16)),played:Date.now(),arena:m.map,mode:m.mode,power:f.p,rank:m.rank,
-      online:+m.online,won:+won,mvp:+mvp,kills:f.kills,deaths:f.deaths,assists:f.assists,damage:Math.round(f.total) };
+      online:+m.online,won:+won,mvp:+mvp,silver:+silver,siege:Math.round(f.siegeDamage),towers:f.towerTakes,kills:f.kills,deaths:f.deaths,assists:f.assists,damage:Math.round(f.total) };
     saving = saving.then(async () => {
       u.queue.push(r);
       try {
@@ -9471,7 +9533,8 @@ function displayName(p) {
 }
 
 function moves(p) {
-  return POWERS[p].skills.map(([n, , cost, cd], i) =>
+  const type = POWERS[p].type;
+  return '<p><strong>' + type + '</strong>　' + schoolGuide[type] + '</p>' + POWERS[p].skills.map(([n, , cost, cd], i) =>
     '<article class="moveNote"><kbd>' + keyLabel('qer'[i]) + '</kbd> <strong>' + n +
     '</strong><small>' + cost + ' 体力 · 冷却 ' + cd + ' 秒</small><p>' + skillNotes[p][i] + '</p></article>').join('');
 }
@@ -9511,7 +9574,7 @@ function help() {
     button('back', icon('cross'), 'close') +
       '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
-      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
+      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
       '<div class="help-grid">' +
       [
         [keyGroup('wasd'), '移动'],
@@ -9739,14 +9802,24 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
-  const star = match.fighters[match.mvpId] || match.bestPlayer();
-  gameProfiles.record(won, star.id === f.id);
-  const medal = '<section id="medal"><b>MVP</b><span></span><small></small></section>';
+  const gold = match.fighters[match.mvpId] || match.bestPlayer();
+  const silver = match.fighters[match.silverId] || match.bestPlayer(false, true);
+  gameProfiles.record(won, gold === f, silver === f);
+  const medal = '<div id="medal"></div>';
   function showMedal() {
-    $('#medal span').textContent = star.name + (star === f ? ' · 你' : '');
-    $('#medal small').textContent = star.kills + ' 击败 · ' + star.assists + ' 助攻 · ' +
-      Math.round(star.total) + ' 伤害' + (star.siegeDamage ? ' · 拆塔 ' + Math.round(star.siegeDamage) : '') +
-      (star.objectives ? ' · 目标分 ' + star.objectives : '');
+    for (const star of [gold, silver]) {
+      if (!star) continue;
+      const first = star === gold;
+      const card = document.createElement('section');
+      card.className = first ? 'gold' : 'silver';
+      card.innerHTML = '<b>MVP</b><span></span><small></small>';
+      card.querySelector('span').textContent = (match.teamGame ? (first ? '胜方' : '败方') : (first ? '冠军' : '银牌')) +
+        ' · ' + star.name + (star === f ? ' · 你' : '');
+      card.querySelector('small').textContent = star.kills + ' 击败 · ' + star.assists + ' 助攻 · ' +
+        Math.round(star.total) + ' 伤害' + (match.mode === 'tower' ? ' · 攻城 ' + Math.round(star.siegeDamage) +
+        ' · 参与拆塔 ' + star.towerTakes : '') + (star.objectives ? ' · 目标分 ' + star.objectives : '');
+      $('#medal').append(card);
+    }
   }
   beep(won ? 'win' : 'lose');
   if (match.teamGame || match.online) {
@@ -9768,7 +9841,7 @@ function finish() {
             : '个人乱斗';
     const order = m.fighters
       .slice()
-      .sort((a, b) => (m.teamGame ? a.team - b.team || b.kills - a.kills : a.rank - b.rank));
+      .sort((a, b) => (m.teamGame ? a.team - b.team || m.performance(b) - m.performance(a) : a.rank - b.rank));
     const rows = order
       .map(
         (v) =>
@@ -9779,7 +9852,7 @@ function finish() {
           ' / ' +
           v.deaths + ' / ' + v.assists +
           '</span><span>' +
-          Math.round(v.total) +
+          Math.round(v.total) + (m.mode === 'tower' ? ' / ' + Math.round(v.siegeDamage) : '') +
           '</span></div>',
       )
       .join('');
@@ -9789,14 +9862,14 @@ function finish() {
       result,
       medal + '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
-        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>伤害</span></div>' +
+        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' + (m.mode === 'tower' ? '英雄 / 攻城' : '伤害') + '</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
         button('home', '返回大厅', online ? 'primary' : 'secondary'),
     );
     showMedal();
     $('#summary').textContent = summary + (m.mode === 'bomb' && m.fighters[m.roundMvp]
-      ? ' · 末局 MVP ' + m.fighters[m.roundMvp].name : '');
+      ? ' · 末局金牌 ' + m.fighters[m.roundMvp].name + (m.fighters[m.roundSilver] ? ' · 银牌 ' + m.fighters[m.roundSilver].name : '') : '');
     document
       .querySelectorAll('.scoreRow b')
       .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + order[i].name));

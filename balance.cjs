@@ -46,7 +46,7 @@ function trial(i, role, other) {
     }
   }
   for (const f of b.fighters) f.human = false;
-  const seconds = duel ? 30 : mode === 'bomb' ? 1800 : 420;
+  const seconds = duel ? 30 : mode === 'bomb' ? 1800 : mode === 'tower' ? 900 : 420;
   for (let tick = 0; tick < seconds * 30 && !b.rank; tick++) b.step(1 / 30);
   if (!b.rank) draws++;
   for (const f of b.fighters) {

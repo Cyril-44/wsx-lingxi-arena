@@ -332,7 +332,7 @@ function tacticalRules({
         for (const a of this.fighters)
           if (a !== f && !a.dead && a.team === f.team && distance(a, u) < 460) this.reward(a, 12, 8);
       } else if (!u.core) {
-        for (const a of this.fighters) if (a.team === f.team) this.reward(a, 95, 32);
+        this.rewardTower(u);
       }
     }
   };
