@@ -998,8 +998,10 @@ function teamHints(c, b, w, h, ratio) {
     tip = '生命偏低 · 靠近己方塔后血包';
   } else {
     const target = b.guide(m);
-    tip = target?.core ? '护送兵线 · 摧毁敌方水晶'
-      : b.time >= 90 ? '强化兵线 · 推进拆塔' : '上中下三路 · 打穿一路攻核心';
+    const first = b.time < minionRules.first && !b.minions.length;
+    const seconds = Math.max(1, Math.ceil(b.wave - 1e-8));
+    tip = (first ? '首波出兵 ' : '下波出兵 ') + seconds + ' 秒 · ' +
+      (target?.core ? '摧毁敌方水晶' : first ? '可先打野' : '护送小兵拆塔');
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
   if (b.pauseRound && b.fighters[b.roundSilver])

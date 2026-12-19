@@ -315,6 +315,7 @@ test('兵线交战、防御塔优先攻击小兵、英雄复活、逐塔解锁�
   const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
   b.damageUnit(core, 100000, { team: 0, minion: true });
   assert.equal(core.hp, core.max);
+  b.wave = 1 / 60;
   advance(b, 2);
   assert.equal(b.minions.length, 12);
   const minion = b.minions.find((u) => u.team === 0 && u.lane === 1);
@@ -784,6 +785,7 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
       assert.equal(u.y, laneY(map, lane));
       assert.ok(!b.locked(u));
     }
+    b.wave = .01;
     b.tickTower(0.01);
     for (const lane of [0, 1, 2]) for (const team of [0, 1])
       assert.equal(b.minions.filter((m) => m.lane === lane && m.team === team).length, 2);
@@ -791,10 +793,10 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
     assert.ok(!b.locked(b.core(1)));
     assert.ok(!b.front(1, 1).core && !b.front(1, 2).core);
     b.minions = b.minions.filter((m) => m.lane === 0 && m.team === 0);
-    b.wave = 100;
+    b.wave = 150;
     b.fighters = [];
-    b.core(1).reload = 100;
-    for (let i = 0; i < 540; i++) {
+    b.core(1).reload = 150;
+    for (let i = 0; i < 1350 && b.core(1).hp === b.core(1).max; i++) {
       b.tickTower(0.1);
       for (const m of b.minions) assert.ok(!b.blocks.some((u) =>
         Math.abs(m.x - u.x) < u.w / 2 + 15 && Math.abs(m.y - u.y) < u.h / 2 + 15));
@@ -1265,17 +1267,26 @@ test('水晶减伤按近两秒实际攻击者去重，最多 55%，小兵不叠�
   b.tickTower(0.01);
   assert.equal(core.guard,25);
 });
-test('三路首波立即出发，后续波次前期隔 16 秒，90 秒后隔 13 秒',()=>{
-  const b=teamBattle('tower');
-  b.tickTower(.01);
-  assert.equal(b.wave,16);
-  b.minions=[];
-  b.tickTower(15.99);
-  assert.equal(b.minions.length,0);
-  b.time=91;
-  b.tickTower(.02);
-  assert.equal(b.wave,13);
-  assert.equal(b.minions.length,12);
+test('3v3 和 5v5 开战 30 秒出首波，后续固定 45 秒，中路小兵每秒移动 52 像素',()=>{
+  for(const size of [3,5]){
+    const b=teamBattle('tower',size);
+    assert.equal(b.wave,30);
+    const tick=()=>{ b.time+=1/60; b.tickTower(1/60); };
+    for(const gap of [30,45,45,45]){
+      for(let i=0;i<gap*60-1;i++)tick();
+      assert.equal(b.minions.length,0);
+      tick();
+      assert.equal(b.minions.length,12);
+      assert.ok(Math.abs(b.wave-45)<1e-8);
+      b.minions=[];
+    }
+    b.wave=0;
+    tick();
+    const unit=b.minions.find(u=>!u.team && u.lane===1);
+    const x=unit.x;
+    for(let i=0;i<60;i++)tick();
+    assert.ok(Math.abs(unit.x-x-52)<1e-6);
+  }
 });
 test('金银 MVP 分队评选，攻城伤害与参与拆塔能超过单纯击败',()=>{
   const b=teamBattle('tower');

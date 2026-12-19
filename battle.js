@@ -14,6 +14,7 @@ const towerBounty = {
 };
 const coreGuard = {base:25, step:10, max:55, window:2};
 const spectatorSpeed = 10;
+const minionRules = { first: 30, interval: 45, speed: 52 };
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
 const fullRadius = HALF * Math.SQRT2;
@@ -242,7 +243,7 @@ class Battle extends combat.tacticalRules({
       this.bomb.x = carrier.x;
       this.bomb.y = carrier.y;
     } else {
-      this.wave = 0;
+      this.wave = minionRules.first;
       this.towers = [];
       // 命中记录只在模拟端保留，联机仅同步当前减伤和拆塔结果。
       this.structureHits = new Map();
@@ -546,8 +547,8 @@ class Battle extends combat.tacticalRules({
   tickTower(dt) {
     if (this.towerReward && this.time >= this.towerReward.until) this.towerReward = null;
     this.wave -= dt;
-    if (this.wave <= 0) {
-      this.wave = this.time >= 90 ? 13 : 16;
+    if (this.wave <= 1e-8) {
+      this.wave += minionRules.interval;
       const tier = Math.min(5, Math.floor(Math.max(0, this.time - 65) / 22));
       const hp = 75 + tier * 30;
       for (const team of [0, 1]) {
@@ -591,7 +592,7 @@ class Battle extends combat.tacticalRules({
       if (!target) {
         if (u.minion) {
           const slope = Math.min(u.x, WORLD - u.x) < gate ? (laneY(this.map, u.lane) - HALF) / (gate - 145) : 0;
-          u.x += (u.team ? -1 : 1) * dt * 105 / Math.hypot(1, slope);
+          u.x += (u.team ? -1 : 1) * dt * minionRules.speed / Math.hypot(1, slope);
           u.y = laneHeight(this.map, u.lane, u.x) + u.spread;
         }
         continue;

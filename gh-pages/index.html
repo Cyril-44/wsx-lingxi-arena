@@ -3624,6 +3624,7 @@ const towerBounty = {
 };
 const coreGuard = {base:25, step:10, max:55, window:2};
 const spectatorSpeed = 10;
+const minionRules = { first: 30, interval: 45, speed: 52 };
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
 const fullRadius = HALF * Math.SQRT2;
@@ -3852,7 +3853,7 @@ class Battle extends combat.tacticalRules({
       this.bomb.x = carrier.x;
       this.bomb.y = carrier.y;
     } else {
-      this.wave = 0;
+      this.wave = minionRules.first;
       this.towers = [];
       // 命中记录只在模拟端保留，联机仅同步当前减伤和拆塔结果。
       this.structureHits = new Map();
@@ -4156,8 +4157,8 @@ class Battle extends combat.tacticalRules({
   tickTower(dt) {
     if (this.towerReward && this.time >= this.towerReward.until) this.towerReward = null;
     this.wave -= dt;
-    if (this.wave <= 0) {
-      this.wave = this.time >= 90 ? 13 : 16;
+    if (this.wave <= 1e-8) {
+      this.wave += minionRules.interval;
       const tier = Math.min(5, Math.floor(Math.max(0, this.time - 65) / 22));
       const hp = 75 + tier * 30;
       for (const team of [0, 1]) {
@@ -4201,7 +4202,7 @@ class Battle extends combat.tacticalRules({
       if (!target) {
         if (u.minion) {
           const slope = Math.min(u.x, WORLD - u.x) < gate ? (laneY(this.map, u.lane) - HALF) / (gate - 145) : 0;
-          u.x += (u.team ? -1 : 1) * dt * 105 / Math.hypot(1, slope);
+          u.x += (u.team ? -1 : 1) * dt * minionRules.speed / Math.hypot(1, slope);
           u.y = laneHeight(this.map, u.lane, u.x) + u.spread;
         }
         continue;
@@ -6905,8 +6906,10 @@ function teamHints(c, b, w, h, ratio) {
     tip = '生命偏低 · 靠近己方塔后血包';
   } else {
     const target = b.guide(m);
-    tip = target?.core ? '护送兵线 · 摧毁敌方水晶'
-      : b.time >= 90 ? '强化兵线 · 推进拆塔' : '上中下三路 · 打穿一路攻核心';
+    const first = b.time < minionRules.first && !b.minions.length;
+    const seconds = Math.max(1, Math.ceil(b.wave - 1e-8));
+    tip = (first ? '首波出兵 ' : '下波出兵 ') + seconds + ' 秒 · ' +
+      (target?.core ? '摧毁敌方水晶' : first ? '可先打野' : '护送小兵拆塔');
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
   if (b.pauseRound && b.fighters[b.roundSilver])
@@ -9673,7 +9676,7 @@ function help() {
     button('back', icon('cross'), 'close') +
       '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
-      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
+      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　开战 30 秒后三路出兵，之后每 45 秒一波。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
       '<div class="help-grid">' +
       [
         [keyGroup('wasd'), '移动'],
