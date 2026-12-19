@@ -432,6 +432,7 @@ class Battle extends combat.tacticalRules({
     if (!u.minion && !u.neutral && this.locked(u)) return;
     if (u.neutral) {
       u.mark = source.id;
+      u.rest = 6;
       if (source.gear?.[15]) amount *= 1.35;
     }
     if (source.gear?.[8]) amount *= 1 + 0.25 * combat.gearPower(source, 8);

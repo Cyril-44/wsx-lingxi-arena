@@ -762,7 +762,7 @@ function finish() {
   let f = match.me,
     won = match.rank === 1;
   const star = match.fighters[match.mvpId] || match.bestPlayer();
-  localPlayers.record(won, star.id === f.id);
+  gameProfiles.record(won, star.id === f.id);
   const medal = '<section id="medal"><b>MVP</b><span></span><small></small></section>';
   function showMedal() {
     $('#medal span').textContent = star.name + (star === f ? ' · 你' : '');
@@ -887,10 +887,10 @@ document.addEventListener('click', async (e) => {
       break;
     case 'accounts':
     case 'register':
-      localPlayers.menu(action === 'register');
+      gameProfiles.menu(action === 'register');
       break;
     case 'logout':
-      localPlayers.logout();
+      gameProfiles.logout();
       break;
     case 'maps':
       mapMenu();
@@ -1302,7 +1302,7 @@ function frame(now) {
 }
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
-  localPlayers.update();
+  gameProfiles.update();
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;

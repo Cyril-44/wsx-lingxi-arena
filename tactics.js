@@ -294,15 +294,18 @@ function tacticalRules({
     tickCamps(dt) {
       for (const u of this.camps) {
         if (!u.hp) {
-          if ((u.respawn -= dt) <= 0) Object.assign(u, { hp: u.max, respawn: 0, reload: 0 });
+          if ((u.respawn -= dt) <= 0) Object.assign(u, { hp: u.max, respawn: 0, reload: 0, rest: 0 });
           continue;
         }
         u.reload -= dt;
-        if (u.mark == null) continue;
-        const v = this.fighters[u.mark];
+        const v = u.mark == null ? null : this.fighters[u.mark];
         if (!v || v.dead || distance(u, v) > 430) {
           u.mark = null;
-          u.hp = u.max;
+          if (u.hp < u.max) {
+            const wait = Math.min(u.rest || 0, dt);
+            u.rest = (u.rest || 0) - wait;
+            u.hp = Math.min(u.max, u.hp + u.max * 0.01 * (dt - wait));
+          }
           continue;
         }
         if (u.reload <= 0) {

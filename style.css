@@ -2185,10 +2185,6 @@ nav [data-action='bindings'] {
   color: white;
 }
 #accountError { color: #ffad99; }
-#members div { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff16; padding: 10px 0; }
-#members span { flex: 1; overflow-wrap: anywhere; }
-#members button { width: auto; padding: 6px 10px; background: #343958; border-radius: 6px; }
-#members button:last-child { color: #ff9c98; }
 @media(max-width:450px) {
   .setup .small { font-size: 14px; gap: 5px; }
   #accountBtn { max-width: 5.6em; }
@@ -2215,3 +2211,7 @@ nav [data-action='bindings'] {
   #detail h3 { gap: .32em; }
   #detail h3 small { padding-inline: .15em; }
 }
+#matchHistory { max-height: 36vh; overflow-y: auto; margin-block: 10px; text-align: left; }
+#matchHistory article { display: grid; gap: 5px; padding: 12px; font-size: 14px; border-bottom: 1px solid #ffffff24; background: #0a10244d; }
+#matchHistory small, #syncState { color: #a6bcd7; }
+#moreRecords[hidden] { display: none; }

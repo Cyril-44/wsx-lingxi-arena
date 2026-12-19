@@ -1173,3 +1173,51 @@ test('塔后血包限己方受伤者拾取，消耗后 30 秒刷新，塔被摧�
   assert.equal(b.nearbyPack(me, 50), null);
   assert.equal(me.hp, 10);
 });
+test('野怪脱战六秒后每秒回复 1%，重新交战会重置等待时间', () => {
+  const b = teamBattle('tower'), f = b.me;
+  for (const u of b.camps) {
+    Object.assign(f, { x:u.x+450, y:u.y });
+    b.damageUnit(u, 100, f);
+    const hp = u.hp;
+    b.tickCamps(6);
+    assert.equal(u.hp, hp);
+    b.tickCamps(1);
+    assert.equal(u.hp, hp+u.max*0.01);
+    f.x = u.x+40;
+    b.damageUnit(u, 10, f);
+    const after = u.hp;
+    b.tickCamps(10);
+    assert.equal(u.hp, after);
+    f.x = u.x+500;
+    b.tickCamps(5);
+    assert.equal(u.hp, after);
+    b.tickCamps(180);
+    assert.equal(u.hp, u.max);
+  }
+});
+test('推塔联机丢弃拥塞帧后可按各连接基准还原完整快照，定期重发全量', () => {
+  const b = teamBattle('tower',5);
+  const links = new Map();
+  for (let i=1; i<=2; i++) links.set({open:true,dataChannel:{bufferedAmount:0},send(s){this.wire=s}},i);
+  const net=networkContext({room:{links,stamp:0},match:b,clock:0});
+  let total=0, baseline=0;
+  for(let n=1;n<=60;n++) {
+    advance(b,4,{mx:0.8,attack:true});
+    const full=net.encodeWorld(b,0);
+    for (const [c,id] of links) {
+      c.wire=null;
+      c.dataChannel.bufferedAmount=id===2 && n%4===0 ? 9999 : 0;
+    }
+    net.sendWorld(n*67);
+    for(const [c] of links) {
+      if(c.dataChannel.bufferedAmount) {assert.equal(c.wire,null);continue;}
+      const msg=JSON.parse(c.wire);
+      if(n===1||n===46) assert.notEqual(msg.type,'delta');
+      c.prev=msg.type==='delta'?net.applyChanges(c.prev,msg.patch):msg;
+      assert.equal(JSON.stringify(c.prev),full);
+      total+=Buffer.byteLength(c.wire);
+      baseline+=Buffer.byteLength(full);
+    }
+  }
+  assert.ok(total<baseline*0.75);
+});

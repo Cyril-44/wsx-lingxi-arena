@@ -2192,10 +2192,6 @@ nav [data-action='bindings'] {
   color: white;
 }
 #accountError { color: #ffad99; }
-#members div { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff16; padding: 10px 0; }
-#members span { flex: 1; overflow-wrap: anywhere; }
-#members button { width: auto; padding: 6px 10px; background: #343958; border-radius: 6px; }
-#members button:last-child { color: #ff9c98; }
 @media(max-width:450px) {
   .setup .small { font-size: 14px; gap: 5px; }
   #accountBtn { max-width: 5.6em; }
@@ -2222,6 +2218,10 @@ nav [data-action='bindings'] {
   #detail h3 { gap: .32em; }
   #detail h3 small { padding-inline: .15em; }
 }
+#matchHistory { max-height: 36vh; overflow-y: auto; margin-block: 10px; text-align: left; }
+#matchHistory article { display: grid; gap: 5px; padding: 12px; font-size: 14px; border-bottom: 1px solid #ffffff24; background: #0a10244d; }
+#matchHistory small, #syncState { color: #a6bcd7; }
+#moreRecords[hidden] { display: none; }
 </style>
   </head>
   <body>
@@ -3521,15 +3521,18 @@ function tacticalRules({
     tickCamps(dt) {
       for (const u of this.camps) {
         if (!u.hp) {
-          if ((u.respawn -= dt) <= 0) Object.assign(u, { hp: u.max, respawn: 0, reload: 0 });
+          if ((u.respawn -= dt) <= 0) Object.assign(u, { hp: u.max, respawn: 0, reload: 0, rest: 0 });
           continue;
         }
         u.reload -= dt;
-        if (u.mark == null) continue;
-        const v = this.fighters[u.mark];
+        const v = u.mark == null ? null : this.fighters[u.mark];
         if (!v || v.dead || distance(u, v) > 430) {
           u.mark = null;
-          u.hp = u.max;
+          if (u.hp < u.max) {
+            const wait = Math.min(u.rest || 0, dt);
+            u.rest = (u.rest || 0) - wait;
+            u.hp = Math.min(u.max, u.hp + u.max * 0.01 * (dt - wait));
+          }
           continue;
         }
         if (u.reload <= 0) {
@@ -3998,6 +4001,7 @@ class Battle extends combat.tacticalRules({
     if (!u.minion && !u.neutral && this.locked(u)) return;
     if (u.neutral) {
       u.mark = source.id;
+      u.rest = 6;
       if (source.gear?.[15]) amount *= 1.35;
     }
     if (source.gear?.[8]) amount *= 1 + 0.25 * combat.gearPower(source, 8);
@@ -8679,83 +8683,79 @@ function presenceMenu() {
 window.addEventListener('pagehide', disablePresence);
 </script>
     <script>'use strict';
-// 本机档案仅在当前浏览器有效。凭据和昵称都不经过联机通道。
-const localPlayers = (() => {
-  const key = 'lx.localProfiles.v1';
-  let user = null;
-  const read = () => JSON.parse(localStorage.getItem(key) || '[]');
-  const write = (rows) => localStorage.setItem(key, JSON.stringify(rows));
-  const current = (rows) => rows.find((a) => a.id === user && !a.disabled);
-  const random = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
-  async function derive(pass, salt) {
-    const encoder = new TextEncoder();
-    const k = await crypto.subtle.importKey('raw', encoder.encode(pass), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({
-      name: 'PBKDF2', salt: encoder.encode(salt), hash: 'SHA-256', iterations: 600000,
-    }, k, 256);
-    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+// 玩家密钥仅在当前页面使用。对局连接和房主都不会收到账号凭据。
+const gameProfiles = (() => {
+  const endpoint = 'https://lingxi-arena-records.hardsoft-cyr-6409.chatgpt.site/profile';
+  const modes = {solo:'个人乱斗', bomb:'爆破', tower:'推塔'};
+  const random = n => crypto.getRandomValues(new Uint8Array(n));
+  const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+  let user = null, saving = Promise.resolve(), running = null;
+  async function credential(name, pass) {
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({
+      name:'PBKDF2', salt:enc.encode('lx.game.v1/' + name.toLowerCase()), hash:'SHA-256', iterations:600000,
+    }, k, 512));
+    const secret = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return { name, key:hex(bits.slice(0,32)), secret, queue:[], prefix:'lx.sync.' + name.toLowerCase() + '.' };
+  }
+  async function call(u, action, data = {}) {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch(endpoint, {method:'POST', credentials:'omit', referrerPolicy:'no-referrer',
+        body:JSON.stringify({action,name:u.name,key:u.key,...data}), signal:controller.signal, keepalive:true});
+      const result = await res.json();
+      if (!res.ok || result.error) throw Object.assign(new Error(result.error || '同步失败'), {cloud:true});
+      return result;
+    } catch (e) {
+      if (e.cloud) throw e;
+      throw Error('暂时连不上账号服务，请检查网络后重试。仍可作为游客游玩。');
+    } finally { clearTimeout(timer); }
+  }
+  // 只暂存未确认的比赛。使用单独的本地密钥加密，重试沿用原比赛编号。
+  async function recover(u) {
+    try {
+      for (const id of Object.keys(localStorage).filter(k => k.startsWith(u.prefix))) {
+        try {
+          const {iv, body} = JSON.parse(localStorage.getItem(id));
+          const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},u.secret,new Uint8Array(body));
+          u.queue.push(JSON.parse(new TextDecoder().decode(plain)));
+        } catch {}
+      }
+    } catch {}
+  }
+  async function flush(u) {
+    if (u.sync) return u.sync;
+    u.sync = (async () => {
+      while (u.queue.length) {
+        const record = u.queue[0];
+        await call(u, 'save', {record});
+        u.queue.shift();
+        try { localStorage.removeItem(u.prefix + record.uuid); } catch {}
+      }
+    })();
+    try { await u.sync; } finally { u.sync = null; }
   }
   function update() {
-    let account;
-    try { account = current(read()); } catch {}
-    if (!account) user = null;
     const btn = $('#accountBtn');
-    btn.textContent = account ? account.name : '游客 · 账号';
-    btn.title = account ? '本机账号 · ' + account.name : '本机注册或登录';
+    btn.textContent = user ? user.name + (user.queue.length ? ' ↑' : '') : '游客 · 账号';
+    btn.title = user ? '个人比赛记录' : '注册或登录全站账号';
   }
+  function close() { return button('back', icon('cross') + '<span class="sr">返回</span>', 'close'); }
   function menu(signup = false) {
     state = 'help';
-    const close = button('back', icon('cross') + '<span class="sr">返回</span>', 'close');
-    let rows;
-    try { rows = read(); } catch {
-      return show('本机账号', close + '<p>无法读取本机存储，仍可作为游客游玩。</p>');
-    }
-    const me = current(rows);
-    const privacy = '<p>账号和战绩只存于当前浏览器。清除网站数据会删除全部档案。管理员仅能管理本机账号。</p>';
-    if (me) {
-      show('本机档案', close + '<h3 id="who"></h3><section class="stats"><div><b>' + me.games +
-        '</b>场次</div><div><b>' + me.wins + '</b>胜场</div><div><b>' + me.mvp +
-        '</b>MVP</div></section><div id="members"></div>' + privacy + button('logout', '退出登录，切换游客', 'secondary'));
-      $('#who').textContent = me.name + (me.admin ? ' · 本机管理员' : '');
-      if (me.admin) {
-        const list = $('#members');
-        list.textContent = '账号管理';
-        for (const other of rows) {
-          const line = document.createElement('div');
-          const name = document.createElement('span');
-          name.textContent = other.name + ' · ' + other.games + ' 场';
-          line.append(name);
-          list.append(line);
-          if (other.admin) continue;
-          for (const action of ['toggle', 'delete']) {
-            const b = document.createElement('button');
-            b.textContent = action === 'delete' ? '删除' : other.disabled ? '启用' : '停用';
-            b.onclick = () => {
-              if (action === 'delete' && !confirm('永久删除 ' + other.name + ' 的本机账号和战绩？')) return;
-              const latest = read(), target = latest.find((a) => a.id === other.id);
-              if (!current(latest)?.admin || !target || target.admin) return menu();
-              if (action === 'delete') latest.splice(latest.indexOf(target), 1);
-              else target.disabled = !target.disabled;
-              write(latest);
-              menu();
-            };
-            line.append(b);
-          }
-        }
-      }
-      return;
-    }
-    signup = signup || !rows.length;
-    show(signup ? '注册本机账号' : '登录本机账号', close + privacy +
-      (!rows.length ? '<p><strong>首个注册账号将成为本机管理员。</strong></p>' : '') +
-      '<form id="accountForm"><label>昵称<input name="nickname" required minlength="2" maxlength="12" placeholder="2–12 个汉字、字母或数字" autocomplete="username"></label>' +
-      '<label>本机密码<input type="password" name="pass" minlength="8" maxlength="80" required placeholder="至少 8 位，请勿使用常用密码" autocomplete="' +
+    if (user) return historyPage(user);
+    show(signup ? '注册全站账号' : '登录全站账号', close() +
+      '<p>换设备可用同一昵称和密码登录。登录后的比赛记录保存在云端，仅你可见。页面刷新后需重新登录。</p>' +
+      '<form id="accountForm"><label>游戏昵称<input name="nickname" required minlength="2" maxlength="12" placeholder="2–12 个汉字、字母或数字" autocomplete="username"></label>' +
+      '<label>游戏密码<input type="password" name="pass" minlength="8" maxlength="80" required placeholder="至少 8 位，请使用独立密码" autocomplete="' +
       (signup ? 'new-password' : 'current-password') + '"></label><p id="accountError" role="alert"></p>' +
       '<button type="submit" class="primary">' + (signup ? '注册并登录' : '登录') + '</button></form>' +
-      (rows.length ? button(signup ? 'accounts' : 'register', signup ? '已有账号，去登录' : '注册新账号', 'secondary') : '') +
-      button('back', '继续游客模式', 'secondary'));
+      button(signup ? 'accounts' : 'register', signup ? '已有账号，去登录' : '注册新账号', 'secondary') +
+      button('back', '继续游客模式', 'secondary') +
+      '<p>旧版本机账号未上传，请另行注册。请保管好密码，暂不支持找回。</p>');
     const form = $('#accountForm');
-    form.onsubmit = async (e) => {
+    form.onsubmit = async e => {
       e.preventDefault();
       const msg = $('#accountError'), submit = form.querySelector('button');
       const name = form.elements.nickname.value.trim(), pass = form.elements.pass.value;
@@ -8763,49 +8763,76 @@ const localPlayers = (() => {
         msg.textContent = '昵称限 2–12 个汉字、字母或数字。';
         return;
       }
-      const find = (rows) => rows.find((a) => a.name.toLowerCase() === name.toLowerCase());
       submit.disabled = true;
+      msg.textContent = '正在连接…';
       try {
-        const salt = signup ? random() : find(rows)?.salt || random();
-        const proof = await derive(pass, salt);
+        const u = await credential(name, pass);
         if (state !== 'help' || $('#accountForm') !== form) return;
-        rows = read();
-        let record = find(rows);
-        if (signup) {
-          if (record) return void (msg.textContent = '本机已有同名账号。');
-          record = { id: random(), name, salt, proof, admin: !rows.length, games: 0, wins: 0, mvp: 0 };
-          rows.push(record);
-          write(rows);
-        } else if (!record || record.disabled || record.proof !== proof) {
-          msg.textContent = '昵称或密码错误，或账号已停用。';
-          return;
-        }
-        user = record.id;
+        const page = await call(u, signup ? 'register' : 'history');
+        u.name = page.name;
+        await recover(u);
+        if (state !== 'help' || $('#accountForm') !== form) return;
+        user = u;
         update();
-        menu();
-      } catch {
-        msg.textContent = '本机注册需要 HTTPS 和浏览器存储权限，可继续游客游玩。';
-      } finally { submit.disabled = false; }
+        historyPage(u, u.queue.length ? null : page);
+      } catch (err) { msg.textContent = err.message; }
+      finally { submit.disabled = false; }
     };
   }
-  function record(win, mvp) {
-    if (!user) return;
-    try {
-      const rows = read(), me = current(rows);
-      if (!me) return update();
-      me.games++;
-      if (win) me.wins++;
-      if (mvp) me.mvp++;
-      write(rows);
-    } catch { update(); }
-  }
-  window.addEventListener('storage', (e) => {
-    if (!e.key || e.key === key) {
-      update();
-      if (state === 'help' && $('#members')) menu();
+  async function historyPage(u, page) {
+    show('个人战绩',close() + '<h3 id="who"></h3><div id="cloudStats"></div><p id="syncState" role="status">正在同步…</p>' +
+      '<div id="matchHistory"></div><button class="secondary" id="moreRecords" hidden>查看更多</button>' +
+      button('accounts','刷新战绩','secondary') + button('logout','退出登录，切换游客','secondary'));
+    $('#who').textContent = u.name;
+    const list = $('#matchHistory'), status = $('#syncState'), more = $('#moreRecords');
+    function render(data) {
+      if (!list.isConnected || user !== u) return;
+      $('#cloudStats').innerHTML = '<section class="stats"><div><b>' + Number(data.games) + '</b>场次</div><div><b>' +
+        Number(data.wins) + '</b>胜场</div><div><b>' + Number(data.mvp) + '</b>MVP</div></section>';
+      status.textContent = data.games ? '云端已同步 · 仅本人可见' : '还没有比赛记录，完成一场对战后再来看看。';
+      for (const r of data.history) {
+        const row = document.createElement('article'), title = document.createElement('strong'), detail = document.createElement('small');
+        const result = r.mode === 'solo' ? '第 ' + r.rank + ' 名' : r.won ? '胜利' : '失利';
+        title.textContent = result + (r.mvp ? ' · MVP' : '') + '　' + modes[r.mode] + ' · ' + arenas[r.arena].name;
+        title.style.color = r.won ? '#d5ff38' : '#ffada4';
+        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.online ? '联机' : '单机');
+        row.append(title, document.createTextNode(POWERS[r.power].name + '　' + r.kills + ' 击败 / ' + r.deaths +
+          ' 阵亡 / ' + r.assists + ' 助攻　' + r.damage + ' 伤害'), detail);
+        list.append(row);
+      }
+      more.hidden = !data.more;
+      more.onclick = async () => {
+        more.disabled = true;
+        try { render(await call(u,'history',{cursor:data.history[data.history.length-1].id})); }
+        catch (e) { status.textContent = e.message; }
+        finally { more.disabled = false; }
+      };
     }
-  });
-  return { update, menu, record, logout() { user = null; update(); back(); } };
+    try {
+      await saving;
+      await flush(u);
+      update();
+      render(page || await call(u,'history'));
+    } catch (e) { status.textContent = (u.queue.length ? '有 ' + u.queue.length + ' 场待同步。' : '') + e.message; }
+  }
+  function record(won,mvp) {
+    const u=user, m=match, f=m.me;
+    if (!u || running === m) return;
+    running=m;
+    const r={ uuid:hex(random(16)),played:Date.now(),arena:m.map,mode:m.mode,power:f.p,rank:m.rank,
+      online:+m.online,won:+won,mvp:+mvp,kills:f.kills,deaths:f.deaths,assists:f.assists,damage:Math.round(f.total) };
+    saving = saving.then(async () => {
+      u.queue.push(r);
+      try {
+        const iv=random(12), enc=new TextEncoder().encode(JSON.stringify(r));
+        const body=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},u.secret,enc));
+        localStorage.setItem(u.prefix+r.uuid,JSON.stringify({iv:[...iv],body:[...body]}));
+      } catch {}
+      await flush(u);
+    }).catch(()=>{}).finally(update);
+  }
+  window.addEventListener('online', () => { if(user) saving=saving.then(()=>user && flush(user)).catch(()=>{}).finally(update); });
+  return {update, menu, record, logout(){user=null;running=null;update();back();}};
 })();
 </script>
     <script>'use strict';
@@ -9572,7 +9599,7 @@ function finish() {
   let f = match.me,
     won = match.rank === 1;
   const star = match.fighters[match.mvpId] || match.bestPlayer();
-  localPlayers.record(won, star.id === f.id);
+  gameProfiles.record(won, star.id === f.id);
   const medal = '<section id="medal"><b>MVP</b><span></span><small></small></section>';
   function showMedal() {
     $('#medal span').textContent = star.name + (star === f ? ' · 你' : '');
@@ -9697,10 +9724,10 @@ document.addEventListener('click', async (e) => {
       break;
     case 'accounts':
     case 'register':
-      localPlayers.menu(action === 'register');
+      gameProfiles.menu(action === 'register');
       break;
     case 'logout':
-      localPlayers.logout();
+      gameProfiles.logout();
       break;
     case 'maps':
       mapMenu();
@@ -10112,7 +10139,7 @@ function frame(now) {
 }
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
-  localPlayers.update();
+  gameProfiles.update();
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
