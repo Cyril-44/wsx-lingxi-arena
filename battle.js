@@ -48,7 +48,9 @@ const timers = [
   'wait',
 ];
 
-function fighter(id, p, pos) {
+// 同一玩法下，真人和 AI 使用完全相同的基础生命。
+const baseHealth = (p, mode) => POWERS[p].health?.[mode] ?? 180;
+function fighter(id, p, pos, mode) {
   let f = {
     ...pos,
     id,
@@ -56,8 +58,8 @@ function fighter(id, p, pos) {
     name: id ? 'AI·' + POWERS[p].name : '你',
     color: POWERS[p].color,
     angle: angle(pos, CENTER),
-    hp: 180,
-    max: 180,
+    hp: baseHealth(p, mode),
+    max: baseHealth(p, mode),
     energy: 100,
     charge: 0,
     kills: 0,
@@ -114,16 +116,20 @@ class Battle {
     this.winner = null;
     if (!this.teamGame) this.makeCity();
     this.castList = cast;
-    const roles = (cast ? cast.map((entry) => entry.p) : POWERS.slice(0, 18).map((_, i) => i)).filter(
-      (i) => i !== power,
-    );
+    const reserved = new Set([power, ...(config.seats || []).map((s) => s?.p)]);
+    const defaults = cast ? cast.map((entry) => entry.p) : POWERS.slice(0, 18).map((_, i) => i);
+    const roles = defaults.filter((i) => !reserved.has(i));
+    // 联机 5v5 可能超过八个角色，补位时从未被选择的其他能力中抽取。
+    const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
     this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
       const pos = offset(CENTER, Math.PI / 2 + (i * Math.PI) / 4, i % 2 ? 648 * Math.SQRT2 : 648);
       const choice = config.seats?.[i];
-      const pool = roles.length ? roles : cast ? cast.map((o) => o.p) : POWERS.map((_, i) => i);
-      const ability = i ? (choice?.p ?? pool[Math.floor(Math.random() * pool.length)]) : power;
-      if (roles.includes(ability)) roles.splice(roles.indexOf(ability), 1);
-      const p = fighter(i, ability, pos);
+      let ability = i ? choice?.p : power;
+      if (ability == null) {
+        const pool = roles.length ? roles : this.online ? extras : [...defaults];
+        ability = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      }
+      const p = fighter(i, ability, pos, this.mode);
       p.team = this.teamGame ? i % 2 : i;
       p.human = !i || !!choice;
       p.deaths = 0;
@@ -156,6 +162,7 @@ class Battle {
     this.news = [];
     this.radius = 4000;
     this.pauseRound = 0;
+    this.fastForward = false;
     this.noticeTime = 0;
     this.special = null;
     for (let f of this.fighters) this.revive(f, true);
@@ -223,7 +230,7 @@ class Battle {
       total: f.total,
       deaths: f.deaths || 0,
     };
-    Object.assign(f, fighter(f.id, f.p, pos), saved, {
+    Object.assign(f, fighter(f.id, f.p, pos, this.mode), saved, {
       ghost: round ? 0 : 1.6,
       action: 0,
       interact: false,
@@ -329,7 +336,8 @@ class Battle {
       const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
       amount *= covered ? 0.88 : 0.18;
     }
-    amount *= source.dmg || 1;
+    // 狂化的攻击加成也作用于兵线和建筑。
+    amount *= (source.dmg || 1) * (source.fury ? 1.42 : 1);
     u.hp = Math.max(0, u.hp - amount);
     if (!u.hp) {
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
@@ -345,22 +353,24 @@ class Battle {
       to: { x: v.x, y: v.y },
     });
     if (v.minion || v.core !== undefined) this.damageUnit(v, amount, u);
-    else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.3 : v.fury ? 0.66 : 1), 0, u);
+    else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.36 : v.fury ? 0.64 : 1), 0, u);
   }
   tickTower(dt) {
     if (this.time >= 210) {
       const fronts = [this.front(0), this.front(1)].filter(Boolean).sort((a, b) => a.hp - b.hp);
       for (const u of fronts) {
         if (this.winner != null) return;
-        // 双方核心同时进入最后一点生命时，留给最后一击决定胜负。
-        if (u.core && fronts.every((t) => t.core && t.hp <= dt * 33)) break;
-        this.damageUnit(u, dt * 33, { team: 1 - u.team, minion: true });
+        // 核心至少保留一点生命，需要由选手或兵线完成最后一击。
+        this.damageUnit(u, u.core ? Math.min(dt * 33, Math.max(0, u.hp - 1)) : dt * 33, {
+          team: 1 - u.team,
+          minion: true,
+        });
       }
     }
     this.wave -= dt;
     if (this.wave <= 0) {
       this.wave = this.time >= 90 ? 7 : 9;
-      const hp = 105 + Math.floor(Math.max(0, this.time - 65) / 22) * 56;
+      const hp = Math.min(315, 105 + Math.floor(Math.max(0, this.time - 65) / 22) * 42);
       for (const team of [0, 1])
         for (const j of [-1, 0, 1]) {
           this.minions.push({
@@ -371,7 +381,7 @@ class Battle {
             r: 15,
             max: hp,
             hp,
-            dmg: hp / 105,
+            dmg: 1 + (hp - 105) / 210,
             reload: 0,
           });
         }
@@ -437,11 +447,21 @@ class Battle {
       const escort = this.minions
         .filter((m) => m.team === f.team && m.hp)
         .sort((a, b) => sign * (b.x - a.x))[0];
-      let x = target.x - sign * (escort && distance(escort, target) < 358 ? 243 : 390);
-      if (escort && sign * (x - escort.x) > 0) x = escort.x - sign * 75;
-      goal = { x, y: lane };
+      // 近战跟随兵线接敌，进塔前仍需己方小兵吸引火力。
+      const melee = [4, 5, 10, 15, 20].includes(f.p);
+      const covered = escort && distance(escort, target) < 358;
+      let x = target.x - sign * (covered ? (melee ? 135 : 243) : 390);
+      const rush = target.core && this.time >= 210;
+      if (f.p === 20 && covered && !f.fury && !f.cd[2] && f.energy >= 40 && distance(f, target) < 180)
+        this.cast(f, 2, target);
+      if (!rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
+      if (melee && foe && distance(foe, target) > 370 && distance(f, foe) < 305) {
+        x = foe.x - sign * 65;
+      }
+      goal = { x, y: melee && foe ? foe.y : lane };
       const u =
-        distance(f, target) < 478 && this.minions.some((m) => m.team === f.team && distance(m, target) < 358)
+        distance(f, target) < 478 &&
+        (rush || this.minions.some((m) => m.team === f.team && distance(m, target) < 358))
           ? target
           : closest(f, this.units(f), 510);
       if (u && (u === target || !foe || distance(f, foe) > 330)) {
@@ -563,9 +583,9 @@ class Battle {
     if (v.dead || (f && (v.team === f.team || v.ghost > 0))) return false;
 
     if (f) {
-      amount *= 0.69 * f.dmg * (f.awake ? 1.42 : 1) * (!f.human && v.human ? this.ai.damage : 1);
-      amount *= v.block ? 0.25 : v.fury ? 0.66 : 1;
-      if (f.fury) amount *= 1.5;
+      amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
+      amount *= v.block ? 0.36 : v.fury ? 0.64 : 1;
+      if (f.fury) amount *= 1.42;
       if (v.block && distance(v, f) < 160) {
         f.kx += Math.cos(angle(v, f)) * 280;
         f.ky += Math.sin(angle(v, f)) * 280;
@@ -603,11 +623,11 @@ class Battle {
     });
     if (f) {
       f.kills++;
-      f.charge = Math.min(100, f.charge + 20);
-      if (!f.dead) this.heal(f, 23);
+      f.charge = Math.min(100, f.charge + 12);
+      if (!f.dead) this.heal(f, 16);
       if (f === this.me) {
         this.play('kill');
-        this.hint('击败 ' + v.name + '  +23 生命');
+        this.hint('击败 ' + v.name + '  +16 生命');
       }
     }
     return true;
@@ -718,7 +738,7 @@ class Battle {
   fire(f, a) {
     if (f.attack || f.dead || f.stun) return;
     f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1);
-    this.shoot(f, a, f.p === 5 ? 15 : 12);
+    this.shoot(f, a, f.p === 5 ? 14 : 12);
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -786,26 +806,26 @@ class Battle {
     }
     switch (code) {
       case 0:
-        this.zone(f, point, 126, 2, 'heavy', 7);
+        this.zone(f, point, 126, 2, 'heavy', 6);
         break;
       case 1:
         this.blast(f, f, 192, 23, 860, c);
         f.boost = 2;
         break;
       case 2:
-        this.zone(f, point, 186, 3.2, 'gravity', 6);
+        this.zone(f, point, 186, 2.7, 'gravity', 5);
         break;
       case 3:
-        this.shoot(f, a, 33, 480, 'nova', c);
+        this.shoot(f, a, 53, 770, 'nova', c);
         break;
       case 4: {
-        const start = this.lunge(f, a, 206, 15, c);
+        const start = this.lunge(f, a, 206, 26, c);
         for (let j = 0; j <= 3; j++)
           this.zone(f, offset(start, a, (distance(f, start) * j) / 3), 53, 2, 'fire', 4);
         break;
       }
       case 5:
-        this.zone(f, point, 159, 4, 'fire', 8);
+        this.zone(f, point, 159, 4, 'fire', 13);
         break;
       case 6: {
         let t = closest(
@@ -821,7 +841,7 @@ class Battle {
         let prev = f;
         while (t && struck.size < 3) {
           this.effect('lightning', prev, c, 5, 0.27, { to: t });
-          this.hit(t, f, 26 - struck.size * 4);
+          this.hit(t, f, 32 - struck.size * 4);
           struck.add(t);
           prev = t;
           t = closest(
@@ -837,10 +857,10 @@ class Battle {
         this.blast(f, f, 107, 21, 190, c);
         break;
       case 8:
-        this.zone(f, point, 150, 3.3, 'storm', 10);
+        this.zone(f, point, 150, 3.3, 'storm', 11);
         break;
       case 9:
-        this.shoot(f, a, 24, 540, 'seed', c);
+        this.shoot(f, a, 31, 680, 'seed', c);
         break;
       case 10:
         this.heal(f, 38);
@@ -848,17 +868,20 @@ class Battle {
         this.ring(f, c, 98);
         break;
       case 11:
-        this.zone(f, point, 168, 4.2, 'thorn', 7);
+        this.zone(f, point, 168, 4.2, 'thorn', 8);
         break;
       case 12:
-        this.lunge(f, a, 255, 32, c, 230);
+        this.lunge(f, a, 255, 36, c, 230);
+        f.ghost = 0.34;
         break;
       case 13:
         f.boost = f.rapid = 3.4;
+        f.ghost = 0.28;
         this.ring(f, c, 97);
         break;
       case 14:
         f.combo = 5;
+        f.ghost = 0.4;
         f.cut = 0;
         this.ring(f, c, 290);
         break;
@@ -871,23 +894,23 @@ class Battle {
         this.blast(f, f, 129, 17, 460, c);
         break;
       case 17:
-        this.blast(f, f, 233, 55, 810, c, 175);
+        this.blast(f, f, 233, 56, 810, c, 175);
         break;
       case 18:
-        f.absorb = 2.8;
+        f.absorb = 1.95;
         this.ring(f, c, 114);
         break;
       case 19: {
         const n = 3 + f.stock;
-        for (let j = 0; j < n; j++) this.shoot(f, a + (j - (n - 1) / 2) * 0.125, 15, 575, 'return', c);
+        for (let j = 0; j < n; j++) this.shoot(f, a + (j - (n - 1) / 2) * 0.125, 14, 575, 'return', c);
         f.stock = 0;
         break;
       }
       case 20:
-        this.zone(f, point, 176, 3.5, 'void', 6);
+        this.zone(f, point, 176, 3, 'void', 5);
         break;
       case 24:
-        this.shoot(f, a, 28, 650, 'gust', c);
+        this.shoot(f, a, 39, 800, 'gust', c);
         for (const b of this.shots)
           if (b.f.team !== f.team && distance(b, f) < 205) {
             const wind = polar(a, 720);
@@ -902,10 +925,10 @@ class Battle {
         this.ring(f, c, 102);
         break;
       case 26:
-        this.zone(f, point, 164, 3.6, 'wind', 6);
+        this.zone(f, point, 164, 3.6, 'wind', 9);
         break;
       case 27:
-        this.shoot(f, a, 21, 600, 'frost', c);
+        this.shoot(f, a, 38, 780, 'frost', c);
         break;
       case 28: {
         const o = offset(f, a, clamp(distance(f, point), 102, 284)),
@@ -930,18 +953,18 @@ class Battle {
         break;
       }
       case 29:
-        this.zone(f, point, 154, 4, 'ice', 6);
+        this.zone(f, point, 154, 4, 'ice', 11);
         break;
       case 30:
         this.lunge(f, a, 170, 29, c, 500);
-        f.block = 1.2;
+        f.block = 0.8;
         break;
       case 31:
-        f.counter = 2.8;
+        f.counter = 1.8;
         this.ring(f, c, 96);
         break;
       case 32:
-        f.block = 5.5;
+        f.block = 3.4;
         this.blast(f, f, 205, 39, 820, c);
         break;
       case 33: {
@@ -970,7 +993,7 @@ class Battle {
         this.ring(f, c, 155);
         break;
       case 36:
-        this.shoot(f, a, 23, 630, 'leech', c);
+        this.shoot(f, a, 29, 710, 'leech', c);
         break;
       case 37:
         f.regenTime = 5;
@@ -982,7 +1005,7 @@ class Battle {
         this.blast(f, f, 165, 27, 300, c);
         break;
       case 39:
-        for (let n = -2; n <= 2; n++) this.shoot(f, a + n * 0.145, 12, 600, 'pellet', c);
+        for (let n = -2; n <= 2; n++) this.shoot(f, a + n * 0.145, 14, 670, 'pellet', c);
         break;
       case 40: {
         const turret = this.zone(f, point, 28, 5, 'turret', 0);
@@ -990,8 +1013,8 @@ class Battle {
         break;
       }
       case 41:
-        this.blast(f, f, 200, 27, 250, c, 170);
-        for (let j = 0; j < 24; j++) this.shoot(f, a + (j * Math.PI) / 12, 18, 520, 'pellet', c);
+        this.blast(f, f, 200, 37, 250, c, 170);
+        for (let j = 0; j < 24; j++) this.shoot(f, a + (j * Math.PI) / 12, 21, 585, 'pellet', c);
         break;
       case 42:
       case 43: {
@@ -1024,11 +1047,11 @@ class Battle {
         f.invis = 1;
         break;
       case 46:
-        f.boost = f.invis = 3.8;
+        f.boost = f.invis = 2.8;
         this.ring(f, c, 54);
         break;
       case 47:
-        this.zone(f, point, 164, 4, 'smoke', 9);
+        this.zone(f, point, 164, 3.6, 'smoke', 7);
         f.invis = 2;
         break;
       case 48:
@@ -1056,7 +1079,7 @@ class Battle {
         this.blast(f, point, 150, 18, 0, c);
         break;
       case 51:
-        target.root = 1;
+        target.root = 0.75;
         this.hit(target, f, 19);
         this.effect('line', f, c, 6, 0.33, { to: target });
         break;
@@ -1079,16 +1102,15 @@ class Battle {
             b.f = f;
             b.color = c;
           }
-        this.blast(f, f, 225, 21, 700, c);
+        this.blast(f, f, 225, 26, 700, c);
         break;
       }
       case 55: {
-        const nearby = this.items.filter((o) => distance(o, f) < 370);
-        if (!nearby.length) {
+        const item = closest(f, this.items, 370);
+        if (!item) {
           this.heal(f, 16);
           this.text(f, '凝神', c);
-        }
-        for (const item of nearby) {
+        } else {
           this.effect('line', item, c, 4, 0.32, { to: f });
           item.x = f.x;
           item.y = f.y;
@@ -1097,46 +1119,49 @@ class Battle {
         break;
       }
       case 56:
-        this.zone(f, point, 148, 2.7, 'mind', 7);
+        this.zone(f, point, 148, 2.7, 'mind', 8);
         break;
       case 57: {
         this.effect('line', f, c, 4, 0.39, { to: target });
-        if (this.hit(target, f, 24, -920, f)) target.slow = 0.9;
+        if (this.hit(target, f, 25, -745, f)) target.slow = 0.9;
         break;
       }
       case 58: {
         const dest = offset(f, a, Math.min(242, distance(f, aim)));
         this.effect('line', f, c, 5, 0.4, { to: dest });
-        this.lunge(f, a, distance(f, dest), 15, c);
+        this.lunge(f, a, distance(f, dest), 24, c);
+        f.ghost = 0.35;
         f.boost = 1.35;
         break;
       }
       case 59:
-        this.zone(f, point, 176, 3.4, 'web', 7);
+        this.zone(f, point, 176, 3.4, 'web', 8);
         break;
       case 60:
-        this.blast(f, f, 164, 32, 345, c, 80);
+        this.blast(f, f, 164, 38, 345, c, 80);
         break;
       case 61:
-        f.block = 2.2;
+        f.block = 2.85;
         f.boost = 2.7;
         this.ring(f, c, 81);
         break;
       case 62:
-        f.fury = 5;
-        f.rapid = 2.5;
-        this.blast(f, f, 180, 20, 240, c);
+        f.fury = 5.5;
+        f.rapid = 2.1;
+        this.blast(f, f, 180, 18, 240, c);
         break;
       case 53:
-        this.zone(f, point, 158, 3.3, 'shadow', 8);
+        this.zone(f, point, 158, 3, 'shadow', 6);
         break;
     }
     return true;
   }
   takeShot(f, b) {
     b.life = 0;
-    f.stock = Math.min(6, f.stock + 1);
-    this.heal(f, 6);
+    if (f.stock < 6) {
+      f.stock++;
+      this.heal(f, 3);
+    }
     this.effect('ring', b, '#fe96ef', 32, 0.2);
   }
   moveShots(dt) {
@@ -1207,7 +1232,7 @@ class Battle {
           victim.ky = b.vy * 1.2;
         }
         if (b.type === 'frost') {
-          victim.stun = 0.52;
+          victim.stun = 0.62;
           victim.slow = 1.15;
         }
         if (b.type === 'spark') victim.stun = 0.27;
@@ -1256,11 +1281,12 @@ class Battle {
             this.text(bush, '引燃！', '#ff9c47');
           }
       }
+      let drained = false;
       for (const v of this.enemies(z.f)) {
         if (distance(z, v) > z.r + 10 || v.ghost) continue;
         if (z.type === 'heavy' || z.type === 'thorn') v.slow = 0.56;
-        if (z.type === 'mind') v.stun = 0.28;
-        if (z.type === 'web') v.root = 0.36;
+        if (z.type === 'mind') v.stun = 0.25;
+        if (z.type === 'web') v.root = 0.3;
         if (z.type === 'shadow') v.root = 0.32;
         if (z.type === 'ice') {
           if (v.p === 4) v.boost = 0.8;
@@ -1277,10 +1303,13 @@ class Battle {
           this.effect('lightning', { x: v.x + 38, y: v.y - 170 }, z.color, 5, 0.25, { to: v });
           v.stun = 0.19;
         }
-        if (z.type === 'void') this.heal(z.f, 3);
+        if (z.type === 'void' && !drained) {
+          this.heal(z.f, 2);
+          drained = true;
+        }
         this.hit(v, z.f, z.dmg);
       }
-      for (const u of this.units(z.f)) if (distance(z, u) < z.r + u.r) this.damageUnit(u, z.dmg, z.f);
+      for (const u of this.units(z.f)) if (distance(z, u) < z.r + u.r) this.damageUnit(u, z.dmg * 0.8, z.f);
       for (const b of this.blocks) if (b.hp && distance(z, b) < z.r + b.w * 0.32) this.smash(b, z.dmg, z.f);
     }
     this.fields = this.fields.filter((z) => z.life > 0);
@@ -1316,8 +1345,7 @@ class Battle {
       a.loot,
     );
     if (Math.random() < 0.16) f.direction *= -1;
-    const melee = [4, 5, 10, 15, 20].includes(f.p),
-      ideal = melee ? 74 : 255;
+    const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15].includes(f.p) ? 74 : 255;
     let heading = dir;
     if (d < ideal - 54) heading = dir + Math.PI * 0.81 * f.direction;
     else if (d < ideal + 72) heading = dir + (Math.PI / 2) * f.direction;
@@ -1350,6 +1378,21 @@ class Battle {
       if (hazard || incoming)
         this.dodge(f, hazard ? heading : Math.atan2(incoming.vy, incoming.vx) + (f.direction * Math.PI) / 2);
     }
+    if (
+      this.mode === 'tower' &&
+      [4, 5, 20].includes(f.p) &&
+      d > 220 &&
+      !f.cd[0] &&
+      f.energy >= 16 &&
+      !f.over &&
+      this.time >= f.nextSkill
+    ) {
+      const unit = closest(f, this.units(f), f.p === 4 ? 245 : 160);
+      if (unit && this.cast(f, 0, unit)) {
+        f.nextSkill = this.time + 1 / a.rate;
+        return;
+      }
+    }
     if (this.time < f.nextSkill || f.energy < 18 || d > 480) return;
     const order = [2, 0, 1];
     if (Math.random() > 0.55) order.reverse();
@@ -1375,7 +1418,7 @@ class Battle {
         [430, 380, 420],
         [225, 370, 440],
         [420, 330, 425],
-        [163, 335, 325],
+        [163, 335, 210],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
@@ -1410,6 +1453,15 @@ class Battle {
       if (v) {
         this.effect('line', f, '#60e6ff', 11, 0.2, { to: v });
         this.hit(v, f, 12);
+        const next = closest(
+          f,
+          this.enemies(f).filter((o) => o !== v),
+          300,
+        );
+        if (next) {
+          this.effect('line', f, '#60e6ff', 7, 0.15, { to: next });
+          this.hit(next, f, 9);
+        }
         f.combo--;
         f.cut = 0.15;
       } else f.combo = 0;
@@ -1451,14 +1503,14 @@ class Battle {
     if (distance(f, CENTER) > this.radius) this.hit(f, null, dt * (this.time > 175 ? 38 : 11));
   }
   evolve(f, i) {
-    if (i === 0) f.dmg *= 1.24;
+    if (i === 0) f.dmg *= 1.16;
     if (i === 1) {
       f.max += 35;
       this.heal(f, 60);
     }
     if (i === 2) {
-      f.cooling *= 0.76;
-      f.regen *= 1.4;
+      f.cooling *= 0.82;
+      f.regen *= 1.3;
     }
     f.level++;
     if (f === this.me) {
@@ -1484,6 +1536,15 @@ class Battle {
     }
   }
   step(dt, input = {}, remote = {}) {
+    this.tick(dt, input, remote);
+    // 真人全部出局后分帧模拟 AI 残局，保留拆弹、缩圈与最终排名。
+    if (this.rank || this.pauseRound || this.mode === 'tower' || this.upgrade) return;
+    if (!this.me.dead || this.fighters.some((f) => f.human && !f.dead) || !this.fighters.some((f) => f.human))
+      return;
+    this.fastForward = true;
+    for (let i = 0; i < 90 && !this.rank && !this.pauseRound; i++) this.tick(1 / 30, {}, {});
+  }
+  tick(dt, input, remote) {
     if (this.rank || this.upgrade) return;
     if (this.pauseRound > 0) {
       this.pauseRound -= dt;

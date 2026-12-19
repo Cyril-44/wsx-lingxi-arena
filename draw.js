@@ -574,7 +574,13 @@ function teamHints(c, b, w, h, ratio) {
       ' · ' +
       Math.ceil(b.pauseRound) +
       ' 秒后换边';
-  else if (m.dead) tip = b.mode === 'tower' ? Math.ceil(m.respawn) + ' 秒后复活' : '已阵亡 · 观战中';
+  else if (m.dead)
+    tip =
+      b.mode === 'tower'
+        ? Math.ceil(m.respawn) + ' 秒后复活'
+        : b.fastForward
+          ? '真人已出局 · 快进中'
+          : '已阵亡 · 观战中';
   else if (b.mode === 'bomb') {
     const a = b.attacking === m.team,
       q = b.bomb;
@@ -594,13 +600,15 @@ function teamHints(c, b, w, h, ratio) {
   } else {
     const target = b.front(1 - m.team);
     tip =
-      b.time >= 210
-        ? '决战 · 双方前线建筑持续掉血'
-        : target?.core
-          ? '摧毁敌方核心'
-          : b.time >= 90
-            ? '强化兵线 · 推进拆塔'
-            : '护送兵线 · 依次拆塔';
+      target?.core && target.hp <= 1
+        ? '决战 · 进攻击破核心'
+        : b.time >= 210
+          ? '决战 · 双方前线建筑持续掉血'
+          : target?.core
+            ? '摧毁敌方核心'
+            : b.time >= 90
+              ? '强化兵线 · 推进拆塔'
+              : '护送兵线 · 依次拆塔';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
   if (task && m.action) {
@@ -937,7 +945,17 @@ class View {
       teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small);
       teamHints.call(this, c, b, width, height, ratio);
     } else {
-      if (m.dead) label(c, '已阵亡 · 观战中', width / 2, 119, 16, LIME, 'center', 3);
+      if (m.dead)
+        label(
+          c,
+          b.fastForward ? '真人已出局 · 快进中' : '已阵亡 · 观战中',
+          width / 2,
+          119,
+          16,
+          LIME,
+          'center',
+          3,
+        );
       panel(c, mid - 78, 16, 156, 55);
       label(c, '存活 ' + live.length + '/8    ' + timeText(b.time), mid, 33, 16, WHITE);
       label(

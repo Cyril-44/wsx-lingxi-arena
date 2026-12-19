@@ -1,6 +1,6 @@
 'use strict';
 // 房主运行模拟。客端只上传控制输入，不发送本地头像、文件或自定文字。
-const protocolPrefix = 'lxarena-v2-';
+const protocolPrefix = 'lxarena-v3-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -16,14 +16,12 @@ function onlineMenu(invite = '') {
   show(
     '联机房间',
     button('back', icon('cross'), 'close') +
-      '<p>已选 <strong>' +
-      abilityLabel(selected) +
-      '</strong>　·　' +
+      '<p>创建房间　·　' +
       modeTitle(format, size) +
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      '<p>把房间码发给好友，至少两人即可开局。空位由 AI 补齐。加入时使用你在大厅选择的能力。</p><p>仅与信任的朋友分享。直连时对方可能看到你的网络地址，房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
+      '<p>把房间码发给好友，至少两人即可开局。进房后自由选人，开战时由 AI 补齐空位。</p><p>仅与信任的朋友分享。直连时对方可能看到你的网络地址，房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onkeydown = (e) => {
@@ -72,7 +70,19 @@ function transmit(c, message) {
     c.close();
   }
 }
+// null 表示空位，{p: null} 表示已经入房、尚未选人。
+function canLaunch(config) {
+  const people = config.seats.filter(Boolean);
+  return people.length >= 2 && people.every((s) => validPower(s.p));
+}
+function claimPower(config, slot, p) {
+  if (!config.seats[slot] || !validPower(p)) return false;
+  if (config.seats.some((s, i) => i !== slot && s?.p === p)) return false;
+  config.seats[slot].p = p;
+  return true;
+}
 function validConfig(c) {
+  const picks = new Set();
   return (
     c &&
     ['solo', 'tower', 'bomb'].includes(c.mode) &&
@@ -81,7 +91,13 @@ function validConfig(c) {
     LEVELS[c.level] &&
     Array.isArray(c.seats) &&
     c.seats.length === seatCount(c) &&
-    c.seats.every((s) => s === null || validPower(s?.p))
+    !!c.seats[0] &&
+    c.seats.every((s) => {
+      if (s === null || s?.p === null) return true;
+      if (!validPower(s?.p) || picks.has(s.p)) return false;
+      picks.add(s.p);
+      return true;
+    })
   );
 }
 function connectRoom(code, attempt = 0) {
@@ -89,7 +105,7 @@ function connectRoom(code, attempt = 0) {
   const host = !code;
   const config = { mode: format, size, level: difficulty, online: true };
   config.seats = Array(seatCount(config)).fill(null);
-  config.seats[0] = { p: selected };
+  config.seats[0] = { p: null };
   const r = (room = {
     host,
     slot: 0,
@@ -149,13 +165,12 @@ function connectRoom(code, attempt = 0) {
         peer.connect(protocolPrefix + code, {
           serialization: 'raw',
           reliable: true,
-          metadata: { p: selected },
         }),
         r,
       );
   });
   peer.on('connection', (c) => {
-    if (room !== r || !host || !validPower(c.metadata?.p) || c.serialization !== 'raw') {
+    if (room !== r || !host || c.serialization !== 'raw') {
       c.close();
       return;
     }
@@ -190,7 +205,7 @@ function attach(c, r) {
       return;
     }
     r.links.set(c, slot);
-    r.config.seats[slot] = { p: c.metadata.p };
+    r.config.seats[slot] = { p: null };
     reportSeats();
   });
   c.on('data', (raw) => {
@@ -201,7 +216,12 @@ function attach(c, r) {
         const i = r.links.get(c);
         if (!i) return;
         c.lastSeen = performance.now();
-        if (!r.active && m.type === 'swap') {
+        if (!r.active && m.type === 'pick' && validPower(m.p)) {
+          // 席位只从连接读取，抢选以房主收到请求的先后顺序为准。
+          if (claimPower(r.config, i, m.p)) reportSeats();
+          else transmit(c, { type: 'taken', p: m.p });
+        }
+        if (!r.active && m.type === 'swap' && r.config.mode !== 'solo') {
           const j = r.config.seats.findIndex((v, j) => !v && j % 2 !== i % 2);
           if (j > 0) {
             r.config.seats[j] = r.config.seats[i];
@@ -212,6 +232,8 @@ function attach(c, r) {
         }
         if (r.active && m.type === 'input') r.inputs[i] = cleanInput(m, r.inputs[i], c.lastSeen);
       } else {
+        if (!r.active && r.ready && m.type === 'taken' && validPower(m.p))
+          $('#netStatus').textContent = abilityLabel(m.p) + ' 已被选走，请另选一个。';
         if (m.type === 'refuse') return netFail(m.busy ? '对局已经开始。' : '房间已满。');
         if (
           m.type === 'roster' &&
@@ -219,7 +241,7 @@ function attach(c, r) {
           validConfig(m.config) &&
           Number.isInteger(m.slot) &&
           m.slot > 0 &&
-          m.config.seats[m.slot]?.p === selected
+          m.config.seats[m.slot]
         ) {
           clearTimeout(r.timer);
           r.ready = true;
@@ -227,7 +249,7 @@ function attach(c, r) {
           r.slot = m.slot;
           showSeats();
         }
-        if (m.type === 'begin' && r.ready && !r.active) {
+        if (m.type === 'begin' && r.ready && !r.active && canLaunch(r.config)) {
           r.active = true;
           r.lastSeen = performance.now();
           start({ ...r.config, online: true });
@@ -267,54 +289,109 @@ function reportSeats() {
   for (const [c, slot] of room.links) transmit(c, { type: 'roster', slot, config: room.config });
   showSeats();
 }
+function pickInRoom(p) {
+  if (!room?.ready || room.active || room.config.seats[room.slot].p === p) return;
+  if (room.host) {
+    if (claimPower(room.config, 0, p)) reportSeats();
+  } else {
+    $('#netStatus').textContent = '正在选择' + abilityLabel(p) + '…';
+    transmit(room.server, { type: 'pick', p });
+  }
+}
+function buildPicker(r) {
+  const conf = r.config;
+  show(
+    '联机房间',
+    button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
+      '<div class="roomPanel"><div class="invite"><strong>' +
+      r.code +
+      '</strong><button data-action="copy">复制邀请</button></div>' +
+      '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
+      '<h3>其他超能力</h3><div id="extraPicks"></div></section>' +
+      '<section class="teamList"><h3>' +
+      modeTitle(conf.mode, conf.size) +
+      ' · ' +
+      LEVELS[conf.level].name +
+      '</h3><div class="seats"></div><p id="roomCount"></p></section></div>' +
+      '<div class="roomFooter"><div><strong id="myPick"></strong><div id="netStatus" role="status"></div></div>' +
+      (r.host
+        ? button('launch', '全员开战')
+        : conf.mode === 'solo'
+          ? ''
+          : button('switchTeam', '切换阵营', 'secondary')) +
+      '</div></div>',
+  );
+  const cards = onlineCards();
+  const add = (p, card) => {
+    const btn = document.createElement('button');
+    btn.dataset.pick = p;
+    btn.style.setProperty('--tint', card?.color || POWERS[p].color);
+    btn.title = POWERS[p].skills.map(([n, d], i) => 'QER'[i] + ' ' + n + ' · ' + d).join('\n');
+    if (card) {
+      const img = document.createElement('canvas');
+      img.width = 256;
+      img.height = 190;
+      fillCanvas(img, card, true);
+      btn.append(img);
+    } else btn.innerHTML = icon('p' + p);
+    btn.append(abilityLabel(p), document.createElement('small'));
+    btn.onclick = () => pickInRoom(p);
+    $(card ? '#castPicks' : '#extraPicks').append(btn);
+  };
+  for (const card of cards) add(card.p, card);
+  POWERS.forEach((_, p) => {
+    if (!cards.some((c) => c.p === p)) add(p);
+  });
+}
 function showSeats() {
   const r = room,
     conf = r.config,
-    solo = conf.mode === 'solo',
-    count = conf.seats.filter(Boolean).length;
-  const list = conf.seats
+    solo = conf.mode === 'solo';
+  if (!$('#castPicks')) buildPicker(r);
+  const count = conf.seats.filter(Boolean).length;
+  const waiting = conf.seats.filter((s) => s?.p === null).length;
+  const mine = conf.seats[r.slot].p;
+  const seatName = (i) => (solo ? '' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
+  $('.seats').innerHTML = conf.seats
     .map(
-      (o, i) =>
+      (s, i) =>
         '<div class="seat ' +
         (i === r.slot ? 'current' : '') +
         '"><span style="color:' +
         (solo ? WHITE : TEAM_COLORS[i % 2]) +
         '">' +
-        (solo ? 'P' + (i + 1) : (i % 2 ? '红' : '蓝') + ' · P' + (i + 1)) +
+        seatName(i) +
         '</span><b>' +
-        (o ? abilityLabel(o.p) : 'AI 补位') +
+        (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
         '</b><small>' +
-        (i === r.slot ? '你' : i === 0 ? '房主' : o ? '已就位' : '空位') +
+        (i === r.slot ? '你' : i === 0 ? '房主' : s ? '' : 'AI 补位') +
         '</small></div>',
     )
     .join('');
-  show(
-    '联机房间',
-    button('back', icon('cross'), 'close') +
-      '<div class="invite"><strong>' +
-      r.code +
-      '</strong><button data-action="copy">复制邀请</button></div><p>' +
-      modeTitle(conf.mode, conf.size) +
-      '　·　' +
-      LEVELS[conf.level].name +
-      '　·　' +
-      count +
-      ' / ' +
-      conf.seats.length +
-      ' 真人</p><div class="seats">' +
-      list +
-      '</div>' +
-      (r.host
-        ? button('launch', count > 1 ? '全员开战' : '等待好友加入')
-        : solo
-          ? ''
-          : button('switchTeam', '切换阵营', 'secondary')) +
-      '<p id="netStatus" role="status">' +
-      (r.host ? '房主请保持此页面在前台。' : '已就位，等待房主开始。') +
-      '</p>',
-  );
+  for (const btn of modal.querySelectorAll('[data-pick]')) {
+    const owner = conf.seats.findIndex((s) => s?.p === +btn.dataset.pick);
+    btn.disabled = owner >= 0 && owner !== r.slot;
+    btn.setAttribute('aria-pressed', owner === r.slot);
+    btn.querySelector('small').textContent = owner < 0 ? '' : owner === r.slot ? '你' : 'P' + (owner + 1);
+  }
+  $('#roomCount').textContent =
+    count + ' / ' + conf.seats.length + ' 真人　·　' + (waiting ? waiting + ' 人选人中' : '已选好');
+  $('#myPick').textContent =
+    seatName(r.slot) +
+    '　' +
+    (mine === null ? '请选择角色或能力' : abilityLabel(mine) + ' · ' + baseHealth(mine, conf.mode) + ' HP');
+  $('#netStatus').textContent =
+    mine === null
+      ? '点击可用的选项，开战前可改选。'
+      : count < 2
+        ? '复制邀请，等好友加入。'
+        : waiting
+          ? '等待其他玩家选好。'
+          : r.host
+            ? '全员就位，请保持页面在前台。'
+            : '全员就位，等待房主开始。';
   const launch = $('[data-action=launch]');
-  if (launch) launch.disabled = count < 2;
+  if (launch) launch.disabled = !canLaunch(conf);
   const swap = $('[data-action=switchTeam]');
   if (swap) swap.disabled = !conf.seats.some((s, i) => !s && i % 2 !== r.slot % 2);
 }
@@ -334,7 +411,7 @@ async function copyRoom() {
   }
 }
 function launchRoom() {
-  if (!room?.host || !room.links.size || room.active) return;
+  if (!room?.host || room.active || !canLaunch(room.config)) return;
   room.active = true;
   for (const [c] of room.links) {
     c.lastSeen = performance.now();
@@ -384,7 +461,9 @@ const fighterFields =
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound roundWinner reason attacking bomb winner wave'.split(' ');
+  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave'.split(
+    ' ',
+  );
 function encodeWorld(b, clock) {
   const state = {};
   for (const k of worldFields) state[k] = b[k];
@@ -395,20 +474,18 @@ function encodeWorld(b, clock) {
     f.history[0]?.y,
   ]);
   const shots = b.shots.map((s) => [s.x, s.y, s.vx, s.vy, s.r, s.color]);
-  const fx = b.fx
-    .slice(-46)
-    .map(({ type, x, y, r, color, life, d, msg, dx, to }) => ({
-      type,
-      x,
-      y,
-      r,
-      color,
-      life,
-      d,
-      msg,
-      dx,
-      to: to && { x: to.x, y: to.y },
-    }));
+  const fx = b.fx.slice(-46).map(({ type, x, y, r, color, life, d, msg, dx, to }) => ({
+    type,
+    x,
+    y,
+    r,
+    color,
+    life,
+    d,
+    msg,
+    dx,
+    to: to && { x: to.x, y: to.y },
+  }));
   const fields = b.fields.map(({ f, ...z }) => z);
   const blocks = b.blocks
     .filter((o) => o.hp)

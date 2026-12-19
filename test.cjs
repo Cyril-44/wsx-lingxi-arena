@@ -323,3 +323,134 @@ test('联机乱斗房主阵亡后对局继续，客端可以获胜', () => {
   assert.equal(b.rank, 8);
   assert.equal(guest.rank, 1);
 });
+
+test('房间内人人自选，抢选失败保留原选择，改选和离开释放占用', () => {
+  const source = require('node:fs').readFileSync(require.resolve('./online.js'), 'utf8');
+  const { canLaunch, claimPower, validConfig } = require('node:vm').runInNewContext(
+    source + '\n;({canLaunch, claimPower, validConfig})',
+    { POWERS, LEVELS, timers: [] },
+  );
+  const c = {
+    mode: 'bomb',
+    size: 3,
+    level: 1,
+    seats: [{ p: null }, { p: null }, { p: null }, null, null, null],
+  };
+  assert.ok(validConfig(c));
+  assert.equal(canLaunch(c), false);
+  assert.equal(claimPower(c, 0, 6), true);
+  assert.equal(claimPower(c, 1, 6), false);
+  assert.equal(claimPower(c, 1, 4), true);
+  assert.equal(claimPower(c, 1, 6), false);
+  assert.equal(c.seats[1].p, 4);
+  assert.equal(claimPower(c, 3, 1), false);
+  assert.equal(claimPower(c, 2, 21), false);
+  assert.equal(canLaunch(c), false);
+  assert.ok(claimPower(c, 0, 0));
+  assert.ok(claimPower(c, 2, 6));
+  assert.ok(canLaunch(c));
+  c.seats[1] = null;
+  assert.ok(claimPower(c, 2, 4));
+  assert.ok(validConfig(c));
+  c.seats[2].p = 0;
+  assert.equal(validConfig(c), false);
+});
+test('AI 补位避开所有真人选项，5v5 十个席位均不重复', () => {
+  for (const mode of ['bomb', 'tower', 'solo']) {
+    const seats = Array(mode === 'solo' ? 8 : 10).fill(null);
+    seats[0] = { p: 0 };
+    seats[seats.length - 1] = { p: 6 };
+    const b = new Battle(0, 1, () => {}, CAST, { mode, size: 5, online: true, seats });
+    assert.equal(b.fighters.at(-1).p, 6);
+    assert.equal(b.fighters.filter((f) => f.human).length, 2);
+    assert.equal(new Set(b.fighters.map((f) => f.p)).size, seats.length);
+  }
+});
+test('乱斗最后一位真人出局后快进，AI 仍按真实战果排名', () => {
+  const b = new Battle(6, 1, () => {}, CAST, { online: true, seats: [{ p: 6 }, { p: 19 }] });
+  b.hit(b.me, null, 10000);
+  b.step(1 / 60);
+  assert.ok(b.time < 0.02);
+  b.hit(b.fighters[1], null, 10000);
+  for (let i = 0; i < 85 && !b.rank; i++) b.step(1 / 60);
+  assert.ok(b.fastForward);
+  assert.equal(b.rank, 8);
+  assert.equal(b.fighters[1].rank, 7);
+  assert.deepEqual(b.fighters.map((f) => f.rank).sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+test('爆破真人出局会保留引爆结果，快进在本回合结束时停止', () => {
+  const b = new Battle(4, 1, () => {}, CAST, { mode: 'bomb', size: 3 });
+  Object.assign(b.bomb, b.sites[0], { site: 0, owner: null });
+  b.timer = 1;
+  for (const f of b.fighters.filter((f) => f.team === 0)) b.hit(f, null, 10000);
+  b.step(1 / 60);
+  assert.equal(b.reason, '引爆成功');
+  assert.equal(b.round, 1);
+  assert.ok(b.fastForward && b.pauseRound > 3);
+  advance(b, 200);
+  assert.equal(b.round, 2);
+  assert.ok(!b.fastForward && !b.me.dead);
+});
+test('推塔仍按正常时间复活，决战的持续掉血不能直接摧毁核心', () => {
+  const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', size: 5 });
+  b.hit(b.me, null, 10000);
+  b.step(1 / 60);
+  assert.ok(b.me.respawn > 5.9 && !b.fastForward);
+  b.time = 240;
+  const [outer, inner, core] = b.towers.slice(3);
+  outer.hp = inner.hp = 0;
+  core.hp = 1.1;
+  b.tickTower(0.1);
+  assert.equal(core.hp, 1);
+  assert.equal(b.winner, null);
+});
+test('吞噬储能已满不再回血，漩涡每次结算只回血一次', () => {
+  const b = new Battle(6, 1);
+  b.me.hp = 40;
+  for (let i = 0; i < 14; i++) b.takeShot(b.me, { x: 0, y: 0 });
+  assert.equal(b.me.stock, 6);
+  assert.equal(b.me.hp, 58);
+  for (const v of b.enemies(b.me)) Object.assign(v, { x: b.me.x + 10, y: b.me.y });
+  b.cast(b.me, 2, b.me);
+  b.tickZones(0.11);
+  assert.equal(b.me.hp, 60);
+});
+test('借力每次只吸回最近一份补给', () => {
+  const { b, me } = duel(18);
+  b.items = [
+    { kind: 'hp', x: me.x + 170, y: me.y },
+    { kind: 'hp', x: me.x + 100, y: me.y },
+  ];
+  me.hp = 50;
+  b.cast(me, 1, me);
+  b.step(1 / 60);
+  assert.equal(me.hp, 86);
+  assert.equal(b.items.length, 1);
+  assert.equal(b.items[0].x, me.x + 170);
+});
+test('基础生命按玩法设置，复活与换边后不变，真人与 AI 共用', () => {
+  for (const mode of ['solo', 'bomb', 'tower']) {
+    for (const p of [4, 5, 20]) {
+      const b = new Battle(p, 1, () => {}, CAST, { mode });
+      const bot = new Battle(0, 1, () => {}, CAST, { mode, size: 5 }).fighters.find((f) => f.p === p);
+      assert.equal(b.me.max, POWERS[p].health[mode] ?? 180);
+      assert.equal(bot.hp, b.me.max);
+      if (mode === 'solo') continue;
+      const max = b.me.max;
+      b.hit(b.me, null, 9999);
+      b.revive(b.me, mode === 'bomb');
+      assert.equal(b.me.hp, max);
+      assert.equal(b.me.max, max);
+    }
+  }
+});
+test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同', () => {
+  for (const level of [0, 1, 2, 3]) {
+    const b = new Battle(0, level, () => {}, CAST, { online: true, seats: [{ p: 0 }, { p: 4 }] });
+    const [host, guest, bot] = b.fighters;
+    b.hit(host, guest, 100);
+    assert.equal(host.hp, 111);
+    b.hit(host, bot, 100);
+    assert.ok(Math.abs(host.hp - (111 - 69 * LEVELS[level].damage)) < 1e-6);
+  }
+});

@@ -24,6 +24,10 @@ let format = Object.hasOwn(formats, pref('format', '')) ? pref('format', 'solo')
   size = pref('size', '3') === '5' ? 5 : 3,
   room = null;
 const modeTitle = (mode, n) => (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
+function showHealth() {
+  const info = $('#detail h3 small');
+  if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP';
+}
 function selectFormat() {
   for (const node of document.querySelectorAll('[data-format]'))
     node.setAttribute('aria-pressed', node.dataset.format === format);
@@ -33,6 +37,7 @@ function selectFormat() {
   $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : size * 2 - 1) + ' AI';
   $('#sizes').hidden = format === 'solo';
   $('#soloSize').hidden = format !== 'solo';
+  showHealth();
   save('format', format);
   save('size', size);
 }
@@ -174,7 +179,7 @@ function choose(p, l, refresh = false) {
       .join('') +
     '</div>';
   $('#detail h3 span').textContent = hero ? hero.ability : power.title;
-  $('#detail h3 small').textContent = power.type;
+  showHealth();
 }
 selected = selection();
 stored('getAll')
@@ -420,13 +425,13 @@ function start(config = null) {
 function pause() {
   if (state !== 'battle') return;
   state = 'paused';
-  const p = POWERS[selected];
+  const p = POWERS[match.me.p];
   show(
     match.online ? '联机对战仍在进行' : '对战暂停',
     '<p><strong>' +
       LEVELS[match.level].name +
       ' · ' +
-      displayName(selected) +
+      (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
       '</strong>　生存 ' +
       timeText(match.time) +
       '　击败 ' +
@@ -490,7 +495,9 @@ function finish() {
         ? m.score[0] + ' ∶ ' + m.score[1] + '　' + m.reason
         : m.mode === 'tower'
           ? '敌我核心攻防 · ' + m.reason
-          : '个人乱斗';
+          : m.fastForward
+            ? '个人乱斗 · AI 残局已快进'
+            : '个人乱斗';
     const order = m.fighters
       .slice()
       .sort((a, b) => (m.teamGame ? a.team - b.team || b.kills - a.kills : a.rank - b.rank));

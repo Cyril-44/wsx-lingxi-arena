@@ -1414,3 +1414,188 @@ button:disabled {
     height: 2em;
   }
 }
+
+/* 联机选人 */
+dialog:has(.roomPanel) {
+  width: min(94vw, 880px);
+  padding: 18px 24px;
+  font-size: 14px;
+}
+dialog:has(.roomPanel) h2 {
+  margin: 0 0 12px;
+  max-width: calc(100% - 295px);
+}
+.roomPanel .invite {
+  position: absolute;
+  top: 14px;
+  right: 72px;
+  background: none;
+  padding: 0;
+}
+.roomPanel .invite button {
+  padding: 6px 12px;
+}
+.draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 248px;
+  gap: 22px;
+  border-block: 1px solid #ffffff1f;
+  padding: 14px 0;
+}
+.draft h3 {
+  font-size: 1.06em;
+  margin: 0 0 9px;
+}
+#castPicks,
+#extraPicks {
+  display: grid;
+  gap: 7px;
+}
+#castPicks {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 14px;
+}
+#extraPicks {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.draft button {
+  position: relative;
+  border: 1px solid #ffffff1a;
+  border-radius: 7px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 16%, #121428), #121428);
+  overflow: hidden;
+  font-weight: 700;
+  gap: 4px;
+}
+.draft button:enabled:hover {
+  border-color: var(--tint);
+  color: white;
+}
+.draft button[aria-pressed='true'] {
+  border: 2px solid var(--lime);
+  color: var(--lime);
+  background: #29352e;
+}
+#castPicks button {
+  height: clamp(84px, 13.6vh, 116px);
+  flex-direction: column;
+  justify-content: end;
+  padding-bottom: 4px;
+}
+#castPicks canvas {
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+}
+#extraPicks button {
+  height: 42px;
+}
+#extraPicks svg {
+  color: var(--tint);
+}
+.draft button small:not(:empty) {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 11px;
+  border-radius: 0 0 0 6px;
+  padding: 1px 5px;
+}
+.draft button:disabled {
+  opacity: 0.72;
+}
+.draft button:disabled small {
+  background: white;
+}
+.draft .seats {
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+.draft .seat {
+  font-size: 0.95em;
+  padding: 0.4em 0.75em;
+}
+.draft .seat small {
+  min-width: 3.6em;
+  text-align: right;
+}
+#roomCount {
+  margin: 0.6em 0 0;
+}
+.roomFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 13px;
+}
+.roomFooter #netStatus {
+  color: #bec6da;
+  font-size: 0.95em;
+}
+.roomFooter button {
+  width: min(40%, 208px);
+  margin: 0;
+  flex: none;
+}
+@media (max-width: 790px) {
+  dialog:has(.roomPanel) {
+    padding: 14px;
+    font-size: 13px;
+  }
+  .draft {
+    grid-template-columns: minmax(0, 1fr) 185px;
+    gap: 12px;
+  }
+  .draft .seat {
+    gap: 0.25em;
+    padding: 0.4em;
+  }
+  .draft .seat small {
+    min-width: 0;
+  }
+}
+@media (max-width: 640px) {
+  dialog:has(.roomPanel) h2 {
+    max-width: none;
+  }
+  .roomPanel .invite {
+    position: static;
+    margin-bottom: 8px;
+  }
+  .draft {
+    display: block;
+    padding: 10px 0;
+  }
+  .teamList {
+    margin-top: 14px;
+  }
+  .draft .seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .draft .seat {
+    font-size: 0.89em;
+    flex-wrap: wrap;
+  }
+  #castPicks button {
+    height: 84px;
+  }
+  #extraPicks button {
+    flex-direction: column;
+    gap: 0;
+    height: 49px;
+  }
+  .roomFooter {
+    position: sticky;
+    bottom: -14px;
+    margin: 0 -14px;
+    border-top: 1px solid #ffffff1f;
+    padding: 9px 14px;
+    background: #161a2f;
+  }
+  .roomFooter button {
+    font-size: 14px;
+  }
+}

@@ -47,6 +47,7 @@ const POWERS = [
   },
   {
     name: '速度',
+    health: { solo: 190, bomb: 205, tower: 205 },
     title: '速度强化',
     color: '#56dcff',
     type: '强化系',
@@ -58,6 +59,7 @@ const POWERS = [
   },
   {
     name: '力量',
+    health: { solo: 210, tower: 210 },
     title: '力量强化',
     color: '#ffa351',
     type: '强化系',
@@ -73,7 +75,7 @@ const POWERS = [
     color: '#f276dc',
     type: '异想系',
     skills: [
-      ['吞噬', '吸收弹幕回血', 12, 4],
+      ['吞噬', '吸收弹幕回血', 16, 5],
       ['返还', '释放蓄积能量', 18, 3],
       ['虚空漩涡', '吸收弹幕与生命', 42, 13],
     ],
@@ -84,9 +86,9 @@ const POWERS = [
     color: '#77a4ff',
     type: '异想系',
     skills: [
-      ['复刻', '施放目标的 Q', 20, 3.6],
+      ['复刻', '施放目标的 Q', 20, 4.2],
       ['镜像', '施放目标的 E', 24, 7],
-      ['万象', '施放目标的 R', 40, 12],
+      ['万象', '施放目标的 R', 40, 13],
     ],
   },
   {
@@ -206,7 +208,7 @@ const POWERS = [
     type: '牵引',
     skills: [
       ['念动', '击退飞行物', 18, 3],
-      ['借力', '吸回附近补给', 20, 6],
+      ['借力', '吸回最近的补给', 20, 6],
       ['悬停', '定住敌人与弹幕', 42, 12],
     ],
   },
@@ -223,6 +225,7 @@ const POWERS = [
   },
   {
     name: '增幅',
+    health: { solo: 205, bomb: 165, tower: 220 },
     title: '魔高万丈',
     color: '#ff736a',
     type: '压制',
@@ -302,7 +305,7 @@ const LEVELS = [
     dodge: 0,
     loot: 100,
     rate: 0.42,
-    damage: 0.68,
+    damage: 0.6,
   },
   {
     name: '普通',
@@ -313,7 +316,7 @@ const LEVELS = [
     dodge: 0.18,
     loot: 200,
     rate: 0.65,
-    damage: 0.85,
+    damage: 0.76,
   },
   {
     name: '困难',
@@ -339,8 +342,8 @@ const LEVELS = [
   },
 ];
 const UPGRADES = [
-  { name: '强攻', text: '所有攻击造成的伤害提升 24%。' },
+  { name: '强攻', text: '所有攻击造成的伤害提升 16%。' },
   { name: '生存', text: '生命上限增加 35，立即恢复 60 生命。' },
-  { name: '专注', text: '技能冷却缩短 24%，体力恢复加快 40%。' },
+  { name: '专注', text: '技能冷却缩短 18%，体力恢复加快 30%。' },
 ];
 if (typeof module !== 'undefined') module.exports = { POWERS, LEVELS, UPGRADES, CAST };
