@@ -1786,7 +1786,7 @@ class Battle extends combat.tacticalRules({
       const wall = this.blocks.find((o) => touchRect(b, o, b.r));
       const victim =
         !wall &&
-        this.fighters.find((o) => !o.dead && b.f.team !== o.team && distance(o, b) < 19 + b.r && !o.ghost);
+        this.fighters.find((o) => !o.dead && b.f.team !== o.team && distance(o, b) < 19 + b.r && !o.ghost && !(b.hitTargets || []).includes(o));
       const unit = !wall && !victim && this.units(b.f).find((u) => distance(u, b) < u.r + b.r);
       if (!wall && !victim && !unit && b.x > 0 && b.x < WORLD && b.y > 0 && b.y < WORLD) continue;
       if (b.pierce > 0 && victim && !b.hitTargets.includes(victim)) {
