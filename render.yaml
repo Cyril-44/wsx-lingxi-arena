@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: lingxi-account-gateway
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: gateway
+    buildCommand: node --test gateway.test.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /healthz
+    autoDeployTrigger: off

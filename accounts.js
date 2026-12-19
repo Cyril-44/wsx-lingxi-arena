@@ -2,6 +2,27 @@
 // 玩家密钥仅在当前页面使用。对局连接和房主都不会收到账号凭据。
 const gameProfiles = (() => {
   const endpoint = 'https://lingxi-arena-records.hardsoft-cyr-6409.chatgpt.site/profile';
+  // 只有核实运营方和 HTTPS 域名后才写入备用地址。禁止从链接、缓存或玩家输入加载地址。
+  const backupEndpoint = '';
+  let preferred=endpoint, nextCheck=0, checking;
+  async function chooseEndpoint() {
+    if (!backupEndpoint || navigator.onLine === false) return endpoint;
+    if (Date.now() < nextCheck) return preferred;
+    if (checking) return checking;
+    // 用无账号信息的请求检查直连，不并行提交带凭据的请求。
+    checking=(async()=>{
+      const abort=new AbortController(), timeout=setTimeout(()=>abort.abort(),3500);
+      try {
+        const res=await fetch(endpoint,{method:'OPTIONS',credentials:'omit',referrerPolicy:'no-referrer',
+          redirect:'error',signal:abort.signal});
+        preferred=res.status===204 || res.status===429 ? endpoint : backupEndpoint;
+      } catch { preferred=backupEndpoint; }
+      finally { clearTimeout(timeout); }
+      nextCheck=Date.now()+180000;
+      return preferred;
+    })();
+    try { return await checking; } finally { checking=null; }
+  }
   const modes = {solo:'个人乱斗', bomb:'爆破', tower:'推塔'};
   const random = n => crypto.getRandomValues(new Uint8Array(n));
   const hex = bytes => Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
@@ -17,9 +38,10 @@ const gameProfiles = (() => {
   }
   const nickname = raw => raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
   async function call(u, action, data = {}) {
-    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 12000);
+    const target = await chooseEndpoint();
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), target === endpoint ? 12000 : 60000);
     try {
-      const res = await fetch(endpoint, {method:'POST', credentials:'omit', referrerPolicy:'no-referrer',
+      const res = await fetch(target, {method:'POST', redirect:'error', credentials:'omit', referrerPolicy:'no-referrer',
         body:JSON.stringify({action,name:u.name,key:u.key,...data}), signal:controller.signal, keepalive:action === 'save'});
       if (res.status === 429) throw Object.assign(Error('请求过于频繁，请稍后再试。'),{status:429});
       if (res.status >= 500 || res.status === 408) throw Error();
@@ -30,6 +52,11 @@ const gameProfiles = (() => {
       return result;
     } catch (e) {
       if (e.status) throw e;
+      // 只有下一次请求会换线。改密、激活、管理等写入不能在结果未知时自动重放。
+      if (backupEndpoint && navigator.onLine !== false) {
+        preferred=target===endpoint ? backupEndpoint : endpoint;
+        nextCheck=Date.now()+60000;
+      }
       throw Object.assign(Error(navigator.onLine === false ? '当前已离线，请联网后再试。' :
         '账号服务连接中断，请检查网络后重试。若刚提交过注册，可用相同昵称和密码登录。'), {temporary:true});
     } finally { clearTimeout(timer); }
@@ -472,6 +499,6 @@ const gameProfiles = (() => {
       await flush(u);
     }).catch(()=>{}).finally(update);
   }
-  window.addEventListener('online', () => { if(user) saving=saving.then(()=>user && flush(user)).catch(()=>{}).finally(update); });
+  window.addEventListener('online', () => { nextCheck=0; if(user) saving=saving.then(()=>user && flush(user)).catch(()=>{}).finally(update); });
   return {update, menu, record, logout(){user=null;running=null;update();back();}};
 })();

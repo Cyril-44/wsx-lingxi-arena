@@ -1462,3 +1462,28 @@ test('服务器拒绝管理权限时不提交注册，遇到限流停止，不�
     assert.deepEqual(calls,status===403?['manage']:['manage','register']);
   }
 });
+test('主线路不可达时只在备用线路提交凭据，直连正常时不向备用线路发请求',async()=>{
+  const source = require('node:fs').readFileSync(require.resolve('./accounts.js'), 'utf8');
+  const alternate='https://gateway.example.invalid/profile';
+  for(const direct of [false,true]){
+    const seen=[];
+    const context={AbortController,navigator:{onLine:true},window:{addEventListener(){}},setTimeout,clearTimeout,
+      fetch:async(url,opts)=>{
+        seen.push([opts.method,url===alternate]);
+        assert.equal(opts.redirect,'error');
+        assert.equal(opts.credentials,'omit');
+        if(opts.method==='OPTIONS'){
+          assert.equal(opts.body,undefined);
+          if(!direct)throw Error('offline');
+          return {status:204};
+        }
+        return {status:200,ok:true,json:async()=>({name:'新玩家',history:[]})};
+      }};
+    const api=require('node:vm').runInNewContext(
+      source.replace(/const backupEndpoint = '[^']*';/,"const backupEndpoint = '"+alternate+"';")
+        .replace('return {update, menu, record, logout()', 'return {call, update, menu, record, logout()')+'\n gameProfiles',context);
+    await api.call({name:'新玩家',key:'fake'},'history');
+    await api.call({name:'新玩家',key:'fake'},'history');
+    assert.deepEqual(seen,[['OPTIONS',false],['POST',!direct],['POST',!direct]]);
+  }
+});
