@@ -107,7 +107,7 @@ const gameProfiles = (() => {
   const sessionKey = 'lx.account.session.v1';
   async function restore() {
     let saved;
-    try { saved = JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch {}
+    try { saved = JSON.parse(localStorage.getItem(sessionKey) || sessionStorage.getItem(sessionKey) || 'null'); } catch {}
     if (!saved || typeof saved.name !== 'string' || !/^[0-9a-f]{64}$/.test(saved.key || '') ||
         !/^[0-9a-f]{64}$/.test(saved.aesKey || '')) return false;
     const btn = $('#accountBtn');
@@ -129,7 +129,7 @@ const gameProfiles = (() => {
       } catch (e) {
         lastError = e;
         if (e.status === 401 || e.status === 403 || /账号校验失败/.test(e.message)) {
-          try { sessionStorage.removeItem(sessionKey); } catch {}
+          try { sessionStorage.removeItem(sessionKey); localStorage.removeItem(sessionKey); } catch {}
           break;
         }
         if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
@@ -437,7 +437,11 @@ const gameProfiles = (() => {
         await recover(u);
         if (!attached()) return;
         user = u;
-        try { sessionStorage.setItem(sessionKey,JSON.stringify({name:u.name,key:u.key,aesKey:u.aesKey})); } catch {}
+        try {
+          const session = JSON.stringify({name:u.name,key:u.key,aesKey:u.aesKey});
+          localStorage.setItem(sessionKey,session);
+          sessionStorage.setItem(sessionKey,session);
+        } catch {}
         save('hasAccount','1');
         update();
         if (page.recovery) showCode(page.recovery, null, signup);
@@ -521,5 +525,5 @@ const gameProfiles = (() => {
     }).catch(()=>{}).finally(update);
   }
   window.addEventListener('online', () => { nextCheck=0; if(user) saving=saving.then(()=>user && flush(user)).catch(()=>{}).finally(update); });
-  return {update, menu, record, restore, logout(){user=null;running=null;try{sessionStorage.removeItem(sessionKey);}catch{}update();back();}};
+  return {update, menu, record, restore, logout(){user=null;running=null;try{sessionStorage.removeItem(sessionKey);localStorage.removeItem(sessionKey);}catch{}update();back();}};
 })();
