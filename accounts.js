@@ -39,7 +39,7 @@ const gameProfiles = (() => {
   const nickname = raw => raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
   async function call(u, action, data = {}) {
     const target = await chooseEndpoint();
-    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), target === endpoint ? 12000 : 60000);
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), target === endpoint ? 70000 : 70000);
     try {
       const res = await fetch(target, {method:'POST', redirect:'error', credentials:'omit', referrerPolicy:'no-referrer',
         body:JSON.stringify({action,name:u.name,key:u.key,...data}), signal:controller.signal, keepalive:action === 'save'});
@@ -381,6 +381,9 @@ const gameProfiles = (() => {
       }
       busy(true);
       msg.textContent = signup ? '正在注册…' : '正在登录…';
+      const wakeHint = setTimeout(() => {
+        if (attached()) msg.textContent = '服务器可能正在从休眠中唤醒，请稍候…首次连接可能需要几十秒。';
+      }, 7000);
       try {
         const u = await credential(name, pass);
         if (!attached()) return;
@@ -401,7 +404,7 @@ const gameProfiles = (() => {
         const duplicate = signup && (err.status === 409 || /已被|已存在|重名|占用|已注册/.test(err.message));
         msg.textContent = duplicate ? '昵称已被使用。点「随机昵称」换一个，或切换到「登录」。' : err.message;
         if (duplicate) suggest.textContent = '换个随机昵称';
-      } finally { if (attached()) busy(false); }
+      } finally { clearTimeout(wakeHint); if (attached()) busy(false); }
     };
   }
   async function historyPage(u, page) {
