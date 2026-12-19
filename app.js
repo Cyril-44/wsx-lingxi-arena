@@ -332,9 +332,50 @@ function clearInput() {
 }
 const button = (action, txt, css = 'primary') =>
   '<button class="' + css + '" data-action="' + action + '">' + txt + '</button>';
+const betaGroup = '1141011120';
+function groupInvite() {
+  return '<div class="groupInvite"><div><span>内测 QQ 群</span><strong>' + betaGroup +
+    '</strong></div><button type="button" data-action="copyGroup" aria-live="polite">复制群号</button></div>';
+}
+function showBulletin() {
+  state = 'help';
+  show('内测公告',
+    '<div class="betaNotice"><div class="betaHero">' +
+    '<svg aria-hidden="true" viewBox="0 0 210 160">' +
+    '<path fill="#bdacff" stroke="none" d="M7 142 83 78 47 80 168 13 138 58 205 41 94 144 121 92Z"/>' +
+    '<g transform="rotate(-15 106 86)" stroke="#14142d" stroke-width="5">' +
+    '<path stroke="#d6ff36" d="M10 65h58M23 79h43M1 96h53"/>' +
+    '<rect x="49" y="53" width="115" height="76" rx="7" fill="#12142b"/>' +
+    '<rect x="54" y="46" width="115" height="76" rx="7" fill="#faf9ff"/>' +
+    '<path d="M57 119l54-42 55 42" fill="#dedbff"/>' +
+    '<path d="M57 49l50 42q5 4 10 0l49-42Z" fill="white"/>' +
+    '<path fill="#d6ff36" stroke-width="3.5" d="M113 72l6 12 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z"/></g>' +
+    '<path stroke="none" fill="#e2ff63" d="M140 5l4 13 12 4-12 4-4 13-4-13-12-4 12-4zM181 106l4 14 14 4-14 4-4 14-4-14-14-4 14-4z"/></svg>' +
+    '<div class="betaTag">灵犀宇宙　/　内测公告</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
+    groupInvite() +
+    '<p>点击「注册账号」即可自行注册。<br>目前国内 IP 可能无法注册，遇到这种情况，请加入 QQ 群，联系群主申请账号。</p>' +
+    '<div class="betaActions">' + button('register','注册账号','betaRegister') +
+    button('back','进入游戏' + icon('arrow'),'primary') + '</div></div>' +
+    button('back',icon('cross')+'<span class="sr">关闭公告</span>','close'));
+}
+async function copyGroup(btn) {
+  try {
+    await navigator.clipboard.writeText(betaGroup);
+    btn.textContent='已复制';
+  } catch {
+    const range=document.createRange();
+    range.selectNodeContents(btn.closest('.groupInvite').querySelector('strong'));
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    btn.textContent='请手动复制';
+  }
+  setTimeout(()=>{btn.textContent='复制群号';},2200);
+}
 function show(title, html) {
   clearInput();
   modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
+  modal.classList.toggle('bulletin', !!modal.querySelector('.betaNotice'));
   modal.classList.toggle('picker', !!modal.querySelector('.roomPanel'));
   modal.scrollTop = 0;
   if (modal.hasAttribute('open')) return;
@@ -898,6 +939,12 @@ document.addEventListener('click', async (e) => {
     case 'moves':
       moveGuide();
       break;
+    case 'notice':
+      showBulletin();
+      break;
+    case 'copyGroup':
+      copyGroup(el);
+      break;
     case 'accounts':
     case 'register':
       gameProfiles.menu(action === 'register' ? true : undefined);
@@ -1332,7 +1379,10 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   if (['#register','#login','#activate'].includes(location.hash)) {
     gameProfiles.menu(location.hash === '#activate' ? 'activate' : location.hash === '#register');
     try { history.replaceState(null,'',location.pathname+location.search); } catch {}
-  } else if (!offerReturn() && /^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+  } else if (!offerReturn()) {
+    if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+    else showBulletin();
+  }
   window.addEventListener('online', () => {
     if (room?.rejoining) room.retryNow?.();
     if (room?.host && !room.recovery && room.links.size + room.holds.size) openRecovery(room);

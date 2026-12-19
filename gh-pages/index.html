@@ -2275,6 +2275,82 @@ nav [data-action='bindings'] {
 #batchResults strong { flex:1; min-width:5em; overflow-wrap:anywhere; }
 #batchResults button { width:auto; padding:7px 10px; border-radius:6px; background:#303953; color:#e5edff; }
 #batchResults input { font-family:monospace; color:#a6eaff; }
+
+/* 内测公告 */
+nav [data-action="notice"] { color:var(--lime); }
+dialog.bulletin {
+  width:min(92vw,480px); padding:0; border:1px solid #8d8dc28c; border-radius:20px;
+  background:#13152a; box-shadow:0 24px 100px #030519bc; text-align:left;
+}
+dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
+.bulletin #menuTitle { display:none; }
+.bulletin .close { top:12px; right:12px; background:#13132e99; border-radius:50%; }
+.bulletin .close:hover { background:#17182e; }
+.betaNotice { --inset:clamp(18px,5vw,30px); }
+.betaHero {
+  position:relative; isolation:isolate; overflow:hidden; padding:24px var(--inset) 33px;
+  background:linear-gradient(118deg,#35247b,#6341d5 56%,#9072ff);
+}
+.betaHero::before,.betaHero::after { content:''; position:absolute; inset:0; z-index:-2; }
+.betaHero::before {
+  background:repeating-linear-gradient(148deg,transparent 0 23px,#acafff22 24px 27px,transparent 28px 39px),
+    radial-gradient(#21134277 1px,transparent 1.6px) 0 0/6px 6px;
+  mask-image:linear-gradient(100deg,#0002,black);
+}
+.betaHero::after {
+  background:#21145055;
+  clip-path:polygon(0 72%,52% 15%,32% 52%,100% 0,100% 18%,38% 100%,0 100%);
+}
+.betaHero svg { width:48%; height:auto; position:absolute; right:1%; top:52%; transform:translateY(-50%); z-index:-1; }
+.betaTag { color:#e4ff77; font-size:13px; font-weight:800; letter-spacing:1.3px; margin-bottom:12px; }
+.betaTitle {
+  font:900 clamp(32px,9.8vw,48px)/1.1 "PingFang SC","Microsoft YaHei",sans-serif; color:white;
+  transform:skew(-8deg) rotate(-3deg); transform-origin:left;
+  text-shadow:2px 4px #21134d; letter-spacing:.02em;
+}
+.groupInvite {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+  background:#242841; border:1px solid #484c71; border-radius:13px; padding:14px 17px;
+  text-align:left;
+}
+.betaNotice .groupInvite { position:relative; margin:-14px var(--inset) 0; box-shadow:0 6px 18px #0a0b1f54; }
+.groupInvite span { display:block; font-weight:600; color:#c1c8ee; font-size:13px; }
+.groupInvite strong { display:block; user-select:all; font:bold clamp(21px,6vw,31px)/1.25 monospace; color:var(--lime); }
+.groupInvite button,.betaRegister {
+  background:#353954; color:white; border-radius:8px; font-weight:700;
+  width:auto; border:1px solid #656989; font-size:14px; padding:10px 13px;
+}
+.groupInvite button:hover,.betaRegister:hover { background:#474d79; }
+.betaNotice p { margin:18px var(--inset); font-size:15px; line-height:1.75; color:#d5d9f1; }
+.betaActions { display:grid; grid-template-columns: 2fr 3fr; gap:12px; margin:0 var(--inset) 24px; }
+.betaActions .primary { margin:0; height:48px; font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
+.betaRegister { font-size:16px; }
+#betaSignup .groupInvite { padding:8px 12px; }
+#betaSignup strong { font-size:21px; }
+#betaSignup p { margin:7px 0 12px; font-size:14px; }
+@media(max-width:420px) {
+  .groupInvite { padding:12px; }
+  .groupInvite button { font-size:13px; padding:9px; }
+  .betaActions { grid-template-columns: 1fr 1.36fr; gap:8px; }
+  .betaActions button { font-size:15px; }
+  .betaHero svg { top:59%; right:3%; width:45%; }
+  #lobby nav { gap:4px; }
+}
+@media(max-width:365px) {
+  #lobby nav button:not(:first-child) { width:29px; }
+  .groupInvite button { padding:8px 6px; }
+  .groupInvite strong { font-size:19px; }
+}
+@media(max-height:520px) {
+  .betaHero { padding-block:15px 24px; }
+  .betaTitle { font-size:30px; }
+  .betaHero svg { width:34%; right:11%; }
+  .betaTag { margin-bottom:5px; font-size:12px; }
+  .betaNotice .groupInvite { padding:6px 14px; }
+  .betaNotice .groupInvite strong { font-size:22px; }
+  .betaNotice p { margin-block:10px; line-height:1.5; font-size:14px; }
+  .betaActions { margin-bottom:14px; }
+}
 </style>
   </head>
   <body>
@@ -2461,6 +2537,9 @@ nav [data-action='bindings'] {
         <nav>
           <button data-action="mode" id="modeBtn">自由模式</button
           ><button data-action="bindings" title="自定义键位" aria-label="自定义键位">键位</button>
+          <button data-action="notice" title="内测公告" aria-label="内测公告">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 15l2 6H6l-2-6M8 9v6"/></svg>
+          </button>
           <button data-action="help" aria-label="操作说明">
             <svg><use href="#help" /></svg>操作说明
           </button>
@@ -9355,6 +9434,7 @@ const gameProfiles = (() => {
     show('游戏账号', close() +
       '<div id="accountTabs" role="group" aria-label="账号操作">' +
       '<button data-action="register">注册新账号</button><button data-action="login">登录</button></div>' +
+      '<div id="betaSignup">' + groupInvite() + '<p>无法注册时，可加群联系群主申请账号。</p></div>' +
       '<form id="accountForm" novalidate><div class="accountLine"><label for="gameName">游戏昵称</label>' +
       '<button id="suggestName" type="button">随机昵称</button></div>' +
       '<input id="gameName" name="nickname" required placeholder="2–12 个汉字、字母或数字" autocomplete="username" autocapitalize="none" spellcheck="false">' +
@@ -9375,6 +9455,7 @@ const gameProfiles = (() => {
       suggest.hidden = !signup;
       $('#forgotPass').hidden = signup;
       $('#activateAccount').hidden = !signup;
+      $('#betaSignup').hidden = !signup;
       $('#accountNote').textContent = signup
         ? '昵称全站唯一。注册后请保存找回码，换设备也能登录。'
         : '用注册时的昵称和密码登录。旧版本机账号请先注册全站账号。';
@@ -9845,9 +9926,50 @@ function clearInput() {
 }
 const button = (action, txt, css = 'primary') =>
   '<button class="' + css + '" data-action="' + action + '">' + txt + '</button>';
+const betaGroup = '1141011120';
+function groupInvite() {
+  return '<div class="groupInvite"><div><span>内测 QQ 群</span><strong>' + betaGroup +
+    '</strong></div><button type="button" data-action="copyGroup" aria-live="polite">复制群号</button></div>';
+}
+function showBulletin() {
+  state = 'help';
+  show('内测公告',
+    '<div class="betaNotice"><div class="betaHero">' +
+    '<svg aria-hidden="true" viewBox="0 0 210 160">' +
+    '<path fill="#bdacff" stroke="none" d="M7 142 83 78 47 80 168 13 138 58 205 41 94 144 121 92Z"/>' +
+    '<g transform="rotate(-15 106 86)" stroke="#14142d" stroke-width="5">' +
+    '<path stroke="#d6ff36" d="M10 65h58M23 79h43M1 96h53"/>' +
+    '<rect x="49" y="53" width="115" height="76" rx="7" fill="#12142b"/>' +
+    '<rect x="54" y="46" width="115" height="76" rx="7" fill="#faf9ff"/>' +
+    '<path d="M57 119l54-42 55 42" fill="#dedbff"/>' +
+    '<path d="M57 49l50 42q5 4 10 0l49-42Z" fill="white"/>' +
+    '<path fill="#d6ff36" stroke-width="3.5" d="M113 72l6 12 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z"/></g>' +
+    '<path stroke="none" fill="#e2ff63" d="M140 5l4 13 12 4-12 4-4 13-4-13-12-4 12-4zM181 106l4 14 14 4-14 4-4 14-4-14-14-4 14-4z"/></svg>' +
+    '<div class="betaTag">灵犀宇宙　/　内测公告</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
+    groupInvite() +
+    '<p>点击「注册账号」即可自行注册。<br>目前国内 IP 可能无法注册，遇到这种情况，请加入 QQ 群，联系群主申请账号。</p>' +
+    '<div class="betaActions">' + button('register','注册账号','betaRegister') +
+    button('back','进入游戏' + icon('arrow'),'primary') + '</div></div>' +
+    button('back',icon('cross')+'<span class="sr">关闭公告</span>','close'));
+}
+async function copyGroup(btn) {
+  try {
+    await navigator.clipboard.writeText(betaGroup);
+    btn.textContent='已复制';
+  } catch {
+    const range=document.createRange();
+    range.selectNodeContents(btn.closest('.groupInvite').querySelector('strong'));
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    btn.textContent='请手动复制';
+  }
+  setTimeout(()=>{btn.textContent='复制群号';},2200);
+}
 function show(title, html) {
   clearInput();
   modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
+  modal.classList.toggle('bulletin', !!modal.querySelector('.betaNotice'));
   modal.classList.toggle('picker', !!modal.querySelector('.roomPanel'));
   modal.scrollTop = 0;
   if (modal.hasAttribute('open')) return;
@@ -10411,6 +10533,12 @@ document.addEventListener('click', async (e) => {
     case 'moves':
       moveGuide();
       break;
+    case 'notice':
+      showBulletin();
+      break;
+    case 'copyGroup':
+      copyGroup(el);
+      break;
     case 'accounts':
     case 'register':
       gameProfiles.menu(action === 'register' ? true : undefined);
@@ -10845,7 +10973,10 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   if (['#register','#login','#activate'].includes(location.hash)) {
     gameProfiles.menu(location.hash === '#activate' ? 'activate' : location.hash === '#register');
     try { history.replaceState(null,'',location.pathname+location.search); } catch {}
-  } else if (!offerReturn() && /^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+  } else if (!offerReturn()) {
+    if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+    else showBulletin();
+  }
   window.addEventListener('online', () => {
     if (room?.rejoining) room.retryNow?.();
     if (room?.host && !room.recovery && room.links.size + room.holds.size) openRecovery(room);
