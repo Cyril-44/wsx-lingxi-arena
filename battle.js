@@ -14,7 +14,7 @@ const towerBounty = {
 };
 const coreGuard = {base:25, step:10, max:55, window:2};
 const spectatorSpeed = 10;
-const minionRules = { first: 30, interval: 45, speed: 52 };
+const minionRules = { first: 30, interval: 45, speed: 105 };
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
 const fullRadius = HALF * Math.SQRT2;

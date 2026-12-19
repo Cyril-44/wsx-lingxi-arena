@@ -1268,7 +1268,7 @@ test('水晶减伤按近两秒实际攻击者去重，最多 55%，小兵不叠�
   b.tickTower(0.01);
   assert.equal(core.guard,25);
 });
-test('3v3 和 5v5 开战 30 秒出首波，后续固定 45 秒，中路小兵每秒移动 52 像素',()=>{
+test('3v3 和 5v5 开战 30 秒出首波，后续固定 45 秒，中路小兵每秒移动 105 像素',()=>{
   for(const size of [3,5]){
     const b=teamBattle('tower',size);
     assert.equal(b.wave,30);
@@ -1286,7 +1286,7 @@ test('3v3 和 5v5 开战 30 秒出首波，后续固定 45 秒，中路小兵每
     const unit=b.minions.find(u=>!u.team && u.lane===1);
     const x=unit.x;
     for(let i=0;i<60;i++)tick();
-    assert.ok(Math.abs(unit.x-x-52)<1e-6);
+    assert.ok(Math.abs(unit.x-x-105)<1e-6);
   }
 });
 test('金银 MVP 分队评选，攻城伤害与参与拆塔能超过单纯击败',()=>{
