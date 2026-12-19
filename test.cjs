@@ -1072,3 +1072,103 @@ test('Ping 取配对回包的往返毫秒数，房主显示最高值并丢弃过
   assert.deepEqual(messages[2], { type: 'pong', stamp: 100 });
   assert.equal(net.measurePing(host, 5300), null);
 });
+
+test('推塔按经验回血，击败奖励只发一次，满级仍可回血，阵亡不能靠奖励复活', () => {
+  const b = teamBattle('tower');
+  const [me, enemy] = b.fighters;
+  me.hp = 60;
+  b.reward(me, 0, 20);
+  assert.equal(me.hp, 62);
+  enemy.hp = 10;
+  b.hit(enemy, me, 999);
+  assert.equal(me.gold, 680);
+  assert.ok(Math.abs(me.xp - (20 + 45 + 10 * 0.065)) < 1e-6);
+  assert.ok(Math.abs(me.hp - (60 + 16 + me.xp * 0.1)) < 1e-6);
+  const hp = me.hp;
+  b.hit(enemy, me, 999);
+  assert.equal(me.hp, hp);
+  b.reward(me, 0, 2000);
+  assert.equal(me.level, 15);
+  me.hp = me.max - 3;
+  b.reward(me, 0, 10);
+  assert.equal(me.hp, me.max - 2);
+  b.reward(me, 0, 90);
+  assert.equal(me.hp, me.max);
+  b.hit(me, null, 999);
+  b.reward(me, 0, 100);
+  assert.equal(me.hp, 0);
+  const bomb = teamBattle('bomb');
+  bomb.me.hp = 50;
+  bomb.reward(bomb.me, 0, 45);
+  assert.equal(bomb.me.hp, 50);
+});
+
+test('推塔普攻和技能按兵野实际伤害回血，溢出伤害、建筑和友军不计', () => {
+  const b = teamBattle('tower');
+  const f = b.me;
+  b.blocks = [];
+  Object.assign(f, { x: 1200, y: HALF, hp: 50 });
+  const minion = { team: 1, minion: true, hp: 20, r: 15, x: 1280, y: HALF };
+  b.minions = [minion];
+  b.shoot(f, 0, 10);
+  for (let i = 0; i < 12; i++) b.moveShots(1 / 60);
+  assert.equal(minion.hp, 10);
+  assert.equal(f.hp, 51);
+  b.damageUnit(minion, 10000, f);
+  assert.equal(f.hp, 53.5); // 10 点剩余生命 + 15 经验
+  const camp = b.camps[0];
+  b.blast(f, camp, 50, 20, 0, f.color);
+  assert.equal(f.hp, 55.5);
+  const tower = b.front(1);
+  f.x = tower.x - 150;
+  b.damageUnit(tower, 20, f);
+  b.damageUnit({ ...minion, hp: 20, team: f.team }, 20, f);
+  assert.equal(f.hp, 55.5);
+});
+
+test('五张推塔图双方各六个塔后血包，均朝向己方且没有掩体遮挡', () => {
+  for (const map of arenas.keys()) {
+    const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', map });
+    for (const team of [0, 1]) {
+      const towers = b.towers.filter((u) => u.team === team && u.pack);
+      assert.equal(towers.length, 6);
+      assert.ok(!b.core(team).pack);
+      for (const u of towers) {
+        assert.ok(team ? u.pack.x > u.x : u.pack.x < u.x);
+        assert.ok(b.clearLine(u, u.pack, 42));
+      }
+    }
+  }
+});
+
+test('塔后血包限己方受伤者拾取，消耗后 30 秒刷新，塔被摧毁后停用', () => {
+  const b = teamBattle('tower', 5);
+  const tower = b.front(0);
+  const [me, enemy, ally] = b.fighters;
+  const { x, y } = tower.pack;
+  Object.assign(me, { x, y });
+  Object.assign(enemy, { x, y, hp: 10, ghost: 1 });
+  b.tickTower(1 / 60);
+  assert.equal(enemy.hp, 10);
+  assert.equal(tower.pack.cooldown, 0);
+  me.hp = 5;
+  Object.assign(ally, { x: x + 12, y, hp: 5 });
+  assert.equal(b.nearbyPack(me, 50), tower.pack);
+  b.tickTower(1 / 60);
+  assert.equal(me.hp, 5 + me.max / 4);
+  assert.equal(ally.hp, 5);
+  assert.equal(tower.pack.cooldown, 30);
+  const frame = JSON.parse(networkContext().encodeWorld(b, 0));
+  assert.deepEqual(frame.towers[b.towers.indexOf(tower)].pack, { x, y, cooldown: 30 });
+  b.tickPack(tower, 29);
+  assert.equal(b.nearbyPack(me, 50), null);
+  me.hp = me.max;
+  b.tickPack(tower, 1);
+  assert.equal(ally.hp, 5 + ally.max / 4);
+  tower.hp = 0;
+  tower.pack.cooldown = 0;
+  me.hp = 10;
+  b.tickTower(1 / 60);
+  assert.equal(b.nearbyPack(me, 50), null);
+  assert.equal(me.hp, 10);
+});

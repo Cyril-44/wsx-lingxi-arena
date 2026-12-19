@@ -143,6 +143,8 @@ function tacticalRules({
     reward(f, gold, xp = 0) {
       if (!this.teamGame || !f || f.id == null) return;
       f.gold += gold;
+      // 推塔的经验奖励在满级后依旧可以回血，阵亡期间只发金币和经验。
+      if (this.mode === 'tower' && xp > 0) this.heal(f, xp * 0.1);
       if (f.level >= 15) return;
       f.xp += xp;
       const was = f.level;

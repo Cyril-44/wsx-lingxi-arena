@@ -8,6 +8,7 @@ const combat =
     : { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
 const spectatorSpeed = 10;
+const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
 const fullRadius = HALF * Math.SQRT2;
 const bombRules = { wins: 8, round: 85, plant: 3, defuse: 3, fuse: 30 };
@@ -233,10 +234,17 @@ class Battle extends combat.tacticalRules({
       this.minions = [];
       for (const team of [0, 1]) {
         const build = (lane, x, hp, core = false) => {
-          this.towers.push({
+          const tower = {
             team, lane, x: team ? WORLD - x : x, y: core ? HALF : laneY(this.map, lane),
             hp, max: hp, r: core ? 53 : 41, core, reload: 0,
-          });
+          };
+          if (!core) {
+            // 沿兵线朝己方核心退一段，稍微偏离兵线，避免过路就消耗血包。
+            const px = tower.x + (team ? 125 : -125);
+            const py = laneHeight(this.map, lane, px) + (lane === 0 ? -68 : 68);
+            tower.pack = { x: px, y: py, cooldown: 0 };
+          }
+          this.towers.push(tower);
         };
         for (const lane of lanes) {
           build(lane, 1100, 670);
@@ -268,6 +276,7 @@ class Battle extends combat.tacticalRules({
       nextUtility: 0,
       retreat: false,
       farm: null,
+      healPopup: null,
     };
     Object.assign(f, fighter(f.id, f.p, pos, this.mode), saved, {
       ghost: round ? 0 : 1.6,
@@ -410,7 +419,10 @@ class Battle extends combat.tacticalRules({
     }
     // 狂化的攻击加成也作用于兵线和建筑。
     amount *= (source.dmg || 1) * (source.fury ? 1.42 : 1);
-    u.hp = Math.max(0, u.hp - amount);
+    // 只按敌兵、野怪实际失去的血量回血，排除溢出伤害、建筑和兵塔攻击。
+    const dealt = Math.min(amount, u.hp);
+    u.hp -= dealt;
+    if (source.id != null && (u.minion || u.neutral)) this.heal(source, dealt * 0.1);
     if (!u.hp) {
       this.rewardUnit(u, source);
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
@@ -427,6 +439,26 @@ class Battle extends combat.tacticalRules({
     });
     if (v.minion || v.core !== undefined) this.damageUnit(v, amount, u);
     else if (!v.ghost) this.hit(v, null, amount * (v.block ? 0.36 : v.fury ? 0.64 : 1), 0, u);
+  }
+  nearbyPack(f, range) {
+    if (this.mode !== 'tower') return null;
+    return closest(f, this.towers
+      .filter((u) => u.team === f.team && u.hp && u.pack && !u.pack.cooldown)
+      .map((u) => u.pack), range);
+  }
+  tickPack(tower, dt) {
+    const pack = tower.pack;
+    pack.cooldown = Math.max(0, pack.cooldown - dt);
+    if (pack.cooldown) return;
+    const ally = closest(pack, this.fighters.filter((f) =>
+      f.team === tower.team && !f.dead && f.hp < f.max && distance(f, pack) <= towerPack.radius &&
+      this.clearLine(f, pack)
+    ));
+    if (!ally) return;
+    this.heal(ally, ally.max * towerPack.fraction);
+    pack.cooldown = towerPack.cooldown;
+    this.ring(pack, '#65ffbc', 55);
+    if (ally === this.me) this.play('item');
   }
   tickTower(dt) {
     if (this.time >= 210) {
@@ -466,6 +498,7 @@ class Battle extends combat.tacticalRules({
     }
     for (const u of [...this.towers, ...this.minions]) {
       if (!u.hp) continue;
+      if (u.pack) this.tickPack(u, dt);
       u.reload -= dt;
       const range = u.minion ? 144 : 362;
       const target =
@@ -585,6 +618,10 @@ class Battle extends combat.tacticalRules({
     const home = this.core(f.team);
     if (f.hp < f.max * (this.level >= 2 ? 0.25 : 0.17) && distance(f, home) < 1100) f.retreat = true;
     if (f.hp > 0.82 * f.max) f.retreat = false;
+    if (f.hp < f.max * 0.5) {
+      const pack = this.nearbyPack(f, 460);
+      if (pack) return pack;
+    }
     if (f.retreat) return home;
     // 敌方突入核心时立刻放弃刷野，直到威胁解除。
     if (
@@ -703,7 +740,7 @@ class Battle extends combat.tacticalRules({
           this.items.filter((p) => p.kind === 'hp'),
           440,
         );
-        goal = kit || offset(f, angle(foe, f), 185);
+        goal = this.nearbyPack(f, 460) || kit || offset(f, angle(foe, f), 185);
       } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) return;
     }
     // 闪光和燃烧弹有飞行时间。高难度队员按落点躲避，读条时优先保住进度。
@@ -812,7 +849,18 @@ class Battle extends combat.tacticalRules({
     const amount = Math.min(n, f.max - f.hp);
     if (amount > 0 && !f.dead) {
       f.hp += amount;
-      if (amount > 3) this.text(f, '+' + Math.round(amount), '#79ffc2');
+      if (this.mode === 'tower' && amount >= 0.5) {
+        // 一次范围攻击会命中多个单位，把相邻的治疗数字合并显示。
+        if (!f.healPopup || f.healPopup.life < 0.4) {
+          f.healPopup = {
+            type: 'text', x: f.x, y: f.y + 22, dx: 34, r: 0, color: '#79ffc2',
+            life: 0.73, d: 0.73, total: 0,
+          };
+          this.fx.push(f.healPopup);
+        }
+        f.healPopup.total += amount;
+        f.healPopup.msg = '+' + Math.round(f.healPopup.total);
+      } else if (amount > 3) this.text(f, '+' + Math.round(amount), '#79ffc2');
     }
   }
   hit(v, f, amount, knock = 0, from = f) {
@@ -877,7 +925,7 @@ class Battle extends combat.tacticalRules({
       if (!f.dead) this.heal(f, 16);
       if (f === this.me) {
         this.play('kill');
-        this.hint('击败 ' + v.name + '  +16 生命');
+        this.hint('击败 ' + v.name + (this.mode === 'tower' ? '  +180 金币 · +45 经验' : '  +16 生命'));
       }
     }
     return true;

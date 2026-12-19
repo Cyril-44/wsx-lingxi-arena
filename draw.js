@@ -737,6 +737,30 @@ function drawUtility(c, b) {
   }
 }
 
+function drawTowerPack(c, pack, time) {
+  const { x, y, cooldown } = pack;
+  const mint = '#6affb7';
+  if (cooldown > 0) {
+    circle(c, x, y, 19, '#0b1623cc', '#42626a', 2);
+    c.beginPath();
+    c.arc(x, y, 19, -Math.PI / 2, TAU * (1 - cooldown / towerPack.cooldown) - Math.PI / 2);
+    c.lineWidth = 3;
+    c.strokeStyle = mint;
+    c.stroke();
+    label(c, Math.ceil(cooldown) + 's', x, y, 13, WHITE);
+    return;
+  }
+  glow(c, x, y, 52, '#33e99a80');
+  circle(c, x, y, towerPack.radius, '#1d715435', '#6affb780', 1.5);
+  const py = y + 3 * Math.sin(time * 3 + x);
+  rect(c, x - 9, py - 22, 18, 9, mint);
+  rect(c, x - 6, py - 19, 12, 6, INK);
+  panel(c, x - 22, py - 15, 44, 32, '#103b37', INK);
+  panel(c, x - 20, py - 14, 40, 28, '#138558', mint);
+  rect(c, x - 10, py - 3, 20, 6, WHITE);
+  rect(c, x - 3, py - 10, 6, 20, WHITE);
+  label(c, '回血 ' + Math.round(towerPack.fraction * 100) + '%', x, y + 30, 13, mint, 'center', 3);
+}
 function drawObjectives(c, b, viewer) {
   if (b.mode === 'bomb') {
     for (const p of b.sites) {
@@ -776,6 +800,7 @@ function drawObjectives(c, b, viewer) {
         circle(c, x, y, r, '#12152780', '#636985', 3);
         continue;
       }
+      if (u.team === b.me.team && u.pack) drawTowerPack(c, u.pack, b.time);
       const locked = b.locked(u);
       if (u.team !== b.me.team && distance(u, b.me) < 705) {
         c.setLineDash([13, 7]);
@@ -879,6 +904,7 @@ function teamHud(c, b, mid, compact) {
 function teamHints(c, b, w, h, ratio) {
   const m = b.me,
     task = b.bombAction(m);
+  const pack = !m.dead && m.hp < 0.4 * m.max ? b.nearbyPack(m, 580) : null;
   let tip = '';
   if (b.pauseRound > 0)
     tip =
@@ -915,6 +941,8 @@ function teamHints(c, b, w, h, ratio) {
             : q.owner === m.id
               ? '携带装置 · 前往 A 或 B 点'
               : '掩护持包人 · ' + b.fighters[q.owner].name;
+  } else if (pack) {
+    tip = '生命偏低 · 靠近己方塔后血包';
   } else {
     const target = b.guide(m);
     tip =
@@ -934,14 +962,14 @@ function teamHints(c, b, w, h, ratio) {
     rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
   }
   if (m.dead || b.pauseRound) return;
-  const goal = b.guide(m);
-  if (goal && distance(m, goal) > 215) {
+  const goal = pack || b.guide(m);
+  if (goal && distance(m, goal) > (pack ? 135 : 215)) {
     const a = angle(m, goal),
       p = offset(m, a, 100);
     c.save();
     c.translate(((p.x - this.x) * this.s) / ratio + w / 2, ((p.y - this.y) * this.s) / ratio + h / 2);
     c.rotate(a);
-    path(c, [16, 0, -7, -10, -2, 0, -7, 10], b.mode === 'bomb' ? '#ffda64' : LIME, INK, 2);
+    path(c, [16, 0, -7, -10, -2, 0, -7, 10], b.mode === 'bomb' ? '#ffda64' : pack ? '#6affb7' : LIME, INK, 2);
     c.restore();
   }
 }
@@ -1459,7 +1487,15 @@ class View {
     } else if (b.mode === 'tower') {
       for (const lane of lanes)
         path(c, routePoints(b.map, lane).map((n) => n * unit), null, '#aab8db88', 3);
-      for (const u of b.towers) if (u.hp) rect(c, u.x * unit - 4, u.y * unit - 4, 8, 8, TEAM_COLORS[u.team]);
+      for (const u of b.towers) {
+        if (!u.hp) continue;
+        rect(c, u.x * unit - 4, u.y * unit - 4, 8, 8, TEAM_COLORS[u.team]);
+        if (u.team !== b.me.team || !u.pack || u.pack.cooldown) continue;
+        const px = u.pack.x * unit, py = u.pack.y * unit;
+        circle(c, px, py, 4, INK);
+        rect(c, px - 3, py - 1, 6, 2, '#6affb7');
+        rect(c, px - 1, py - 3, 2, 6, '#6affb7');
+      }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
     for (let f of b.fighters)
