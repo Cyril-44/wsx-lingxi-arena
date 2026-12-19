@@ -1208,10 +1208,11 @@ nav button[data-action='help'] {
   gap: 0;
 }
 .launch .primary {
-  width: 61%;
+  width: 37%;
+  letter-spacing: 0.03em;
 }
 .launch .secondary {
-  width: 39%;
+  width: 31.5%;
   background: #41496b;
   letter-spacing: 0.02em;
 }
@@ -1337,14 +1338,6 @@ button:disabled {
 @media (max-width: 700px) {
   .rules button {
     padding: 0.52em 0.7em;
-  }
-  .launch .secondary {
-    font-size: 1.3em;
-    height: 3.54em;
-    margin-top: var(--gap);
-  }
-  .launch {
-    align-items: flex-end;
   }
   .seat {
     font-size: 0.78em;
@@ -1588,6 +1581,7 @@ dialog:has(.roomPanel) h2 {
     height: 49px;
   }
   .roomFooter {
+    z-index: 1;
     position: sticky;
     bottom: -14px;
     margin: 0 -14px;
@@ -1597,5 +1591,183 @@ dialog:has(.roomPanel) h2 {
   }
   .roomFooter button {
     font-size: 14px;
+  }
+}
+
+/* 快速匹配与全房聊天 */
+.launch button {
+  white-space: nowrap;
+  font-size: 1.22em;
+  height: 3.65em;
+}
+.launch [data-action="quick"] {
+  background: #493876;
+}
+.launch [data-action="quick"]:hover {
+  background: #604799;
+}
+#queueStatus {
+  position: absolute;
+  top: 23px;
+  right: 74px;
+  font-size: 1.1em;
+  font-variant-numeric: tabular-nums;
+}
+.teamList {
+  min-width: 0;
+}
+#chat {
+  --tint: var(--lime);
+  background: #0a0e20;
+  border: 1px solid #ffffff26;
+  border-radius: 9px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.chatHead,
+#chatForm {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 700;
+}
+#chat button {
+  background: none;
+  width: auto;
+  border: none;
+  color: var(--muted);
+  min-height: 26px;
+}
+#chat button:hover,
+#chat #chatForm button {
+  color: var(--lime);
+}
+#muteChat {
+  margin-left: auto;
+  font-size: 12px;
+}
+#chatLog {
+  height: 72px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  user-select: text;
+  color: #dee4fc;
+  margin: 4px 0 7px;
+  line-height: 1.65;
+}
+#chatLog:empty::before {
+  content: '暂无消息';
+  color: #9da5c4;
+}
+#chatLog b {
+  margin-right: 6px;
+}
+#chatInput {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  background: #1b2139;
+  font: inherit;
+  font-weight: normal;
+  padding: 7px;
+  border: 1px solid #ffffff24;
+  border-radius: 5px;
+  color: white;
+  user-select: text;
+}
+#chatInput:focus {
+  outline: 1px solid var(--lime);
+}
+.teamList [data-action="chat"] {
+  display: none;
+}
+#game #chat {
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  width: min(340px, 92vw);
+  background: #0b1023f5;
+  box-shadow: 0 6px 28px #0006;
+  font-size: 14px;
+  z-index: 2;
+}
+#game #chatLog {
+  height: clamp(72px, 22svh, 155px);
+}
+#chatToggle {
+  position: relative;
+}
+#chatToggle.unread::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 9px;
+  height: 9px;
+  background: var(--lime);
+  border-radius: 50%;
+}
+@media (max-width: 960px) {
+  .launch button svg {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  #queueStatus {
+    font-size: 1em;
+    top: 18px;
+    right: 64px;
+  }
+  dialog:has(.roomPanel) {
+    scroll-padding-bottom: 92px;
+  }
+  #chatInput {
+    font-size: 16px;
+  }
+  .launch button {
+    font-size: 1.1em;
+  }
+}
+.minimum {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #101528;
+  font-weight: 700;
+}
+#minimum {
+  font: inherit;
+  padding: 6px 10px;
+  background: #242b43;
+  color: var(--lime);
+  border-radius: 6px;
+  border: 1px solid #ffffff26;
+}
+#presence {
+  order: 3;
+  font: 600 max(12px, 0.78em)/1.5 'Microsoft YaHei', sans-serif;
+  color: #c5cbe0;
+}
+#presence::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+}
+#presence:hover,
+#presence.connected {
+  color: var(--lime);
+}
+@media (max-width: 520px) {
+  .controls:has(#chatToggle:not([hidden])) {
+    top: 74px;
+  }
+  #game #chat {
+    top: 106px;
   }
 }

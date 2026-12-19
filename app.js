@@ -42,6 +42,7 @@ function selectFormat() {
   save('size', size);
 }
 selectFormat();
+bindChat();
 let state = 'lobby',
   match,
   renderer;
@@ -399,7 +400,15 @@ function help() {
   );
 }
 function start(config = null) {
+  if (config) {
+    clearInterval(room.countdown);
+    $('#game').append($('#chat'));
+    $('#chatToggle').hidden = false;
+    toggleChat(false);
+  }
   modal.close();
+  // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
+  document.activeElement.blur();
   clearInput();
   mouse = null;
   state = 'battle';
@@ -424,6 +433,7 @@ function start(config = null) {
 }
 function pause() {
   if (state !== 'battle') return;
+  if (match.online) toggleChat(false);
   state = 'paused';
   const p = POWERS[match.me.p];
   show(
@@ -580,8 +590,28 @@ document.addEventListener('click', async (e) => {
     selectFormat();
   }
   switch (action) {
+    case 'presence':
+      presenceMenu();
+      break;
+    case 'presenceOn':
+      enablePresence();
+      back();
+      break;
+    case 'offline':
+      disablePresence();
+      back();
+      break;
+    case 'quick':
+      quickMenu();
+      break;
+    case 'match':
+      connectRoom('', 0, Number($('#minimum').value));
+      break;
+    case 'chat':
+      toggleChat($('#chat').hidden);
+      break;
     case 'online':
-      onlineMenu();
+      onlineMenu(el.dataset.invite);
       break;
     case 'create':
       connectRoom();
@@ -671,6 +701,26 @@ function releaseSkill(key) {
 const gameKey = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : e.key.toLowerCase());
 window.addEventListener('keydown', (e) => {
   const key = gameKey(e);
+  if (e.target === $('#chatInput')) {
+    if (key === 'escape' && !e.isComposing) {
+      e.preventDefault();
+      if (state === 'battle') toggleChat(false);
+      else e.target.blur();
+    }
+    return;
+  }
+  if (state === 'battle' && room?.active) {
+    if (key === 'enter' && !e.repeat && !e.target.closest('#game button')) {
+      e.preventDefault();
+      toggleChat(true);
+      return;
+    }
+    if (key === 'escape' && !$('#chat').hidden) {
+      e.preventDefault();
+      toggleChat(false);
+      return;
+    }
+  }
   if (state === 'evolve' && ['1', '2', '3'].includes(key)) pickUpgrade(+key - 1);
   if (state === 'lobby' && key === 'enter' && e.target === document.body) {
     start();

@@ -8,6 +8,7 @@ const types = {
   'display.ttf': 'font/ttf',
   'powers.js': 'text/javascript',
   'peerjs.js': 'text/javascript',
+  'presence.js': 'text/javascript',
   'online.js': 'text/javascript',
   'app.js': 'text/javascript',
   'battle.js': 'text/javascript',
