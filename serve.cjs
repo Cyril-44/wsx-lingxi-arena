@@ -7,6 +7,8 @@ const types = {
   'style.css': 'text/css',
   'display.ttf': 'font/ttf',
   'powers.js': 'text/javascript',
+  'peerjs.js': 'text/javascript',
+  'online.js': 'text/javascript',
   'app.js': 'text/javascript',
   'battle.js': 'text/javascript',
   'portraits.js': 'text/javascript',

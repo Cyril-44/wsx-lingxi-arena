@@ -200,7 +200,8 @@
           <div id="signature"></div>
         </div>
         <div class="mode">
-          <svg><use href="#swords" /></svg>个人乱斗<b></b><svg><use href="#people" /></svg>1 玩家 + 7 AI
+          <svg><use href="#swords" /></svg><span id="modeName"></span><b></b><svg><use href="#people" /></svg
+          ><span id="modePeople"></span>
         </div>
       </section>
       <section class="setup">
@@ -209,11 +210,27 @@
         </h2>
         <div id="powers"></div>
         <div id="detail" aria-live="polite"></div>
+        <div class="rules">
+          <div id="formats" role="group" aria-label="对战模式">
+            <button data-format="solo">个人乱斗</button>
+            <button data-format="bomb">爆破</button>
+            <button data-format="tower">推塔</button>
+          </div>
+          <div id="sizes" role="group" aria-label="每队人数">
+            <button data-size="3">3v3</button><button data-size="5">5v5</button>
+          </div>
+          <span id="soloSize">8 人</span>
+        </div>
         <h2 class="small">对战难度</h2>
         <div id="levels"></div>
-        <button data-action="start" class="primary">
-          开始对战 <svg><use href="#arrow" /></svg>
-        </button>
+        <div class="launch">
+          <button data-action="start" class="primary">
+            开始对战 <svg><use href="#arrow" /></svg>
+          </button>
+          <button data-action="online" class="secondary">
+            <svg><use href="#people" /></svg>联机房间
+          </button>
+        </div>
       </section>
     </main>
     <section id="game" hidden>
@@ -226,6 +243,7 @@
         </button>
       </div>
       <div id="touch">
+        <button id="interact" data-input="f" hidden>按住 F</button>
         <div id="stick"><i></i></div>
         <div id="pad">
           <button data-input="q">Q</button><button data-input="e">E</button><button data-input="r">R</button
@@ -239,6 +257,8 @@
     <script src="battle.js"></script>
     <script src="portraits.js"></script>
     <script src="draw.js"></script>
+    <script src="peerjs.js"></script>
+    <script src="online.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

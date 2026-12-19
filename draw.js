@@ -218,16 +218,18 @@ function block(c, b) {
   }
   c.restore();
 }
-function actor(c, f, t) {
+function actor(c, f, t, b) {
+  const self = f === b.me,
+    team = b.teamGame ? TEAM_COLORS[f.team] : f.color;
   const color = f.color,
-    fr = f.id ? color : LIME;
+    fr = self ? LIME : team;
   c.save();
   c.translate(f.x, f.y);
   c.save();
   c.scale(1, 0.45);
   circle(c, 0, 10, 29, '#070d2688');
   c.restore();
-  if (!f.id || f.awake) {
+  if (self || f.awake) {
     glow(c, 0, 0, 47, (f.awake ? LIME : color) + '77');
     circle(c, 0, 0, 26 + Math.cos(t * 6) * 2, null, fr, 2);
   }
@@ -274,7 +276,7 @@ function actor(c, f, t) {
         -13, 3, -18, -6, -14, -6, -20, -14, -10, -13, -14, -20, -1, -17, 6, -23, 9, -16, 20, -17, 14, -10, 17,
         -2, 8, -5, 4, 1, 0, -3, -8, 5,
       ],
-      f.id ? color : '#edeeff',
+      !self ? color : '#edeeff',
       INK,
       2,
     );
@@ -327,10 +329,10 @@ function actor(c, f, t) {
     );
   }
   const y = f.y - 39;
-  const tag = !f.id ? '▼ ' + f.name : f.name;
+  const tag = self ? '▼ ' + f.name : f.name;
   label(c, tag, f.x, y - 12, 13, fr, 'center', 3);
   rect(c, f.x - 27, y - 2, 54, 7, INK);
-  rect(c, f.x - 26, y - 1, (52 * f.hp) / f.max, 5, f.id ? '#ff6778' : LIME);
+  rect(c, f.x - 26, y - 1, (52 * f.hp) / f.max, 5, self ? LIME : b.teamGame ? team : '#ff6778');
 }
 function area(c, z, t) {
   const color = z.color;
@@ -424,13 +426,348 @@ function effect(c, e) {
 function timeText(n) {
   return [Math.floor(n / 60), Math.floor(n % 60)].map((k) => String(k).padStart(2, '0')).join(':');
 }
+const TEAM_COLORS = ['#57d8ff', '#ff7489'];
+function drawObjectives(c, b) {
+  if (b.mode === 'bomb') {
+    for (const p of b.sites) {
+      const tint = b.bomb.site >= 0 && b.bomb.label === p.label ? '#ff6767' : '#ffd769';
+      circle(c, p.x, p.y, 108, tint + '1a', tint, 3);
+      c.setLineDash([6, 9]);
+      circle(c, p.x, p.y, 99, null, tint, 2);
+      c.setLineDash([]);
+      label(c, p.label, p.x, p.y, 63, tint + 'a0');
+    }
+    const q = b.bomb,
+      v = q.owner == null ? q : b.fighters[q.owner];
+    const y = v.y - (q.owner == null ? 0 : 79);
+    rect(c, v.x - 14, y - 10, 28, 20, INK);
+    rect(c, v.x - 11, y - 7, 22, 14, '#ffcf58');
+    label(c, '◆', v.x, y, 13, INK);
+    if (q.site >= 0) {
+      circle(c, v.x, y, 88, null, '#ff5a69', 3);
+      label(c, timeText(Math.ceil(b.timer)), v.x, y + 33, 17, WHITE, 'center', 4);
+    } else if (q.owner == null) label(c, '拾取装置', v.x, y + 25, 14, '#ffdb75', 'center', 3);
+  } else {
+    rect(c, 0, HALF - 147, WORLD, 294, '#778bbc19');
+    for (const side of [-1, 1]) {
+      const y = HALF + 147 * side;
+      rect(c, 0, y, WORLD, 3, '#bde0fe44');
+      for (let x = 100; x < WORLD; x += 130) {
+        const d = x < HALF ? 1 : -1;
+        path(c, [x, y - 10, x + d * 12, y, x, y + 10], null, TEAM_COLORS[d === 1 ? 0 : 1] + '88', 4);
+      }
+    }
+    for (const u of b.towers) {
+      const tint = TEAM_COLORS[u.team],
+        { x, y, r } = u;
+      if (!u.hp) {
+        circle(c, x, y, r, '#12152780', '#636985', 3);
+        continue;
+      }
+      const locked = b.front(u.team) !== u;
+      if (u.team !== b.me.team && distance(u, b.me) < 705) {
+        c.setLineDash([13, 7]);
+        circle(c, x, y, 362, tint + '0a', tint + 'aa', 2);
+        c.setLineDash([]);
+      }
+      glow(c, x, y, 108, tint + '66');
+      circle(c, x, y, r, INK, tint, 4);
+      circle(c, x, y, r - 8, tint + '40', tint, 2);
+      if (u.core) {
+        const v = y + Math.sin(b.time * 3) * 4;
+        path(c, [x, v - 34, x + 24, v, x, v + 34, x - 24, v, x, v - 34], tint, WHITE, 2);
+        path(c, [x, v - 34, x + 24, v, x, v + 7, x - 24, v], '#ffffff66');
+        path(c, [x, v + 34, x + 24, v, x, v + 7], '#0e173a77');
+      } else {
+        path(
+          c,
+          [
+            x - 19,
+            y + 18,
+            x - 13,
+            y - 9,
+            x - 24,
+            y - 16,
+            x - 24,
+            y - 31,
+            x - 13,
+            y - 31,
+            x - 13,
+            y - 23,
+            x - 5,
+            y - 23,
+            x - 5,
+            y - 31,
+            x + 5,
+            y - 31,
+            x + 5,
+            y - 23,
+            x + 13,
+            y - 23,
+            x + 13,
+            y - 31,
+            x + 24,
+            y - 31,
+            x + 24,
+            y - 16,
+            x + 13,
+            y - 9,
+            x + 19,
+            y + 18,
+          ],
+          tint,
+        );
+        rect(c, x - 6, y, 12, 18, INK);
+      }
+      label(
+        c,
+        (u.core ? '核心' : '防御塔') + (locked ? ' · 护盾' : ''),
+        x,
+        y - r - 28,
+        14,
+        tint,
+        'center',
+        4,
+      );
+      rect(c, x - 46, y - r - 16, 92, 10, INK);
+      rect(c, x - 44, y - r - 14, (88 * u.hp) / u.max, 6, tint);
+    }
+    for (const u of b.minions) {
+      const t = TEAM_COLORS[u.team],
+        { x, y } = u,
+        d = u.team ? -1 : 1;
+      circle(c, x, y, 16, INK, t, 2);
+      path(c, [x + d * 11, y, x - d * 7, y - 9, x - d * 3, y, x - d * 7, y + 9], t);
+      rect(c, x - 13, y - 24, 26, 5, INK);
+      rect(c, x - 12, y - 23, (24 * u.hp) / u.max, 3, t);
+    }
+  }
+}
+function teamHud(c, b, mid, compact) {
+  const m = b.me,
+    bomb = b.mode === 'bomb',
+    d = compact ? 88 : 133,
+    tint = TEAM_COLORS[m.team];
+  panel(c, mid - d, 16, d * 2, 65);
+  const live = (t) => b.fighters.filter((f) => f.team === t && !f.dead).length;
+  const stat = (t) => (bomb ? b.score[t] : b.towers.filter((u) => u.team === t && u.hp).length);
+  for (const t of [0, 1]) label(c, stat(t), mid + (t ? 1 : -1) * (d - 23), 37, 23, TEAM_COLORS[t]);
+  const center = bomb ? timeText(Math.ceil(b.timer)) : timeText(b.time);
+  label(c, center, mid, 36, 19, bomb && b.bomb.site >= 0 ? '#ff806c' : WHITE);
+  const role = bomb ? (m.team === b.attacking ? '进攻' : '防守') : m.team ? '红方' : '蓝方';
+  const status = bomb
+    ? b.bomb.site >= 0
+      ? b.bomb.label + ' 点已安放'
+      : '第 ' + b.round + ' 回合'
+    : '剩余建筑';
+  label(c, role + ' · ' + status + ' · ' + live(0) + 'v' + live(1), mid, 64, compact ? 11 : 13, tint);
+}
+function teamHints(c, b, w, h, ratio) {
+  const m = b.me,
+    task = b.bombAction(m);
+  let tip = '';
+  if (b.pauseRound > 0)
+    tip =
+      (b.roundWinner === m.team ? '本回合胜利' : '本回合失利') +
+      ' · ' +
+      b.reason +
+      ' · ' +
+      Math.ceil(b.pauseRound) +
+      ' 秒后换边';
+  else if (m.dead) tip = b.mode === 'tower' ? Math.ceil(m.respawn) + ' 秒后复活' : '已阵亡 · 观战中';
+  else if (b.mode === 'bomb') {
+    const a = b.attacking === m.team,
+      q = b.bomb;
+    tip = task
+      ? (this.touch ? '站定并长按右侧按钮' : '站定并按住 F ') + task.name + '装置'
+      : q.site >= 0
+        ? a
+          ? '守住装置'
+          : '前往 ' + q.label + ' 点拆除装置'
+        : !a
+          ? '守住 A、B 两个据点'
+          : q.owner == null
+            ? '靠近拾取装置'
+            : q.owner === m.id
+              ? '携带装置 · 前往 A 或 B 点'
+              : '掩护携带者';
+  } else {
+    const target = b.front(1 - m.team);
+    tip =
+      b.time >= 210
+        ? '决战 · 双方前线建筑持续掉血'
+        : target?.core
+          ? '摧毁敌方核心'
+          : b.time >= 90
+            ? '强化兵线 · 推进拆塔'
+            : '护送兵线 · 依次拆塔';
+  }
+  if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
+  if (task && m.action) {
+    rect(c, w / 2 - 82, 140, 164, 10, INK);
+    rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
+  }
+  if (m.dead || b.pauseRound) return;
+  const goal = b.guide(m);
+  if (goal && distance(m, goal) > 215) {
+    const a = angle(m, goal),
+      p = offset(m, a, 100);
+    c.save();
+    c.translate(((p.x - this.x) * this.s) / ratio + w / 2, ((p.y - this.y) * this.s) / ratio + h / 2);
+    c.rotate(a);
+    path(c, [16, 0, -7, -10, -2, 0, -7, 10], b.mode === 'bomb' ? '#ffda64' : LIME, INK, 2);
+    c.restore();
+  }
+}
+// 键位对应的作用区。定点、直线、扇形、位移和锁定显示不同的轨迹。
+function previewSkill(c, b, index, aim) {
+  const f = b.me;
+  if (!aim || f.dead || index < 0) return;
+  const { a, point, target } = b.aimInfo(f, aim);
+  const copy = f.p === 7;
+  const code = (copy ? (target?.p === 7 ? 0 : (target?.p ?? 7)) : f.p) * 3 + index;
+  const radius = {
+    0: 126,
+    2: 186,
+    5: 159,
+    8: 150,
+    11: 168,
+    20: 176,
+    26: 164,
+    29: 154,
+    40: 320,
+    47: 164,
+    49: 150,
+    53: 158,
+    56: 148,
+    59: 176,
+  }[code];
+  const self = {
+    1: 192,
+    10: 52,
+    13: 52,
+    14: 300,
+    16: 129,
+    17: 233,
+    18: 100,
+    25: 52,
+    31: 64,
+    32: 205,
+    34: 320,
+    35: 520,
+    37: 52,
+    38: 165,
+    41: 200,
+    46: 52,
+    54: 225,
+    55: 370,
+    60: 164,
+    61: 52,
+    62: 180,
+  }[code];
+  const move = { 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242 }[code];
+  const supply =
+    code === 43
+      ? closest(
+          aim,
+          b.items.filter((o) => distance(f, o) < 700),
+        )
+      : null;
+  const locked = [42, 44, 51, 52, 57].includes(code) || copy;
+  const unavailable =
+    f.over ||
+    f.stun ||
+    f.cd[index] ||
+    f.energy < POWERS[f.p].skills[index][2] * (f.awake ? 0.65 : 1) ||
+    (locked && !target) ||
+    (code === 43 && !supply);
+  const col = unavailable ? '#ff9179' : '#65ffe3';
+  c.save();
+  const range = (r) => {
+    c.setLineDash([9, 8]);
+    circle(c, f.x, f.y, r, col + '0c', col + 'a8', 2);
+    c.setLineDash([]);
+  };
+  const area = (p, r) => {
+    circle(c, p.x, p.y, r, col + '2b', col, 2.5);
+    circle(c, p.x, p.y, 5, col);
+  };
+  const line = (p, width = 3) => {
+    path(c, [f.x, f.y, p.x, p.y], null, col + '55', width);
+    path(c, [f.x, f.y, p.x, p.y], null, col, 2);
+  };
+  if (locked || code === 43) {
+    range(code === 43 ? 700 : 600);
+    const v = code === 43 ? supply : target;
+    if (v) {
+      line(v);
+      area(v, code === 44 ? 225 : 36);
+    }
+  }
+  if (radius || code === 44) {
+    range(435);
+    if (code === 40) b.free(point);
+    line(point);
+    area(point, radius || 152);
+  } else if (move) {
+    const length = [7, 58].includes(code) ? Math.min(move, distance(f, aim)) : move;
+    let end = f;
+    for (let d = 0; d < length; d += 9) {
+      const p = offset(f, a, Math.min(length, d + 9));
+      if (b.blocks.some((o) => touchRect(p, o, 16))) break;
+      end = p;
+    }
+    line(end, code === 7 ? 26 : 92);
+    area(end, code === 7 ? 107 : code === 15 ? 74 : 38);
+  } else if (code === 28) {
+    const p = offset(f, a, clamp(distance(f, aim), 102, 284)),
+      v = Math.abs(Math.cos(a)) > 0.707;
+    range(284);
+    line(p);
+    rect(c, p.x - (v ? 14 : 79), p.y - (v ? 79 : 14), v ? 28 : 158, v ? 158 : 28, col + '99');
+  } else if (code === 48 || code === 50) {
+    const p = f.history[0] || f;
+    line(p);
+    area(p, code === 50 ? 145 : 45);
+  } else if (self) area(f, self);
+  if ([3, 6, 9, 19, 24, 27, 33, 36, 39, 41].includes(code)) {
+    let dir = a;
+    if (code === 33 && target)
+      dir = angle(f, {
+        x: target.x + (target.vx * distance(f, target)) / 980,
+        y: target.y + (target.vy * distance(f, target)) / 980,
+      });
+    const count = code === 19 ? 3 + f.stock : code === 39 ? 5 : code === 41 ? 24 : 1;
+    for (let j = 0; j < count; j++) {
+      const r = dir + (code === 41 ? (j * TAU) / 24 : (j - (count - 1) / 2) * (code === 19 ? 0.125 : 0.145));
+      const p = offset(f, r, 728);
+      line(p, 13);
+      if (code === 3) area(p, 86);
+    }
+    if (code === 6) range(410);
+    if (code === 24) area(f, 205);
+  }
+  label(
+    c,
+    'QER'[index] + ' · ' + POWERS[f.p].skills[index][0] + (unavailable ? ' · 暂不可用' : ''),
+    f.x,
+    f.y + 67,
+    16,
+    col,
+    'center',
+    4,
+  );
+  c.restore();
+}
+
 let ground;
 class View {
   constructor(canvas) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
     ground ??= city();
-    this.touch = matchMedia('(pointer:coarse)').matches;
+    this.touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
+    document.documentElement.classList.toggle('touchScreen', this.touch);
   }
   camera(b) {
     const w = (this.w = innerWidth),
@@ -442,13 +779,16 @@ class View {
     }
     this.dpr = dpr;
     this.s = clamp(Math.max(w / 1340, h / 940), 0.64, 2.5);
-    this.x = clamp(b.me.x, w / 2 / this.s, WORLD - w / 2 / this.s);
-    this.y = clamp(b.me.y, h / 2 / this.s, WORLD - h / 2 / this.s);
+    const focus = b.me.dead
+      ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || b.fighters.find((f) => !f.dead) || b.me
+      : b.me;
+    this.x = clamp(focus.x, w / 2 / this.s, WORLD - w / 2 / this.s);
+    this.y = clamp(focus.y, h / 2 / this.s, WORLD - h / 2 / this.s);
   }
   position(mx, my) {
     return { x: this.x + (mx - this.w / 2) / this.s, y: this.y + (my - this.h / 2) / this.s };
   }
-  draw(b, aim, countdown) {
+  draw(b, aim, countdown, preview = -1) {
     this.camera(b);
     const { c, w, h, s, dpr, x, y } = this,
       t = b.time;
@@ -463,12 +803,15 @@ class View {
     c.drawImage(ground, 0, 0);
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + 120 && Math.abs(b1.y - y) < h / s / 2 + 140) block(c, b1);
-    c.beginPath();
-    c.rect(0, 0, WORLD, WORLD);
-    c.arc(HALF, HALF, b.radius, 0, TAU);
-    c.fillStyle = '#c6195a4d';
-    c.fill('evenodd');
-    circle(c, HALF, HALF, b.radius, null, '#ff7194', 5);
+    if (b.teamGame) drawObjectives(c, b);
+    else {
+      c.beginPath();
+      c.rect(0, 0, WORLD, WORLD);
+      c.arc(HALF, HALF, b.radius, 0, TAU);
+      c.fillStyle = '#c6195a4d';
+      c.fill('evenodd');
+      circle(c, HALF, HALF, b.radius, null, '#ff7194', 5);
+    }
     for (let p of b.items) {
       const col = p.kind === 'hp' ? '#5cffad' : '#70ddff',
         py = p.y + Math.sin(t * 3 + p.x) * 3;
@@ -498,7 +841,7 @@ class View {
         );
     }
     for (let z of b.fields) area(c, z, t);
-    for (let f of b.fighters) if (!f.dead && (!f.id || b.visible(f, b.me))) actor(c, f, t);
+    for (let f of b.fighters) if (!f.dead && b.visible(f, b.me)) actor(c, f, t, b);
     for (let q of b.shots) {
       const tail = offset(q, Math.atan2(q.vy, q.vx), -20);
       path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'bb', q.r * 1.4);
@@ -506,7 +849,8 @@ class View {
       circle(c, q.x, q.y, q.r, WHITE, q.color, 2);
     }
     for (let e of b.fx) effect(c, e);
-    if (aim && !this.touch) {
+    if (preview >= 0 && countdown <= 0 && !b.pauseRound) previewSkill(c, b, preview, aim || b.autoAim(b.me));
+    else if (aim && !this.touch && !b.me.dead) {
       const dst = offset(b.me, angle(b.me, aim), Math.min(distance(aim, b.me), 435));
       c.setLineDash([4, 8]);
       path(c, [b.me.x, b.me.y, dst.x, dst.y], null, '#ffffff5e', 2);
@@ -527,7 +871,11 @@ class View {
       if (w > 660)
         label(
           c,
-          '生存到最后  ·  WASD 移动   鼠标左键攻击   Q E R 技能',
+          b.mode === 'bomb'
+            ? '攻守轮换  ·  站定按住 F 安放或拆除装置'
+            : b.mode === 'tower'
+              ? '护送兵线  ·  推倒两座塔后摧毁核心'
+              : '生存到最后  ·  WASD 移动   鼠标左键攻击   Q E R 技能',
           w / 2,
           h / 2 + 90,
           17,
@@ -585,16 +933,24 @@ class View {
     }
     const live = b.fighters.filter((f) => !f.dead);
     const mid = small ? 332 : width / 2;
-    panel(c, mid - 78, 16, 156, 55);
-    label(c, '存活 ' + live.length + '/8    ' + timeText(b.time), mid, 33, 16, WHITE);
-    label(
-      c,
-      LEVELS[b.level].name + '  ·  ' + (b.time < 20 ? Math.ceil(20 - b.time) + ' 秒后缩圈' : '安全区收缩中'),
-      mid,
-      55,
-      12,
-      LIME,
-    );
+    if (b.teamGame) {
+      teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small);
+      teamHints.call(this, c, b, width, height, ratio);
+    } else {
+      if (m.dead) label(c, '已阵亡 · 观战中', width / 2, 119, 16, LIME, 'center', 3);
+      panel(c, mid - 78, 16, 156, 55);
+      label(c, '存活 ' + live.length + '/8    ' + timeText(b.time), mid, 33, 16, WHITE);
+      label(
+        c,
+        LEVELS[b.level].name +
+          '  ·  ' +
+          (b.time < 20 ? Math.ceil(20 - b.time) + ' 秒后缩圈' : '安全区收缩中'),
+        mid,
+        55,
+        12,
+        LIME,
+      );
+    }
     const danger = distance(m, CENTER) > b.radius;
     if (danger) {
       const d = angle(m, CENTER);
@@ -612,7 +968,7 @@ class View {
         c,
         danger ? '离开风暴！跟随箭头' : b.notice,
         width / 2,
-        small ? 139 : 96,
+        b.teamGame ? 174 : small ? 139 : 96,
         17,
         danger ? '#ff9fbb' : LIME,
         'center',
@@ -664,7 +1020,16 @@ class View {
         );
       });
       if (!small && !short)
-        label(c, 'Shift 冲刺    Esc 暂停', width - 20, height - 31, 13, '#e1e6f9', 'right', 3);
+        label(
+          c,
+          b.online ? 'Shift 冲刺    Esc 菜单' : 'Shift 冲刺    Esc 暂停',
+          width - 20,
+          height - 31,
+          13,
+          '#e1e6f9',
+          'right',
+          3,
+        );
     }
     if (m.stock) label(c, '储能 ×' + m.stock, 105, 128, 14, '#ff96df', 'center', 4);
     if (m.p === 7) {
@@ -705,10 +1070,30 @@ class View {
           (o.h * n) / WORLD,
           '#525a7b',
         );
-    circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
+    const unit = n / WORLD;
+    if (b.mode === 'bomb') {
+      for (const site of b.sites)
+        label(c, site.label, site.x * unit, site.y * unit, 14, '#ffd572', 'center', 3);
+      const q = b.bomb;
+      if (q.owner == null || b.me.team === b.attacking) {
+        const p = q.owner == null ? q : b.fighters[q.owner];
+        circle(c, p.x * unit, p.y * unit, 7, null, '#ffd572', 2);
+      }
+    } else if (b.mode === 'tower') {
+      for (const u of b.towers) if (u.hp) rect(c, u.x * unit - 4, u.y * unit - 4, 8, 8, TEAM_COLORS[u.team]);
+      for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
+    } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
     for (let f of b.fighters)
-      if (!f.dead && (!f.id || b.visible(f, b.me)))
-        circle(c, (f.x * n) / WORLD, (f.y * n) / WORLD, f.id ? 3 : 5, f.id ? '#ff777d' : LIME, INK, 1);
+      if (!f.dead && b.visible(f, b.me))
+        circle(
+          c,
+          (f.x * n) / WORLD,
+          (f.y * n) / WORLD,
+          f === b.me ? 5 : 3,
+          f === b.me ? LIME : b.teamGame ? TEAM_COLORS[f.team] : '#ff777d',
+          INK,
+          1,
+        );
     c.restore();
   }
 }

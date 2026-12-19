@@ -19,6 +19,24 @@ let selected = +pref('power', 0) || 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
   audio;
+const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
+let format = Object.hasOwn(formats, pref('format', '')) ? pref('format', 'solo') : 'solo',
+  size = pref('size', '3') === '5' ? 5 : 3,
+  room = null;
+const modeTitle = (mode, n) => (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
+function selectFormat() {
+  for (const node of document.querySelectorAll('[data-format]'))
+    node.setAttribute('aria-pressed', node.dataset.format === format);
+  for (const node of document.querySelectorAll('[data-size]'))
+    node.setAttribute('aria-pressed', +node.dataset.size === size);
+  $('#modeName').textContent = modeTitle(format, size);
+  $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : size * 2 - 1) + ' AI';
+  $('#sizes').hidden = format === 'solo';
+  $('#soloSize').hidden = format !== 'solo';
+  save('format', format);
+  save('size', size);
+}
+selectFormat();
 let state = 'lobby',
   match,
   renderer;
@@ -183,6 +201,9 @@ choose(selected, difficulty);
 showSound();
 
 const held = new Set();
+let casts = {},
+  previewKey = '',
+  fingerAim = null;
 let queue = [],
   mouse = null,
   stick = { x: 0, y: 0, id: null },
@@ -191,6 +212,9 @@ let queue = [],
   lastTick = 0;
 function clearInput() {
   held.clear();
+  previewKey = '';
+  fingerAim = null;
+  casts = {};
   queue = [];
   shooting = false;
   stick = { x: 0, y: 0, id: null };
@@ -344,23 +368,23 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
-      '<p>击败或避开其他七名能力者，成为<strong>最后的幸存者</strong>。红色风暴不断逼近，跟随绿色箭头回到圈内。</p>' +
+      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　先赢两回合。携带装置到 A 或 B 点，站定按住 F 安放。守方在倒计时结束前拆除。每回合换边。</p><p><strong>推塔</strong>　跟随兵线，摧毁两座防御塔，再击破核心。靠近己方核心回血。</p>' +
       '<div class="help-grid">' +
       [
         ['WASD', '移动'],
         ['左键', '持续普攻'],
-        ['Q E R', '释放技能'],
-        ['右键', '锁定近敌'],
+        ['Q E R', '松开施放'],
+        ['F', '安放 / 拆除'],
         ['Shift', '冲刺'],
         ['空格', '闪避'],
         ['T', '满能量觉醒'],
-        ['Esc', '暂停游戏'],
+        ['Esc', '取消 / 菜单'],
       ]
         .map(([a, b]) => '<span><kbd>' + a + '</kbd>' + b + '</span>')
         .join('') +
       '</div>' +
-      '<p>鼠标指向目标，按住右键自动瞄准附近敌人。手机横屏使用左侧摇杆和右侧技能键，自动瞄准。</p>' +
-      '<p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。积累伤害可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
+      '<p>按住 Q、E、R 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
+      '<p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
@@ -369,7 +393,7 @@ function help() {
       button('back', '知道了'),
   );
 }
-function start() {
+function start(config = null) {
   modal.close();
   clearInput();
   mouse = null;
@@ -380,7 +404,16 @@ function start() {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   renderer ??= new View(canvas);
-  match = new Battle(selected, difficulty, beep, storyMode ? players : null);
+  const opts = config || { mode: format, size };
+  match = new Battle(
+    config ? config.seats[0].p : selected,
+    config ? config.level : difficulty,
+    beep,
+    config ? onlineCards() : storyMode ? players : null,
+    opts,
+  );
+  if (config) match.me = match.fighters[room.slot];
+  $('#interact').hidden = opts.mode !== 'bomb';
   renderer.draw(match, null, clock);
   beep('start');
 }
@@ -389,9 +422,9 @@ function pause() {
   state = 'paused';
   const p = POWERS[selected];
   show(
-    '对战暂停',
+    match.online ? '联机对战仍在进行' : '对战暂停',
     '<p><strong>' +
-      LEVELS[difficulty].name +
+      LEVELS[match.level].name +
       ' · ' +
       displayName(selected) +
       '</strong>　生存 ' +
@@ -402,9 +435,9 @@ function pause() {
       p.skills
         .map(([n, d, c], i) => '<p><kbd>' + 'QER'[i] + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>')
         .join('') +
-      '<p>按住鼠标左键攻击，右键锁敌。Shift 冲刺，空格闪避，T 觉醒。</p>' +
+      '<p>按住左键攻击。按住 Q、E、R 瞄准，松开施放。Shift 冲刺，空格闪避，T 觉醒。</p>' +
       button('resume', '继续对战') +
-      button('home', '返回大厅', 'secondary'),
+      button('home', match.online ? (room?.host ? '解散房间' : '离开对局') : '返回大厅', 'secondary'),
   );
 }
 function resume() {
@@ -443,6 +476,55 @@ function finish() {
   let f = match.me,
     won = match.rank === 1;
   beep(won ? 'win' : 'lose');
+  if (match.teamGame || match.online) {
+    const m = match;
+    const result = m.teamGame
+      ? won
+        ? '团队胜利'
+        : '团队失利'
+      : won
+        ? '对战胜利'
+        : '本局第 ' + m.rank + ' 名';
+    const summary =
+      m.mode === 'bomb'
+        ? m.score[0] + ' ∶ ' + m.score[1] + '　' + m.reason
+        : m.mode === 'tower'
+          ? '敌我核心攻防 · ' + m.reason
+          : '个人乱斗';
+    const order = m.fighters
+      .slice()
+      .sort((a, b) => (m.teamGame ? a.team - b.team || b.kills - a.kills : a.rank - b.rank));
+    const rows = order
+      .map(
+        (v) =>
+          '<div class="scoreRow"><b style="color:' +
+          (v === f ? LIME : m.teamGame ? TEAM_COLORS[v.team] : WHITE) +
+          '"></b><span>' +
+          v.kills +
+          ' / ' +
+          v.deaths +
+          '</span><span>' +
+          Math.round(v.total) +
+          '</span></div>',
+      )
+      .join('');
+    const online = m.online;
+    if (online) closeRoom(true);
+    show(
+      result,
+      '<p><strong id="summary"></strong>　' +
+        timeText(m.time) +
+        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡</span><span>伤害</span></div>' +
+        rows +
+        (online ? '' : button('start', '再来一局')) +
+        button('home', '返回大厅', online ? 'primary' : 'secondary'),
+    );
+    $('#summary').textContent = summary;
+    document
+      .querySelectorAll('.scoreRow b')
+      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + order[i].name));
+    return;
+  }
   const k = (storyMode ? 'bestCast' : 'best') + difficulty,
     best = Math.min(+pref(k, 9), match.rank);
   save(k, best);
@@ -463,10 +545,11 @@ function finish() {
       Math.round(f.total) +
       '</b>伤害</div></section>' +
       button('start', '再来一局') +
-      button('home', '返回大厅', 'secondary'),
+      button('home', match.online ? (room?.host ? '解散房间' : '离开对局') : '返回大厅', 'secondary'),
   );
 }
 function back() {
+  closeRoom();
   modal.close();
   state = 'lobby';
   match = null;
@@ -481,7 +564,33 @@ document.addEventListener('click', async (e) => {
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
+  if (el.dataset.format) {
+    format = el.dataset.format;
+    selectFormat();
+  }
+  if (el.dataset.size) {
+    size = +el.dataset.size;
+    selectFormat();
+  }
   switch (action) {
+    case 'online':
+      onlineMenu();
+      break;
+    case 'create':
+      connectRoom();
+      break;
+    case 'join':
+      joinRoom();
+      break;
+    case 'launch':
+      launchRoom();
+      break;
+    case 'copy':
+      copyRoom();
+      break;
+    case 'switchTeam':
+      switchTeam();
+      break;
     case 'mode':
       storyMode = !storyMode;
       save('roster', storyMode ? 'cards' : 'free');
@@ -531,8 +640,27 @@ document.addEventListener('click', async (e) => {
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (state === 'paused') resume();
-  else if (['help', 'end'].includes(state)) back();
+  else if (['help', 'end', 'room'].includes(state)) back();
 });
+function aimPoint() {
+  if (fingerAim) {
+    const { x, y } = fingerAim;
+    if (Math.hypot(x, y) < 6) return null;
+    const f = match.me;
+    return offset(f, Math.atan2(y, x), Math.min(730, Math.hypot(x, y) * 5));
+  }
+  return mouse ? renderer.position(mouse.x, mouse.y) : null;
+}
+function releaseSkill(key) {
+  if (previewKey !== key) return;
+  if (state === 'battle' && !clock && !match.me.dead && !match.pauseRound) {
+    const aim = aimPoint();
+    if (aim) casts[key] = aim;
+    queue.push(key);
+  }
+  previewKey = '';
+  fingerAim = null;
+}
 const gameKey = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : e.key.toLowerCase());
 window.addEventListener('keydown', (e) => {
   const key = gameKey(e);
@@ -544,34 +672,44 @@ window.addEventListener('keydown', (e) => {
   if (state !== 'battle') return;
   if (key === 'escape') {
     e.preventDefault();
-    pause();
+    if (previewKey) {
+      previewKey = '';
+      fingerAim = null;
+    } else pause();
     return;
   }
-  if (!['w', 'a', 's', 'd', 'q', 'e', 'r', 't', 'shift', ' '].includes(key)) return;
+  if (!['w', 'a', 's', 'd', 'q', 'e', 'r', 't', 'f', 'shift', ' '].includes(key)) return;
   e.preventDefault();
   held.add(key);
-  if (!clock && !e.repeat) queue.push(key);
+  if (!clock && !e.repeat) {
+    if (['q', 'e', 'r'].includes(key)) {
+      if (!match.me.dead && !match.pauseRound) previewKey = key;
+    } else if (['t', ' '].includes(key)) queue.push(key);
+  }
 });
-window.addEventListener('keyup', (e) => held.delete(gameKey(e)));
-window.addEventListener('blur', pause);
+window.addEventListener('keyup', (e) => {
+  const key = gameKey(e);
+  held.delete(key);
+  releaseSkill(key);
+});
+window.addEventListener('blur', () => (match?.online ? clearInput() : pause()));
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) pause();
+  if (document.hidden) match?.online ? clearInput() : pause();
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'touch') return;
+  if (e.pointerType === 'touch' || e.button !== 0) return;
   mouse = { x: e.clientX, y: e.clientY };
-  if (e.button === 0) shooting = true;
-  if (e.button === 2) held.add('lock');
+  shooting = true;
 });
 canvas.oncontextmenu = (e) => e.preventDefault();
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) shooting = false;
+});
 window.addEventListener('pointerup', (e) => {
-  if (e.pointerType !== 'touch') {
-    if (e.button === 0) shooting = false;
-    if (e.button === 2) held.delete('lock');
-  }
+  if (e.pointerType !== 'touch' && e.button === 0) shooting = false;
 });
 function setStick(e) {
   const box = $('#stick').getBoundingClientRect();
@@ -597,43 +735,83 @@ $('#stick').onlostpointercapture = () => {
 for (const el of document.querySelectorAll('[data-input]')) {
   const key = el.dataset.input;
   el.onpointerdown = (e) => {
-    if (state !== 'battle') return;
+    if (state !== 'battle' || e.button !== 0) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
-    if (key === 'attack') shooting = true;
+    if (key === 'f') held.add('f');
+    else if (['q', 'e', 'r'].includes(key)) {
+      if (!clock && !match.me.dead && !match.pauseRound) {
+        previewKey = key;
+        fingerAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
+      }
+    } else if (key === 'attack') shooting = true;
     else if (!clock) queue.push(key);
   };
-  el.onlostpointercapture = () => {
+  el.onpointermove = (e) => {
+    if (fingerAim?.id === e.pointerId) {
+      fingerAim.x = e.clientX - fingerAim.startX;
+      fingerAim.y = e.clientY - fingerAim.startY;
+    }
+  };
+  el.onpointerup = (e) => {
+    if (fingerAim?.id === e.pointerId) releaseSkill(key);
+  };
+  el.onlostpointercapture = (e) => {
+    if (fingerAim?.id === e.pointerId) {
+      previewKey = '';
+      fingerAim = null;
+    }
+    if (key === 'f') held.delete('f');
     if (key === 'attack') shooting = false;
   };
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  if (state !== 'battle') return;
+  if (state !== 'battle' && !(state === 'paused' && match?.online)) return;
   let dt = clamp((now - lastTick) / 1000, 0, 0.1);
   lastTick = now;
-  const aim = mouse && !held.has('lock') ? renderer.position(mouse.x, mouse.y) : null;
+  const aim = aimPoint();
   const input = {
     mx: held.has('d') - held.has('a') + stick.x,
     my: held.has('s') - held.has('w') + stick.y,
     sprint: held.has('shift'),
     keys: queue,
+    casts,
+    interact: held.has('f'),
     attack: shooting,
     aim,
   };
-  if (clock > 0) {
+  if (room && !room.host) {
+    sendControls(input, now);
+    queue = [];
+    casts = {};
+    smoothGuests(now);
+  } else if (clock > 0) {
     const prev = Math.ceil(clock);
     clock = Math.max(0, clock - dt);
     if (Math.ceil(clock) < prev) beep(clock ? 'pick' : 'start');
   } else
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
-      match.step(step, input);
+      match.step(step, input, room ? peerInputs(now) : {});
       dt -= step;
       input.keys = queue = [];
+      casts = {};
     }
-  renderer.draw(match, aim, clock);
+  if (room?.host) sendWorld(now);
+  if (match.me.dead || match.pauseRound) {
+    previewKey = '';
+    fingerAim = null;
+  }
+  if (match.mode === 'bomb') {
+    const task = match.bombAction(match.me);
+    $('#interact').hidden = !task;
+    if (task) $('#interact').textContent = '按住' + task.name;
+  }
+  renderer.draw(match, aim, clock, previewKey ? 'qer'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }
 requestAnimationFrame(frame);
+
+if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));

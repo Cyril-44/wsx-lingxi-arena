@@ -201,3 +201,125 @@ test('gh-pages 发布页与当前源码一致，可作为单文件运行', () =>
   assert.doesNotMatch(html, /<script\b[^>]*\bsrc=|<link\b[^>]*rel=["']stylesheet|url\(display\.ttf\)/i);
   assert.match(html, /data:font\/ttf;base64,/);
 });
+
+function teamBattle(mode, size = 3) {
+  return new Battle(0, 1, () => {}, CAST, {
+    mode,
+    size,
+    seats: Array.from({ length: 2 * size }, () => ({ p: 0 })),
+  });
+}
+test('两种队战各支持 3v3、5v5，友军不受伤害且不挡子弹', () => {
+  for (const mode of ['bomb', 'tower'])
+    for (const size of [3, 5]) {
+      const b = teamBattle(mode, size);
+      assert.equal(b.fighters.length, size * 2);
+      assert.equal(b.enemies(b.me).length, size);
+      assert.equal(b.hit(b.fighters[2], b.me, 100), false);
+      const [f, e, mate] = b.fighters;
+      Object.assign(f, { x: 860, y: 865 });
+      Object.assign(mate, { x: 920, y: 865 });
+      Object.assign(e, { x: 991, y: 865 });
+      b.blocks = [];
+      b.shoot(f, 0);
+      for (let i = 0; i < 20; i++) b.moveShots(1 / 60);
+      assert.ok(e.hp < e.max);
+      assert.equal(mate.hp, mate.max);
+      b.blast(f, mate, 128, 60, 60, f.color);
+      assert.equal(mate.hp, mate.max);
+    }
+});
+test('爆破能中断安放、拾取装置、拆除、换边及按胜场结算', () => {
+  const b = teamBattle('bomb');
+  const [a, d, p] = b.fighters;
+  Object.assign(a, b.sites[0]);
+  advance(b, 90, { interact: true });
+  assert.ok(a.action > 1 && b.bomb.site === -1);
+  advance(b, 1);
+  assert.equal(a.action, 0);
+  b.hit(a, d, 10000);
+  advance(b, 1);
+  assert.equal(b.bomb.owner, null);
+  Object.assign(p, b.sites[0]);
+  advance(b, 1);
+  assert.equal(b.bomb.owner, p.id);
+  for (let i = 0; i < 125; i++) b.step(1 / 60, {}, { 2: { interact: true } });
+  assert.equal(b.bomb.site, 0);
+  assert.equal(b.rank, null);
+  Object.assign(d, b.sites[0]);
+  for (let i = 0; i < 185; i++) b.step(1 / 60, {}, { 1: { interact: true } });
+  assert.deepEqual(b.score, [0, 1]);
+  advance(b, 200);
+  assert.equal(b.attacking, 1);
+  assert.equal(b.bomb.owner, 1);
+  assert.ok(!b.me.dead);
+  Object.assign(b.fighters[1], b.sites[1]);
+  for (let i = 0; i < 125; i++) b.step(1 / 60, {}, { 1: { interact: true } });
+  for (const f of b.fighters.filter((f) => f.team === 1)) b.hit(f, b.me, 10000);
+  advance(b, 1);
+  assert.equal(b.rank, null);
+  b.timer = 0.01;
+  advance(b, 1);
+  assert.deepEqual(b.score, [0, 2]);
+  assert.equal(b.rank, 2);
+  assert.equal(b.reason, '引爆成功');
+});
+test('爆破超时守方得分，消灭守方攻方得分', () => {
+  const b = teamBattle('bomb', 5);
+  b.timer = 0.001;
+  advance(b, 1);
+  assert.equal(b.score[1], 1);
+  advance(b, 200);
+  for (const f of b.fighters.filter((f) => f.team === 0)) b.hit(f, b.fighters[1], 10000);
+  advance(b, 2);
+  assert.equal(b.winner, 1);
+  assert.equal(b.reason, '守方全灭');
+});
+test('兵线交战、防御塔优先攻击小兵、英雄复活、逐塔解锁核心', () => {
+  const b = teamBattle('tower', 5);
+  const [outer, inner, core] = b.towers.slice(3);
+  b.damageUnit(core, 100000, { team: 0, minion: true });
+  assert.equal(core.hp, core.max);
+  advance(b, 2);
+  assert.equal(b.minions.length, 6);
+  const minion = b.minions[0];
+  minion.x = outer.x - 110;
+  b.me.x = outer.x - 110;
+  b.tickTower(0.02);
+  assert.ok(minion.hp < minion.max);
+  assert.equal(b.me.hp, b.me.max);
+  b.hit(b.me, b.fighters[1], 9999);
+  advance(b, 1);
+  assert.ok(b.me.dead && !b.rank);
+  advance(b, 365);
+  assert.ok(!b.me.dead && b.me.hp > 0);
+  for (const u of [outer, inner, core]) {
+    assert.equal(b.front(1), u);
+    b.damageUnit(u, 10000, { team: 0, minion: true });
+  }
+  assert.equal(b.rank, 1);
+  assert.equal(b.reason, '摧毁核心');
+});
+test('松开技能使用当时的落点，移动鼠标不会改变已排队的释放位置', () => {
+  const b = teamBattle('bomb');
+  const f = b.me;
+  const aim = { x: f.x + 800, y: f.y };
+  b.step(1 / 60, { aim: { x: f.x, y: f.y + 100 }, keys: ['r'], casts: { r: aim } });
+  assert.equal(b.fields[0].x, f.x + 435);
+  assert.equal(b.fields[0].y, f.y);
+  assert.equal(b.fields[0].r, 186);
+  assert.ok(f.cd[2] > 0);
+});
+test('联机乱斗房主阵亡后对局继续，客端可以获胜', () => {
+  const b = new Battle(0, 1, () => {}, null, { mode: 'solo', online: true, seats: [{ p: 0 }, { p: 6 }] });
+  const guest = b.fighters[1];
+  b.hit(b.me, guest, 10000);
+  b.step(0.02, {}, { 1: { mx: 1, keys: ['q'] } });
+  assert.equal(b.rank, null);
+  assert.ok(guest.cd[0] > 0);
+  for (const f of b.fighters.slice(2)) b.hit(f, guest, 10000);
+  advance(b, 1);
+  assert.equal(b.winner, 1);
+  assert.equal(b.rank, 8);
+  assert.equal(guest.rank, 1);
+});
