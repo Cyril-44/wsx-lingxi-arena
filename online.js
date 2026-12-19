@@ -1,6 +1,6 @@
 'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v5-';
+const protocolPrefix = 'lxarena-v6-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -572,7 +572,7 @@ function buildPicker(r) {
     const btn = document.createElement('button');
     btn.dataset.pick = p;
     btn.style.setProperty('--tint', card?.color || POWERS[p].color);
-    btn.title = POWERS[p].skills.map(([n, d], i) => 'QER'[i] + ' ' + n + ' · ' + d).join('\n');
+    btn.title = POWERS[p].skills.map(([n, d], i) => keyLabel('qer'[i]) + ' ' + n + ' · ' + d).join('\n');
     if (card) {
       const img = document.createElement('canvas');
       img.width = 256;
@@ -691,7 +691,11 @@ function cleanInput(m, previous, now) {
   };
   if (Array.isArray(m.keys))
     for (const k of m.keys)
-      if (['q', 'e', 'r', 't', ' '].includes(k) && !input.keys.includes(k)) {
+      if (
+        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3'].includes(k) ||
+          (typeof k === 'string' && /^buy[0-8]$/.test(k))) &&
+        !input.keys.includes(k)
+      ) {
         input.keys.push(k);
         input.casts[k] = point(m.casts?.[k]);
       }
@@ -713,11 +717,11 @@ function peerInputs(now) {
 }
 // 可见状态按固定字段排序，跳过 AI 决策、历史队列和循环引用。
 const fighterFields =
-  'x y vx vy p hp max charge energy angle kills deaths total dead stock level combo respawn action ultTime human'
+  'x y vx vy p hp max charge energy angle kills deaths total dead stock level combo respawn action ultTime human gold xp gear windup'
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave'.split(
+  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave camps clouds grenades'.split(
     ' ',
   );
 function encodeWorld(b, clock) {
@@ -796,6 +800,11 @@ function readWorld(m) {
     fighterFields.forEach((k, i) => (f[k] = values[i]));
     if (
       !validPower(f.p) ||
+      !Number.isFinite(f.gold) ||
+      !Number.isFinite(f.xp) ||
+      !Array.isArray(f.gear) ||
+      f.gear.length !== 9 ||
+      !f.gear.every((n) => Number.isInteger(n) && n >= 0 && n <= 2) ||
       !Number.isSafeInteger(f.kills) ||
       !Number.isSafeInteger(f.deaths) ||
       !Number.isFinite(f.total)

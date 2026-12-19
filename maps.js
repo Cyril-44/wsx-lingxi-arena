@@ -15,14 +15,23 @@ const arenaData = (() => {
   const laneY = (id, lane) => HALF + (lane - 1) * arenas[id].gap;
   const gate = 660;
   function layout(id, mode) {
-    const blocks = [], supplies = [];
+    const blocks = [],
+      supplies = [],
+      brush = [],
+      camps = [];
     const sites = arenas[id].sites.map(([x, y], i) => ({ x, y, label: 'AB'[i] }));
     const clear = mode === 'solo' ? spawns : mode === 'bomb' ? sites : [];
     function put(x, y, w, h, type = 'building') {
       const gap = mode === 'bomb' ? 132 : 80;
+      if (
+        [...supplies, ...camps, ...brush].some(
+          (p) => Math.abs(x - p.x) < w / 2 + (p.r || 24) && Math.abs(y - p.y) < h / 2 + (p.r || 24),
+        )
+      )
+        return;
       if (clear.some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
       if (blocks.some((b) => Math.abs(x - b.x) < (w + b.w) / 2 + 4 && Math.abs(y - b.y) < (h + b.h) / 2 + 4)) return;
-      const hp = type === 'box' ? 32 : type === 'car' ? 54 : 130;
+      const hp = type === 'barricade' ? 245 : type === 'box' ? 32 : type === 'car' ? 54 : 130;
       blocks.push({ x, y, w, h, type, hp, max: hp, style: blocks.length % 5, flash: 0 });
     }
     const box = (x, y) => put(x, y, 56, 56, 'box');
@@ -67,6 +76,19 @@ const arenaData = (() => {
         }
         put(p.x + 338, p.y, 115, 180);
         supply(p.x - 540, p.y, 'energy');
+      }
+      // 双向侧巷、中央转点和防守方回防掩体，重型路障可以集中火力打通。
+      for (const sign of [-1, 1]) {
+        const y = HALF + sign * (480 + id * 42);
+        put(435, y, 104, 295, 'barricade');
+        put(1025, y + sign * 325, 115, 212);
+        put(1660 + id * 34, HALF + sign * 295, 108, 194, 'barricade');
+        put(2490, HALF + sign * 350, 360, 96);
+        put(2620, HALF + sign * 880, 106, 340, 'barricade');
+        put(1940, HALF + sign * 1250, 246, 96);
+        put(1230 + id * 42, HALF + sign * 1300, 172, 84);
+        put(806, HALF + sign * 338, 116, 58, 'car');
+        box(2370, HALF + sign * 645);
       }
       put(1010 + id * 65, HALF, 155, 182);
       put(2180 - id * 42, HALF, 169, 146);
@@ -123,7 +145,59 @@ const arenaData = (() => {
       }
       supply(HALF, HALF, 'hp');
     }
-    return { blocks, sites, supplies };
+    // 优先在预定区域内找空地，避免营地、伏击点被掩体覆盖。
+    const clearSpot = (x, y, r) => {
+      for (const dx of [0, -80, 80, -160, 160, -230, 230])
+        for (const dy of [0, 80, -80, 145, -145]) {
+          const p = { x: x + dx, y: y + dy };
+          if (p.x < 120 || p.y < 120 || p.x > WORLD - 120 || p.y > WORLD - 120) continue;
+          if (blocks.some((b) => Math.abs(p.x - b.x) < b.w / 2 + r && Math.abs(p.y - b.y) < b.h / 2 + r))
+            continue;
+          if (
+            [...camps, ...brush, ...supplies, ...clear].some(
+              (b) => Math.hypot(b.x - p.x, b.y - p.y) < r + (b.r || 55),
+            )
+          )
+            continue;
+          return p;
+        }
+    };
+    const grove = (x, y) => {
+      const p = clearSpot(x, y, 76);
+      if (p) brush.push({ ...p, r: 92 });
+    };
+    for (const sign of [-1, 1]) {
+      if (mode === 'tower') {
+        const y = HALF + (sign * arenas[id].gap) / 2;
+        for (const x of [HALF, 650, WORLD - 650]) {
+          const p = clearSpot(x, y, 46);
+          if (!p) continue;
+          const buff = x === HALF ? (sign < 0 ? 'blue' : 'red') : null,
+            max = buff ? 235 : 145;
+          camps.push({
+            ...p,
+            r: 31,
+            team: -1,
+            neutral: true,
+            buff,
+            hp: max,
+            max,
+            mark: null,
+            reload: 0,
+            respawn: 0,
+          });
+        }
+        for (const x of [1130, WORLD - 1130]) {
+          put(x, y + sign * 179, 156, 66, 'barricade');
+          grove(x, y - sign * 190);
+        }
+        grove(HALF, y + sign * 205);
+      } else {
+        for (const x of [610, 1360, 2280]) grove(x, HALF + sign * (mode === 'bomb' ? 405 : 630));
+        for (const x of [920, 2080]) grove(x, HALF + sign * 1100);
+      }
+    }
+    return { blocks, sites, supplies, brush, camps };
   }
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
 })();

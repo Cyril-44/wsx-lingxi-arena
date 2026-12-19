@@ -12,6 +12,7 @@ const types = {
   'online.js': 'text/javascript',
   'app.js': 'text/javascript',
   'maps.js': 'text/javascript',
+  'tactics.js': 'text/javascript',
   'battle.js': 'text/javascript',
   'portraits.js': 'text/javascript',
   'draw.js': 'text/javascript',

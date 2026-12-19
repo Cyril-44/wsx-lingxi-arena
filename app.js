@@ -19,6 +19,95 @@ let selected = +pref('power', 0) || 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
   audio;
+const keyActions = {
+  w: '向上',
+  a: '向左',
+  s: '向下',
+  d: '向右',
+  j: '普攻',
+  shift: '冲刺',
+  ' ': '闪避',
+  q: '技能一',
+  e: '技能二',
+  r: '大招',
+  t: '觉醒',
+  f: '安放 / 拆除',
+  g: '丢下炸药包',
+  b: '装备商店',
+  1: '烟雾弹',
+  2: '闪光弹',
+  3: '燃烧弹',
+};
+const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3'];
+const defaultBindings = () => Object.fromEntries(keyOrder.map((k) => [k, k]));
+const keySymbols = {
+  ' ': '空格',
+  shift: 'Shift',
+  arrowup: '↑',
+  arrowdown: '↓',
+  arrowleft: '←',
+  arrowright: '→',
+};
+const allowedBinding = (k) =>
+  typeof k === 'string' && (/^[a-z0-9]$/.test(k) || Object.prototype.hasOwnProperty.call(keySymbols, k));
+let bindings = defaultBindings(),
+  recording = null;
+try {
+  const saved = JSON.parse(pref('bindings', 'null'));
+  const keys = keyOrder.map((k) => saved?.[k]);
+  if (keys.every(allowedBinding) && new Set(keys).size === keyOrder.length)
+    bindings = Object.fromEntries(keyOrder.map((k) => [k, saved[k]]));
+} catch {}
+const keyLabel = (k) => keySymbols[bindings[k]] || bindings[k].toUpperCase();
+const keyGroup = (keys) => Array.from(keys, keyLabel).join(' ');
+function bindingsMenu() {
+  state = 'bindings';
+  recording = null;
+  show(
+    '自定义键位',
+    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
+      '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
+      keyOrder
+        .map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>')
+        .join('') +
+      '</div><p role="status" id="keyNote"></p><div class="keyOptions">' +
+      button('resetKeys', '恢复默认', 'secondary') +
+      button('back', '完成') +
+      '</div>',
+  );
+  renderBindings();
+}
+function renderBindings(message = '更改自动保存在本机') {
+  modal.querySelectorAll('[data-bind]').forEach((b) => {
+    const k = keyOrder[b.dataset.bind];
+    b.setAttribute('aria-pressed', recording === k);
+    b.querySelector('kbd').textContent = recording === k ? '按键…' : keyLabel(k);
+  });
+  $('#keyNote').textContent = message;
+}
+function applyKeys() {
+  save('bindings', JSON.stringify(bindings));
+  recording = null;
+  choose(selected, difficulty);
+  renderBindings();
+}
+function recordKey(e) {
+  e.preventDefault();
+  if (e.repeat) return;
+  if (e.key === 'Escape') {
+    recording = null;
+    renderBindings();
+    return;
+  }
+  const next = physicalKey(e);
+  if (!allowedBinding(next) || e.altKey || e.ctrlKey || e.metaKey)
+    return renderBindings('请选择字母、数字、方向键、空格或 Shift');
+  const other = keyOrder.find((k) => bindings[k] === next);
+  if (other) bindings[other] = bindings[recording];
+  bindings[recording] = next;
+  applyKeys();
+}
+
 const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
@@ -185,7 +274,7 @@ function choose(p, l, refresh = false) {
           ' 体力，冷却 ' +
           cd +
           ' 秒"><kbd>' +
-          'QER'[i] +
+          keyLabel('qer'[i]) +
           '</kbd>' +
           name +
           '<small>' +
@@ -424,23 +513,30 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
-      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 F 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
+      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
+      keyLabel('f') +
+      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
       '<div class="help-grid">' +
       [
-        ['WASD', '移动'],
-        ['左键', '持续普攻'],
-        ['Q E R', '松开施放'],
-        ['F', '安放 / 拆除'],
-        ['Shift', '冲刺'],
-        ['空格', '闪避'],
-        ['T', '满能量觉醒'],
+        [keyGroup('wasd'), '移动'],
+        ['左键 / ' + keyLabel('j'), '持续普攻'],
+        [keyGroup('qer'), '松开施放'],
+        [keyLabel('f'), '安放 / 拆除'],
+        [keyLabel('g'), '丢下炸药包'],
+        [keyLabel('b'), '装备商店'],
+        [keyGroup('123'), '烟 / 闪 / 火'],
+        [keyLabel('shift'), '冲刺'],
+        [keyLabel(' '), '闪避'],
+        [keyLabel('t'), '满能量觉醒'],
         ['Esc', '取消 / 菜单'],
       ]
         .map(([a, b]) => '<span><kbd>' + a + '</kbd>' + b + '</span>')
         .join('') +
       '</div>' +
-      '<p>按住 Q、E、R 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
-      '<p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
+      '<p>按住 ' +
+      keyGroup('qer') +
+      ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
+      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。击败野区赤焰和蓝泉守卫获得 35 秒强化。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
@@ -449,6 +545,82 @@ function help() {
       button('back', '知道了'),
   );
 }
+function showShop(open) {
+  if (open && (!match?.teamGame || state !== 'battle')) return;
+  $('#store').hidden = !open;
+  $('#shopToggle').setAttribute('aria-expanded', String(open));
+  if (open) {
+    clearInput();
+    if (room) toggleChat(false);
+    refreshShop();
+  }
+}
+function setupShop() {
+  showShop(false);
+  $('#gearHud').hidden = !match.teamGame;
+  if (!match.teamGame) return;
+  const bomb = match.mode === 'bomb';
+  $('#belt').hidden = !bomb;
+  $('#currencyName').textContent = bomb ? '赏金' : '金币';
+  $('#goods').innerHTML = equipment
+    .map((o, i) => {
+      if (o.mode && o.mode !== match.mode) return '';
+      return (
+        '<button data-buy="' +
+        i +
+        '"><span>' +
+        icon(o.icon) +
+        '</span><span><b>' +
+        o.name +
+        (o.r ? ' · ' + keyLabel(String(i - 3)) : '') +
+        '</b><small>' +
+        o.desc +
+        '</small></span><em></em></button>'
+      );
+    })
+    .join('');
+  $('#storeInfo').textContent = bomb
+    ? '装备跨回合保留，投掷物每种最多 2 枚。'
+    : '击败小兵、野怪或对手赚取金币，阵亡不掉装备。';
+  refreshShop();
+}
+function refreshShop() {
+  if (!match.teamGame) return;
+  const m = match.me;
+  const put = (node, s) => {
+    if (node.textContent !== s) node.textContent = s;
+  };
+  put($('#wallet'), keyLabel('b') + ' 商店 · ' + m.gold);
+  $('#xpTrack').style.width = (m.level === 15 ? 100 : Math.floor(m.xp)) + '%';
+  if (match.mode === 'bomb') {
+    for (const k of utilityKeys) {
+      const i = utilityIndex(k),
+        btn = $('#belt [data-input="' + k + '"]');
+      put(btn, keyLabel(k) + ' ' + ['烟', '闪', '火'][i - 4] + '×' + m.gear[i]);
+      btn.disabled = !m.gear[i] || !!m.toss || m.dead;
+    }
+    $('#dropPack').hidden = match.bomb.owner !== m.id || m.dead;
+    put($('#dropPack'), keyLabel('g') + ' 丢包');
+  }
+  if ($('#store').hidden) return;
+  put($('#balance'), String(m.gold));
+  put(
+    $('#rankLine'),
+    'Lv.' + m.level + ' · ' + (m.level >= 15 ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
+  );
+  for (const btn of $('#goods').children) {
+    const i = Number(btn.dataset.buy),
+      o = equipment[i];
+    btn.disabled = !!match.pauseRound || !canBuy(match.mode, m, i);
+    const owned = m.gear[i] >= (o.r ? 2 : 1);
+    btn.classList.toggle('owned', owned);
+    put(btn.querySelector('em'), owned ? (o.r ? '已满' : '已装备') : String(o.price));
+  }
+}
+function countdownOrders(f, input) {
+  for (const key of input?.keys || []) if (/^buy[0-8]$/.test(key)) match.purchase(f, Number(key[3]));
+}
+
 function start(config = null) {
   if (config) {
     clearInterval(room.countdown);
@@ -477,6 +649,7 @@ function start(config = null) {
     opts,
   );
   if (config) match.me = match.fighters[room.slot];
+  setupShop();
   $('#interact').hidden = opts.mode !== 'bomb';
   renderer.draw(match, null, clock);
   beep('start');
@@ -484,6 +657,7 @@ function start(config = null) {
 function pause() {
   if (state !== 'battle') return;
   if (match.online) toggleChat(false);
+  showShop(false);
   state = 'paused';
   const p = POWERS[match.me.p];
   show(
@@ -498,9 +672,20 @@ function pause() {
       match.me.kills +
       '</p>' +
       p.skills
-        .map(([n, d, c], i) => '<p><kbd>' + 'QER'[i] + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>')
+        .map(
+          ([n, d, c], i) =>
+            '<p><kbd>' + keyLabel('qer'[i]) + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>',
+        )
         .join('') +
-      '<p>按住左键攻击。按住 Q、E、R 瞄准，松开施放。Shift 冲刺，空格闪避，T 觉醒。</p>' +
+      '<p>按住左键攻击。按住 ' +
+      keyGroup('qer') +
+      ' 瞄准，松开施放。' +
+      keyLabel('shift') +
+      ' 冲刺，' +
+      keyLabel(' ') +
+      ' 闪避，' +
+      keyLabel('t') +
+      ' 觉醒。</p>' +
       button('resume', '继续对战') +
       button('home', match.online ? (room?.host ? '解散房间' : '离开对局') : '返回大厅', 'secondary'),
   );
@@ -628,6 +813,15 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('button');
   if (!el) return;
   const { action, power, level, evolve } = el.dataset;
+  if (el.dataset.bind !== undefined) {
+    recording = keyOrder[el.dataset.bind];
+    renderBindings('按下新的按键，按 Esc 取消');
+    return;
+  }
+  if (el.dataset.buy !== undefined && state === 'battle') {
+    queue.push('buy' + el.dataset.buy);
+    return;
+  }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
@@ -668,6 +862,19 @@ document.addEventListener('click', async (e) => {
       break;
     case 'chat':
       toggleChat($('#chat').hidden);
+      break;
+    case 'bindings':
+      bindingsMenu();
+      break;
+    case 'resetKeys':
+      bindings = defaultBindings();
+      applyKeys();
+      break;
+    case 'shop':
+      showShop($('#store').hidden);
+      break;
+    case 'drop':
+      if (state === 'battle' && !clock) queue.push('g');
       break;
     case 'online':
       onlineMenu(el.dataset.invite);
@@ -736,7 +943,7 @@ document.addEventListener('click', async (e) => {
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (state === 'paused') resume();
-  else if (['help', 'end', 'room'].includes(state)) back();
+  else if (['help', 'end', 'room', 'bindings'].includes(state)) back();
 });
 function aimPoint() {
   if (fingerAim) {
@@ -748,7 +955,7 @@ function aimPoint() {
   return mouse ? renderer.position(mouse.x, mouse.y) : null;
 }
 function releaseSkill(key) {
-  if (previewKey !== key) return;
+  if (!key || previewKey !== key) return;
   if (state === 'battle' && !clock && !match.me.dead && !match.pauseRound) {
     const aim = aimPoint();
     if (aim) casts[key] = aim;
@@ -757,8 +964,19 @@ function releaseSkill(key) {
   previewKey = '';
   fingerAim = null;
 }
-const gameKey = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : e.key.toLowerCase());
+const physicalKey = (e) =>
+  /^Key[A-Z]$/.test(e.code)
+    ? e.code[3].toLowerCase()
+    : /^Digit[0-9]$/.test(e.code)
+      ? e.code[5]
+      : e.key.toLowerCase();
+const gameKey = (e) => {
+  const k = physicalKey(e);
+  if (state !== 'battle' || !allowedBinding(k)) return k;
+  return keyOrder.find((a) => bindings[a] === k) || '';
+};
 window.addEventListener('keydown', (e) => {
+  if (state === 'bindings' && recording) return recordKey(e);
   const key = gameKey(e);
   if (e.target === $('#chatInput')) {
     if (key === 'escape' && !e.isComposing) {
@@ -776,6 +994,7 @@ window.addEventListener('keydown', (e) => {
   if (state === 'battle' && room?.active) {
     if (key === 'enter' && !e.repeat && !e.target.closest('#game button')) {
       e.preventDefault();
+      showShop(false);
       toggleChat(true);
       return;
     }
@@ -793,19 +1012,28 @@ window.addEventListener('keydown', (e) => {
   if (state !== 'battle') return;
   if (key === 'escape') {
     e.preventDefault();
+    if (!$('#store').hidden) {
+      showShop(false);
+      return;
+    }
     if (previewKey) {
       previewKey = '';
       fingerAim = null;
     } else pause();
     return;
   }
-  if (!['w', 'a', 's', 'd', 'q', 'e', 'r', 't', 'f', 'shift', ' '].includes(key)) return;
+  if (!keyOrder.includes(key) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (key === 'b') {
+    e.preventDefault();
+    if (!e.repeat && match.teamGame) showShop($('#store').hidden);
+    return;
+  }
   e.preventDefault();
   held.add(key);
   if (!clock && !e.repeat) {
-    if (['q', 'e', 'r'].includes(key)) {
+    if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
       if (!match.me.dead && !match.pauseRound) previewKey = key;
-    } else if (['t', ' '].includes(key)) queue.push(key);
+    } else if (['t', ' ', 'g'].includes(key)) queue.push(key);
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -860,7 +1088,7 @@ for (const el of document.querySelectorAll('[data-input]')) {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     if (key === 'f') held.add('f');
-    else if (['q', 'e', 'r'].includes(key)) {
+    else if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
       if (!clock && !match.me.dead && !match.pauseRound) {
         previewKey = key;
         fingerAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
@@ -899,7 +1127,7 @@ function frame(now) {
     keys: queue,
     casts,
     interact: held.has('f'),
-    attack: shooting,
+    attack: shooting || held.has('j'),
     aim,
   };
   if (room && !room.host) {
@@ -908,6 +1136,14 @@ function frame(now) {
     casts = {};
     smoothGuests(now);
   } else if (clock > 0) {
+    if (match.teamGame) {
+      countdownOrders(match.me, input);
+      if (room)
+        for (const [id, controls] of Object.entries(peerInputs(now)))
+          countdownOrders(match.fighters[id], controls);
+      queue = [];
+      casts = {};
+    }
     const prev = Math.ceil(clock);
     clock = Math.max(0, clock - dt);
     if (Math.ceil(clock) < prev) beep(clock ? 'pick' : 'start');
@@ -929,7 +1165,8 @@ function frame(now) {
     $('#interact').hidden = !task;
     if (task) $('#interact').textContent = task.name + ' · 长按 ' + (task.duration - match.me.action).toFixed(1) + ' 秒';
   }
-  renderer.draw(match, aim, clock, previewKey ? 'qer'.indexOf(previewKey) : -1);
+  refreshShop();
+  renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }

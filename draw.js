@@ -245,11 +245,12 @@ function paintFloor(c, id, mode) {
 function mapPreview(tile, id, mode) {
   const c = tile.getContext('2d');
   const unit = tile.width / WORLD;
-  const { blocks, sites } = layout(id, mode);
+  const { blocks, sites, camps, brush } = layout(id, mode);
   c.scale(unit, unit);
   paintFloor(c, id, mode);
-  for (const b of blocks)
-    rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
+  for (const b of blocks) rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
+  for (const g of brush) circle(c, g.x, g.y, 85, '#5fb38f');
+  for (const u of camps) circle(c, u.x, u.y, 94, campColor(u), INK, 18);
   if (mode === 'bomb') {
     for (const p of sites) label(c, p.label, p.x, p.y, 440, '#ffe17c', 'center', 98);
   } else if (mode === 'tower') {
@@ -318,6 +319,21 @@ function block(c, b, id) {
     rect(c, 0, -6, w, h, '#9aeafe');
     rect(c, 3, -2, w - 6, h - 9, '#4fbedf');
     path(c, [1, h - 7, w * 0.62, 0, w - 3, 0, w * 0.42, h - 7], '#ddfaff');
+  } else if (b.type === 'barricade') {
+    // 斜纹钢板与会掉落补给的木箱区分开。
+    rect(c, 0, 0, w, h, '#272c3c');
+    rect(c, 0, -7, w, h - 3, '#8591a4');
+    rect(c, 4, -3, w - 8, h - 11, '#475366');
+    for (let y = 13; y < h - 25; y += 24) {
+      rect(c, 10, y, w - 20, 8, '#303949');
+      rect(c, 10, y + 8, w - 20, 2, '#788499');
+    }
+    for (const y of [-3, h - 25]) {
+      rect(c, 4, y, w - 8, 11, INK);
+      for (let x = 5; x < w - 20; x += 18)
+        path(c, [x, y + 11, x + 7, y, x + 15, y, x + 8, y + 11], '#ffce53');
+    }
+    for (const x of [8, w - 8]) for (const y of [13, h - 31]) circle(c, x, y, 3, '#a9bfd4', INK, 1);
   } else if (id && b.type === 'building') {
     themedBlock(c, b, id);
   } else if (b.type === 'building') {
@@ -498,7 +514,24 @@ function actor(c, f, t, b) {
     );
   }
   const y = f.y - 39;
-  const tag = self ? '▼ ' + f.name : f.name;
+  const tag = (self ? '▼ ' : '') + (b.teamGame ? f.level + ' · ' : '') + f.name;
+  if (f.windup) {
+    circle(c, f.x, f.y, 48, null, '#ffcf59', 4);
+    rect(c, f.x - 39, y - 35, 78, 6, INK);
+    rect(c, f.x - 38, y - 34, 76 * (1 - f.windup.left / windupSeconds), 4, '#ffce56');
+    label(c, '蓄力 · 可打断', f.x, y - 47, 13, '#ffe492', 'center', 4);
+  } else if (f.red || f.blue) {
+    label(
+      c,
+      [f.red ? '赤焰 ' + Math.ceil(f.red) : '', f.blue ? '蓝泉 ' + Math.ceil(f.blue) : ''].join(' '),
+      f.x,
+      y - 31,
+      12,
+      WHITE,
+      'center',
+      3,
+    );
+  }
   label(c, tag, f.x, y - 12, 13, fr, 'center', 3);
   rect(c, f.x - 27, y - 2, 54, 7, INK);
   rect(c, f.x - 26, y - 1, (52 * f.hp) / f.max, 5, self ? LIME : b.teamGame ? team : '#ff6778');
@@ -596,7 +629,115 @@ function timeText(n) {
   return [Math.floor(n / 60), Math.floor(n % 60)].map((k) => String(k).padStart(2, '0')).join(':');
 }
 const TEAM_COLORS = ['#57d8ff', '#ff7489'];
-function drawObjectives(c, b) {
+const campColor = (u) => (u.buff === 'blue' ? '#5edcfe' : u.buff === 'red' ? '#ff795a' : '#ffd66c');
+function drawWilderness(c, b, t) {
+  for (const g of b.brush) {
+    c.save();
+    c.translate(g.x, g.y);
+    circle(c, 0, 0, g.r, '#1c524baf', '#89eab478', 2);
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.4,
+        r = Math.sqrt(i / 46) * 76;
+      const x = Math.cos(a) * r,
+        y = Math.sin(a) * r;
+      path(
+        c,
+        [
+          x - 8,
+          y + 6,
+          x - 14,
+          y - 19,
+          x - 3,
+          y - 10,
+          x + 6,
+          y - 26,
+          x + 6,
+          y - 9,
+          x + 16,
+          y - 15,
+          x + 7,
+          y + 5,
+        ],
+        i % 3 ? '#41a98180' : '#7ee4a882',
+      );
+    }
+    label(c, '隐蔽', 0, 63, 13, '#bcffdf', 'center', 3);
+    c.restore();
+  }
+  for (const u of b.camps) {
+    const tint = campColor(u);
+    c.save();
+    c.translate(u.x, u.y);
+    circle(c, 0, 0, 56, '#10152dcc', tint + '80', 2);
+    for (let i = 0; i < 8; i++) {
+      c.rotate(TAU / 8);
+      path(c, [-6, -52, 0, -60, 6, -52, 0, -48], tint + 'aa');
+    }
+    if (u.hp) {
+      const y = 4 * Math.sin(2 * t + u.x);
+      glow(c, 0, 0, 60, tint + '66');
+      c.save();
+      c.translate(0, y);
+      path(
+        c,
+        [
+          -29, -6, -43, -37, -14, -21, 0, -34, 14, -21, 43, -37, 29, -6, 34, 9, 16, 27, 0, 36, -16, 27, -34,
+          9,
+        ],
+        tint,
+        INK,
+        4,
+      );
+      path(c, [-27, -12, 0, -3, 27, -12, 21, 15, 0, 30, -21, 15], INK);
+      path(c, [-20, -3, -6, 2, -8, 9, -17, 6], WHITE);
+      path(c, [20, -3, 6, 2, 8, 9, 17, 6], WHITE);
+      path(c, [-5, 15, 0, 11, 5, 15, 0, 25], tint);
+      c.restore();
+      rect(c, -34, -51, 68, 7, INK);
+      rect(c, -33, -50, (66 * u.hp) / u.max, 5, tint);
+    } else label(c, Math.ceil(u.respawn) + 's', 0, 0, 18, tint);
+    label(
+      c,
+      u.buff === 'blue' ? '蓝泉 · 回能' : u.buff === 'red' ? '赤焰 · 增伤' : '野怪 · 金币',
+      0,
+      73,
+      14,
+      tint,
+      'center',
+      4,
+    );
+    c.restore();
+  }
+}
+function drawUtility(c, b) {
+  for (const z of b.clouds) {
+    c.save();
+    c.translate(z.x, z.y);
+    c.globalAlpha = Math.min(1, z.life);
+    circle(c, 0, 0, z.r, '#68798ac9', '#d1dbef99', 2);
+    for (let i = 0; i < 18; i++) {
+      const d = i * 2.4 + b.time * 0.18;
+      circle(
+        c,
+        Math.cos(d) * z.r * 0.56,
+        Math.sin(d) * z.r * 0.56,
+        z.r * (0.34 + (i % 4) * 0.05),
+        i % 2 ? '#bac9dc55' : '#35466855',
+      );
+    }
+    label(c, '烟幕 ' + Math.ceil(z.life), 0, 0, 16, WHITE, 'center', 3);
+    c.restore();
+  }
+  for (const g of b.grenades) {
+    const q = g.life / 0.66,
+      x = g.x + (g.ox - g.x) * q,
+      y = g.y + (g.oy - g.y) * q - 75 * Math.sin(Math.PI * q);
+    circle(c, g.x, g.y, equipment[g.i].r, null, '#ffda827a', 2);
+    circle(c, x, y, 10, INK, '#ffdf82', 3);
+  }
+}
+
+function drawObjectives(c, b, viewer) {
   if (b.mode === 'bomb') {
     for (const p of b.sites) {
       const tint = b.bomb.site >= 0 && b.bomb.label === p.label ? '#ff6767' : '#ffd769';
@@ -608,6 +749,7 @@ function drawObjectives(c, b) {
     }
     const q = b.bomb,
       v = q.owner == null ? q : b.fighters[q.owner];
+    if (q.owner != null && !b.visible(v, viewer)) return;
     const y = v.y - (q.owner == null ? 0 : 79);
     rect(c, v.x - 14, y - 10, 28, 20, INK);
     rect(c, v.x - 11, y - 7, 22, 14, '#ffcf58');
@@ -615,7 +757,17 @@ function drawObjectives(c, b) {
     if (q.site >= 0) {
       circle(c, v.x, y, 88, null, '#ff5a69', 3);
       label(c, timeText(Math.ceil(b.timer)), v.x, y + 33, 17, WHITE, 'center', 4);
-    } else if (q.owner == null) label(c, '拾取装置', v.x, y + 25, 14, '#ffdb75', 'center', 3);
+    } else if (q.owner == null && distance(v, viewer) > 120)
+      label(
+        c,
+        b.me.team === b.attacking ? '靠近拾取炸药包' : '看守炸药包',
+        v.x,
+        y + 25,
+        14,
+        '#ffdb75',
+        'center',
+        3,
+      );
   } else {
     for (const u of b.towers) {
       const tint = TEAM_COLORS[u.team],
@@ -745,7 +897,11 @@ function teamHints(c, b, w, h, ratio) {
     const a = b.attacking === m.team,
       q = b.bomb;
     tip = task
-      ? (this.touch ? '站定长按' : '站定按住 F ') + task.name + ' · ' + (task.duration - m.action).toFixed(1) + ' 秒'
+      ? (this.touch ? '站定长按' : '站定按住 ' + keyLabel('f') + ' ') +
+        task.name +
+        ' · ' +
+        (task.duration - m.action).toFixed(1) +
+        ' 秒'
       : q.site >= 0
         ? a
           ? '守住装置'
@@ -791,6 +947,17 @@ function teamHints(c, b, w, h, ratio) {
 function previewSkill(c, b, index, aim) {
   const f = b.me;
   if (!aim || f.dead || index < 0) return;
+  if (index >= 3) {
+    const i = index + 1,
+      item = equipment[i];
+    const p = offset(f, angle(f, aim), Math.min(520, distance(f, aim)));
+    b.free(p);
+    const col = f.gear[i] && !f.toss ? '#9df4fa' : '#ff9977';
+    path(c, [f.x, f.y, p.x, p.y], null, col, 3);
+    circle(c, p.x, p.y, item.r, col + '28', col, 2);
+    label(c, item.name + (f.gear[i] ? '' : ' · 请先购买'), p.x, p.y, 17, col, 'center', 4);
+    return;
+  }
   const { a, point, target } = b.aimInfo(f, aim);
   const copy = f.p === 7;
   const code = (copy ? (target?.p === 7 ? 0 : (target?.p ?? 7)) : f.p) * 3 + index;
@@ -917,7 +1084,7 @@ function previewSkill(c, b, index, aim) {
   }
   label(
     c,
-    'QER'[index] + ' · ' + POWERS[f.p].skills[index][0] + (unavailable ? ' · 暂不可用' : ''),
+    keyLabel('qer'[index]) + ' · ' + POWERS[f.p].skills[index][0] + (unavailable ? ' · 暂不可用' : ''),
     f.x,
     f.y + 67,
     16,
@@ -949,6 +1116,7 @@ class View {
     const focus = b.me.dead
       ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || b.fighters.find((f) => !f.dead) || b.me
       : b.me;
+    this.viewer = focus;
     this.x = clamp(focus.x, w / 2 / this.s, WORLD - w / 2 / this.s);
     this.y = clamp(focus.y, h / 2 / this.s, WORLD - h / 2 / this.s);
   }
@@ -977,10 +1145,11 @@ class View {
       this.groundKey = key;
     }
     c.drawImage(this.ground, 0, 0, WORLD, WORLD);
+    drawWilderness(c, b, t);
     for (const b1 of b.blocks)
-      if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 &&
-          Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16) block(c, b1, b.map);
-    if (b.teamGame) drawObjectives(c, b);
+      if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
+        block(c, b1, b.map);
+    if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
       c.beginPath();
       c.rect(0, 0, WORLD, WORLD);
@@ -1018,7 +1187,8 @@ class View {
         );
     }
     for (let z of b.fields) area(c, z, t);
-    for (let f of b.fighters) if (!f.dead && b.visible(f, b.me)) actor(c, f, t, b);
+    drawUtility(c, b);
+    for (let f of b.fighters) if (!f.dead && b.visible(f, this.viewer)) actor(c, f, t, b);
     for (let q of b.shots) {
       const tail = offset(q, Math.atan2(q.vy, q.vx), -20);
       path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'bb', q.r * 1.4);
@@ -1042,6 +1212,13 @@ class View {
       g.addColorStop(1, '#ff315b77');
       rect(c, 0, 0, w, h, g);
     }
+    if (b.me.blind) {
+      c.save();
+      c.globalAlpha = Math.min(0.9, b.me.blind * 0.85);
+      rect(c, 0, 0, w, h, '#b1bdce');
+      c.restore();
+      label(c, '致盲', w / 2, h / 2 + 62, 22, WHITE, 'center', 4);
+    }
     this.hud(b);
     if (countdown > 0) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
@@ -1050,10 +1227,15 @@ class View {
         label(
           c,
           b.mode === 'bomb'
-            ? '15 局 8 胜  ·  每局换边  ·  站定长按 3 秒安放或拆除'
+            ? keyLabel('b') +
+                ' 购买装备  ·  ' +
+                keyGroup('123') +
+                ' 投掷  ·  站定长按 ' +
+                keyLabel('f') +
+                ' 安放或拆除'
             : b.mode === 'tower'
-              ? '三路推进  ·  摧毁任一路的两座塔后攻核心'
-              : '生存到最后  ·  WASD 移动   鼠标左键攻击   Q E R 技能',
+              ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : '生存到最后  ·  ' + keyGroup('wasd') + ' 移动   鼠标左键攻击   ' + keyGroup('qer') + ' 技能',
           w / 2,
           h / 2 + 90,
           17,
@@ -1077,7 +1259,7 @@ class View {
     panel(c, 16, 16, 232, 91);
     label(
       c,
-      (m.profile?.ability || p.title) + '  Lv.' + (m.level + 1),
+      (m.profile?.ability || p.title) + '  Lv.' + (b.teamGame ? m.level : m.level + 1),
       30,
       36,
       m.profile?.ability.length > 5 ? 12 : 16,
@@ -1102,7 +1284,7 @@ class View {
       const age = b.time - b.special.time;
       c.save();
       c.globalAlpha = clamp((1.15 - age) * 4, 0, 1);
-      c.translate(16, small ? 165 : 123);
+      c.translate(16, b.teamGame ? (small ? 287 : short ? 248 : 210) : small ? 165 : 123);
       panel(c, 0, 0, 207, 58, '#10121ff5', profile.color);
       paintPortrait(c, profile, 3, 3, 52, 52, true);
       label(c, profile.alias || profile.role, 65, 16, 12, profile.color, 'left');
@@ -1168,9 +1350,9 @@ class View {
     const row = height - (touch && !short ? 198 : 83);
     const skillWidth = small ? 106 : 118;
     const kit = [
-      ...p.skills.map((s, i) => ['QER'[i], s[0], m.cd[i], s[2], p.color]),
-      ['空格', '闪避', m.dash, 12, WHITE],
-      ['T', m.awake ? '觉醒中' : '觉醒', m.awake, 0, LIME],
+      ...p.skills.map((s, i) => [keyLabel('qer'[i]), s[0], m.cd[i], s[2], p.color]),
+      [keyLabel(' '), '闪避', m.dash, 12, WHITE],
+      [keyLabel('t'), m.awake ? '觉醒中' : '觉醒', m.awake, 0, LIME],
     ];
     if (touch) {
       const btns = $('#pad').children;
@@ -1186,7 +1368,7 @@ class View {
         const x = width / 2 + skillWidth * (i - 2.5);
         const locked = cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
         panel(c, x, row, skillWidth - 8, 62, '#0b0e20ee', locked ? '#606681' : col);
-        label(c, key, x + 18, row + 20, i === 3 ? 12 : 16, col);
+        label(c, key, x + 18, row + 20, key.length > 1 ? 11 : 16, col);
         label(c, name, x + skillWidth * 0.59, row + 20, 14, locked ? '#a1a7bb' : WHITE);
         let line =
           cd > 0
@@ -1210,7 +1392,7 @@ class View {
       if (!small && !short)
         label(
           c,
-          b.online ? 'Shift 冲刺    Esc 菜单' : 'Shift 冲刺    Esc 暂停',
+          keyLabel('shift') + ' 冲刺    Esc ' + (b.online ? '菜单' : '暂停'),
           width - 20,
           height - 31,
           13,
@@ -1219,7 +1401,8 @@ class View {
           3,
         );
     }
-    if (m.stock) label(c, '储能 ×' + m.stock, 105, 128, 14, '#ff96df', 'center', 4);
+    if (m.stock)
+      label(c, '储能 ×' + m.stock, 105, b.teamGame ? (small ? 268 : 205) : 128, 14, '#ff96df', 'center', 4);
     if (m.p === 7) {
       const v = closest(
         m.aim,
@@ -1230,7 +1413,7 @@ class View {
           c,
           '复制目标 · ' + (v.profile?.ability || POWERS[v.p].name),
           115,
-          147,
+          b.teamGame ? (small ? 268 : 205) : 147,
           15,
           v.color,
           'center',
@@ -1259,6 +1442,10 @@ class View {
           '#525a7b',
         );
     const unit = n / WORLD;
+    for (const g of b.brush) circle(c, g.x * unit, g.y * unit, 3, '#438569');
+    for (const u of b.camps)
+      circle(c, u.x * unit, u.y * unit, u.buff ? 4 : 3, u.hp ? campColor(u) : '#50566b', INK, 1);
+    for (const z of b.clouds) circle(c, z.x * unit, z.y * unit, z.r * unit, '#ddddddaa');
     if (b.mode === 'bomb') {
       for (const site of b.sites)
         label(c, site.label, site.x * unit, site.y * unit, 14, '#ffd572', 'center', 3);
@@ -1274,7 +1461,7 @@ class View {
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
     for (let f of b.fighters)
-      if (!f.dead && b.visible(f, b.me))
+      if (!f.dead && b.visible(f, this.viewer))
         circle(
           c,
           (f.x * n) / WORLD,

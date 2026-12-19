@@ -152,6 +152,7 @@ test('心灵引擎牵引补给、定住弹幕，千丝万缕拉人，魔高万�
   advance(mind.b, 1);
   assert.equal(mind.me.hp, 91);
   mind.b.cast(mind.me, 2, mind.target);
+  advance(mind.b, 35);
   mind.b.shoot(mind.target, Math.PI);
   const x = mind.b.shots[0].x;
   mind.b.moveShots(0.04);
@@ -162,6 +163,7 @@ test('心灵引擎牵引补给、定住弹幕，千丝万缕拉人，魔高万�
   assert.ok(distance(web.me, web.target) < 115);
   const rage = duel(20);
   rage.b.cast(rage.me, 2, rage.target);
+  advance(rage.b, 35);
   assert.ok(rage.me.fury > 0);
   rage.b.hit(rage.me, rage.target, 10);
   assert.ok(rage.me.hp > 175);
@@ -326,6 +328,8 @@ test('松开技能使用当时的落点，移动鼠标不会改变已排队的�
   const f = b.me;
   const aim = { x: f.x + 800, y: f.y };
   b.step(1 / 60, { aim: { x: f.x, y: f.y + 100 }, keys: ['r'], casts: { r: aim } });
+  assert.ok(f.windup);
+  advance(b, 35, { aim: { x: f.x, y: f.y + 490 } });
   assert.equal(b.fields[0].x, f.x + 435);
   assert.equal(b.fields[0].y, f.y);
   assert.equal(b.fields[0].r, 186);
@@ -435,6 +439,7 @@ test('吞噬储能已满不再回血，漩涡每次结算只回血一次', () =>
   assert.equal(b.me.hp, 58);
   for (const v of b.enemies(b.me)) Object.assign(v, { x: b.me.x + 10, y: b.me.y });
   b.cast(b.me, 2, b.me);
+  b.tickCasting(b.me, 0.6);
   b.tickZones(0.11);
   assert.equal(b.me.hp, 60);
 });
@@ -575,7 +580,12 @@ test('人数统计连接只计算已连接的页面，关闭后不再广播', ()
   const stop = net.joinPresence((n) => counted.push(n));
   peer.emit('open');
   const c = Object.assign(new EventEmitter(), {
-    peer: 'lxarena-v5-online-test', serialization: 'raw', open: true, send(n) { assert.equal(n, '2'); },
+    peer: 'lxarena-v6-online-test',
+    serialization: 'raw',
+    open: true,
+    send(n) {
+      assert.equal(n, '2');
+    },
   });
   peer.emit('connection', c);
   assert.deepEqual(counted, [null, 1]);
@@ -698,4 +708,222 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
     }
     assert.ok(b.core(1).hp < b.core(1).max);
   }
+});
+
+test('最后一名真人在防守时阵亡，AI 队友按正常时间继续拆除', () => {
+  for (const size of [3, 5]) {
+    const b = new Battle(0, 3, () => {}, CAST, { mode: 'bomb', size });
+    b.initTeams();
+    assert.notEqual(b.me.team, b.attacking);
+    Object.assign(b.bomb, b.sites[0], { site: 0, owner: null });
+    b.timer = 8;
+    for (const f of b.fighters) if (f.team === b.attacking) b.hit(f, null, 10000);
+    const teammate = b.fighters[2];
+    Object.assign(teammate, b.sites[0]);
+    b.hit(b.me, null, 10000);
+    advance(b, 60);
+    assert.ok(!b.fastForward && !b.pauseRound && !teammate.dead);
+    assert.ok(teammate.action > 0.8 && b.timer > 6.99);
+    advance(b, 135);
+    assert.equal(b.reason, '拆除成功');
+    assert.deepEqual(b.score, [1, 0]);
+  }
+});
+
+test('主动丢包后短暂禁止原持有者捡回，守方不能捡，攻方可按互动键接包', () => {
+  const b = teamBattle('bomb');
+  b.blocks = [];
+  const [me, enemy, ally] = b.fighters;
+  Object.assign(me, { x: 1100, y: 900 });
+  Object.assign(enemy, { x: 1101, y: 900 });
+  Object.assign(ally, { x: 1200, y: 900 });
+  b.step(1 / 60, { keys: ['g'] });
+  assert.equal(b.bomb.owner, null);
+  assert.deepEqual([b.bomb.x, b.bomb.y], [me.x, me.y]);
+  b.step(1 / 60, {}, { 2: { interact: true } });
+  assert.equal(b.bomb.owner, 2);
+  b.hit(ally, enemy, 9999);
+  assert.equal(b.bomb.owner, null);
+  assert.equal(b.bomb.x, ally.x);
+  me.x = ally.x;
+  b.tickBomb(1 / 60);
+  assert.equal(b.bomb.owner, 0);
+});
+
+test('赏金商店按余额、玩法和库存校验，换边保留装备和经验', () => {
+  const b = teamBattle('bomb'),
+    m = b.me;
+  assert.equal(m.gold, 850);
+  assert.equal(b.purchase(m, 8), false);
+  assert.equal(b.purchase(m, 0), true);
+  assert.equal(b.purchase(m, 1), false);
+  assert.equal(m.gold, 200);
+  assert.ok(m.dmg > 1);
+  b.hit(b.fighters[1], m, 9999);
+  assert.equal(m.gold, 500);
+  assert.equal(b.purchase(m, 4), true);
+  assert.equal(b.purchase(m, 4), true);
+  assert.equal(b.purchase(m, 4), false);
+  b.endRound(0, '胜利');
+  const xp = m.xp;
+  assert.equal(b.purchase(m, 5), false);
+  b.initTeams();
+  assert.equal(m.level, 2);
+  assert.equal(m.gold, 720);
+  assert.equal(m.xp, xp);
+  assert.equal(m.gear[4], 2);
+  assert.equal(b.purchase(m, 0), false);
+  assert.ok(m.dmg > 1.12);
+});
+test('团战等级从 1 升至 15 封顶，阵亡和复活不重置数值，乱斗保留独立进化', () => {
+  for (const mode of ['bomb', 'tower']) {
+    const b = teamBattle(mode),
+      f = b.me,
+      max = f.max;
+    assert.equal(f.level, 1);
+    b.reward(f, 500, 99);
+    assert.equal(f.level, 1);
+    b.reward(f, 0, 1);
+    assert.equal(f.level, 2);
+    b.reward(f, 0, 9000);
+    assert.equal(f.level, 15);
+    assert.equal(f.max, max + 70);
+    assert.equal(f.xp, 0);
+    assert.ok(b.purchase(f, 3));
+    b.hit(f, null, 10000);
+    assert.ok(!b.purchase(f, 4));
+    b.revive(f);
+    assert.equal(f.level, 15);
+    assert.equal(f.hp, max + 70);
+    assert.equal(f.cooling, 0.86);
+  }
+  const { b, me } = duel();
+  b.reward(me, 1000, 1000);
+  assert.equal(me.level, 0);
+  assert.equal(me.gold, 0);
+  assert.ok(!b.purchase(me, 2));
+});
+test('投掷共用冷却，烟幕挡视野，闪光打断敌人，燃烧区域持续伤害', () => {
+  const b = teamBattle('bomb'),
+    [me, v, ally] = b.fighters;
+  b.blocks = [];
+  b.brush = [];
+  Object.assign(me, { x: 1000, y: 900 });
+  for (const f of [v, ally]) Object.assign(f, { x: 1410, y: 900 });
+  for (const i of [4, 5, 6]) assert.ok(b.purchase(me, i));
+  b.control(me, { keys: ['1', '2'], casts: { 1: { x: 1200, y: 900 }, 2: v } });
+  assert.equal(b.grenades.length, 1);
+  assert.equal(me.gear[5], 1);
+  advance(b, 65);
+  assert.equal(b.visible(v, me), false);
+  assert.equal(b.visible(ally, me), true);
+  b.tickGrenades(6);
+  assert.equal(b.visible(v, me), true);
+  assert.ok(b.throwItem(me, 5, v));
+  b.tickGrenades(0.4);
+  assert.ok(b.cast(v, 2, me));
+  b.tickGrenades(0.3);
+  assert.ok(!v.windup && v.blind && v.stun && v.interrupted);
+  assert.equal(ally.blind, 0);
+  advance(b, 65);
+  assert.ok(b.throwItem(me, 6, v));
+  advance(b, 50);
+  const hp = v.hp;
+  advance(b, 30);
+  assert.ok(v.hp < hp && hp < v.max);
+  assert.equal(ally.hp, ally.max);
+});
+test('技能前摇可被击退打断，打断保留消耗，已释放的弹道仍然命中', () => {
+  const { b, me, target } = duel(0, 1);
+  assert.ok(b.cast(me, 2, target));
+  const energy = me.energy;
+  advance(b, 10);
+  assert.ok(me.windup);
+  b.hit(me, target, 2, 240);
+  assert.ok(!me.windup && me.interrupted && me.cd[2] > 0);
+  assert.ok(me.energy <= energy);
+  advance(b, 35);
+  assert.equal(b.fields.length, 0);
+  b.shoot(target, Math.atan2(me.y - target.y, me.x - target.x));
+  const hp = me.hp;
+  target.rapidAim = 1;
+  b.stagger(target, 1);
+  assert.equal(target.rapidAim, 0);
+  assert.equal(b.shots.length, 1);
+  advance(b, 27);
+  assert.ok(me.hp < hp);
+});
+test('五张地图均有可破坏掩体、草丛和六处野怪，草丛能隐藏未开火的敌人', () => {
+  for (let map = 0; map < arenas.length; map++) {
+    const { camps, brush } = layout(map, 'tower');
+    assert.equal(camps.length, 6);
+    assert.equal(camps.filter((u) => u.buff).length, 2);
+    assert.ok(brush.length >= 4);
+    const b = new Battle(0, 3, () => {}, null, { map, mode: 'bomb' });
+    assert.ok(b.blocks.some((o) => o.type === 'barricade'));
+    const v = b.fighters[1],
+      g = b.brush[0];
+    v.x = g.x;
+    v.y = g.y;
+    assert.ok(!b.visible(v, b.me));
+    v.attack = 0.1;
+    assert.ok(b.visible(v, b.me));
+    v.attack = 0;
+    b.me.scan = 1;
+    assert.ok(b.visible(v, b.me));
+  }
+});
+test('野怪还击、掉落金币和经验，红蓝增益到期，营地按 32 / 55 秒刷新', () => {
+  for (const buff of [null, 'red', 'blue']) {
+    const b = teamBattle('tower'),
+      m = b.me,
+      u = b.camps.find((c) => c.buff === buff);
+    Object.assign(m, { x: u.x + 40, y: u.y });
+    assert.ok(!b.purchase(m, 4));
+    b.damageUnit(u, 1, m);
+    b.tickCamps(0.05);
+    assert.ok(m.hp < m.max);
+    b.damageUnit(u, 500, m);
+    assert.equal(m.gold, 500 + (buff ? 220 : 145));
+    assert.equal(m.xp, buff ? 85 : 55);
+    if (buff) assert.equal(m[buff], 35);
+    b.tickCamps(buff ? 54 : 31);
+    assert.equal(u.hp, 0);
+    b.tickCamps(1);
+    assert.equal(u.hp, u.max);
+    if (buff) {
+      m[buff] = 0.05;
+      advance(b, 6);
+      assert.equal(m[buff], 0);
+    }
+  }
+});
+test('高难度 AI 根据守点人数转点，优先锁定读条中的敌人', () => {
+  const b = new Battle(0, 3, () => {}, null, { mode: 'bomb' });
+  const [m, v, , other] = b.fighters;
+  m.human = false;
+  b.plan = { site: 0, style: 0, next: 0 };
+  b.blocks = [];
+  b.brush = [];
+  const { x, y } = b.sites[0];
+  Object.assign(m, { x: x - 320, y });
+  Object.assign(v, { x: x - 100, y });
+  Object.assign(other, { x, y, action: 1 });
+  assert.equal(b.chooseFoe(m), other);
+  assert.equal(b.bombGoal(m, v), b.sites[1]);
+  assert.equal(b.plan.site, 1);
+});
+test('联机只接收合法且不重复的购买、丢包与投掷指令，快照包含商店和施法状态', () => {
+  const net = networkContext({ clamp: (x, a, b) => Math.max(a, Math.min(x, b)) });
+  const keys = ['buy0', 'buy0', 'buy4', 'buy9', 'buy-1', 'g', '1', '2', '3', '4'];
+  const input = net.cleanInput({ keys }, null, 10);
+  assert.deepEqual([...input.keys], ['buy0', 'buy4', 'g', '1', '2', '3']);
+  const b = teamBattle('bomb');
+  b.control(b.me, input);
+  assert.ok(b.cast(b.me, 2, b.sites[0]));
+  const frame = JSON.parse(net.encodeWorld(b, 0));
+  assert.equal(frame.state.grenades.length, 1);
+  assert.equal(frame.state.bomb.owner, null);
+  assert.ok(frame.people[0].some((v) => v?.left === 0.55));
+  assert.ok(frame.people[0].some((v) => Array.isArray(v) && v.length === 9 && v[0] === 1));
 });

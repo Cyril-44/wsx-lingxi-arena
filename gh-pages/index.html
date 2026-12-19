@@ -1860,6 +1860,255 @@ dialog.picker h2 {
   .mapGrid small { display: none; }
   .setup .small { gap: 0.25em; }
 }
+
+/* 局内装备与快捷键 */
+#gearHud {
+  position: absolute;
+  left: 16px;
+  top: 114px;
+  z-index: 2;
+  font-size: 14px;
+}
+#gearHud button {
+  background: #0e1429ed;
+  border: 1px solid #7f91b4;
+  border-radius: 6px;
+  color: #edf1ff;
+  padding: 6px 8px;
+  font-weight: 700;
+}
+#gearHud #shopToggle {
+  display: flex;
+  color: #ffdc72;
+  position: relative;
+  overflow: hidden;
+  padding: 7px 14px 9px;
+  border-color: #efbb53;
+}
+#gearHud #shopToggle:hover {
+  background: #313849;
+}
+#xpTrack {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: #60e5fa;
+}
+#belt {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+  max-width: 250px;
+}
+#belt button {
+  font-size: 12px;
+  touch-action: none;
+}
+#belt button[data-input='1'] {
+  color: #a9ccfb;
+}
+#belt button[data-input='2'] {
+  color: #fff0ae;
+}
+#belt button[data-input='3'] {
+  color: #ffa473;
+}
+#belt #dropPack {
+  color: #ffda74;
+}
+#store {
+  position: absolute;
+  z-index: 8;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 18px;
+  background: linear-gradient(145deg, #20243dfc, #0c1123fc);
+  border: 1px solid #69769b;
+  box-shadow: 0 12px 50px #0009;
+  border-radius: 14px;
+  width: min(418px, calc(100% - 32px));
+  max-height: 92svh;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.storeTitle,
+.keyOptions,
+#goods button,
+.bindingGrid button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.storeTitle b {
+  font-size: 21px;
+}
+.storeTitle > span {
+  margin-left: auto;
+  color: #ffda74;
+}
+.storeTitle button {
+  padding: 6px;
+}
+#rankLine,
+#storeInfo,
+#goods small {
+  color: #b6c0da;
+  font-size: 13px;
+}
+#goods {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0;
+}
+#goods button,
+.bindingGrid button {
+  position: relative;
+  border-radius: 7px;
+  border: 1px solid #485574;
+  background: #242b46;
+  padding: 10px;
+  text-align: left;
+}
+#goods button {
+  justify-content: start;
+  padding: 10px 8px;
+  gap: 7px;
+}
+#goods b,
+#goods small {
+  display: block;
+}
+#goods b {
+  font-size: 14px;
+}
+#goods small {
+  font-size: 12px;
+  margin-top: 4px;
+}
+#goods svg {
+  color: #71dbef;
+  font-size: 18px;
+}
+#goods em {
+  display: block;
+  color: #ffdc75;
+  font-weight: 800;
+  font-size: 12px;
+  font-style: normal;
+}
+#goods button:disabled {
+  filter: none;
+  opacity: 0.58;
+}
+#goods button.owned {
+  opacity: 1;
+  background: #173138;
+  border-color: #447577;
+}
+#goods button.owned em {
+  color: #7ceacf;
+}
+#goods button:enabled:hover,
+.bindingGrid button:hover,
+.bindingGrid button[aria-pressed='true'] {
+  color: var(--lime);
+  border-color: var(--lime);
+}
+.bindingGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.bindingGrid button {
+  font-size: 14px;
+  padding: 6px 10px;
+}
+.bindingGrid kbd {
+  min-width: 30px;
+  text-align: center;
+}
+.keyOptions button {
+  margin-top: 0;
+}
+#keyNote {
+  color: var(--lime);
+}
+nav [data-action='bindings'] {
+  padding: 0 9px;
+  width: auto;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  #gearHud {
+    left: 10px;
+    top: 74px;
+    font-size: 12px;
+  }
+  #belt {
+    max-width: 155px;
+  }
+  #belt button {
+    padding: 5px;
+    font-size: 11px;
+  }
+  nav [data-action='bindings'] {
+    font-size: 12px;
+    padding: 0 6px;
+  }
+  #store {
+    padding: 12px;
+  }
+  #goods {
+    gap: 6px;
+  }
+  #goods button {
+    padding: 8px;
+    display: block;
+  }
+  #goods button > span:first-child {
+    display: none;
+  }
+  .bindingGrid button {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .bindingGrid {
+    gap: 4px;
+  }
+}
+@media (max-height: 510px) and (min-width: 690px) {
+  #gearHud {
+    top: 85px;
+    font-size: 12px;
+  }
+  #belt button {
+    padding: 5px;
+  }
+  #store {
+    width: 550px;
+    padding: 12px;
+  }
+  #goods {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  #goods button {
+    padding: 7px;
+  }
+}
+@media (max-width: 430px) {
+  .brand {
+    font-size: 0;
+  }
+  .brand svg {
+    width: 38px;
+  }
+}
 </style>
   </head>
   <body>
@@ -2045,7 +2294,8 @@ dialog.picker h2 {
         </div>
         <nav>
           <button data-action="mode" id="modeBtn">自由模式</button
-          ><button data-action="help" aria-label="操作说明">
+          ><button data-action="bindings" title="自定义键位" aria-label="自定义键位">键位</button>
+          <button data-action="help" aria-label="操作说明">
             <svg><use href="#help" /></svg>操作说明
           </button>
           <button data-action="sound" aria-label="音效">
@@ -2125,8 +2375,25 @@ dialog.picker h2 {
           <button type="submit">发送</button>
         </form>
       </aside>
+      <div id="gearHud" hidden>
+        <button data-action="shop" id="shopToggle" aria-controls="store">
+          <span id="wallet"></span><i id="xpTrack"></i>
+        </button>
+        <div id="belt">
+          <button data-input="1" title="烟雾弹"></button>
+          <button data-input="2" title="闪光弹"></button>
+          <button data-input="3" title="燃烧弹"></button>
+          <button data-action="drop" id="dropPack"></button>
+        </div>
+      </div>
+      <aside id="store" aria-label="装备商店" hidden>
+        <div class="storeTitle"><b>装备商店</b><span><span id="currencyName"></span> <strong id="balance"></strong></span>
+          <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
+        </div>
+        <div id="rankLine"></div><div id="goods"></div><small id="storeInfo"></small>
+      </aside>
       <div id="touch">
-        <button id="interact" data-input="f" hidden>按住 F</button>
+        <button id="interact" data-input="f" hidden>长按互动</button>
         <div id="stick"><i></i></div>
         <div id="pad">
           <button data-input="q">Q</button><button data-input="e">E</button><button data-input="r">R</button
@@ -2509,14 +2776,23 @@ const arenaData = (() => {
   const laneY = (id, lane) => HALF + (lane - 1) * arenas[id].gap;
   const gate = 660;
   function layout(id, mode) {
-    const blocks = [], supplies = [];
+    const blocks = [],
+      supplies = [],
+      brush = [],
+      camps = [];
     const sites = arenas[id].sites.map(([x, y], i) => ({ x, y, label: 'AB'[i] }));
     const clear = mode === 'solo' ? spawns : mode === 'bomb' ? sites : [];
     function put(x, y, w, h, type = 'building') {
       const gap = mode === 'bomb' ? 132 : 80;
+      if (
+        [...supplies, ...camps, ...brush].some(
+          (p) => Math.abs(x - p.x) < w / 2 + (p.r || 24) && Math.abs(y - p.y) < h / 2 + (p.r || 24),
+        )
+      )
+        return;
       if (clear.some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
       if (blocks.some((b) => Math.abs(x - b.x) < (w + b.w) / 2 + 4 && Math.abs(y - b.y) < (h + b.h) / 2 + 4)) return;
-      const hp = type === 'box' ? 32 : type === 'car' ? 54 : 130;
+      const hp = type === 'barricade' ? 245 : type === 'box' ? 32 : type === 'car' ? 54 : 130;
       blocks.push({ x, y, w, h, type, hp, max: hp, style: blocks.length % 5, flash: 0 });
     }
     const box = (x, y) => put(x, y, 56, 56, 'box');
@@ -2561,6 +2837,19 @@ const arenaData = (() => {
         }
         put(p.x + 338, p.y, 115, 180);
         supply(p.x - 540, p.y, 'energy');
+      }
+      // 双向侧巷、中央转点和防守方回防掩体，重型路障可以集中火力打通。
+      for (const sign of [-1, 1]) {
+        const y = HALF + sign * (480 + id * 42);
+        put(435, y, 104, 295, 'barricade');
+        put(1025, y + sign * 325, 115, 212);
+        put(1660 + id * 34, HALF + sign * 295, 108, 194, 'barricade');
+        put(2490, HALF + sign * 350, 360, 96);
+        put(2620, HALF + sign * 880, 106, 340, 'barricade');
+        put(1940, HALF + sign * 1250, 246, 96);
+        put(1230 + id * 42, HALF + sign * 1300, 172, 84);
+        put(806, HALF + sign * 338, 116, 58, 'car');
+        box(2370, HALF + sign * 645);
       }
       put(1010 + id * 65, HALF, 155, 182);
       put(2180 - id * 42, HALF, 169, 146);
@@ -2617,16 +2906,379 @@ const arenaData = (() => {
       }
       supply(HALF, HALF, 'hp');
     }
-    return { blocks, sites, supplies };
+    // 优先在预定区域内找空地，避免营地、伏击点被掩体覆盖。
+    const clearSpot = (x, y, r) => {
+      for (const dx of [0, -80, 80, -160, 160, -230, 230])
+        for (const dy of [0, 80, -80, 145, -145]) {
+          const p = { x: x + dx, y: y + dy };
+          if (p.x < 120 || p.y < 120 || p.x > WORLD - 120 || p.y > WORLD - 120) continue;
+          if (blocks.some((b) => Math.abs(p.x - b.x) < b.w / 2 + r && Math.abs(p.y - b.y) < b.h / 2 + r))
+            continue;
+          if (
+            [...camps, ...brush, ...supplies, ...clear].some(
+              (b) => Math.hypot(b.x - p.x, b.y - p.y) < r + (b.r || 55),
+            )
+          )
+            continue;
+          return p;
+        }
+    };
+    const grove = (x, y) => {
+      const p = clearSpot(x, y, 76);
+      if (p) brush.push({ ...p, r: 92 });
+    };
+    for (const sign of [-1, 1]) {
+      if (mode === 'tower') {
+        const y = HALF + (sign * arenas[id].gap) / 2;
+        for (const x of [HALF, 650, WORLD - 650]) {
+          const p = clearSpot(x, y, 46);
+          if (!p) continue;
+          const buff = x === HALF ? (sign < 0 ? 'blue' : 'red') : null,
+            max = buff ? 235 : 145;
+          camps.push({
+            ...p,
+            r: 31,
+            team: -1,
+            neutral: true,
+            buff,
+            hp: max,
+            max,
+            mark: null,
+            reload: 0,
+            respawn: 0,
+          });
+        }
+        for (const x of [1130, WORLD - 1130]) {
+          put(x, y + sign * 179, 156, 66, 'barricade');
+          grove(x, y - sign * 190);
+        }
+        grove(HALF, y + sign * 205);
+      } else {
+        for (const x of [610, 1360, 2280]) grove(x, HALF + sign * (mode === 'bomb' ? 405 : 630));
+        for (const x of [920, 2080]) grove(x, HALF + sign * 1100);
+      }
+    }
+    return { blocks, sites, supplies, brush, camps };
   }
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
 })();
 if (typeof module !== 'undefined') module.exports = arenaData;
 </script>
     <script>'use strict';
+// 装备序号也是联机购买指令的编号。费用、库存和效果仅在模拟端结算。
+const equipment = [
+  { name: '强攻', price: 650, desc: '输出伤害 +12%', icon: 'p5' },
+  { name: '护甲', price: 550, desc: '受到伤害 −14%', icon: 'p10' },
+  { name: '轻靴', price: 420, desc: '移动速度 +10%', icon: 'p4' },
+  { name: '聚能', price: 600, desc: '技能冷却 −14%', icon: 'p2' },
+  { name: '烟雾弹', price: 130, desc: '遮挡视线 6 秒', icon: 'p15', r: 164, mode: 'bomb' },
+  { name: '闪光弹', price: 160, desc: '致盲、打断施法', icon: 'p11', r: 188, mode: 'bomb' },
+  { name: '燃烧弹', price: 220, desc: '持续灼烧 5 秒', icon: 'p1', r: 138, mode: 'bomb' },
+  { name: '汲取', price: 850, desc: '对英雄伤害吸血 10%', icon: 'p12', mode: 'tower' },
+  { name: '破城', price: 720, desc: '对兵、塔和野怪 +25%', icon: 'p13', mode: 'tower' },
+];
+const utilityKeys = ['1', '2', '3'];
+const utilityIndex = (k) => utilityKeys.indexOf(k) + 4;
+const canBuy = (mode, f, i) => {
+  const item = equipment[i];
+  return (
+    Number.isInteger(i) &&
+    !!item &&
+    mode !== 'solo' &&
+    (!item.mode || mode === item.mode) &&
+    !f.dead &&
+    f.gold >= item.price &&
+    f.gear[i] < (item.r ? 2 : 1)
+  );
+};
+const windupSeconds = 0.55;
+function tacticalRules({
+  distance,
+  angle,
+  offset,
+  clamp,
+  touchRect,
+  WORLD,
+  baseHealth,
+}) {
+  // 对线段按两轴裁剪。用于绕路、视线和闪光遮挡。
+  function crosses(a, b, box, pad) {
+    let near = 0,
+      far = 1;
+    for (const axis of ['x', 'y']) {
+      const d = b[axis] - a[axis],
+        v = box[axis] - a[axis],
+        r = (axis === 'x' ? box.w : box.h) / 2 + pad;
+      if (!d) {
+        if (Math.abs(v) > r) return false;
+        continue;
+      }
+      const lo = (v - r) / d,
+        hi = (v + r) / d;
+      near = Math.max(near, Math.min(lo, hi));
+      far = Math.min(far, Math.max(lo, hi));
+      if (near > far) return false;
+    }
+    return true;
+  }
+  const cell = 54,
+    side = WORLD / cell;
+  const index = (p) => Math.floor(p.y / cell) * side + Math.floor(p.x / cell);
+  const point = (i) => ({ x: ((i % side) + 0.5) * cell, y: (Math.floor(i / side) + 0.5) * cell });
+  function insideRay(a, b, p) {
+    const x = b.x - a.x,
+      y = b.y - a.y;
+    const t = clamp(((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1), 0, 1);
+    return Math.hypot(a.x + t * x - p.x, a.y + t * y - p.y) < p.r;
+  }
+  return class Tactics {
+    clearLine(a, b, pad = 0) {
+      return !this.blocks.some((o) => o.hp && crosses(a, b, o, pad));
+    }
+    // 直路不通才在通行网格上寻路。掩体被击毁或冰墙出现时重建。
+    waypoint(f, goal) {
+      if (!goal || this.clearLine(f, goal, 16)) return goal;
+      if (f.route && this.time < f.route.until && distance(f, f.route) > 25) return f.route;
+      if (!this.grid || this.topology !== this.blocks.length) {
+        this.topology = this.blocks.length;
+        this.grid = new Uint8Array(side * side);
+        for (const b of this.blocks)
+          if (b.hp) {
+            for (
+              let y = Math.max(0, Math.floor((b.y - b.h / 2 - 20) / cell));
+              y < side && y * cell < b.y + b.h / 2 + 20;
+              y++
+            )
+              for (
+                let x = Math.max(0, Math.floor((b.x - b.w / 2 - 20) / cell));
+                x < side && x * cell < b.x + b.w / 2 + 20;
+                x++
+              )
+                if (touchRect(point(y * side + x), b, 20)) this.grid[y * side + x] = 1;
+          }
+      }
+      const start = index(f),
+        target = index(goal);
+      const parent = new Int16Array(side * side).fill(-1),
+        open = new Uint16Array(side * side);
+      open[0] = start;
+      parent[start] = start;
+      let best = start,
+        min = Infinity;
+      for (let n = 0, end = 1; n < end; n++) {
+        const i = open[n],
+          d = distance(point(i), goal);
+        if (d < min) {
+          min = d;
+          best = i;
+        }
+        if (i === target) break;
+        for (const j of [i + 1, i - 1, i + side, i - side]) {
+          if (
+            j < 0 ||
+            j >= parent.length ||
+            parent[j] !== -1 ||
+            this.grid[j] ||
+            Math.abs((i % side) - (j % side)) > 1
+          )
+            continue;
+          parent[j] = i;
+          open[end++] = j;
+        }
+      }
+      while (best !== start && !this.clearLine(f, point(best), 16)) best = parent[best];
+      f.route = { ...point(best), until: this.time + 0.36 };
+      return f.route;
+    }
+    concealed(v, f) {
+      if (distance(v, f) < 90) return false;
+      if (f.blind > 0 || this.clouds.some((z) => insideRay(f, v, z))) return true;
+      return (
+        !f.scan &&
+        !v.attack &&
+        !v.windup &&
+        !v.action &&
+        this.brush.some((g) => distance(v, g) < g.r && distance(f, g) > g.r)
+      );
+    }
+    resetLoadout(f) {
+      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1);
+      f.dmg = (1 + 0.021 * (f.level - 1)) * (f.gear[0] ? 1.12 : 1);
+      f.cooling = f.gear[3] ? 0.86 : 1;
+    }
+    reward(f, gold, xp = 0) {
+      if (!this.teamGame || !f || f.id == null) return;
+      f.gold += gold;
+      if (f.level >= 15) return;
+      f.xp += xp;
+      const was = f.level;
+      while (f.xp >= 100 && f.level < 15) {
+        f.xp -= 100;
+        f.level++;
+      }
+      if (f.level === 15) f.xp = 0;
+      if (f.level !== was) {
+        this.resetLoadout(f);
+        if (!f.dead) {
+          this.heal(f, 5 * (f.level - was));
+          this.text(f, 'Lv.' + f.level, '#d7ff68');
+        }
+      }
+    }
+    purchase(f, i) {
+      if (!canBuy(this.mode, f, i) || this.pauseRound || this.rank) return false;
+      f.gold -= equipment[i].price;
+      f.gear[i]++;
+      this.resetLoadout(f);
+      this.text(f, '+' + equipment[i].name, '#ffdc77');
+      return true;
+    }
+    throwItem(f, i, aim) {
+      if (
+        this.mode !== 'bomb' ||
+        ![4, 5, 6].includes(i) ||
+        f.dead ||
+        f.stun ||
+        f.windup ||
+        f.toss ||
+        !f.gear[i]
+      )
+        return false;
+      const target = offset(f, angle(f, aim), Math.min(520, distance(f, aim)));
+      this.free(target);
+      f.gear[i]--;
+      f.toss = 1;
+      this.grenades.push({ ...target, ox: f.x, oy: f.y, owner: f.id, i, life: 0.66 });
+      return true;
+    }
+    tickGrenades(dt) {
+      for (const z of this.clouds) z.life -= dt;
+      this.clouds = this.clouds.filter((z) => z.life > 0);
+      for (const g of this.grenades) {
+        if ((g.life -= dt) > 0) continue;
+        const f = this.fighters[g.owner],
+          r = equipment[g.i].r;
+        if (g.i === 4) this.clouds.push({ x: g.x, y: g.y, r, life: 6 });
+        if (g.i === 5) {
+          this.ring(g, '#fff5b7', r);
+          for (const v of this.enemies(f))
+            if (!v.ghost && distance(g, v) <= r && this.clearLine(g, v)) {
+              v.blind = 2.1;
+              this.stagger(v, 0.38);
+            }
+        }
+        if (g.i === 6) this.zone(f, g, r, 5, 'fire', 8);
+      }
+      this.grenades = this.grenades.filter((g) => g.life > 0);
+    }
+    dropBomb(f) {
+      if (this.mode !== 'bomb' || this.bomb.owner !== f.id) return false;
+      Object.assign(this.bomb, { owner: null, x: f.x, y: f.y, from: f.id, unlock: this.time + 1.4 });
+      this.free(this.bomb);
+      f.action = 0;
+      this.text(f, '炸药包掉落', '#ffda74');
+      return true;
+    }
+    interrupt(f) {
+      const casting = f.windup || f.combo || f.rapidAim || f.action;
+      f.windup = null;
+      f.combo = f.rapidAim = f.action = 0;
+      if (casting && !f.dead) {
+        this.text(f, '打断！', '#ffba65');
+        f.interrupted = 0.55;
+      }
+    }
+    stagger(f, duration) {
+      if (f.dead || f.ghost) return;
+      f.stun = Math.max(f.stun, duration);
+      this.interrupt(f);
+    }
+    tickCasting(f, dt) {
+      if (f.stun) {
+        this.interrupt(f);
+        return;
+      }
+      if (f.windup && (f.windup.left -= dt) <= 0) {
+        const pending = f.windup;
+        f.windup = null;
+        this.cast(f, 2, pending.aim, pending.power);
+      }
+    }
+    tickEconomy(dt) {
+      if (this.mode === 'bomb') this.tickGrenades(dt);
+      else this.tickCamps(dt);
+      if (this.time < this.nextIncome) return;
+      this.nextIncome = this.time + 1;
+      for (const f of this.fighters) {
+        if (this.mode === 'tower') this.reward(f, 7, 4);
+        if (f.human || f.dead) continue;
+        const priorities =
+          this.mode === 'bomb'
+            ? [4 + (f.id % 3), ...(f.id % 3 === 1 ? [1, 0] : [0, 1]), 2, 3, 4, 5, 6]
+            : f.id % 3 === 0
+              ? [2, 8, 0, 1, 7, 3]
+              : [0, 1, 7, 2, 8, 3];
+        for (const i of priorities) {
+          if (f.gear[i]) continue;
+          if (equipment[i].r && f.boughtRound === this.round) continue;
+          if (this.purchase(f, i) && equipment[i].r) f.boughtRound = this.round;
+          break;
+        }
+      }
+    }
+    tickCamps(dt) {
+      for (const u of this.camps) {
+        if (!u.hp) {
+          if ((u.respawn -= dt) <= 0) Object.assign(u, { hp: u.max, respawn: 0, reload: 0 });
+          continue;
+        }
+        u.reload -= dt;
+        if (u.mark == null) continue;
+        const v = this.fighters[u.mark];
+        if (!v || v.dead || distance(u, v) > 430) {
+          u.mark = null;
+          u.hp = u.max;
+          continue;
+        }
+        if (u.reload <= 0) {
+          u.reload = 1.25;
+          this.turretHit(v, u, u.buff ? 15 : 10);
+        }
+      }
+    }
+    rewardUnit(u, f) {
+      if (u.neutral) {
+        u.mark = null;
+        u.respawn = u.buff ? 55 : 32;
+        if (f.id == null) return;
+        this.reward(f, u.buff ? 220 : 145, u.buff ? 85 : 55);
+        if (u.buff && !f.dead) f[u.buff] = 35;
+        this.text(
+          f,
+          u.buff === 'red' ? '赤焰 · 35s' : u.buff === 'blue' ? '蓝泉 · 35s' : '+145 金币',
+          '#ffe288',
+        );
+      } else if (u.minion) {
+        if (f.id != null) this.reward(f, 36, 15);
+        for (const a of this.fighters)
+          if (a !== f && !a.dead && a.team === f.team && distance(a, u) < 460) this.reward(a, 12, 8);
+      } else if (!u.core) {
+        for (const a of this.fighters) if (a.team === f.team) this.reward(a, 95, 32);
+      }
+    }
+  };
+}
+if (typeof module !== 'undefined')
+  module.exports = { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
+</script>
+    <script>'use strict';
 // 战斗世界用像素和秒作单位。模拟与画面分离，支持无界面的回归测试。
 const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
   typeof module !== 'undefined' ? require('./maps.js') : arenaData;
+const combat =
+  typeof module !== 'undefined'
+    ? require('./tactics.js')
+    : { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
 const fullRadius = HALF * Math.SQRT2;
 const bombRules = { wins: 8, round: 85, plant: 3, defuse: 3, fuse: 30 };
@@ -2653,6 +3305,11 @@ const closest = (p, objects, limit = Infinity) => {
 const touchRect = (p, b, r) =>
   b.hp > 0 && Math.abs(p.x - b.x) < b.w / 2 + r && Math.abs(p.y - b.y) < b.h / 2 + r;
 const timers = [
+  'red',
+  'blue',
+  'toss',
+  'blind',
+  'interrupted',
   'fury',
   'attack',
   'dash',
@@ -2705,7 +3362,13 @@ function fighter(id, p, pos, mode) {
     dmg: 1,
     cooling: 1,
     regen: 1,
-    level: 0,
+    level: mode === 'solo' ? 0 : 1,
+    gold: mode === 'bomb' ? 850 : mode === 'tower' ? 500 : 0,
+    xp: 0,
+    gear: combat.equipment.map(() => 0),
+    windup: null,
+    route: null,
+    botLane: null,
     think: 0.5 + Math.random(),
     direction: Math.random() > 0.5 ? 1 : -1,
     mx: 0,
@@ -2721,9 +3384,21 @@ function fighter(id, p, pos, mode) {
   for (const k of timers) f[k] = 0;
   return f;
 }
-class Battle {
+class Battle extends combat.tacticalRules({
+  distance,
+  angle,
+  offset,
+  clamp,
+  touchRect,
+  WORLD,
+  baseHealth,
+}) {
   constructor(power, level, play = () => {}, cast = null, config = {}) {
+    super();
     this.time = 0;
+    this.grenades = [];
+    this.clouds = [];
+    this.nextIncome = 0;
     this.level = level;
     this.ai = LEVELS[level];
     this.play = play;
@@ -2786,6 +3461,16 @@ class Battle {
   initTeams() {
     this.round = (this.round || 0) + 1;
     this.attacking = (this.round - 1) % 2;
+    this.grenades = [];
+    this.clouds = [];
+    this.grid = null;
+    this.roundStart = this.time;
+    this.plan = {
+      site: Math.random() < 0.5 ? 0 : 1,
+      style: Math.floor(Math.random() * 3),
+      next: this.time + 5,
+    };
+    this.nextIncome = this.time + 0.9;
     this.blocks = [];
     this.fields = [];
     this.shots = [];
@@ -2834,6 +3519,15 @@ class Battle {
       kills: f.kills,
       total: f.total,
       deaths: f.deaths || 0,
+      level: f.level,
+      xp: f.xp,
+      gold: f.gold,
+      gear: f.gear,
+      nextPlan: 0,
+      nextRotate: 0,
+      nextUtility: 0,
+      retreat: false,
+      farm: null,
     };
     Object.assign(f, fighter(f.id, f.p, pos, this.mode), saved, {
       ghost: round ? 0 : 1.6,
@@ -2843,10 +3537,13 @@ class Battle {
       shooting: false,
       sprint: false,
     });
+    this.resetLoadout(f);
+    f.hp = f.max;
   }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
+    if (this.mode === 'bomb') for (const f of this.fighters) this.reward(f, f.team === team ? 480 : 360, 115);
     this.reason = reason;
     if (this.mode === 'tower' || this.score[team] >= bombRules.wins) {
       this.winner = team;
@@ -2855,20 +3552,6 @@ class Battle {
       this.pauseRound = 3.2;
       this.roundWinner = team;
     }
-  }
-  bombOrder(f) {
-    const b = this.bomb;
-    if (b.site >= 0) return b;
-    if (b.owner == null) return b;
-    if (f.team === this.attacking) {
-      const carrier = this.fighters[b.owner];
-      if (!carrier.human) return this.sites[this.round % 2 === 1 ? 0 : 1];
-      return closest(carrier, this.sites);
-    }
-    const seen = this.fighters[b.owner];
-    return distance(seen, closest(seen, this.sites)) < 400
-      ? closest(seen, this.sites)
-      : this.sites[Math.floor(f.id / 2) % 2];
   }
   bombAction(f) {
     if (!f || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
@@ -2897,21 +3580,32 @@ class Battle {
       if (f.dead) b.owner = null;
     }
     if (b.owner == null && b.site < 0) {
-      const f = closest(b, alive(atk), 65);
+      const f = closest(
+        b,
+        alive(atk).filter(
+          (v) =>
+            (v.id !== b.from || this.time >= b.unlock) &&
+            distance(b, v) < (v.interact ? 112 : 76) &&
+            this.clearLine(b, v),
+        ),
+        112,
+      );
       if (f) {
         b.owner = f.id;
+        f.action = 0;
         this.text(f, '已拾取装置', '#ffd678');
       }
     }
     for (const f of this.fighters) {
       const task = this.bombAction(f);
-      if (!task || f.stun || !f.interact || Math.hypot(f.mx, f.my) > 0.12) {
+      if (!task || f.stun || f.interrupted || f.windup || !f.interact || Math.hypot(f.mx, f.my) > 0.12) {
         f.action = 0;
         continue;
       }
       f.action += dt;
       if (f.action + 1e-9 < task.duration) continue;
       f.action = 0;
+      this.reward(f, 280, 55);
       if (b.site >= 0) return this.endRound(def, '拆除成功');
       Object.assign(b, this.sites[task.site], { site: task.site, owner: null });
       this.timer = bombRules.fuse;
@@ -2931,12 +3625,12 @@ class Battle {
     return this.front(u.team, u.lane) !== u;
   }
   laneFor(f) {
-    if (!f.human) return [1, 0, 2, 0, 2][Math.floor(f.id / 2)];
+    if (!f.human) return f.botLane ?? [1, 0, 2, 0, 2][Math.floor(f.id / 2)];
     return clamp(1 + Math.round((f.y - HALF) / arenas[this.map].gap), 0, 2);
   }
   units(f) {
     return this.mode === 'tower'
-      ? [...this.minions, ...this.towers].filter((u) => u.team !== f.team && u.hp > 0)
+      ? [...this.minions, ...this.towers, ...this.camps].filter((u) => u.team !== f.team && u.hp > 0)
       : [];
   }
   autoAim(f) {
@@ -2945,9 +3639,11 @@ class Battle {
   }
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
-    if (!u.minion && this.locked(u)) return;
+    if (!u.minion && !u.neutral && this.locked(u)) return;
+    if (u.neutral) u.mark = source.id;
+    if (source.gear?.[8]) amount *= 1.25;
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
-    if (!u.minion && !source.minion) {
+    if (!u.minion && !u.neutral && !source.minion) {
       if (distance(source, u) > 490) return;
       const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
       amount *= covered ? 0.88 : 0.18;
@@ -2956,8 +3652,9 @@ class Battle {
     amount *= (source.dmg || 1) * (source.fury ? 1.42 : 1);
     u.hp = Math.max(0, u.hp - amount);
     if (!u.hp) {
+      this.rewardUnit(u, source);
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
-      if (!u.minion) {
+      if (!u.minion && !u.neutral) {
         this.play('kill');
         this.hint((u.team === this.me.team ? '我方' : '敌方') + (u.core ? '核心' : '防御塔') + '被摧毁');
         if (u.core) this.endRound(source.team, '摧毁核心');
@@ -3042,66 +3739,252 @@ class Battle {
     if (this.mode === 'bomb') {
       if (this.bomb.owner === f.id) return closest(f, this.sites);
       if (f.team !== this.attacking && this.bomb.site < 0) return closest(f, this.sites);
-      return this.bombOrder(f);
+      return this.bomb.owner == null ? this.bomb : this.fighters[this.bomb.owner];
     }
     if (this.mode === 'tower') return this.front(1 - f.team, this.laneFor(f));
   }
+  // 以可见性、危险程度和目标动作排序。高难优先打断施法者、保护据点。
+  chooseFoe(f) {
+    const candidates = this.targets(f);
+    if (this.level === 0) return closest(f, candidates);
+    let best,
+      score = Infinity;
+    for (const v of candidates) {
+      const d = distance(f, v);
+      const threat = (v.windup ? 140 : 0) + (v.action ? 280 : 0) + (this.bomb?.owner === v.id ? 90 : 0);
+      const value =
+        d +
+        (d < 620 && !this.clearLine(f, v) ? 150 : 0) -
+        (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.level) : 0);
+      if (value < score) {
+        score = value;
+        best = v;
+      }
+    }
+    return best;
+  }
+  bombGoal(f, foe) {
+    const q = this.bomb,
+      atk = f.team === this.attacking,
+      plan = this.plan;
+    const group = this.fighters.filter((a) => a.team === f.team && !a.dead);
+    const role = Math.floor(f.id / 2);
+    const flank = role % 2 ? -1 : 1;
+    const carrier = this.fighters[q.owner];
+    if (q.site >= 0) {
+      if (!atk) {
+        const defuser = group.find((a) => a.action > 0) || closest(q, group);
+        if (f === defuser || this.timer < 6) return q;
+        if (foe && distance(q, foe) < 420) return offset(foe, angle(foe, q), 120);
+      }
+      return offset(q, (role + plan.style) * 2.4, atk ? 196 : 118);
+    }
+    if (!carrier) {
+      if (atk && closest(q, group) === f) return q;
+      return offset(q, role * 2.4, atk ? 118 : 195);
+    }
+    if (!atk) {
+      // 守方根据队友发现的携带者回防，不隔图读取对方路线。
+      if (
+        group.some(
+          (a) => distance(a, carrier) < 670 && this.visible(carrier, a) && this.clearLine(a, carrier),
+        )
+      ) {
+        plan.seen = { x: carrier.x, y: carrier.y, until: this.time + 4 };
+      }
+      const last = plan.seen?.until > this.time ? plan.seen : null;
+      const site = last ? closest(last, this.sites) : this.sites[role % 2];
+      if (last && distance(last, site) > 475 && role === 0) return last;
+      if (!last && role === 2 && this.level > 0) return { x: HALF + 355, y: HALF };
+      return offset(site, Math.PI + flank * (0.55 + role * 0.22), 170);
+    }
+    if (!carrier.human && this.time >= plan.next && this.timer > 33 && this.level > 0) {
+      plan.next = this.time + 6;
+      const site = this.sites[plan.site];
+      const threats = this.enemies(f).filter(
+        (v) => distance(v, site) < 415 && group.some((a) => distance(a, v) < 630 && this.visible(v, a)),
+      );
+      if (threats.length >= 2 && !carrier.action && carrier.x < site.x - 140 && !plan.switched) {
+        plan.site = 1 - plan.site;
+        plan.switched = true;
+      }
+    }
+    const site = carrier.human ? closest(carrier, this.sites) : this.sites[plan.site];
+    if (f === carrier) {
+      if (plan.style === 1 && f.x < 1230 && this.timer > 45) return { x: 1380, y: HALF };
+      if (plan.style === 2 && f.x < 1450 && this.timer > 45)
+        return { x: 1610, y: site.y < HALF ? 220 : WORLD - 220 };
+      return site;
+    }
+    if (role === 1 && plan.style === 2 && this.time - this.roundStart < 9) return this.sites[1 - plan.site];
+    if (role === 2 && this.level > 0 && f.x < 1450 && !carrier.action) return { x: 1630, y: HALF };
+    return { x: Math.min(site.x + 110, carrier.x + 174), y: carrier.y + flank * 124 };
+  }
+  towerGoal(f, foe) {
+    const sign = f.team ? -1 : 1;
+    const home = this.core(f.team);
+    if (f.hp < f.max * (this.level >= 2 ? 0.25 : 0.17) && distance(f, home) < 1100) f.retreat = true;
+    if (f.hp > 0.82 * f.max) f.retreat = false;
+    if (f.retreat) return home;
+    // 敌方突入核心时立刻放弃刷野，直到威胁解除。
+    if (
+      this.level &&
+      !this.locked(home) &&
+      this.enemies(f).some((v) => distance(v, home) < 490 && this.visible(v, f))
+    ) {
+      f.farm = null;
+      return home;
+    }
+    if (this.time >= f.nextRotate) {
+      f.nextRotate = this.time + 3 + Math.random() * 2;
+      const lane = [1, 0, 2, 0, 2][Math.floor(f.id / 2)];
+      f.botLane = lane;
+      const urgent = this.towers.find(
+        (u) =>
+          u.team === f.team &&
+          u.hp &&
+          this.enemies(f).some((v) => distance(v, u) < 385 && this.visible(v, f)) &&
+          distance(f, u) < 1150,
+      );
+      if (this.level > 0 && urgent && (urgent.core || this.level === 3 || f.id < 4)) {
+        f.farm = null;
+        if (urgent.core) return home;
+        f.botLane = urgent.lane;
+      } else if (this.level >= 2 && f.id < 4) {
+        const open = lanes.find((l) => this.front(1 - f.team, l)?.core);
+        if (open != null) f.botLane = open;
+      }
+      const farm = closest(
+        f,
+        this.camps.filter((u) => u.hp && (u.buff || u.mark == null || u.mark === f.id)),
+        720,
+      );
+      if (
+        !urgent &&
+        !foe &&
+        farm &&
+        this.time < 205 &&
+        f.hp > f.max * 0.64 &&
+        (f.id >= 6 || (f.id >= 2 && farm.buff))
+      )
+        f.farm = farm;
+    }
+    if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > 210)) f.farm = null;
+    if (f.farm) {
+      if (distance(f, f.farm) < 370 && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
+      return distance(f, f.farm) < 150 && this.clearLine(f, f.farm) ? f : f.farm;
+    }
+    const lane = this.laneFor(f),
+      target = this.front(1 - f.team, lane);
+    if (!target) return f;
+    const escort = this.minions
+      .filter((m) => m.team === f.team && m.hp && m.lane === lane)
+      .sort((a, b) => sign * (b.x - a.x))[0];
+    const covered = escort && distance(escort, target) < 350,
+      melee = [4, 5, 10, 15, 20].includes(f.p);
+    const rush = target.core && this.time >= 210;
+    let x = target.x - sign * (covered ? (melee ? 125 : 244) : 402);
+    if (!rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
+    const unit = closest(
+      f,
+      this.minions.filter((m) => m.team !== f.team && m.hp),
+      515,
+    );
+    if ((rush || covered) && distance(f, target) < 468) {
+      this.botAttack(f, target);
+      if (f.p === 20 && distance(f, target) < 175 && f.energy >= 40 && !f.fury) this.cast(f, 2, target);
+    } else if (unit && (!foe || distance(f, foe) > 330)) this.botAttack(f, unit);
+    if (foe && distance(foe, target) > 390 && melee && distance(f, foe) < 275)
+      return offset(foe, angle(foe, f), 72);
+    if (!covered && !rush && distance(f, target) < 355 && this.level > 0)
+      return offset(target, angle(target, f), 425);
+    const next = f.x + clamp(x - f.x, -215, 215);
+    return { x: next, y: laneHeight(this.map, lane, next) };
+  }
+  botAttack(f, target) {
+    f.angle = angle(f, target);
+    f.aim = target;
+    f.shooting = true;
+    if (this.time >= f.nextShot) this.botShot(f);
+  }
   teamAI(f) {
-    const target = this.mode === 'bomb' ? this.bombOrder(f) : this.guide(f);
-    if (!target) return;
-    const d = distance(f, target),
-      foe = closest(f, this.targets(f), 410);
-    let goal = target;
+    if (f.stun) {
+      f.interact = false;
+      return;
+    }
+    if (this.time < f.nextPlan && f.think < this.ai.think * 0.72) return;
+    f.nextPlan = this.time + Math.max(0.08, this.ai.think * 0.5);
+    const foe = closest(f, this.targets(f), 435);
+    const bomb = this.mode === 'bomb';
+    let goal = bomb ? this.bombGoal(f, foe) : this.towerGoal(f, foe);
     const task = this.bombAction(f);
-    f.interact = !!task;
-    if (this.mode === 'tower') {
-      const sign = f.team ? -1 : 1;
-      const lane = this.laneFor(f);
-      const escort = this.minions
-        .filter((m) => m.team === f.team && m.hp && m.lane === lane)
-        .sort((a, b) => sign * (b.x - a.x))[0];
-      // 近战跟随兵线接敌，进塔前仍需己方小兵吸引火力。
-      const melee = [4, 5, 10, 15, 20].includes(f.p);
-      const covered = escort && distance(escort, target) < 358;
-      let x = target.x - sign * (covered ? (melee ? 135 : 243) : 390);
-      const rush = target.core && this.time >= 210;
-      if (f.p === 20 && covered && !f.fury && !f.cd[2] && f.energy >= 40 && distance(f, target) < 180)
-        this.cast(f, 2, target);
-      if (!rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
-      if (melee && foe && distance(foe, target) > 370 && distance(f, foe) < 305) {
-        x = foe.x - sign * 65;
+    f.interact =
+      !!task &&
+      (this.bomb.site < 0 || !this.fighters.some((v) => v !== f && v.team === f.team && v.action > 0));
+    if (bomb && this.level >= 1 && this.time >= f.nextUtility && !f.windup) {
+      const item = task || f.hp < f.max * 0.4 ? 4 : foe && (foe.action || foe.windup) ? 5 : 6;
+      const chosen = f.gear[item] ? item : foe && [5, 6, 4].find((i) => f.gear[i]);
+      if (chosen && (foe || task) && this.throwItem(f, chosen, chosen === 4 ? f : foe || goal))
+        f.nextUtility = this.time + 5;
+    }
+    if (f.interact) {
+      f.mx = f.my = 0;
+      f.sprint = false;
+      return;
+    }
+    if (!goal) return;
+    const emergency = bomb && (this.timer < 9 || this.bomb.owner === f.id || this.bomb.site >= 0);
+    if (!emergency && this.level > 0) {
+      const fire = this.fields.find((z) => z.f.team !== f.team && distance(z, f) < z.r + 15);
+      if (fire) goal = offset(fire, angle(fire, f), fire.r + 75);
+      else if (foe && distance(f, foe) < 330 && f.hp < f.max * 0.38) {
+        const kit = closest(
+          f,
+          this.items.filter((p) => p.kind === 'hp'),
+          440,
+        );
+        goal = kit || offset(f, angle(foe, f), 185);
+      } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) return;
+    }
+    // 闪光和燃烧弹有飞行时间。高难度队员按落点躲避，读条时优先保住进度。
+    if (this.level >= 2 && !f.windup) {
+      const threat = this.grenades.find(
+        (g) =>
+          g.i !== 4 &&
+          this.fighters[g.owner].team !== f.team &&
+          distance(g, f) < combat.equipment[g.i].r + 18 &&
+          this.clearLine(g, f),
+      );
+      if (threat && this.timer > 5) {
+        const dir = angle(threat, f);
+        goal = offset(threat, dir, combat.equipment[threat.i].r + 60);
+        if (
+          this.level === 3 &&
+          threat.life < 0.32 &&
+          f.energy > 32 &&
+          this.clearLine(f, offset(f, dir, 120), 16)
+        )
+          this.dodge(f, dir);
       }
-      const next = f.x + clamp(x - f.x, -110, 110);
-      goal = { x: next, y: melee && foe ? foe.y : laneHeight(this.map, lane, next) };
-      const u =
-        distance(f, target) < 478 &&
-        (rush || this.minions.some((m) => m.team === f.team && distance(m, target) < 358))
-          ? target
-          : closest(f, this.units(f), 510);
-      if (u && (u === target || !foe || distance(f, foe) > 330)) {
-        f.aim = u;
-        f.angle = angle(f, u);
-        f.shooting = true;
-        if (this.time >= f.nextShot) this.botShot(f);
-      }
-    } else if (!task && d < 152 && foe && this.bomb.site < 0 && f.id !== this.bomb.owner) return;
-    if (task || distance(f, goal) < (this.mode === 'bomb' ? 42 : 28)) {
+    }
+    const dist = distance(f, goal);
+    f.sprint = this.level >= 2 && !foe && dist > 340 && f.energy > 68;
+    if (dist < 32) {
       f.mx = f.my = 0;
       return;
     }
-    const heading = angle(f, goal),
+    const step = this.waypoint(f, goal);
+    const heading = angle(f, step),
       speed = 0.65 + this.ai.rate * 0.24;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
-    const block = this.blocks.find((b) => touchRect(offset(f, heading, 32), b, 17));
-    if (block) {
-      f.angle = angle(f, block);
-      if (this.time >= f.nextShot) this.botShot(f);
-    }
+    const block = this.blocks.find((b) => touchRect(offset(f, heading, 36), b, 17));
+    if (block && (f.stuck || !foe)) this.botAttack(f, block);
   }
-
   loadMap() {
-    const { blocks, supplies, sites } = layout(this.map, this.mode);
+    const { blocks, supplies, sites, brush, camps } = layout(this.map, this.mode);
+    this.brush = brush;
+    this.camps = camps;
     this.blocks = blocks;
     if (this.mode === 'bomb') this.sites = sites;
     for (const p of supplies) this.drop(p, p.kind);
@@ -3126,7 +4009,7 @@ class Battle {
     this.items.push(obj);
   }
   visible(v, f) {
-    return v.team === f.team || !v.invis || f.scan || distance(v, f) < 83;
+    return v.team === f.team || (!this.concealed(v, f) && (!v.invis || f.scan || distance(v, f) < 83));
   }
   targets(f) {
     return this.enemies(f).filter((v) => this.visible(v, f));
@@ -3155,6 +4038,7 @@ class Battle {
     b.flash = 0.09;
     b.hp = Math.max(0, b.hp - amount);
     if (b.hp) return;
+    this.grid = null;
     this.effect('burst', b, '#c6ccff', b.w * 0.84, 0.45);
     this.tremor(b, 4);
     if (b.type === 'car') {
@@ -3183,15 +4067,21 @@ class Battle {
         f.ky += Math.sin(angle(v, f)) * 280;
       }
       if (knock) {
+        if (Math.abs(knock) >= 180) this.interrupt(v);
         let a = angle(from, v);
         v.kx += Math.cos(a) * knock;
         v.ky += Math.sin(a) * knock;
       }
+      if (f.red) amount *= 1.15;
+      if (v.gear[1]) amount *= 0.86;
+      if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1);
+      if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
       f.total += Math.min(amount, v.hp);
       f.charge = clamp(f.charge + amount * 0.27, 0, 100);
       if (v === this.me || f === this.me || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
+    if (!f && v.gear[1]) amount *= 0.86;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
     v.charge = clamp(v.charge + amount * 0.18, 0, 100);
@@ -3200,7 +4090,10 @@ class Battle {
       this.play('hit');
     }
     if (v.hp > 0) return true;
+    this.dropBomb(v);
     v.dead = true;
+    v.blind = v.flash = 0;
+    this.interrupt(v);
     v.deaths++;
     v.respawn = 6;
     v.action = 0;
@@ -3210,11 +4103,15 @@ class Battle {
     this.drop(v, 'hp');
     this.news.unshift({
       time: this.time,
-      label: (f ? f.name : from?.minion ? '兵线' : from ? '防御塔' : '风暴') + '  ×  ' + v.name,
+      label:
+        (f ? f.name : from?.neutral ? '野怪' : from?.minion ? '兵线' : from ? '防御塔' : '风暴') +
+        '  ×  ' +
+        v.name,
       color: f ? f.color : '#f87d9b',
     });
     if (f) {
       f.kills++;
+      this.reward(f, this.mode === 'bomb' ? 300 : 180, 45);
       f.charge = Math.min(100, f.charge + 12);
       if (!f.dead) this.heal(f, 16);
       if (f === this.me) {
@@ -3291,7 +4188,7 @@ class Battle {
     return true;
   }
   dodge(f, a) {
-    if (f.dash || f.root || f.over || f.stun || !this.spend(f, 12)) return;
+    if (f.windup || f.dash || f.root || f.over || f.stun || !this.spend(f, 12)) return;
     f.dash = 2.1;
     f.ghost = 0.3;
     this.lunge(f, a, 120, 0, f.color);
@@ -3328,13 +4225,13 @@ class Battle {
     return start;
   }
   fire(f, a) {
-    if (f.attack || f.dead || f.stun) return;
+    if (f.attack || f.dead || f.stun || f.windup) return;
     f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1);
     this.shoot(f, a, f.p === 5 ? 14 : 12);
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
-    if (f.charge < 100 || f.awake || f.dead || f.stun) return;
+    if (f.windup || f.charge < 100 || f.awake || f.dead || f.stun) return;
     f.charge = 0;
     f.awake = 8;
     f.energy = 100;
@@ -3355,10 +4252,10 @@ class Battle {
       ),
     };
   }
-  cast(f, i, aim) {
-    if (f.dead || f.cd[i] || f.stun || f.over) return false;
+  cast(f, i, aim, released = null) {
+    if (f.dead || f.windup || f.stun || (released === null && (f.cd[i] || f.over))) return false;
     const { target, point, a } = this.aimInfo(f, aim);
-    let p = f.p;
+    let p = released ?? f.p;
     if (p === 7) {
       if (!target) {
         if (f === this.me) this.hint('复制需要靠近对手');
@@ -3383,8 +4280,14 @@ class Battle {
       if (f === this.me) this.hint('附近没有可交换的补给');
       return false;
     }
-    if (!this.spend(f, skill[2] * (f.awake ? 0.65 : 1))) return false;
-    f.cd[i] = skill[3] * f.cooling * (f.awake ? 0.65 : 1);
+    if (released === null) {
+      if (!this.spend(f, skill[2] * (f.awake ? 0.65 : 1))) return false;
+      f.cd[i] = skill[3] * f.cooling * (f.awake ? 0.65 : 1) * (f.blue ? 0.8 : 1);
+      if (i === 2) {
+        f.windup = { left: combat.windupSeconds, power: p, aim: { x: aim.x, y: aim.y } };
+        return true;
+      }
+    }
 
     const c = this.castList?.find((o) => o.p === p)?.color || POWERS[p].color;
     if (i === 2) f.ultTime = this.time;
@@ -3393,7 +4296,7 @@ class Battle {
     }
     if (f === this.me) this.play('skill');
     if (f.p === 7) {
-      this.effect('line', f, c, 4, 0.2, { to: target });
+      this.effect('line', f, c, 4, 0.2, { to: target || aim });
       this.text(f, '复制 · ' + POWERS[p].skills[i][0], c);
     }
     switch (code) {
@@ -3667,7 +4570,7 @@ class Battle {
         break;
       }
       case 49:
-        for (const v of this.enemies(f)) if (distance(v, point) < 148) v.stun = 0.86;
+        for (const v of this.enemies(f)) if (distance(v, point) < 148) this.stagger(v, 0.86);
         this.blast(f, point, 150, 18, 0, c);
         break;
       case 51:
@@ -3820,14 +4723,15 @@ class Battle {
         if (b.type === 'seed') victim.root = 1.25;
         if (b.type === 'leech') this.heal(b.f, 13);
         if (b.type === 'gust') {
+          this.interrupt(victim);
           victim.kx = b.vx * 1.2;
           victim.ky = b.vy * 1.2;
         }
         if (b.type === 'frost') {
-          victim.stun = 0.62;
+          this.stagger(victim, 0.62);
           victim.slow = 1.15;
         }
-        if (b.type === 'spark') victim.stun = 0.27;
+        if (b.type === 'spark') this.stagger(victim, 0.27);
       }
     }
     this.shots = this.shots.filter((b) => b.life > 0);
@@ -3877,14 +4781,14 @@ class Battle {
       for (const v of this.enemies(z.f)) {
         if (distance(z, v) > z.r + 10 || v.ghost) continue;
         if (z.type === 'heavy' || z.type === 'thorn') v.slow = 0.56;
-        if (z.type === 'mind') v.stun = 0.25;
+        if (z.type === 'mind') this.stagger(v, 0.25);
         if (z.type === 'web') v.root = 0.3;
         if (z.type === 'shadow') v.root = 0.32;
         if (z.type === 'ice') {
           if (v.p === 4) v.boost = 0.8;
           else {
             v.slow = 0.65;
-            if (Math.floor(z.life * 2) % 3 === 0) v.stun = 0.24;
+            if (Math.floor(z.life * 2) % 3 === 0) this.stagger(v, 0.24);
           }
         }
         if (z.type === 'fire') {
@@ -3893,7 +4797,7 @@ class Battle {
         }
         if (z.type === 'storm') {
           this.effect('lightning', { x: v.x + 38, y: v.y - 170 }, z.color, 5, 0.25, { to: v });
-          v.stun = 0.19;
+          this.stagger(v, 0.19);
         }
         if (z.type === 'void' && !drained) {
           this.heal(z.f, 2);
@@ -3911,11 +4815,12 @@ class Battle {
     const a = this.ai;
     f.think -= dt;
     if (f.think > 0) {
-      if (f.shooting && this.time > f.nextShot) this.botShot(f);
+      if (f.shooting && !f.interact && this.time > f.nextShot) this.botShot(f);
       return;
     }
     f.think = a.think * (0.75 + Math.random() * 0.45);
-    const v = closest(f, this.targets(f));
+    if (f.interact && this.bombAction(f)) return;
+    const v = this.chooseFoe(f);
     if (!v) {
       f.shooting = false;
       f.mx = (HALF - f.x) / WORLD;
@@ -3951,7 +4856,9 @@ class Battle {
     const ahead = offset(f, heading, 42);
     const obstacle = this.blocks.find((b) => touchRect(ahead, b, 20));
     f.shooting = d < 590;
-    if (obstacle) {
+    if (!this.teamGame && this.level > 0 && obstacle && !urgent && !hazard)
+      heading = angle(f, this.waypoint(f, loot || v));
+    else if (obstacle) {
       if (urgent || f.stuck || d > 410) {
         f.angle = angle(f, obstacle);
         f.shooting = true;
@@ -3985,9 +4892,16 @@ class Battle {
         return;
       }
     }
-    if (this.time < f.nextSkill || f.energy < 18 || d > 480) return;
-    const order = [2, 0, 1];
-    if (Math.random() > 0.55) order.reverse();
+    if (
+      (this.time < f.nextSkill && !(this.level === 3 && (v.windup || v.action))) ||
+      f.energy < 18 ||
+      d > 480
+    )
+      return;
+    if (f.interact || f.windup) return;
+    const punish = this.level >= 2 && (v.windup || v.action);
+    const order = punish ? ([0, 5, 16].includes(f.p) ? [1, 0, 2] : [0, 1, 2]) : [2, 0, 1];
+    if (!punish && Math.random() > 0.55) order.reverse();
     for (const i of order) {
       const ranges = [
         [460, 170, 460],
@@ -4060,6 +4974,8 @@ class Battle {
     }
     let speed =
       198 * (f.p === 4 ? 1.16 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+    if (f.windup) speed *= 0.55;
+    if (f.gear[2]) speed *= 1.1;
     if (f.root || f.stun) speed = 0;
     if (f.sprint && f.energy > 2 && !f.over && speed && (f.mx || f.my)) {
       f.energy -= dt * 14;
@@ -4123,6 +5039,10 @@ class Battle {
     for (const key of keys) {
       if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
+      if (key === 'g') this.dropBomb(f);
+      if (combat.utilityKeys.includes(key))
+        this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
+      if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
       const index = ['q', 'e', 'r'].indexOf(key);
       if (index !== -1) this.cast(f, index, input.casts?.[key] || f.aim);
     }
@@ -4132,6 +5052,12 @@ class Battle {
     // 真人全部出局后分帧模拟 AI 残局，保留拆弹、缩圈与最终排名。
     if (this.rank || this.pauseRound || this.mode === 'tower' || this.upgrade) return;
     if (!this.me.dead || this.fighters.some((f) => f.human && !f.dead) || !this.fighters.some((f) => f.human))
+      return;
+    // 爆破中只要仍有真人的队友在场，就正常观战，不能跳过队友回防或拆弹。
+    if (
+      this.mode === 'bomb' &&
+      this.fighters.some((v) => !v.dead && this.fighters.some((p) => p.human && p.team === v.team))
+    )
       return;
     this.fastForward = true;
     for (let i = 0; i < 90 && !this.rank && !this.pauseRound; i++) this.tick(1 / 30, {}, {});
@@ -4144,6 +5070,7 @@ class Battle {
       return;
     }
     this.time += dt;
+    if (this.teamGame) this.tickEconomy(dt);
     if (!this.teamGame) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
     this.shake = Math.max(0, this.shake - 38 * dt);
     this.noticeTime -= dt;
@@ -4156,7 +5083,8 @@ class Battle {
       if (f.dead) continue;
       for (const k of timers) f[k] = Math.max(0, f[k] - dt);
       for (let i = 0; i < 3; i++) f.cd[i] = Math.max(0, f.cd[i] - dt);
-      if (!f.wait) f.energy = Math.min(100, f.energy + dt * 10 * f.regen);
+      this.tickCasting(f, dt);
+      if (!f.wait) f.energy = Math.min(100, f.energy + dt * (f.blue ? 16 : 10) * f.regen);
       if (!f.awake) f.charge = Math.min(100, f.charge + dt * 0.95);
       if (f.human) this.control(f, f.id ? remote[f.id] || {} : input);
       else {
@@ -4593,11 +5521,12 @@ function paintFloor(c, id, mode) {
 function mapPreview(tile, id, mode) {
   const c = tile.getContext('2d');
   const unit = tile.width / WORLD;
-  const { blocks, sites } = layout(id, mode);
+  const { blocks, sites, camps, brush } = layout(id, mode);
   c.scale(unit, unit);
   paintFloor(c, id, mode);
-  for (const b of blocks)
-    rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
+  for (const b of blocks) rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
+  for (const g of brush) circle(c, g.x, g.y, 85, '#5fb38f');
+  for (const u of camps) circle(c, u.x, u.y, 94, campColor(u), INK, 18);
   if (mode === 'bomb') {
     for (const p of sites) label(c, p.label, p.x, p.y, 440, '#ffe17c', 'center', 98);
   } else if (mode === 'tower') {
@@ -4666,6 +5595,21 @@ function block(c, b, id) {
     rect(c, 0, -6, w, h, '#9aeafe');
     rect(c, 3, -2, w - 6, h - 9, '#4fbedf');
     path(c, [1, h - 7, w * 0.62, 0, w - 3, 0, w * 0.42, h - 7], '#ddfaff');
+  } else if (b.type === 'barricade') {
+    // 斜纹钢板与会掉落补给的木箱区分开。
+    rect(c, 0, 0, w, h, '#272c3c');
+    rect(c, 0, -7, w, h - 3, '#8591a4');
+    rect(c, 4, -3, w - 8, h - 11, '#475366');
+    for (let y = 13; y < h - 25; y += 24) {
+      rect(c, 10, y, w - 20, 8, '#303949');
+      rect(c, 10, y + 8, w - 20, 2, '#788499');
+    }
+    for (const y of [-3, h - 25]) {
+      rect(c, 4, y, w - 8, 11, INK);
+      for (let x = 5; x < w - 20; x += 18)
+        path(c, [x, y + 11, x + 7, y, x + 15, y, x + 8, y + 11], '#ffce53');
+    }
+    for (const x of [8, w - 8]) for (const y of [13, h - 31]) circle(c, x, y, 3, '#a9bfd4', INK, 1);
   } else if (id && b.type === 'building') {
     themedBlock(c, b, id);
   } else if (b.type === 'building') {
@@ -4846,7 +5790,24 @@ function actor(c, f, t, b) {
     );
   }
   const y = f.y - 39;
-  const tag = self ? '▼ ' + f.name : f.name;
+  const tag = (self ? '▼ ' : '') + (b.teamGame ? f.level + ' · ' : '') + f.name;
+  if (f.windup) {
+    circle(c, f.x, f.y, 48, null, '#ffcf59', 4);
+    rect(c, f.x - 39, y - 35, 78, 6, INK);
+    rect(c, f.x - 38, y - 34, 76 * (1 - f.windup.left / windupSeconds), 4, '#ffce56');
+    label(c, '蓄力 · 可打断', f.x, y - 47, 13, '#ffe492', 'center', 4);
+  } else if (f.red || f.blue) {
+    label(
+      c,
+      [f.red ? '赤焰 ' + Math.ceil(f.red) : '', f.blue ? '蓝泉 ' + Math.ceil(f.blue) : ''].join(' '),
+      f.x,
+      y - 31,
+      12,
+      WHITE,
+      'center',
+      3,
+    );
+  }
   label(c, tag, f.x, y - 12, 13, fr, 'center', 3);
   rect(c, f.x - 27, y - 2, 54, 7, INK);
   rect(c, f.x - 26, y - 1, (52 * f.hp) / f.max, 5, self ? LIME : b.teamGame ? team : '#ff6778');
@@ -4944,7 +5905,115 @@ function timeText(n) {
   return [Math.floor(n / 60), Math.floor(n % 60)].map((k) => String(k).padStart(2, '0')).join(':');
 }
 const TEAM_COLORS = ['#57d8ff', '#ff7489'];
-function drawObjectives(c, b) {
+const campColor = (u) => (u.buff === 'blue' ? '#5edcfe' : u.buff === 'red' ? '#ff795a' : '#ffd66c');
+function drawWilderness(c, b, t) {
+  for (const g of b.brush) {
+    c.save();
+    c.translate(g.x, g.y);
+    circle(c, 0, 0, g.r, '#1c524baf', '#89eab478', 2);
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.4,
+        r = Math.sqrt(i / 46) * 76;
+      const x = Math.cos(a) * r,
+        y = Math.sin(a) * r;
+      path(
+        c,
+        [
+          x - 8,
+          y + 6,
+          x - 14,
+          y - 19,
+          x - 3,
+          y - 10,
+          x + 6,
+          y - 26,
+          x + 6,
+          y - 9,
+          x + 16,
+          y - 15,
+          x + 7,
+          y + 5,
+        ],
+        i % 3 ? '#41a98180' : '#7ee4a882',
+      );
+    }
+    label(c, '隐蔽', 0, 63, 13, '#bcffdf', 'center', 3);
+    c.restore();
+  }
+  for (const u of b.camps) {
+    const tint = campColor(u);
+    c.save();
+    c.translate(u.x, u.y);
+    circle(c, 0, 0, 56, '#10152dcc', tint + '80', 2);
+    for (let i = 0; i < 8; i++) {
+      c.rotate(TAU / 8);
+      path(c, [-6, -52, 0, -60, 6, -52, 0, -48], tint + 'aa');
+    }
+    if (u.hp) {
+      const y = 4 * Math.sin(2 * t + u.x);
+      glow(c, 0, 0, 60, tint + '66');
+      c.save();
+      c.translate(0, y);
+      path(
+        c,
+        [
+          -29, -6, -43, -37, -14, -21, 0, -34, 14, -21, 43, -37, 29, -6, 34, 9, 16, 27, 0, 36, -16, 27, -34,
+          9,
+        ],
+        tint,
+        INK,
+        4,
+      );
+      path(c, [-27, -12, 0, -3, 27, -12, 21, 15, 0, 30, -21, 15], INK);
+      path(c, [-20, -3, -6, 2, -8, 9, -17, 6], WHITE);
+      path(c, [20, -3, 6, 2, 8, 9, 17, 6], WHITE);
+      path(c, [-5, 15, 0, 11, 5, 15, 0, 25], tint);
+      c.restore();
+      rect(c, -34, -51, 68, 7, INK);
+      rect(c, -33, -50, (66 * u.hp) / u.max, 5, tint);
+    } else label(c, Math.ceil(u.respawn) + 's', 0, 0, 18, tint);
+    label(
+      c,
+      u.buff === 'blue' ? '蓝泉 · 回能' : u.buff === 'red' ? '赤焰 · 增伤' : '野怪 · 金币',
+      0,
+      73,
+      14,
+      tint,
+      'center',
+      4,
+    );
+    c.restore();
+  }
+}
+function drawUtility(c, b) {
+  for (const z of b.clouds) {
+    c.save();
+    c.translate(z.x, z.y);
+    c.globalAlpha = Math.min(1, z.life);
+    circle(c, 0, 0, z.r, '#68798ac9', '#d1dbef99', 2);
+    for (let i = 0; i < 18; i++) {
+      const d = i * 2.4 + b.time * 0.18;
+      circle(
+        c,
+        Math.cos(d) * z.r * 0.56,
+        Math.sin(d) * z.r * 0.56,
+        z.r * (0.34 + (i % 4) * 0.05),
+        i % 2 ? '#bac9dc55' : '#35466855',
+      );
+    }
+    label(c, '烟幕 ' + Math.ceil(z.life), 0, 0, 16, WHITE, 'center', 3);
+    c.restore();
+  }
+  for (const g of b.grenades) {
+    const q = g.life / 0.66,
+      x = g.x + (g.ox - g.x) * q,
+      y = g.y + (g.oy - g.y) * q - 75 * Math.sin(Math.PI * q);
+    circle(c, g.x, g.y, equipment[g.i].r, null, '#ffda827a', 2);
+    circle(c, x, y, 10, INK, '#ffdf82', 3);
+  }
+}
+
+function drawObjectives(c, b, viewer) {
   if (b.mode === 'bomb') {
     for (const p of b.sites) {
       const tint = b.bomb.site >= 0 && b.bomb.label === p.label ? '#ff6767' : '#ffd769';
@@ -4956,6 +6025,7 @@ function drawObjectives(c, b) {
     }
     const q = b.bomb,
       v = q.owner == null ? q : b.fighters[q.owner];
+    if (q.owner != null && !b.visible(v, viewer)) return;
     const y = v.y - (q.owner == null ? 0 : 79);
     rect(c, v.x - 14, y - 10, 28, 20, INK);
     rect(c, v.x - 11, y - 7, 22, 14, '#ffcf58');
@@ -4963,7 +6033,17 @@ function drawObjectives(c, b) {
     if (q.site >= 0) {
       circle(c, v.x, y, 88, null, '#ff5a69', 3);
       label(c, timeText(Math.ceil(b.timer)), v.x, y + 33, 17, WHITE, 'center', 4);
-    } else if (q.owner == null) label(c, '拾取装置', v.x, y + 25, 14, '#ffdb75', 'center', 3);
+    } else if (q.owner == null && distance(v, viewer) > 120)
+      label(
+        c,
+        b.me.team === b.attacking ? '靠近拾取炸药包' : '看守炸药包',
+        v.x,
+        y + 25,
+        14,
+        '#ffdb75',
+        'center',
+        3,
+      );
   } else {
     for (const u of b.towers) {
       const tint = TEAM_COLORS[u.team],
@@ -5093,7 +6173,11 @@ function teamHints(c, b, w, h, ratio) {
     const a = b.attacking === m.team,
       q = b.bomb;
     tip = task
-      ? (this.touch ? '站定长按' : '站定按住 F ') + task.name + ' · ' + (task.duration - m.action).toFixed(1) + ' 秒'
+      ? (this.touch ? '站定长按' : '站定按住 ' + keyLabel('f') + ' ') +
+        task.name +
+        ' · ' +
+        (task.duration - m.action).toFixed(1) +
+        ' 秒'
       : q.site >= 0
         ? a
           ? '守住装置'
@@ -5139,6 +6223,17 @@ function teamHints(c, b, w, h, ratio) {
 function previewSkill(c, b, index, aim) {
   const f = b.me;
   if (!aim || f.dead || index < 0) return;
+  if (index >= 3) {
+    const i = index + 1,
+      item = equipment[i];
+    const p = offset(f, angle(f, aim), Math.min(520, distance(f, aim)));
+    b.free(p);
+    const col = f.gear[i] && !f.toss ? '#9df4fa' : '#ff9977';
+    path(c, [f.x, f.y, p.x, p.y], null, col, 3);
+    circle(c, p.x, p.y, item.r, col + '28', col, 2);
+    label(c, item.name + (f.gear[i] ? '' : ' · 请先购买'), p.x, p.y, 17, col, 'center', 4);
+    return;
+  }
   const { a, point, target } = b.aimInfo(f, aim);
   const copy = f.p === 7;
   const code = (copy ? (target?.p === 7 ? 0 : (target?.p ?? 7)) : f.p) * 3 + index;
@@ -5265,7 +6360,7 @@ function previewSkill(c, b, index, aim) {
   }
   label(
     c,
-    'QER'[index] + ' · ' + POWERS[f.p].skills[index][0] + (unavailable ? ' · 暂不可用' : ''),
+    keyLabel('qer'[index]) + ' · ' + POWERS[f.p].skills[index][0] + (unavailable ? ' · 暂不可用' : ''),
     f.x,
     f.y + 67,
     16,
@@ -5297,6 +6392,7 @@ class View {
     const focus = b.me.dead
       ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || b.fighters.find((f) => !f.dead) || b.me
       : b.me;
+    this.viewer = focus;
     this.x = clamp(focus.x, w / 2 / this.s, WORLD - w / 2 / this.s);
     this.y = clamp(focus.y, h / 2 / this.s, WORLD - h / 2 / this.s);
   }
@@ -5325,10 +6421,11 @@ class View {
       this.groundKey = key;
     }
     c.drawImage(this.ground, 0, 0, WORLD, WORLD);
+    drawWilderness(c, b, t);
     for (const b1 of b.blocks)
-      if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 &&
-          Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16) block(c, b1, b.map);
-    if (b.teamGame) drawObjectives(c, b);
+      if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
+        block(c, b1, b.map);
+    if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
       c.beginPath();
       c.rect(0, 0, WORLD, WORLD);
@@ -5366,7 +6463,8 @@ class View {
         );
     }
     for (let z of b.fields) area(c, z, t);
-    for (let f of b.fighters) if (!f.dead && b.visible(f, b.me)) actor(c, f, t, b);
+    drawUtility(c, b);
+    for (let f of b.fighters) if (!f.dead && b.visible(f, this.viewer)) actor(c, f, t, b);
     for (let q of b.shots) {
       const tail = offset(q, Math.atan2(q.vy, q.vx), -20);
       path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'bb', q.r * 1.4);
@@ -5390,6 +6488,13 @@ class View {
       g.addColorStop(1, '#ff315b77');
       rect(c, 0, 0, w, h, g);
     }
+    if (b.me.blind) {
+      c.save();
+      c.globalAlpha = Math.min(0.9, b.me.blind * 0.85);
+      rect(c, 0, 0, w, h, '#b1bdce');
+      c.restore();
+      label(c, '致盲', w / 2, h / 2 + 62, 22, WHITE, 'center', 4);
+    }
     this.hud(b);
     if (countdown > 0) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
@@ -5398,10 +6503,15 @@ class View {
         label(
           c,
           b.mode === 'bomb'
-            ? '15 局 8 胜  ·  每局换边  ·  站定长按 3 秒安放或拆除'
+            ? keyLabel('b') +
+                ' 购买装备  ·  ' +
+                keyGroup('123') +
+                ' 投掷  ·  站定长按 ' +
+                keyLabel('f') +
+                ' 安放或拆除'
             : b.mode === 'tower'
-              ? '三路推进  ·  摧毁任一路的两座塔后攻核心'
-              : '生存到最后  ·  WASD 移动   鼠标左键攻击   Q E R 技能',
+              ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : '生存到最后  ·  ' + keyGroup('wasd') + ' 移动   鼠标左键攻击   ' + keyGroup('qer') + ' 技能',
           w / 2,
           h / 2 + 90,
           17,
@@ -5425,7 +6535,7 @@ class View {
     panel(c, 16, 16, 232, 91);
     label(
       c,
-      (m.profile?.ability || p.title) + '  Lv.' + (m.level + 1),
+      (m.profile?.ability || p.title) + '  Lv.' + (b.teamGame ? m.level : m.level + 1),
       30,
       36,
       m.profile?.ability.length > 5 ? 12 : 16,
@@ -5450,7 +6560,7 @@ class View {
       const age = b.time - b.special.time;
       c.save();
       c.globalAlpha = clamp((1.15 - age) * 4, 0, 1);
-      c.translate(16, small ? 165 : 123);
+      c.translate(16, b.teamGame ? (small ? 287 : short ? 248 : 210) : small ? 165 : 123);
       panel(c, 0, 0, 207, 58, '#10121ff5', profile.color);
       paintPortrait(c, profile, 3, 3, 52, 52, true);
       label(c, profile.alias || profile.role, 65, 16, 12, profile.color, 'left');
@@ -5516,9 +6626,9 @@ class View {
     const row = height - (touch && !short ? 198 : 83);
     const skillWidth = small ? 106 : 118;
     const kit = [
-      ...p.skills.map((s, i) => ['QER'[i], s[0], m.cd[i], s[2], p.color]),
-      ['空格', '闪避', m.dash, 12, WHITE],
-      ['T', m.awake ? '觉醒中' : '觉醒', m.awake, 0, LIME],
+      ...p.skills.map((s, i) => [keyLabel('qer'[i]), s[0], m.cd[i], s[2], p.color]),
+      [keyLabel(' '), '闪避', m.dash, 12, WHITE],
+      [keyLabel('t'), m.awake ? '觉醒中' : '觉醒', m.awake, 0, LIME],
     ];
     if (touch) {
       const btns = $('#pad').children;
@@ -5534,7 +6644,7 @@ class View {
         const x = width / 2 + skillWidth * (i - 2.5);
         const locked = cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
         panel(c, x, row, skillWidth - 8, 62, '#0b0e20ee', locked ? '#606681' : col);
-        label(c, key, x + 18, row + 20, i === 3 ? 12 : 16, col);
+        label(c, key, x + 18, row + 20, key.length > 1 ? 11 : 16, col);
         label(c, name, x + skillWidth * 0.59, row + 20, 14, locked ? '#a1a7bb' : WHITE);
         let line =
           cd > 0
@@ -5558,7 +6668,7 @@ class View {
       if (!small && !short)
         label(
           c,
-          b.online ? 'Shift 冲刺    Esc 菜单' : 'Shift 冲刺    Esc 暂停',
+          keyLabel('shift') + ' 冲刺    Esc ' + (b.online ? '菜单' : '暂停'),
           width - 20,
           height - 31,
           13,
@@ -5567,7 +6677,8 @@ class View {
           3,
         );
     }
-    if (m.stock) label(c, '储能 ×' + m.stock, 105, 128, 14, '#ff96df', 'center', 4);
+    if (m.stock)
+      label(c, '储能 ×' + m.stock, 105, b.teamGame ? (small ? 268 : 205) : 128, 14, '#ff96df', 'center', 4);
     if (m.p === 7) {
       const v = closest(
         m.aim,
@@ -5578,7 +6689,7 @@ class View {
           c,
           '复制目标 · ' + (v.profile?.ability || POWERS[v.p].name),
           115,
-          147,
+          b.teamGame ? (small ? 268 : 205) : 147,
           15,
           v.color,
           'center',
@@ -5607,6 +6718,10 @@ class View {
           '#525a7b',
         );
     const unit = n / WORLD;
+    for (const g of b.brush) circle(c, g.x * unit, g.y * unit, 3, '#438569');
+    for (const u of b.camps)
+      circle(c, u.x * unit, u.y * unit, u.buff ? 4 : 3, u.hp ? campColor(u) : '#50566b', INK, 1);
+    for (const z of b.clouds) circle(c, z.x * unit, z.y * unit, z.r * unit, '#ddddddaa');
     if (b.mode === 'bomb') {
       for (const site of b.sites)
         label(c, site.label, site.x * unit, site.y * unit, 14, '#ffd572', 'center', 3);
@@ -5622,7 +6737,7 @@ class View {
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
     for (let f of b.fighters)
-      if (!f.dead && b.visible(f, b.me))
+      if (!f.dead && b.visible(f, this.viewer))
         circle(
           c,
           (f.x * n) / WORLD,
@@ -5670,7 +6785,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </script>
     <script>'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v5-';
+const protocolPrefix = 'lxarena-v6-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -6242,7 +7357,7 @@ function buildPicker(r) {
     const btn = document.createElement('button');
     btn.dataset.pick = p;
     btn.style.setProperty('--tint', card?.color || POWERS[p].color);
-    btn.title = POWERS[p].skills.map(([n, d], i) => 'QER'[i] + ' ' + n + ' · ' + d).join('\n');
+    btn.title = POWERS[p].skills.map(([n, d], i) => keyLabel('qer'[i]) + ' ' + n + ' · ' + d).join('\n');
     if (card) {
       const img = document.createElement('canvas');
       img.width = 256;
@@ -6361,7 +7476,11 @@ function cleanInput(m, previous, now) {
   };
   if (Array.isArray(m.keys))
     for (const k of m.keys)
-      if (['q', 'e', 'r', 't', ' '].includes(k) && !input.keys.includes(k)) {
+      if (
+        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3'].includes(k) ||
+          (typeof k === 'string' && /^buy[0-8]$/.test(k))) &&
+        !input.keys.includes(k)
+      ) {
         input.keys.push(k);
         input.casts[k] = point(m.casts?.[k]);
       }
@@ -6383,11 +7502,11 @@ function peerInputs(now) {
 }
 // 可见状态按固定字段排序，跳过 AI 决策、历史队列和循环引用。
 const fighterFields =
-  'x y vx vy p hp max charge energy angle kills deaths total dead stock level combo respawn action ultTime human'
+  'x y vx vy p hp max charge energy angle kills deaths total dead stock level combo respawn action ultTime human gold xp gear windup'
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave'.split(
+  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave camps clouds grenades'.split(
     ' ',
   );
 function encodeWorld(b, clock) {
@@ -6466,6 +7585,11 @@ function readWorld(m) {
     fighterFields.forEach((k, i) => (f[k] = values[i]));
     if (
       !validPower(f.p) ||
+      !Number.isFinite(f.gold) ||
+      !Number.isFinite(f.xp) ||
+      !Array.isArray(f.gear) ||
+      f.gear.length !== 9 ||
+      !f.gear.every((n) => Number.isInteger(n) && n >= 0 && n <= 2) ||
       !Number.isSafeInteger(f.kills) ||
       !Number.isSafeInteger(f.deaths) ||
       !Number.isFinite(f.total)
@@ -6677,6 +7801,95 @@ let selected = +pref('power', 0) || 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
   audio;
+const keyActions = {
+  w: '向上',
+  a: '向左',
+  s: '向下',
+  d: '向右',
+  j: '普攻',
+  shift: '冲刺',
+  ' ': '闪避',
+  q: '技能一',
+  e: '技能二',
+  r: '大招',
+  t: '觉醒',
+  f: '安放 / 拆除',
+  g: '丢下炸药包',
+  b: '装备商店',
+  1: '烟雾弹',
+  2: '闪光弹',
+  3: '燃烧弹',
+};
+const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3'];
+const defaultBindings = () => Object.fromEntries(keyOrder.map((k) => [k, k]));
+const keySymbols = {
+  ' ': '空格',
+  shift: 'Shift',
+  arrowup: '↑',
+  arrowdown: '↓',
+  arrowleft: '←',
+  arrowright: '→',
+};
+const allowedBinding = (k) =>
+  typeof k === 'string' && (/^[a-z0-9]$/.test(k) || Object.prototype.hasOwnProperty.call(keySymbols, k));
+let bindings = defaultBindings(),
+  recording = null;
+try {
+  const saved = JSON.parse(pref('bindings', 'null'));
+  const keys = keyOrder.map((k) => saved?.[k]);
+  if (keys.every(allowedBinding) && new Set(keys).size === keyOrder.length)
+    bindings = Object.fromEntries(keyOrder.map((k) => [k, saved[k]]));
+} catch {}
+const keyLabel = (k) => keySymbols[bindings[k]] || bindings[k].toUpperCase();
+const keyGroup = (keys) => Array.from(keys, keyLabel).join(' ');
+function bindingsMenu() {
+  state = 'bindings';
+  recording = null;
+  show(
+    '自定义键位',
+    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
+      '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
+      keyOrder
+        .map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>')
+        .join('') +
+      '</div><p role="status" id="keyNote"></p><div class="keyOptions">' +
+      button('resetKeys', '恢复默认', 'secondary') +
+      button('back', '完成') +
+      '</div>',
+  );
+  renderBindings();
+}
+function renderBindings(message = '更改自动保存在本机') {
+  modal.querySelectorAll('[data-bind]').forEach((b) => {
+    const k = keyOrder[b.dataset.bind];
+    b.setAttribute('aria-pressed', recording === k);
+    b.querySelector('kbd').textContent = recording === k ? '按键…' : keyLabel(k);
+  });
+  $('#keyNote').textContent = message;
+}
+function applyKeys() {
+  save('bindings', JSON.stringify(bindings));
+  recording = null;
+  choose(selected, difficulty);
+  renderBindings();
+}
+function recordKey(e) {
+  e.preventDefault();
+  if (e.repeat) return;
+  if (e.key === 'Escape') {
+    recording = null;
+    renderBindings();
+    return;
+  }
+  const next = physicalKey(e);
+  if (!allowedBinding(next) || e.altKey || e.ctrlKey || e.metaKey)
+    return renderBindings('请选择字母、数字、方向键、空格或 Shift');
+  const other = keyOrder.find((k) => bindings[k] === next);
+  if (other) bindings[other] = bindings[recording];
+  bindings[recording] = next;
+  applyKeys();
+}
+
 const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
@@ -6843,7 +8056,7 @@ function choose(p, l, refresh = false) {
           ' 体力，冷却 ' +
           cd +
           ' 秒"><kbd>' +
-          'QER'[i] +
+          keyLabel('qer'[i]) +
           '</kbd>' +
           name +
           '<small>' +
@@ -7082,23 +8295,30 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
-      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 F 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
+      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
+      keyLabel('f') +
+      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
       '<div class="help-grid">' +
       [
-        ['WASD', '移动'],
-        ['左键', '持续普攻'],
-        ['Q E R', '松开施放'],
-        ['F', '安放 / 拆除'],
-        ['Shift', '冲刺'],
-        ['空格', '闪避'],
-        ['T', '满能量觉醒'],
+        [keyGroup('wasd'), '移动'],
+        ['左键 / ' + keyLabel('j'), '持续普攻'],
+        [keyGroup('qer'), '松开施放'],
+        [keyLabel('f'), '安放 / 拆除'],
+        [keyLabel('g'), '丢下炸药包'],
+        [keyLabel('b'), '装备商店'],
+        [keyGroup('123'), '烟 / 闪 / 火'],
+        [keyLabel('shift'), '冲刺'],
+        [keyLabel(' '), '闪避'],
+        [keyLabel('t'), '满能量觉醒'],
         ['Esc', '取消 / 菜单'],
       ]
         .map(([a, b]) => '<span><kbd>' + a + '</kbd>' + b + '</span>')
         .join('') +
       '</div>' +
-      '<p>按住 Q、E、R 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
-      '<p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
+      '<p>按住 ' +
+      keyGroup('qer') +
+      ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
+      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。击败野区赤焰和蓝泉守卫获得 35 秒强化。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
@@ -7107,6 +8327,82 @@ function help() {
       button('back', '知道了'),
   );
 }
+function showShop(open) {
+  if (open && (!match?.teamGame || state !== 'battle')) return;
+  $('#store').hidden = !open;
+  $('#shopToggle').setAttribute('aria-expanded', String(open));
+  if (open) {
+    clearInput();
+    if (room) toggleChat(false);
+    refreshShop();
+  }
+}
+function setupShop() {
+  showShop(false);
+  $('#gearHud').hidden = !match.teamGame;
+  if (!match.teamGame) return;
+  const bomb = match.mode === 'bomb';
+  $('#belt').hidden = !bomb;
+  $('#currencyName').textContent = bomb ? '赏金' : '金币';
+  $('#goods').innerHTML = equipment
+    .map((o, i) => {
+      if (o.mode && o.mode !== match.mode) return '';
+      return (
+        '<button data-buy="' +
+        i +
+        '"><span>' +
+        icon(o.icon) +
+        '</span><span><b>' +
+        o.name +
+        (o.r ? ' · ' + keyLabel(String(i - 3)) : '') +
+        '</b><small>' +
+        o.desc +
+        '</small></span><em></em></button>'
+      );
+    })
+    .join('');
+  $('#storeInfo').textContent = bomb
+    ? '装备跨回合保留，投掷物每种最多 2 枚。'
+    : '击败小兵、野怪或对手赚取金币，阵亡不掉装备。';
+  refreshShop();
+}
+function refreshShop() {
+  if (!match.teamGame) return;
+  const m = match.me;
+  const put = (node, s) => {
+    if (node.textContent !== s) node.textContent = s;
+  };
+  put($('#wallet'), keyLabel('b') + ' 商店 · ' + m.gold);
+  $('#xpTrack').style.width = (m.level === 15 ? 100 : Math.floor(m.xp)) + '%';
+  if (match.mode === 'bomb') {
+    for (const k of utilityKeys) {
+      const i = utilityIndex(k),
+        btn = $('#belt [data-input="' + k + '"]');
+      put(btn, keyLabel(k) + ' ' + ['烟', '闪', '火'][i - 4] + '×' + m.gear[i]);
+      btn.disabled = !m.gear[i] || !!m.toss || m.dead;
+    }
+    $('#dropPack').hidden = match.bomb.owner !== m.id || m.dead;
+    put($('#dropPack'), keyLabel('g') + ' 丢包');
+  }
+  if ($('#store').hidden) return;
+  put($('#balance'), String(m.gold));
+  put(
+    $('#rankLine'),
+    'Lv.' + m.level + ' · ' + (m.level >= 15 ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
+  );
+  for (const btn of $('#goods').children) {
+    const i = Number(btn.dataset.buy),
+      o = equipment[i];
+    btn.disabled = !!match.pauseRound || !canBuy(match.mode, m, i);
+    const owned = m.gear[i] >= (o.r ? 2 : 1);
+    btn.classList.toggle('owned', owned);
+    put(btn.querySelector('em'), owned ? (o.r ? '已满' : '已装备') : String(o.price));
+  }
+}
+function countdownOrders(f, input) {
+  for (const key of input?.keys || []) if (/^buy[0-8]$/.test(key)) match.purchase(f, Number(key[3]));
+}
+
 function start(config = null) {
   if (config) {
     clearInterval(room.countdown);
@@ -7135,6 +8431,7 @@ function start(config = null) {
     opts,
   );
   if (config) match.me = match.fighters[room.slot];
+  setupShop();
   $('#interact').hidden = opts.mode !== 'bomb';
   renderer.draw(match, null, clock);
   beep('start');
@@ -7142,6 +8439,7 @@ function start(config = null) {
 function pause() {
   if (state !== 'battle') return;
   if (match.online) toggleChat(false);
+  showShop(false);
   state = 'paused';
   const p = POWERS[match.me.p];
   show(
@@ -7156,9 +8454,20 @@ function pause() {
       match.me.kills +
       '</p>' +
       p.skills
-        .map(([n, d, c], i) => '<p><kbd>' + 'QER'[i] + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>')
+        .map(
+          ([n, d, c], i) =>
+            '<p><kbd>' + keyLabel('qer'[i]) + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>',
+        )
         .join('') +
-      '<p>按住左键攻击。按住 Q、E、R 瞄准，松开施放。Shift 冲刺，空格闪避，T 觉醒。</p>' +
+      '<p>按住左键攻击。按住 ' +
+      keyGroup('qer') +
+      ' 瞄准，松开施放。' +
+      keyLabel('shift') +
+      ' 冲刺，' +
+      keyLabel(' ') +
+      ' 闪避，' +
+      keyLabel('t') +
+      ' 觉醒。</p>' +
       button('resume', '继续对战') +
       button('home', match.online ? (room?.host ? '解散房间' : '离开对局') : '返回大厅', 'secondary'),
   );
@@ -7286,6 +8595,15 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('button');
   if (!el) return;
   const { action, power, level, evolve } = el.dataset;
+  if (el.dataset.bind !== undefined) {
+    recording = keyOrder[el.dataset.bind];
+    renderBindings('按下新的按键，按 Esc 取消');
+    return;
+  }
+  if (el.dataset.buy !== undefined && state === 'battle') {
+    queue.push('buy' + el.dataset.buy);
+    return;
+  }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
@@ -7326,6 +8644,19 @@ document.addEventListener('click', async (e) => {
       break;
     case 'chat':
       toggleChat($('#chat').hidden);
+      break;
+    case 'bindings':
+      bindingsMenu();
+      break;
+    case 'resetKeys':
+      bindings = defaultBindings();
+      applyKeys();
+      break;
+    case 'shop':
+      showShop($('#store').hidden);
+      break;
+    case 'drop':
+      if (state === 'battle' && !clock) queue.push('g');
       break;
     case 'online':
       onlineMenu(el.dataset.invite);
@@ -7394,7 +8725,7 @@ document.addEventListener('click', async (e) => {
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (state === 'paused') resume();
-  else if (['help', 'end', 'room'].includes(state)) back();
+  else if (['help', 'end', 'room', 'bindings'].includes(state)) back();
 });
 function aimPoint() {
   if (fingerAim) {
@@ -7406,7 +8737,7 @@ function aimPoint() {
   return mouse ? renderer.position(mouse.x, mouse.y) : null;
 }
 function releaseSkill(key) {
-  if (previewKey !== key) return;
+  if (!key || previewKey !== key) return;
   if (state === 'battle' && !clock && !match.me.dead && !match.pauseRound) {
     const aim = aimPoint();
     if (aim) casts[key] = aim;
@@ -7415,8 +8746,19 @@ function releaseSkill(key) {
   previewKey = '';
   fingerAim = null;
 }
-const gameKey = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code[3].toLowerCase() : e.key.toLowerCase());
+const physicalKey = (e) =>
+  /^Key[A-Z]$/.test(e.code)
+    ? e.code[3].toLowerCase()
+    : /^Digit[0-9]$/.test(e.code)
+      ? e.code[5]
+      : e.key.toLowerCase();
+const gameKey = (e) => {
+  const k = physicalKey(e);
+  if (state !== 'battle' || !allowedBinding(k)) return k;
+  return keyOrder.find((a) => bindings[a] === k) || '';
+};
 window.addEventListener('keydown', (e) => {
+  if (state === 'bindings' && recording) return recordKey(e);
   const key = gameKey(e);
   if (e.target === $('#chatInput')) {
     if (key === 'escape' && !e.isComposing) {
@@ -7434,6 +8776,7 @@ window.addEventListener('keydown', (e) => {
   if (state === 'battle' && room?.active) {
     if (key === 'enter' && !e.repeat && !e.target.closest('#game button')) {
       e.preventDefault();
+      showShop(false);
       toggleChat(true);
       return;
     }
@@ -7451,19 +8794,28 @@ window.addEventListener('keydown', (e) => {
   if (state !== 'battle') return;
   if (key === 'escape') {
     e.preventDefault();
+    if (!$('#store').hidden) {
+      showShop(false);
+      return;
+    }
     if (previewKey) {
       previewKey = '';
       fingerAim = null;
     } else pause();
     return;
   }
-  if (!['w', 'a', 's', 'd', 'q', 'e', 'r', 't', 'f', 'shift', ' '].includes(key)) return;
+  if (!keyOrder.includes(key) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (key === 'b') {
+    e.preventDefault();
+    if (!e.repeat && match.teamGame) showShop($('#store').hidden);
+    return;
+  }
   e.preventDefault();
   held.add(key);
   if (!clock && !e.repeat) {
-    if (['q', 'e', 'r'].includes(key)) {
+    if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
       if (!match.me.dead && !match.pauseRound) previewKey = key;
-    } else if (['t', ' '].includes(key)) queue.push(key);
+    } else if (['t', ' ', 'g'].includes(key)) queue.push(key);
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -7518,7 +8870,7 @@ for (const el of document.querySelectorAll('[data-input]')) {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     if (key === 'f') held.add('f');
-    else if (['q', 'e', 'r'].includes(key)) {
+    else if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
       if (!clock && !match.me.dead && !match.pauseRound) {
         previewKey = key;
         fingerAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
@@ -7557,7 +8909,7 @@ function frame(now) {
     keys: queue,
     casts,
     interact: held.has('f'),
-    attack: shooting,
+    attack: shooting || held.has('j'),
     aim,
   };
   if (room && !room.host) {
@@ -7566,6 +8918,14 @@ function frame(now) {
     casts = {};
     smoothGuests(now);
   } else if (clock > 0) {
+    if (match.teamGame) {
+      countdownOrders(match.me, input);
+      if (room)
+        for (const [id, controls] of Object.entries(peerInputs(now)))
+          countdownOrders(match.fighters[id], controls);
+      queue = [];
+      casts = {};
+    }
     const prev = Math.ceil(clock);
     clock = Math.max(0, clock - dt);
     if (Math.ceil(clock) < prev) beep(clock ? 'pick' : 'start');
@@ -7587,7 +8947,8 @@ function frame(now) {
     $('#interact').hidden = !task;
     if (task) $('#interact').textContent = task.name + ' · 长按 ' + (task.duration - match.me.action).toFixed(1) + ' 秒';
   }
-  renderer.draw(match, aim, clock, previewKey ? 'qer'.indexOf(previewKey) : -1);
+  refreshShop();
+  renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }

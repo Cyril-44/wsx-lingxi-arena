@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#090c18" />
     <title>超能力大作战 · 灵犀宇宙</title>
-    <link rel="stylesheet" href="style.css?v=5b4dfe83bfa9" />
+    <link rel="stylesheet" href="style.css?v=6141a9dd49b8" />
   </head>
   <body>
     <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -190,7 +190,8 @@
         </div>
         <nav>
           <button data-action="mode" id="modeBtn">自由模式</button
-          ><button data-action="help" aria-label="操作说明">
+          ><button data-action="bindings" title="自定义键位" aria-label="自定义键位">键位</button>
+          <button data-action="help" aria-label="操作说明">
             <svg><use href="#help" /></svg>操作说明
           </button>
           <button data-action="sound" aria-label="音效">
@@ -270,8 +271,25 @@
           <button type="submit">发送</button>
         </form>
       </aside>
+      <div id="gearHud" hidden>
+        <button data-action="shop" id="shopToggle" aria-controls="store">
+          <span id="wallet"></span><i id="xpTrack"></i>
+        </button>
+        <div id="belt">
+          <button data-input="1" title="烟雾弹"></button>
+          <button data-input="2" title="闪光弹"></button>
+          <button data-input="3" title="燃烧弹"></button>
+          <button data-action="drop" id="dropPack"></button>
+        </div>
+      </div>
+      <aside id="store" aria-label="装备商店" hidden>
+        <div class="storeTitle"><b>装备商店</b><span><span id="currencyName"></span> <strong id="balance"></strong></span>
+          <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
+        </div>
+        <div id="rankLine"></div><div id="goods"></div><small id="storeInfo"></small>
+      </aside>
       <div id="touch">
-        <button id="interact" data-input="f" hidden>按住 F</button>
+        <button id="interact" data-input="f" hidden>长按互动</button>
         <div id="stick"><i></i></div>
         <div id="pad">
           <button data-input="q">Q</button><button data-input="e">E</button><button data-input="r">R</button
@@ -288,14 +306,15 @@
       })();
     </script>
     <script src="powers.js?v=e31bd236dceb"></script>
-    <script src="maps.js?v=87c18f687817"></script>
-    <script src="battle.js?v=a65052f22ba5"></script>
+    <script src="maps.js?v=eb89d6935660"></script>
+    <script src="tactics.js?v=faf0dbb89cfc"></script>
+    <script src="battle.js?v=28bd4e2424cb"></script>
     <script src="portraits.js?v=01662c2d93de"></script>
-    <script src="draw.js?v=44f0c46fa30f"></script>
+    <script src="draw.js?v=3f79c0c837cd"></script>
     <script src="peerjs.js?v=358409d331fe"></script>
-    <script src="online.js?v=7238b1e891c5"></script>
+    <script src="online.js?v=97ef5de54cd9"></script>
     <script src="presence.js?v=d8a7cd46c4b6"></script>
-    <script src="app.js?v=e257057501e4"></script>
+    <script src="app.js?v=4ac9ea5304f1"></script>
     <script>
       if (document.getElementById('bootStatus')) {
         document.querySelector('#bootStatus p').textContent =
