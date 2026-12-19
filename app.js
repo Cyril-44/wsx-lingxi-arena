@@ -248,7 +248,7 @@ function choose(p, l, refresh = false) {
     .forEach((b) => b.setAttribute('aria-pressed', +b.dataset.power === selected));
   document
     .querySelectorAll('[data-level]')
-    .forEach((b, i) => b.setAttribute('aria-pressed', i === difficulty));
+    .forEach(b => b.setAttribute('aria-pressed', +b.dataset.level === difficulty));
   {
     const splash = document.createElement('canvas');
     splash.width = splash.height = 900;
@@ -293,18 +293,19 @@ stored('getAll')
     if (state === 'lobby' && list.length) choose(selected, difficulty, true);
   })
   .catch(() => {});
-$('#levels').innerHTML = LEVELS.map(
-  (l, i) =>
+const levelOrder = [4, 0, 1, 2, 3];
+$('#levels').innerHTML = levelOrder.map(
+  (id, i) =>
     '<button data-level="' +
-    i +
+    id +
     '" title="' +
-    l.desc +
+    LEVELS[id].desc +
     '"><span class="signal">' +
-    [0, 1, 2, 3]
-      .map((j) => '<i style="height:' + (35 + 21 * j) + '%;opacity:' + (i >= j ? 1 : 0.18) + '"></i>')
+    levelOrder
+      .map((_, j) => '<i style="height:' + (24 + 19 * j) + '%;opacity:' + (i >= j ? 1 : 0.18) + '"></i>')
       .join('') +
     '</span>' +
-    l.name +
+    LEVELS[id].name +
     '</button>',
 ).join('');
 choose(selected, difficulty);

@@ -382,6 +382,19 @@ const LEVELS = [
     rate: 1,
     damage: 1,
   },
+  // 旧存档和房间沿用原难度编号，大厅按由易到难显示。
+  {
+    name: '入门',
+    desc: '对手出手慢，不预判走位，对你只造成 45% 伤害。',
+    strategy: 0,
+    think: 0.82,
+    error: 132,
+    lead: 0,
+    dodge: 0,
+    loot: 55,
+    rate: 0.44,
+    damage: 0.45,
+  },
 ];
 const UPGRADES = [
   { name: '强攻', text: '所有攻击造成的伤害提升 16%。' },

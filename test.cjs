@@ -118,8 +118,8 @@ test('回溯恢复位置和生命', () => {
   assert.ok(me.x < 1030);
   assert.equal(me.hp, 85);
 });
-test('四档难度各跑完一局，七名 AI 能移动且有唯一名次', () => {
-  for (let l = 0; l < 4; l++) {
+test('五档难度各跑完一局，七名 AI 能移动且有唯一名次', () => {
+  for (const l of LEVELS.keys()) {
     const b = new Battle(0, l);
     assert.equal(new Set(b.fighters.map((v) => v.p)).size, 8);
     const initial = b.fighters.slice(1).map((v) => ({ x: v.x, y: v.y }));
@@ -143,9 +143,9 @@ test('玩家胜利和失败都会结算', () => {
   assert.equal(b.rank, 2);
 });
 const { CAST } = require('./powers.js');
-test('角色模式固定九组搭配，四档难度各自覆盖八名选手', () => {
+test('角色模式固定九组搭配，五档难度各自覆盖八名选手', () => {
   for (const { p } of CAST) {
-    for (let level = 0; level < 4; level++) {
+    for (const level of LEVELS.keys()) {
       const match = new Battle(p, level, () => {}, CAST);
       assert.equal(match.me.p, p);
       assert.equal(new Set(match.fighters.map((f) => f.name)).size, 8);
@@ -495,9 +495,12 @@ test('借力每次只吸回最近一份补给', () => {
 });
 test('基础生命按玩法设置，复活与换边后不变，真人与 AI 共用', () => {
   for (const mode of ['solo', 'bomb', 'tower']) {
-    for (const p of [4, 5, 20]) {
+    for (const p of [4, 5, 20, 21]) {
       const b = new Battle(p, 1, () => {}, CAST, { mode });
-      const bot = new Battle(0, 1, () => {}, CAST, { mode, size: 5 }).fighters.find((f) => f.p === p);
+      const roster = CAST.filter(card => card.p === p || card.p === 0);
+      const bot = new Battle(0, 1, () => {}, roster, { mode, size: 5 }).fighters[1];
+      assert.equal(bot.p, p);
+      assert.equal(bot.human, false);
       assert.equal(b.me.max, POWERS[p].health[mode] ?? 180);
       assert.equal(bot.hp, b.me.max);
       if (mode === 'solo') continue;
@@ -510,7 +513,7 @@ test('基础生命按玩法设置，复活与换边后不变，真人与 AI 共�
   }
 });
 test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同', () => {
-  for (const level of [0, 1, 2, 3]) {
+  for (const level of LEVELS.keys()) {
     const b = new Battle(0, level, () => {}, CAST, { online: true, seats: [{ p: 0 }, { p: 4 }] });
     const [host, guest, bot] = b.fighters;
     b.hit(host, guest, 100);
@@ -1511,4 +1514,16 @@ test('八极拳近身攻击、闯步无无敌、扫腿打背后、贴山靠收�
   assert.equal(target.hp,60);
   b.cast(me,2,target,21);
   assert.ok(target.dead);
+});
+
+test('入门档不改变旧难度编号，三种模式都使用基础战术和更低的输出', () => {
+  assert.deepEqual(LEVELS.map(l=>l.name), ['新手','普通','困难','极限','入门']);
+  for (const mode of ['solo','bomb','tower']) {
+    const b = new Battle(0, 4, () => {}, CAST, {mode, size: 5});
+    assert.equal(b.level, 4);
+    assert.equal(b.strategy, 0);
+    assert.ok(b.ai.think > LEVELS[0].think && b.ai.rate < LEVELS[0].rate);
+    assert.equal(b.ai.damage, 0.45);
+    assert.equal(b.ai.lead, 0);
+  }
 });

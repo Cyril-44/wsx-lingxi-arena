@@ -414,9 +414,12 @@ kbd {
   margin-bottom: 0.8em;
 }
 #levels {
-  gap: 0.68em;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.42em;
 }
 #levels button {
+  padding-inline: 2px;
+  white-space: nowrap;
   height: 2.9em;
   font-weight: 700;
   border-radius: 6px;
@@ -2343,4 +2346,8 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
   .betaNotice .groupInvite strong { font-size:22px; }
   .betaNotice p { margin-block:10px; line-height:1.5; font-size:14px; }
   .betaActions { margin-bottom:14px; }
+}
+
+@media (max-width: 420px) {
+  #levels .signal { display: none; }
 }

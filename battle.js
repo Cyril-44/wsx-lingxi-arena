@@ -144,6 +144,7 @@ class Battle extends combat.tacticalRules({
     this.nextIncome = 0;
     this.level = level;
     this.ai = LEVELS[level];
+    this.strategy = this.ai.strategy ?? level;
     this.play = play;
     this.radius = fullRadius;
     this.rank = null;
@@ -649,7 +650,7 @@ class Battle extends combat.tacticalRules({
   }
   chooseFoe(f) {
     const candidates = this.targets(f);
-    if (this.level === 0) return closest(f, candidates);
+    if (this.strategy === 0) return closest(f, candidates);
     let best,
       score = Infinity;
     for (const v of candidates) {
@@ -660,7 +661,7 @@ class Battle extends combat.tacticalRules({
       const value =
         d - (focus ? 75 : 0) - (v.hp < 45 && d < 490 ? 120 : 0) +
         (d < 620 && !this.clearLine(f, v) ? 290 : 0) -
-        (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.level) : 0);
+        (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.strategy) : 0);
       if (value < score) {
         score = value;
         best = v;
@@ -710,12 +711,12 @@ class Battle extends combat.tacticalRules({
       const last = plan.seen?.until > this.time ? plan.seen : null;
       const site = last ? closest(last, this.sites) : this.sites[role % 2];
       if (last && distance(last, site) > 475 && role === 0) return last;
-      if (!last && role === 2 && group.length > 2 && this.level > 0) return { x: HALF + 355, y: HALF };
+      if (!last && role === 2 && group.length > 2 && this.strategy > 0) return { x: HALF + 355, y: HALF };
       const ambush = closest(site, this.brush.filter((g) => g.x < site.x && this.clearLine(g, site, 8)), 330);
       if (ambush && role < 2 && !last) return ambush;
       return offset(site, Math.PI + flank * (0.55 + role * 0.22), 170);
     }
-    if (!carrier.human && this.time >= plan.next && this.timer > 33 && this.level > 0) {
+    if (!carrier.human && this.time >= plan.next && this.timer > 33 && this.strategy > 0) {
       plan.next = this.time + 6;
       const site = this.sites[plan.site];
       const threats = this.enemies(f).filter(
@@ -751,13 +752,13 @@ class Battle extends combat.tacticalRules({
       return offset(ahead, flank * 1.45 + role * 0.36, 115 + role * 21);
     }
     if (role === 1 && plan.style === 2 && this.time - this.roundStart < 9) return this.sites[1 - plan.site];
-    if (role === 2 && this.level > 0 && f.x < 1450 && !carrier.action) return { x: 1630, y: HALF };
+    if (role === 2 && this.strategy > 0 && f.x < 1450 && !carrier.action) return { x: 1630, y: HALF };
     return { x: Math.min(site.x + 110, carrier.x + 174), y: carrier.y + flank * 124 };
   }
   towerGoal(f, foe) {
     const sign = f.team ? -1 : 1;
     const home = this.core(f.team);
-    if (f.hp < f.max * (this.level >= 2 ? 0.25 : 0.17) && distance(f, home) < 1100) f.retreat = true;
+    if (f.hp < f.max * (this.strategy >= 2 ? 0.25 : 0.17) && distance(f, home) < 1100) f.retreat = true;
     if (f.hp > 0.82 * f.max) f.retreat = false;
     if (f.hp < f.max * 0.5) {
       const pack = this.nearbyPack(f, 460);
@@ -766,7 +767,7 @@ class Battle extends combat.tacticalRules({
     if (f.retreat) return home;
     // 敌方突入核心时立刻放弃刷野，直到威胁解除。
     if (
-      this.level &&
+      this.strategy &&
       !this.locked(home) &&
       this.enemies(f).some((v) => distance(v, home) < 490 && this.visible(v, f))
     ) {
@@ -785,11 +786,11 @@ class Battle extends combat.tacticalRules({
            this.minions.some((v) => v.team !== f.team && distance(v, u) < 240 && u.hp < u.max * .65)) &&
           distance(f, u) < 1150,
       );
-      if (this.level > 0 && urgent && (urgent.core || this.level === 3 || f.id < 4)) {
+      if (this.strategy > 0 && urgent && (urgent.core || this.strategy === 3 || f.id < 4)) {
         f.farm = null;
         if (urgent.core) return home;
         f.botLane = urgent.lane;
-      } else if (this.level >= 2 && f.id < 4) {
+      } else if (this.strategy >= 2 && f.id < 4) {
         const open = lanes.find((l) => this.front(1 - f.team, l)?.core);
         if (open != null) f.botLane = open;
       }
@@ -837,7 +838,7 @@ class Battle extends combat.tacticalRules({
     } else if (unit && (!foe || distance(f, foe) > 330)) this.botAttack(f, unit);
     if (foe && distance(foe, target) > 390 && melee && distance(f, foe) < 275)
       return offset(foe, angle(foe, f), 72);
-    if (!covered && !rush && distance(f, target) < 355 && this.level > 0)
+    if (!covered && !rush && distance(f, target) < 355 && this.strategy > 0)
       return offset(target, angle(target, f), 425);
     if (target.core && (rush || covered)) return offset(target, angle(target, f), melee ? 95 : 205);
     const next = f.x + clamp(x - f.x, -215, 215);
@@ -864,7 +865,7 @@ class Battle extends combat.tacticalRules({
     const task = this.bombAction(f);
     const carrier = bomb && this.fighters[this.bomb.owner];
     if (carrier && f.team === carrier.team && f !== carrier && f.gear[4] && !f.toss &&
-        this.time > (this.plan.smoked || 0) && this.level > 0) {
+        this.time > (this.plan.smoked || 0) && this.strategy > 0) {
       const site = closest(carrier, this.sites);
       if (distance(site, carrier) < 455 && distance(f, site) < 510 &&
           this.throwItem(f, 4, offset(site, 0, 76))) this.plan.smoked = this.time + 5;
@@ -872,7 +873,7 @@ class Battle extends combat.tacticalRules({
     f.interact =
       !!task &&
       (this.bomb.site < 0 || !this.fighters.some((v) => v !== f && v.team === f.team && v.action > 0));
-    if (bomb && this.level >= 1 && this.time >= f.nextUtility && !f.windup) {
+    if (bomb && this.strategy >= 1 && this.time >= f.nextUtility && !f.windup) {
       const cover = task || this.fighters.find((a) => a.team === f.team && a.action && distance(f, a) < 485);
       const item = cover || f.hp < f.max * 0.4 ? 4 : foe && (foe.action || foe.windup) ? 5 : 6;
       const chosen = f.gear[item] ? item : foe && [5, 6].find((i) => f.gear[i]);
@@ -888,7 +889,7 @@ class Battle extends combat.tacticalRules({
     if (!goal) return;
     const emergency = bomb && (this.timer < 11 || this.bomb.owner === f.id || this.bomb.site >= 0 ||
       (this.bomb.owner == null && f.team === this.attacking));
-    if (!emergency && this.level > 0) {
+    if (!emergency && this.strategy > 0) {
       const fire = this.fields.find((z) => z.f.team !== f.team && distance(z, f) < z.r + 15);
       if (fire) goal = offset(fire, angle(fire, f), fire.r + 75);
       else if (foe && distance(f, foe) < 330 && f.hp < f.max * 0.38) {
@@ -907,7 +908,7 @@ class Battle extends combat.tacticalRules({
       }
     }
     // 闪光和燃烧弹有飞行时间。高难度队员按落点躲避，读条时优先保住进度。
-    if (this.level >= 2 && !f.windup) {
+    if (this.strategy >= 2 && !f.windup) {
       const threat = this.grenades.find(
         (g) =>
           g.i !== 4 &&
@@ -919,7 +920,7 @@ class Battle extends combat.tacticalRules({
         const dir = angle(threat, f);
         goal = offset(threat, dir, combat.equipment[threat.i].r + 60);
         if (
-          this.level === 3 &&
+          this.strategy === 3 &&
           threat.life < 0.32 &&
           f.energy > 32 &&
           this.clearLine(f, offset(f, dir, 120), 16)
@@ -1944,13 +1945,13 @@ class Battle extends combat.tacticalRules({
       }
     }
     if (
-      (this.time < f.nextSkill && !(this.level === 3 && (v.windup || v.action))) ||
+      (this.time < f.nextSkill && !(this.strategy === 3 && (v.windup || v.action))) ||
       f.energy < 18 ||
       d > 480
     )
       return;
     if (f.interact || f.windup) return;
-    const punish = this.level >= 2 && (v.windup || v.action);
+    const punish = this.strategy >= 2 && (v.windup || v.action);
     const order = punish ? ([0, 5, 16].includes(f.p) ? [1, 0, 2] : [0, 1, 2]) : [2, 0, 1];
     if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
     else if (!punish && Math.random() > 0.55) order.reverse();
