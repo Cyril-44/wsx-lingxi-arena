@@ -1,6 +1,7 @@
 // node --test test.cjs
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { arenas, layout, WORLD, HALF, spawns, laneY } = require('./maps.js');
 const { Battle, distance } = require('./battle.js');
 const { POWERS, LEVELS } = require('./powers.js');
 Object.assign(global, { POWERS, LEVELS, UPGRADES: require('./powers.js').UPGRADES });
@@ -252,7 +253,10 @@ test('爆破能中断安放、拾取装置、拆除、换边及按胜场结算',
   Object.assign(p, b.sites[0]);
   advance(b, 1);
   assert.equal(b.bomb.owner, p.id);
-  for (let i = 0; i < 125; i++) b.step(1 / 60, {}, { 2: { interact: true } });
+  for (let i = 0; i < 179; i++) b.step(1 / 60, {}, { 2: { interact: true } });
+  assert.equal(b.bomb.site, -1);
+  b.step(1 / 60, {}, { 2: { interact: true } });
+  assert.equal(b.timer, 30);
   assert.equal(b.bomb.site, 0);
   assert.equal(b.rank, null);
   Object.assign(d, b.sites[0]);
@@ -263,15 +267,22 @@ test('爆破能中断安放、拾取装置、拆除、换边及按胜场结算',
   assert.equal(b.bomb.owner, 1);
   assert.ok(!b.me.dead);
   Object.assign(b.fighters[1], b.sites[1]);
-  for (let i = 0; i < 125; i++) b.step(1 / 60, {}, { 1: { interact: true } });
+  for (let i = 0; i < 180; i++) b.step(1 / 60, {}, { 1: { interact: true } });
   for (const f of b.fighters.filter((f) => f.team === 1)) b.hit(f, b.me, 10000);
   advance(b, 1);
   assert.equal(b.rank, null);
   b.timer = 0.01;
   advance(b, 1);
   assert.deepEqual(b.score, [0, 2]);
-  assert.equal(b.rank, 2);
+  assert.equal(b.rank, null);
   assert.equal(b.reason, '引爆成功');
+  for (let n = 3; n <= 8; n++) {
+    advance(b, 200);
+    assert.equal(b.round, n);
+    b.endRound(1, '守方全灭');
+    assert.equal(b.rank, n === 8 ? 2 : null);
+  }
+  assert.deepEqual(b.score, [0, 8]);
 });
 test('爆破超时守方得分，消灭守方攻方得分', () => {
   const b = teamBattle('bomb', 5);
@@ -281,17 +292,18 @@ test('爆破超时守方得分，消灭守方攻方得分', () => {
   advance(b, 200);
   for (const f of b.fighters.filter((f) => f.team === 0)) b.hit(f, b.fighters[1], 10000);
   advance(b, 2);
-  assert.equal(b.winner, 1);
+  assert.equal(b.winner, null);
+  assert.deepEqual(b.score, [0, 2]);
   assert.equal(b.reason, '守方全灭');
 });
 test('兵线交战、防御塔优先攻击小兵、英雄复活、逐塔解锁核心', () => {
   const b = teamBattle('tower', 5);
-  const [outer, inner, core] = b.towers.slice(3);
+  const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
   b.damageUnit(core, 100000, { team: 0, minion: true });
   assert.equal(core.hp, core.max);
   advance(b, 2);
-  assert.equal(b.minions.length, 6);
-  const minion = b.minions[0];
+  assert.equal(b.minions.length, 12);
+  const minion = b.minions.find((u) => u.team === 0 && u.lane === 1);
   minion.x = outer.x - 110;
   b.me.x = outer.x - 110;
   b.tickTower(0.02);
@@ -337,15 +349,17 @@ test('房间内人人自选，抢选失败保留原选择，改选和离开释�
   const source = require('node:fs').readFileSync(require.resolve('./online.js'), 'utf8');
   const { canLaunch, claimPower, validConfig } = require('node:vm').runInNewContext(
     source + '\n;({canLaunch, claimPower, validConfig})',
-    { POWERS, LEVELS, timers: [] },
+    { POWERS, LEVELS, arenas, timers: [] },
   );
   const c = {
     mode: 'bomb',
     size: 3,
+    map: 4,
     level: 1,
     seats: [{ p: null }, { p: null }, { p: null }, null, null, null],
   };
   assert.ok(validConfig(c));
+  for (const map of [-1, 1.5, '0', undefined, arenas.length]) assert.ok(!validConfig({ ...c, map }));
   assert.equal(canLaunch(c), false);
   assert.equal(claimPower(c, 0, 6), true);
   assert.equal(claimPower(c, 1, 6), false);
@@ -406,7 +420,7 @@ test('推塔仍按正常时间复活，决战的持续掉血不能直接摧毁�
   b.step(1 / 60);
   assert.ok(b.me.respawn > 5.9 && !b.fastForward);
   b.time = 240;
-  const [outer, inner, core] = b.towers.slice(3);
+  const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
   outer.hp = inner.hp = 0;
   core.hp = 1.1;
   b.tickTower(0.1);
@@ -466,7 +480,7 @@ test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同'
 
 function networkContext(extra = {}) {
   const vm = require('node:vm');
-  const context = vm.createContext({ POWERS, LEVELS, timers: [], ...extra });
+  const context = vm.createContext({ POWERS, LEVELS, arenas, timers: [], ...extra });
   vm.runInContext(require('node:fs').readFileSync(require.resolve('./online.js'), 'utf8'), context);
   return context;
 }
@@ -561,7 +575,7 @@ test('人数统计连接只计算已连接的页面，关闭后不再广播', ()
   const stop = net.joinPresence((n) => counted.push(n));
   peer.emit('open');
   const c = Object.assign(new EventEmitter(), {
-    peer: 'lxarena-v4-online-test', serialization: 'raw', open: true, send(n) { assert.equal(n, '2'); },
+    peer: 'lxarena-v5-online-test', serialization: 'raw', open: true, send(n) { assert.equal(n, '2'); },
   });
   peer.emit('connection', c);
   assert.deepEqual(counted, [null, 1]);
@@ -606,4 +620,82 @@ test('中继保留默认连接并增加 TCP 选项，不改写 PeerJS 自带配�
   assert.deepEqual(Array.from(iceServers[0].urls), ['turn:example.org:3478', 'turn:example.org:3478?transport=tcp']);
   assert.equal(iceServers[0].username, turn.username);
   assert.equal(turn.urls.length, 1);
+});
+
+test('五张大图的出生点和目标无障碍，不同地图独立生成掩体和补给', () => {
+  assert.ok(WORLD >= 3024 && arenas.length >= 5);
+  for (const mode of ['solo', 'tower', 'bomb']) {
+    const shapes = new Set();
+    for (const map of arenas.keys()) {
+      const b = new Battle(0, 1, () => {}, CAST, { mode, map, size: 5 });
+      const spec = layout(map, mode);
+      assert.deepEqual(b.blocks, spec.blocks);
+      assert.ok(b.items.length && b.items.length === spec.supplies.length);
+      shapes.add(JSON.stringify(b.blocks));
+      const points = [...b.fighters, ...b.items, ...(b.sites || []), ...(b.towers || [])];
+      for (const p of points) {
+        const gap = p.label ? 108 : p.r || 17;
+        assert.ok(!b.blocks.some((u) =>
+          Math.abs(p.x - u.x) < u.w / 2 + gap && Math.abs(p.y - u.y) < u.h / 2 + gap), mode + map);
+      }
+      if (mode === 'solo') {
+        assert.deepEqual(b.fighters.map(({ x, y }) => ({ x, y })), spawns);
+        assert.ok(spawns.every((p) => distance(p, { x: HALF, y: HALF }) < b.radius));
+      }
+    }
+    assert.equal(shapes.size, arenas.length);
+  }
+});
+
+test('爆破 7 比 7 进入第 15 局，换边恢复据点和掩体，胜者拿到第八分即结束', () => {
+  const b = new Battle(0, 1, () => {}, CAST, { mode: 'bomb', map: 2 });
+  const initial = layout(2, 'bomb');
+  for (let n = 1; n <= 15; n++) {
+    assert.equal(b.round, n);
+    assert.equal(b.attacking, (n - 1) % 2);
+    assert.equal(b.timer, 85);
+    assert.deepEqual(b.sites, initial.sites);
+    assert.deepEqual(b.blocks, initial.blocks);
+    b.blocks[0].hp = 0;
+    b.timer = 0.001;
+    b.step(1 / 60);
+    if (n < 15) {
+      assert.equal(b.winner, null);
+      b.step(3.3);
+    }
+  }
+  assert.deepEqual(b.score, [7, 8]);
+  assert.equal(b.winner, 1);
+  assert.equal(b.rank, 2);
+  advance(b, 250);
+  assert.equal(b.round, 15);
+});
+
+test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核心', () => {
+  for (const map of arenas.keys()) {
+    const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', map });
+    assert.equal(b.towers.length, 14);
+    assert.ok(b.locked(b.core(1)));
+    for (const lane of [0, 1, 2]) {
+      const u = b.front(1, lane);
+      assert.equal(u.y, laneY(map, lane));
+      assert.ok(!b.locked(u));
+    }
+    b.tickTower(0.01);
+    for (const lane of [0, 1, 2]) for (const team of [0, 1])
+      assert.equal(b.minions.filter((m) => m.lane === lane && m.team === team).length, 2);
+    for (let i = 0; i < 2; i++) b.damageUnit(b.front(1, 0), 10000, { team: 0, minion: true });
+    assert.ok(!b.locked(b.core(1)));
+    assert.ok(!b.front(1, 1).core && !b.front(1, 2).core);
+    b.minions = b.minions.filter((m) => m.lane === 0 && m.team === 0);
+    b.wave = 100;
+    b.fighters = [];
+    b.core(1).reload = 100;
+    for (let i = 0; i < 400; i++) {
+      b.tickTower(0.1);
+      for (const m of b.minions) assert.ok(!b.blocks.some((u) =>
+        Math.abs(m.x - u.x) < u.w / 2 + 15 && Math.abs(m.y - u.y) < u.h / 2 + 15));
+    }
+    assert.ok(b.core(1).hp < b.core(1).max);
+  }
 });

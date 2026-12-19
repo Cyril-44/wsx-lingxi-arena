@@ -11,6 +11,7 @@ const types = {
   'presence.js': 'text/javascript',
   'online.js': 'text/javascript',
   'app.js': 'text/javascript',
+  'maps.js': 'text/javascript',
   'battle.js': 'text/javascript',
   'portraits.js': 'text/javascript',
   'draw.js': 'text/javascript',

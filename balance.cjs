@@ -1,5 +1,5 @@
 // 固定种子自动对战。用同一套 AI 比较技能，不引入真人操作水平的差异。
-const { Battle } = require('./battle.js');
+const { Battle, CENTER } = require('./battle.js');
 Object.assign(global, require('./powers.js'));
 const mode = process.argv[2] || 'solo';
 const duel = mode === 'duel';
@@ -31,6 +31,7 @@ function trial(i, role, other) {
   // 乱斗用联机结算规则，确保第一席出局后模拟继续。团队战使用单机的补位规则。
   const b = new Battle(p, level, () => {}, cast, {
     online: !team,
+    map: i % require('./maps.js').arenas.length,
     mode: team ? mode : 'solo',
     size: i % 2 ? 3 : 5,
     seats: duel ? [null, { p: other }] : [],
@@ -40,12 +41,12 @@ function trial(i, role, other) {
     b.blocks = [];
     b.items = [];
     for (const f of b.fighters) {
-      f.x = 1080 + (f.id ? 1 : -1) * (65 + (i % 3) * 80);
-      f.y = 1080;
+      f.x = CENTER.x + (f.id ? 1 : -1) * (65 + (i % 3) * 80);
+      f.y = CENTER.y;
     }
   }
   for (const f of b.fighters) f.human = false;
-  const seconds = duel ? 30 : 420;
+  const seconds = duel ? 30 : mode === 'bomb' ? 1800 : 420;
   for (let tick = 0; tick < seconds * 30 && !b.rank; tick++) b.step(1 / 30);
   if (!b.rank) draws++;
   for (const f of b.fighters) {

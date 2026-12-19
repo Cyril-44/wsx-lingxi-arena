@@ -57,13 +57,10 @@ function glow(c, x, y, r, color) {
   g.addColorStop(1, color.slice(0, 7) + '00');
   rect(c, x - r, y - r, r * 2, r * 2, g);
 }
-function city() {
-  const tile = document.createElement('canvas');
-  tile.width = tile.height = WORLD;
-  const c = tile.getContext('2d');
+function city(c) {
   rect(c, 0, 0, WORLD, WORLD, '#282e4a');
-  for (let i = 0; i <= 5; i++)
-    for (let j = 0; j < 5; j++) {
+  for (let i = 0; i <= 7; i++)
+    for (let j = 0; j < 7; j++) {
       c.save();
       c.translate(i * 432, j * 432);
       // 车道、斑马线、路面排水槽
@@ -78,15 +75,15 @@ function city() {
       }
       c.restore();
     }
-  for (let i = 0; i < 5; i++)
-    for (let j = 0; j < 5; j++) {
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 7; j++) {
       c.save();
       c.translate(i * 432 + 216, j * 432 + 216);
       panel(c, -148, -143, 296, 297, '#141a32', '#191d35');
       panel(c, -148, -148, 296, 295, '#515977', '#8f9ab4');
       for (let x = -4; x < 4; x++)
         for (let y = -4; y < 4; y++) rect(c, x * 36, y * 36, 35, 35, (x + y) % 2 ? '#424a6a' : '#404866');
-      if (i === 2 && j === 2) {
+      if (i === 3 && j === 3) {
         for (let r of [138, 128, 86, 70]) circle(c, 0, 0, r, null, '#858bb1', 3);
         for (let a = 0; a < 12; a++) {
           c.rotate(TAU / 12);
@@ -113,21 +110,191 @@ function city() {
       }
       c.restore();
     }
-  for (let i = 0; i < 20000; i++)
-    rect(
-      c,
-      Math.random() * WORLD,
-      Math.random() * WORLD,
-      Math.random() * 5,
-      1,
-      Math.random() < 0.5 ? '#ffffff0b' : '#070b2025',
-    );
-  c.strokeStyle = '#9ba2bb';
+}
+function routePoints(id, lane) {
+  const y = laneY(id, lane);
+  return [145, HALF, gate, y, WORLD - gate, y, WORLD - 145, HALF];
+}
+const spectrum = ['#ff80a7', '#ffc872', '#fdf19d', '#62e5c1', '#76bcff', '#c19eff'];
+function emblem(c, id, x, y, r) {
+  c.save();
+  c.translate(x, y);
+  c.scale(r / 100, r / 100);
+  const color = arenas[id].color;
+  circle(c, 0, 0, 98, '#0b14277a', color + '80', 3);
+  circle(c, 0, 0, 86, null, color + '66', 2);
+  const n = [0, 8, 6, 3, 12][id];
+  for (let i = 0; i < n; i++) {
+    if (id === 1) {
+      const d = i % 2 ? 56 : 86;
+      path(c, [0, -d, -15, -13, 0, 0], '#ffc875aa');
+      path(c, [0, -d, 15, -13, 0, 0], '#ffedc452');
+      circle(c, 0, -96, 4, '#f9d487');
+    } else if (id === 2) {
+      path(c, [0, -82, 38, -47, 18, -16, -29, -28], '#e38f7f88', '#ffc98baa', 2);
+      path(c, [0, -82, -29, -28, 8, -44], '#ffdf9566');
+    } else if (id === 3) {
+      c.beginPath();
+      c.arc(0, 0, 52, -2.05, -1.09);
+      c.strokeStyle = '#cee85b99';
+      c.lineWidth = 54;
+      c.stroke();
+    } else {
+      const tint = spectrum[i % 6];
+      path(c, [0, 0, 0, -80], null, tint + '88', 3);
+      circle(c, 0, -78, 10, tint + 'cf', '#ffe6cc88', 2);
+    }
+    c.rotate(TAU / n);
+  }
+  circle(c, 0, 0, 14, color + 'be', '#121329', 4);
+  c.restore();
+}
+function terrain(c, id) {
+  const a = arenas[id];
+  rect(c, 0, 0, WORLD, WORLD, a.floor);
+  if (id === 1) {
+    // 甲板、铆钉和舷侧的浪花。
+    for (let y = 0; y < WORLD; y += 36) {
+      rect(c, 0, y, WORLD, 34, y % 72 ? '#34505a' : '#304852');
+      rect(c, 0, y, WORLD, 2, '#99b7ab38');
+      for (let x = (y * 7) % 468; x < WORLD; x += 468) {
+        rect(c, x, y, 2, 36, '#142639');
+        for (const dx of [-7, 8]) circle(c, x + dx, y + 17, 3, '#173246', '#cbb78d66');
+        rect(c, x + 28, y + 9, 200, 2, '#151c323d');
+      }
+    }
+    for (const y of [0, WORLD - 116]) {
+      rect(c, 0, y, WORLD, 116, '#124253');
+      for (let x = 0; x < WORLD; x += 80) {
+        for (let j = 0; j < 3; j++) {
+          const px = x + j * 13, py = y + 25 + j * 29;
+          path(c, [px, py, px + 16, py - 7, px + 34, py, px + 53, py - 7], null, '#43d6dc58', 4);
+        }
+        circle(c, x, y ? y : 116, 9, '#ffd07b', INK, 3);
+      }
+      rect(c, 0, y || 116, WORLD, 4, '#e1b87b');
+    }
+  } else if (id === 2) {
+    for (let i = 0; i < 66; i++) {
+      const line = [];
+      for (let x = -10; x < WORLD + 60; x += 42)
+        line.push(x, i * 48 + Math.sin(i * 0.44 + x / 161) * 34 + Math.cos(x / 84) * 13);
+      path(c, line, null, i % 5 ? '#ffc07816' : '#391e3038', i % 5 ? 4 : 26);
+    }
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 1039) % WORLD, y = (i * i * 67) % WORLD;
+      path(c, [x, y, x + 9, y - 8, x + 19, y - 3, x + 11, y + 3], '#e59f6966', '#331e3077', 2);
+      rect(c, x + 22, y, 6, 4, '#efb47856');
+    }
+  } else if (id === 3) {
+    for (let x = 0; x < WORLD; x += 126) for (let y = 0; y < WORLD; y += 126) {
+      panel(c, x + 2, y + 2, 122, 122, '#2c3a40', '#455257');
+      rect(c, x + 9, y + 9, 5, 5, '#8eada0');
+      rect(c, x + 109, y + 109, 5, 5, '#8eada0');
+      if ((x + y) % 504 === 0)
+        for (let i = 0; i < 6; i++) rect(c, x + 32, y + 34 + i * 10, 62, 6, '#192832');
+    }
+    for (const x of [490, HALF, WORLD - 490]) {
+      for (let y = 0; y < WORLD; y += 56)
+        path(c, [x - 18, y, x + 18, y + 18, x + 18, y + 45, x - 18, y + 27], '#c0de6633');
+      for (const y of [620, HALF, WORLD - 620]) glow(c, x, y, 380, '#a7e94744');
+    }
+  } else {
+    c.save();
+    c.translate(HALF, HALF);
+    for (let i = 0; i < 24; i++) {
+      c.rotate(TAU / 24);
+      path(c, [0, 0, -290, -2200, 290, -2200], spectrum[i % 6] + '18');
+      rect(c, -2, 0, 4, 2200, '#ffd7f725');
+      for (let r = 270; r < 2160; r += 72) circle(c, 0, r, 5, spectrum[i % 6] + '99');
+    }
+    for (const r of [360, 740, 1130, 1460, 1800]) {
+      circle(c, 0, 0, r, null, '#170f3055', 114);
+      for (const d of [-1, 1]) circle(c, 0, 0, r + d * 57, null, '#d19dfb55', 5);
+    }
+    c.restore();
+  }
+  emblem(c, id, HALF, HALF, 208);
+  for (let i = 0; i < 8; i++) {
+    const p = offset(CENTER, i * Math.PI / 4, i % 2 ? 1360 : 1110);
+    emblem(c, id, p.x, p.y, 102);
+  }
+}
+function paintFloor(c, id, mode) {
+  if (id) terrain(c, id);
+  else city(c);
+  if (mode === 'tower') {
+    c.lineJoin = 'round';
+    for (const lane of lanes) {
+      const road = routePoints(id, lane);
+      const y = laneY(id, lane);
+      path(c, road, null, '#c0dffc55', 202);
+      path(c, road, null, '#161d37c9', 192);
+      for (let x = gate; x <= WORLD - gate; x += 142) {
+        const d = x < HALF ? 1 : -1;
+        path(c, [x, y - 14, x + d * 14, y, x, y + 14], null, TEAM_COLORS[d === 1 ? 0 : 1] + '88', 5);
+      }
+      for (const x of [500, WORLD - 500, HALF])
+        label(c, ['上路', '中路', '下路'][lane], x, laneHeight(id, lane, x) - 52, 27, '#dbeafd9c');
+    }
+  }
+  c.strokeStyle = arenas[id].color;
   c.lineWidth = 11;
   c.strokeRect(0, 0, WORLD, WORLD);
-  return tile;
 }
-function block(c, b) {
+function mapPreview(tile, id, mode) {
+  const c = tile.getContext('2d');
+  const unit = tile.width / WORLD;
+  const { blocks, sites } = layout(id, mode);
+  c.scale(unit, unit);
+  paintFloor(c, id, mode);
+  for (const b of blocks)
+    rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
+  if (mode === 'bomb') {
+    for (const p of sites) label(c, p.label, p.x, p.y, 440, '#ffe17c', 'center', 98);
+  } else if (mode === 'tower') {
+    for (const lane of lanes) path(c, routePoints(id, lane), null, WHITE, 38);
+    for (const team of [0, 1]) circle(c, team ? WORLD - 160 : 160, HALF, 138, TEAM_COLORS[team]);
+  } else {
+    for (const p of spawns) circle(c, p.x, p.y, 83, WHITE, INK, 34);
+  }
+}
+function themedBlock(c, b, id) {
+  const { w, h, style } = b;
+  const tint = id === 4 ? spectrum[style] : arenas[id].color;
+  panel(c, 0, -10, w, h - 3, arenas[id].floor, tint + 'bb');
+  rect(c, 0, h - 15, w, 15, '#151727');
+  if (id === 1) {
+    for (let i = 5; i < w - 14; i += 19) {
+      rect(c, i, -6, 17, h - 17, '#477579');
+      rect(c, i, -6, 3, h - 17, '#77b1a5');
+    }
+    for (const y of [4, h - 27]) rect(c, 1, y, w - 2, 6, '#d5b77b');
+    for (const x of [13, w - 22]) rect(c, x, -10, 9, h - 4, '#283347');
+  } else if (id === 2) {
+    path(c, [0, h - 19, 8, 4, w * .72, -12, w, 22, w - 8, h - 24], '#ac5941');
+    path(c, [8, 4, w * .72, -12, w * .6, h * .6, 0, h - 19], '#cd7952');
+    path(c, [8, 4, w * .72, -12, w - 15, 23, w * .44, h * .42], '#ecab72');
+    path(c, [w * .6, h * .6, w - 15, 23, w, h - 12], '#82443b');
+  } else if (id === 3) {
+    for (let y = 0; y < h - 39; y += 38) {
+      rect(c, 7, y, w - 14, 35, '#566460');
+      rect(c, 7, y, w - 14, 4, '#89938a');
+    }
+    for (let x = 10; x < w - 14; x += 22)
+      path(c, [x, h - 2, x + 9, h - 14, x + 19, h - 14, x + 10, h - 2], '#e0db78');
+  } else {
+    const dx = w / 10;
+    for (let i = 0; i < 10; i++) {
+      const x = i * dx;
+      path(c, [x, -6, x + dx, -6, w / 2, h / 2, x + dx, h - 17, x, h - 17, w / 2, h / 2],
+        i % 2 ? tint : '#f3e6cc');
+      circle(c, x + dx / 2, h - 8, 4, '#fff3b8');
+    }
+  }
+  if (id !== 2) emblem(c, id, w / 2, h / 2 - 9, Math.min(w, h) * .26);
+}
+function block(c, b, id) {
   const w = b.w,
     h = b.h;
   c.save();
@@ -151,6 +318,8 @@ function block(c, b) {
     rect(c, 0, -6, w, h, '#9aeafe');
     rect(c, 3, -2, w - 6, h - 9, '#4fbedf');
     path(c, [1, h - 7, w * 0.62, 0, w - 3, 0, w * 0.42, h - 7], '#ddfaff');
+  } else if (id && b.type === 'building') {
+    themedBlock(c, b, id);
   } else if (b.type === 'building') {
     const tint = ['#74f6fa', '#e795fa', '#a8b2ff', '#ffd567', '#8cffe6'][b.style];
     rect(c, 0, 0, w, h, '#272f50');
@@ -177,7 +346,7 @@ function block(c, b) {
     }
     rect(c, w - 28, -7, 12, h - 29, '#333951');
     rect(c, w - 25, -7, 4, h - 30, tint + '88');
-    if (h > 100) {
+    if (h > 138) {
       rect(c, 18, 68, 74, 52, '#262e4a');
       rect(c, 18, 64, 74, 49, '#40496c');
       for (let i = 0; i < 5; i++) rect(c, 22, 68 + i * 9, 66, 4, '#8894b9');
@@ -448,15 +617,6 @@ function drawObjectives(c, b) {
       label(c, timeText(Math.ceil(b.timer)), v.x, y + 33, 17, WHITE, 'center', 4);
     } else if (q.owner == null) label(c, '拾取装置', v.x, y + 25, 14, '#ffdb75', 'center', 3);
   } else {
-    rect(c, 0, HALF - 147, WORLD, 294, '#778bbc19');
-    for (const side of [-1, 1]) {
-      const y = HALF + 147 * side;
-      rect(c, 0, y, WORLD, 3, '#bde0fe44');
-      for (let x = 100; x < WORLD; x += 130) {
-        const d = x < HALF ? 1 : -1;
-        path(c, [x, y - 10, x + d * 12, y, x, y + 10], null, TEAM_COLORS[d === 1 ? 0 : 1] + '88', 4);
-      }
-    }
     for (const u of b.towers) {
       const tint = TEAM_COLORS[u.team],
         { x, y, r } = u;
@@ -464,7 +624,7 @@ function drawObjectives(c, b) {
         circle(c, x, y, r, '#12152780', '#636985', 3);
         continue;
       }
-      const locked = b.front(u.team) !== u;
+      const locked = b.locked(u);
       if (u.team !== b.me.team && distance(u, b.me) < 705) {
         c.setLineDash([13, 7]);
         circle(c, x, y, 362, tint + '0a', tint + 'aa', 2);
@@ -558,7 +718,7 @@ function teamHud(c, b, mid, compact) {
   const status = bomb
     ? b.bomb.site >= 0
       ? b.bomb.label + ' 点已安放'
-      : '第 ' + b.round + ' 回合'
+      : b.round + '/15 局 · 抢 8'
     : '剩余建筑';
   label(c, role + ' · ' + status + ' · ' + live(0) + 'v' + live(1), mid, 64, compact ? 11 : 13, tint);
 }
@@ -585,7 +745,7 @@ function teamHints(c, b, w, h, ratio) {
     const a = b.attacking === m.team,
       q = b.bomb;
     tip = task
-      ? (this.touch ? '站定并长按右侧按钮' : '站定并按住 F ') + task.name + '装置'
+      ? (this.touch ? '站定长按' : '站定按住 F ') + task.name + ' · ' + (task.duration - m.action).toFixed(1) + ' 秒'
       : q.site >= 0
         ? a
           ? '守住装置'
@@ -598,7 +758,7 @@ function teamHints(c, b, w, h, ratio) {
               ? '携带装置 · 前往 A 或 B 点'
               : '掩护携带者';
   } else {
-    const target = b.front(1 - m.team);
+    const target = b.guide(m);
     tip =
       target?.core && target.hp <= 1
         ? '决战 · 进攻击破核心'
@@ -608,7 +768,7 @@ function teamHints(c, b, w, h, ratio) {
             ? '摧毁敌方核心'
             : b.time >= 90
               ? '强化兵线 · 推进拆塔'
-              : '护送兵线 · 依次拆塔';
+              : '上中下三路 · 打穿一路攻核心';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
   if (task && m.action) {
@@ -768,12 +928,11 @@ function previewSkill(c, b, index, aim) {
   c.restore();
 }
 
-let ground;
 class View {
   constructor(canvas) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
-    if (!ground) ground = city();
+    this.ground = document.createElement('canvas');
     this.touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
     document.documentElement.classList.toggle('touchScreen', this.touch);
   }
@@ -808,9 +967,19 @@ class View {
     c.translate(w / 2 + shake * (Math.random() - 0.5), h / 2 + shake * (Math.random() - 0.5));
     c.scale(s, s);
     c.translate(-x, -y);
-    c.drawImage(ground, 0, 0);
+    const key = b.map + b.mode;
+    if (key !== this.groundKey) {
+      const n = this.touch ? 2016 : WORLD;
+      this.ground.width = this.ground.height = n;
+      const floor = this.ground.getContext('2d');
+      floor.scale(n / WORLD, n / WORLD);
+      paintFloor(floor, b.map, b.mode);
+      this.groundKey = key;
+    }
+    c.drawImage(this.ground, 0, 0, WORLD, WORLD);
     for (const b1 of b.blocks)
-      if (Math.abs(b1.x - x) < w / s / 2 + 120 && Math.abs(b1.y - y) < h / s / 2 + 140) block(c, b1);
+      if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 &&
+          Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16) block(c, b1, b.map);
     if (b.teamGame) drawObjectives(c, b);
     else {
       c.beginPath();
@@ -876,13 +1045,14 @@ class View {
     this.hud(b);
     if (countdown > 0) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
+      label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
       if (w > 660)
         label(
           c,
           b.mode === 'bomb'
-            ? '攻守轮换  ·  站定按住 F 安放或拆除装置'
+            ? '15 局 8 胜  ·  每局换边  ·  站定长按 3 秒安放或拆除'
             : b.mode === 'tower'
-              ? '护送兵线  ·  推倒两座塔后摧毁核心'
+              ? '三路推进  ·  摧毁任一路的两座塔后攻核心'
               : '生存到最后  ·  WASD 移动   鼠标左键攻击   Q E R 技能',
           w / 2,
           h / 2 + 90,
@@ -1073,7 +1243,7 @@ class View {
     const c = this.c,
       n = tiny ? 102 : 135,
       x = w - n - 18,
-      y = tiny ? 85 : 69;
+      y = tiny ? (b.online && this.w <= 520 ? 176 : 85) : 69;
     c.save();
     c.translate(x, y);
     panel(c, 0, 0, n, n, '#0b0e20df', '#9197bb');
@@ -1098,6 +1268,8 @@ class View {
         circle(c, p.x * unit, p.y * unit, 7, null, '#ffd572', 2);
       }
     } else if (b.mode === 'tower') {
+      for (const lane of lanes)
+        path(c, routePoints(b.map, lane).map((n) => n * unit), null, '#aab8db88', 3);
       for (const u of b.towers) if (u.hp) rect(c, u.x * unit - 4, u.y * unit - 4, 8, 8, TEAM_COLORS[u.team]);
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);

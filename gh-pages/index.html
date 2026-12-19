@@ -1813,6 +1813,53 @@ dialog.picker h2 {
     top: 106px;
   }
 }
+#mapPick {
+  order: 2;
+  font: 700 max(12px, 0.8em)/1.5 'Microsoft YaHei', sans-serif;
+  color: var(--lime);
+  padding: 4px 7px;
+  background: #dbff4612;
+  border-radius: 5px;
+}
+.mapGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.mapGrid button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  border: 1px solid #ffffff2b;
+  border-radius: 9px;
+  background: #0d1125;
+  padding: 7px 4px 10px;
+  font-size: 14px;
+}
+.mapGrid button:hover, .mapGrid button[aria-pressed=true] {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: #283144;
+}
+.mapGrid small {
+  color: #bac1da;
+  font-size: 11px;
+}
+.mapGrid canvas, .mapGrid span {
+  display: grid;
+  place-items: center;
+  width: 96%;
+  aspect-ratio: 1;
+  border-radius: 5px;
+  background: repeating-linear-gradient(120deg,#393f61 0 13px,#333854 13px 26px);
+  font: 900 54px Arial;
+}
+@media (max-width: 430px) {
+  .mapGrid { gap: 5px; }
+  .mapGrid button { font-size: 13px; }
+  .mapGrid small { display: none; }
+  .setup .small { gap: 0.25em; }
+}
 </style>
   </head>
   <body>
@@ -2040,6 +2087,7 @@ dialog.picker h2 {
         </div>
         <h2 class="small">
           对战难度
+          <button id="mapPick" data-action="maps" title="选择地图">随机地图</button>
           <button id="presence" data-action="presence" title="全站在线人数设置">在线人数</button>
         </h2>
         <div id="levels"></div>
@@ -2445,10 +2493,147 @@ const UPGRADES = [
 if (typeof module !== 'undefined') module.exports = { POWERS, LEVELS, UPGRADES, CAST };
 </script>
     <script>'use strict';
+// 同一套几何数据用于地图预览、碰撞、AI 路线和小地图。联机只需约定地图编号。
+const arenaData = (() => {
+  const WORLD = 3024, HALF = WORLD / 2;
+  const CENTER = { x: HALF, y: HALF };
+  const arenas = [
+    { name: '迷宫市', detail: '交错街区 · 十字路口', color: '#a9beff', floor: '#282e4a', gap: 864, sites: [[2020, 740], [2020, 2284]] },
+    { name: '午夜幽灵船', detail: '甲板货舱 · 双侧长廊', color: '#4ee7e3', floor: '#113843', gap: 720, sites: [[2190, 920], [1820, 2150]] },
+    { name: '魔鬼城', detail: '沙棘车队 · 峡谷迂回', color: '#ffc480', floor: '#613e39', gap: 940, sites: [[1810, 630], [2230, 2394]] },
+    { name: '遗忘之墙', detail: '毒气禁区 · 突破关口', color: '#b3ee69', floor: '#222f33', gap: 790, sites: [[2150, 665], [2150, 2359]] },
+    { name: '彩虹游乐场', detail: '环形广场 · 放射小径', color: '#ff96dc', floor: '#382654', gap: 990, sites: [[1980, 860], [1980, 2164]] },
+  ];
+  const spawns = [[0, 1080], [-1080, 1080], [-1080, 0], [-1080, -1080],
+    [0, -1080], [1080, -1080], [1080, 0], [1080, 1080]].map(([x, y]) => ({ x: HALF + x, y: HALF + y }));
+  const laneY = (id, lane) => HALF + (lane - 1) * arenas[id].gap;
+  const gate = 660;
+  function layout(id, mode) {
+    const blocks = [], supplies = [];
+    const sites = arenas[id].sites.map(([x, y], i) => ({ x, y, label: 'AB'[i] }));
+    const clear = mode === 'solo' ? spawns : mode === 'bomb' ? sites : [];
+    function put(x, y, w, h, type = 'building') {
+      const gap = mode === 'bomb' ? 132 : 80;
+      if (clear.some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
+      if (blocks.some((b) => Math.abs(x - b.x) < (w + b.w) / 2 + 4 && Math.abs(y - b.y) < (h + b.h) / 2 + 4)) return;
+      const hp = type === 'box' ? 32 : type === 'car' ? 54 : 130;
+      blocks.push({ x, y, w, h, type, hp, max: hp, style: blocks.length % 5, flash: 0 });
+    }
+    const box = (x, y) => put(x, y, 56, 56, 'box');
+    function supply(x, y, kind) {
+      if (!blocks.some((b) => Math.abs(x - b.x) < b.w / 2 + 24 && Math.abs(y - b.y) < b.h / 2 + 24))
+        supplies.push({ x, y, kind });
+    }
+    if (mode === 'tower') {
+      // 所有掩体都在分路之间，两边基地留出斜向汇入口。
+      const patterns = [
+        [[740, 0, 154, 208], [1110, -80, 210, 118]],
+        [[800, 65, 260, 108], [1220, -65, 260, 108]],
+        [[775, -100, 172, 148], [1010, 86, 145, 168], [1300, 0, 114, 122]],
+        [[780, 0, 108, 350], [1190, 0, 132, 294]],
+        [[800, 92, 150, 150], [1090, -125, 142, 146], [1330, 60, 104, 110]],
+      ];
+      for (const sign of [-1, 1]) {
+        const y = HALF + sign * arenas[id].gap / 2;
+        for (const [x, dy, w, h] of patterns[id]) {
+          put(x, y + dy * sign, w, h);
+          put(WORLD - x, y + dy * sign, w, h);
+        }
+        for (const x of [960, WORLD - 960]) box(x, y - 26 * sign);
+        supply(HALF, y, 'hp');
+      }
+    } else if (mode === 'bomb') {
+      const patterns = [
+        [[670, 740, 144, 170], [1050, 390, 236, 144], [1240, 1020, 171, 260], [1650, 630, 122, 210]],
+        [[800, 440, 420, 130], [820, 1070, 350, 120], [1420, 730, 300, 110], [1450, 1200, 226, 124]],
+        [[620, 1080, 140, 212], [910, 670, 205, 196], [1200, 392, 168, 146], [1450, 950, 234, 195]],
+        [[750, 570, 120, 604], [750, 1260, 120, 310], [1500, 406, 156, 392], [1500, 1090, 156, 480]],
+        [[670, 1170, 172, 158], [970, 706, 202, 188], [1430, 502, 154, 164], [1450, 1040, 172, 180]],
+      ];
+      for (const [x, y, w, h] of patterns[id]) {
+        put(x, y, w, h);
+        put(x, WORLD - y, w, h);
+      }
+      for (const p of sites) {
+        for (const dy of [-245, 245]) {
+          put(p.x + 60, p.y + dy, 205, 120);
+          box(p.x - 106, p.y + dy);
+        }
+        put(p.x + 338, p.y, 115, 180);
+        supply(p.x - 540, p.y, 'energy');
+      }
+      put(1010 + id * 65, HALF, 155, 182);
+      put(2180 - id * 42, HALF, 169, 146);
+      supply(1650, HALF, 'hp');
+    } else {
+      if (id === 0) {
+        for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+          if (i === 3 && j === 3) continue;
+          const x = i * 432 + 216, y = j * 432 + 216;
+          if ((i + j) % 2) {
+            put(x + 38, y + 54, 166, 96);
+            box(x - 96, y - 58);
+          } else {
+            put(x - 53, y - 33, 146, 176);
+            put(x + 85, y - 85, 58, 98, 'car');
+            box(x + 84, y + 62);
+          }
+        }
+      } else if (id === 4) {
+        for (let i = 0; i < 12; i++) {
+          const a = i * Math.PI / 6;
+          for (const r of [555, 950, 1310]) {
+            const t = a + (r === 950 ? 0 : Math.PI / 12);
+            put(HALF + r * Math.cos(t), HALF + r * Math.sin(t), 166, 166);
+          }
+          box(HALF + 740 * Math.cos(a), HALF + 740 * Math.sin(a));
+        }
+      } else {
+        for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+          const add = (x, y, w, h, type) => put(HALF + side * x, HALF + sign * y, w, h, type);
+          for (let i = 0; i < 3; i++) {
+            const d = 360 + i * 432;
+            if (id === 1) {
+              add(d, 320, 310, 132);
+              add(d - 120, 820, 275, 155);
+              add(d, 1220, 240, 100);
+            } else if (id === 2) {
+              add(d, d - 112, 164, 246);
+              add(d - 188, d + 160, 168, 120);
+              add(d, 1330 - i * 510, 110, 56, 'car');
+            } else {
+              add(390, d, 145, 302);
+              add(970, d - 130, 118, 278);
+              add(685, d + 75, 196, 104);
+            }
+            add(d + 64, 570, 56, 56, 'box');
+          }
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, t = a + Math.PI / 8;
+        box(HALF + Math.cos(a) * 260, HALF + Math.sin(a) * 260);
+        supply(HALF + Math.cos(t) * 655, HALF + Math.sin(t) * 655, i % 2 ? 'energy' : 'hp');
+      }
+      supply(HALF, HALF, 'hp');
+    }
+    return { blocks, sites, supplies };
+  }
+  return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
+})();
+if (typeof module !== 'undefined') module.exports = arenaData;
+</script>
+    <script>'use strict';
 // 战斗世界用像素和秒作单位。模拟与画面分离，支持无界面的回归测试。
-const WORLD = 2160,
-  HALF = WORLD / 2,
-  CENTER = { x: HALF, y: HALF };
+const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
+  typeof module !== 'undefined' ? require('./maps.js') : arenaData;
+const lanes = [0, 1, 2];
+const fullRadius = HALF * Math.SQRT2;
+const bombRules = { wins: 8, round: 85, plant: 3, defuse: 3, fuse: 30 };
+function laneHeight(id, lane, x) {
+  const t = clamp((Math.min(x, WORLD - x) - 145) / (gate - 145), 0, 1);
+  return HALF + (laneY(id, lane) - HALF) * t;
+}
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -2542,7 +2727,7 @@ class Battle {
     this.level = level;
     this.ai = LEVELS[level];
     this.play = play;
-    this.radius = 1500;
+    this.radius = fullRadius;
     this.rank = null;
     this.upgrade = false;
     this.blocks = [];
@@ -2560,7 +2745,8 @@ class Battle {
     this.teamGame = this.mode !== 'solo';
     this.score = [0, 0];
     this.winner = null;
-    if (!this.teamGame) this.makeCity();
+    this.map = Number.isInteger(config.map) && arenas[config.map] ? config.map : 0;
+    if (!this.teamGame) this.loadMap();
     this.castList = cast;
     const reserved = new Set([power, ...(config.seats || []).map((s) => s?.p)]);
     const defaults = cast ? cast.map((entry) => entry.p) : POWERS.slice(0, 18).map((_, i) => i);
@@ -2568,7 +2754,7 @@ class Battle {
     // 联机 5v5 可能超过八个角色，补位时从未被选择的其他能力中抽取。
     const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
     this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
-      const pos = offset(CENTER, Math.PI / 2 + (i * Math.PI) / 4, i % 2 ? 648 * Math.SQRT2 : 648);
+      const pos = this.teamGame ? CENTER : spawns[i];
       const choice = config.seats?.[i];
       let ability = i ? choice?.p : power;
       if (ability == null) {
@@ -2612,53 +2798,26 @@ class Battle {
     this.noticeTime = 0;
     this.special = null;
     for (let f of this.fighters) this.revive(f, true);
-    const cover = (x, y, w, h, type = 'building') => {
-      const hp = type === 'box' ? 32 : 145;
-      this.blocks.push({ x, y, w, h, type, hp, max: hp, style: this.blocks.length % 5, flash: 0 });
-    };
+    this.loadMap();
     if (this.mode === 'bomb') {
-      this.timer = 85;
-      this.sites = [
-        { x: 1390, y: 636, label: 'A' },
-        { x: 1390, y: 1524, label: 'B' },
-      ];
+      this.timer = bombRules.round;
       this.bomb = { owner: this.attacking, site: -1, x: 0, y: 0 };
-      for (const y of [636, 1524]) {
-        for (const x of [690, 1130, 1670]) {
-          cover(x, y - 184, 130, 116);
-          cover(x, y + 184, 130, 116);
-          cover(x + 99, y + 168, 50, 50, 'box');
-        }
-        this.drop({ x: 920, y }, 'energy');
-      }
-      for (const x of [620, 1050, 1490]) cover(x, HALF, 165, 180);
-      this.drop({ x: 1280, y: HALF }, 'hp');
     } else {
-      for (const y of [766, 1394]) {
-        for (const x of [500, 920, 1240, 1660]) cover(x, y, 134, 100);
-        for (const x of [720, 1440]) cover(x, y, 55, 55, 'box');
-        this.drop({ x: HALF, y }, 'hp');
-      }
       this.wave = 0;
       this.towers = [];
       this.minions = [];
       for (const team of [0, 1]) {
-        for (const [x, hp, core] of [
-          [742, 670, false],
-          [431, 810, false],
-          [145, 1150, true],
-        ]) {
+        const build = (lane, x, hp, core = false) => {
           this.towers.push({
-            team,
-            x: team ? WORLD - x : x,
-            y: HALF,
-            hp,
-            max: hp,
-            r: core ? 53 : 41,
-            core,
-            reload: 0,
+            team, lane, x: team ? WORLD - x : x, y: core ? HALF : laneY(this.map, lane),
+            hp, max: hp, r: core ? 53 : 41, core, reload: 0,
           });
+        };
+        for (const lane of lanes) {
+          build(lane, 1100, 670);
+          build(lane, 700, 810);
         }
+        build(null, 145, 1150, true);
       }
     }
   }
@@ -2689,7 +2848,7 @@ class Battle {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
     this.reason = reason;
-    if (this.mode === 'tower' || this.score[team] === 2) {
+    if (this.mode === 'tower' || this.score[team] >= bombRules.wins) {
       this.winner = team;
       this.rank = team === this.me.team ? 1 : 2;
     } else {
@@ -2715,10 +2874,10 @@ class Battle {
     if (!f || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
     const b = this.bomb;
     if (b.site >= 0)
-      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: 3, name: '拆除' } : null;
+      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: bombRules.defuse, name: '拆除' } : null;
     if (b.owner === f.id) {
       const site = this.sites.findIndex((p) => distance(f, p) <= 108);
-      if (site !== -1) return { duration: 2, name: '安放', site };
+      if (site !== -1) return { duration: bombRules.plant, name: '安放', site };
     }
     return null;
   }
@@ -2751,18 +2910,29 @@ class Battle {
         continue;
       }
       f.action += dt;
-      if (f.action < task.duration) continue;
+      if (f.action + 1e-9 < task.duration) continue;
       f.action = 0;
       if (b.site >= 0) return this.endRound(def, '拆除成功');
       Object.assign(b, this.sites[task.site], { site: task.site, owner: null });
-      this.timer = 30;
+      this.timer = bombRules.fuse;
       this.ring(b, '#ff656f', 130);
       this.play('start');
       break;
     }
   }
-  front(team) {
-    return this.towers.find((v) => v.team === team && v.hp > 0);
+  core(team) {
+    return this.towers.find((u) => u.team === team && u.core);
+  }
+  front(team, lane = 1) {
+    return this.towers.find((u) => u.team === team && u.hp && (u.core || u.lane === lane));
+  }
+  locked(u) {
+    if (u.core) return lanes.every((lane) => this.front(u.team, lane) !== u);
+    return this.front(u.team, u.lane) !== u;
+  }
+  laneFor(f) {
+    if (!f.human) return [1, 0, 2, 0, 2][Math.floor(f.id / 2)];
+    return clamp(1 + Math.round((f.y - HALF) / arenas[this.map].gap), 0, 2);
   }
   units(f) {
     return this.mode === 'tower'
@@ -2775,7 +2945,7 @@ class Battle {
   }
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
-    if (!u.minion && this.front(u.team) !== u) return;
+    if (!u.minion && this.locked(u)) return;
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
     if (!u.minion && !source.minion) {
       if (distance(source, u) > 490) return;
@@ -2803,7 +2973,7 @@ class Battle {
   }
   tickTower(dt) {
     if (this.time >= 210) {
-      const fronts = [this.front(0), this.front(1)].filter(Boolean).sort((a, b) => a.hp - b.hp);
+      const fronts = this.towers.filter((u) => u.hp && !this.locked(u)).sort((a, b) => a.hp - b.hp);
       for (const u of fronts) {
         if (this.winner != null) return;
         // 核心至少保留一点生命，需要由选手或兵线完成最后一击。
@@ -2817,27 +2987,25 @@ class Battle {
     if (this.wave <= 0) {
       this.wave = this.time >= 90 ? 7 : 9;
       const hp = Math.min(315, 105 + Math.floor(Math.max(0, this.time - 65) / 22) * 42);
-      for (const team of [0, 1])
-        for (const j of [-1, 0, 1]) {
-          this.minions.push({
-            x: team ? 1940 : 220,
-            y: HALF + 56 * j,
-            team,
-            minion: true,
-            r: 15,
-            max: hp,
-            hp,
-            dmg: 1 + (hp - 105) / 210,
-            reload: 0,
-          });
+      for (const team of [0, 1]) {
+        const x = team ? WORLD - 210 : 210;
+        for (const lane of lanes) {
+          for (const spread of [-26, 26]) {
+            this.minions.push({
+              x, y: laneHeight(this.map, lane, x) + spread,
+              lane, spread, team, minion: true, r: 15, max: hp, hp,
+              dmg: 1 + (hp - 105) / 210, reload: 0,
+            });
+          }
         }
+      }
     }
     for (const f of this.fighters) {
       if (f.dead) {
         if ((f.respawn -= dt) <= 0) this.revive(f);
         continue;
       }
-      if (distance(f, this.towers[2 + f.team * 3]) < 172) f.hp = Math.min(f.max, f.hp + dt * 28);
+      if (distance(f, this.core(f.team)) < 172) f.hp = Math.min(f.max, f.hp + dt * 28);
     }
     for (const u of [...this.towers, ...this.minions]) {
       if (!u.hp) continue;
@@ -2854,14 +3022,13 @@ class Battle {
           this.fighters.filter((v) => !v.dead && v.team !== u.team && (!v.invis || distance(v, u) < 80)),
           range,
         ) ||
-        (u.minion &&
-          closest(
-            u,
-            this.towers.filter((v) => v.hp && v.team !== u.team),
-            range,
-          ));
+        (u.minion && closest(u, [this.front(1 - u.team, u.lane)].filter(Boolean), range));
       if (!target) {
-        if (u.minion) u.x += (u.team ? -1 : 1) * dt * 91;
+        if (u.minion) {
+          const slope = Math.min(u.x, WORLD - u.x) < gate ? (laneY(this.map, u.lane) - HALF) / (gate - 145) : 0;
+          u.x += (u.team ? -1 : 1) * dt * 105 / Math.hypot(1, slope);
+          u.y = laneHeight(this.map, u.lane, u.x) + u.spread;
+        }
         continue;
       }
       if (u.reload <= 0) {
@@ -2877,7 +3044,7 @@ class Battle {
       if (f.team !== this.attacking && this.bomb.site < 0) return closest(f, this.sites);
       return this.bombOrder(f);
     }
-    if (this.mode === 'tower') return this.front(1 - f.team);
+    if (this.mode === 'tower') return this.front(1 - f.team, this.laneFor(f));
   }
   teamAI(f) {
     const target = this.mode === 'bomb' ? this.bombOrder(f) : this.guide(f);
@@ -2889,9 +3056,9 @@ class Battle {
     f.interact = !!task;
     if (this.mode === 'tower') {
       const sign = f.team ? -1 : 1;
-      const lane = HALF + (Math.floor(f.id / 2) - (this.size - 1) / 2) * 88;
+      const lane = this.laneFor(f);
       const escort = this.minions
-        .filter((m) => m.team === f.team && m.hp)
+        .filter((m) => m.team === f.team && m.hp && m.lane === lane)
         .sort((a, b) => sign * (b.x - a.x))[0];
       // 近战跟随兵线接敌，进塔前仍需己方小兵吸引火力。
       const melee = [4, 5, 10, 15, 20].includes(f.p);
@@ -2904,7 +3071,8 @@ class Battle {
       if (melee && foe && distance(foe, target) > 370 && distance(f, foe) < 305) {
         x = foe.x - sign * 65;
       }
-      goal = { x, y: melee && foe ? foe.y : lane };
+      const next = f.x + clamp(x - f.x, -110, 110);
+      goal = { x: next, y: melee && foe ? foe.y : laneHeight(this.map, lane, next) };
       const u =
         distance(f, target) < 478 &&
         (rush || this.minions.some((m) => m.team === f.team && distance(m, target) < 358))
@@ -2932,33 +3100,11 @@ class Battle {
     }
   }
 
-  makeCity() {
-    const add = (x, y, w, h, type, hp, style = 0) =>
-      this.blocks.push({ x, y, w, h, type, hp, max: hp, style, flash: 0 });
-    for (let i = 0; i < 5; i++)
-      for (let j = 0; j < 5; j++) {
-        const x = i * 432 + 216,
-          y = j * 432 + 216,
-          style = (i * 3 + j * 2) % 5;
-        if (i === 2 && j === 2) continue;
-        if ((i + j) % 2 === 0) {
-          add(x - 53, y - 33, 146, 176, 'building', 120, style);
-          add(x + 84, y + 62, 56, 56, 'box', 32);
-          add(x + 85, y - 85, 58, 98, 'car', 54, style);
-        } else {
-          add(x + 38, y + 54, 166, 96, 'building', 105, style);
-          add(x - 96, y - 58, 54, 54, 'box', 32);
-          add(x - 96, y + 7, 54, 54, 'box', 32);
-          add(x + 60, y - 86, 106, 54, 'car', 54, style);
-        }
-      }
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const p = offset(CENTER, a, 235);
-      add(p.x, p.y, 56, 56, 'box', 32);
-      this.drop(offset(CENTER, a + Math.PI / 8, 550), i % 2 ? 'energy' : 'hp');
-    }
-    this.drop(CENTER, 'hp');
+  loadMap() {
+    const { blocks, supplies, sites } = layout(this.map, this.mode);
+    this.blocks = blocks;
+    if (this.mode === 'bomb') this.sites = sites;
+    for (const p of supplies) this.drop(p, p.kind);
   }
   free(f) {
     // 从障碍内部沿最短轴推出，保留贴墙滑行。
@@ -3998,7 +4144,7 @@ class Battle {
       return;
     }
     this.time += dt;
-    if (!this.teamGame) this.radius = clamp(1500 - (this.time - 20) * 8.7, 0, 1500);
+    if (!this.teamGame) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
     this.shake = Math.max(0, this.shake - 38 * dt);
     this.noticeTime -= dt;
     this.blocks = this.blocks.filter((b) => b.type !== 'ice' || ((b.life -= dt) > 0 && b.hp));
@@ -4259,13 +4405,10 @@ function glow(c, x, y, r, color) {
   g.addColorStop(1, color.slice(0, 7) + '00');
   rect(c, x - r, y - r, r * 2, r * 2, g);
 }
-function city() {
-  const tile = document.createElement('canvas');
-  tile.width = tile.height = WORLD;
-  const c = tile.getContext('2d');
+function city(c) {
   rect(c, 0, 0, WORLD, WORLD, '#282e4a');
-  for (let i = 0; i <= 5; i++)
-    for (let j = 0; j < 5; j++) {
+  for (let i = 0; i <= 7; i++)
+    for (let j = 0; j < 7; j++) {
       c.save();
       c.translate(i * 432, j * 432);
       // 车道、斑马线、路面排水槽
@@ -4280,15 +4423,15 @@ function city() {
       }
       c.restore();
     }
-  for (let i = 0; i < 5; i++)
-    for (let j = 0; j < 5; j++) {
+  for (let i = 0; i < 7; i++)
+    for (let j = 0; j < 7; j++) {
       c.save();
       c.translate(i * 432 + 216, j * 432 + 216);
       panel(c, -148, -143, 296, 297, '#141a32', '#191d35');
       panel(c, -148, -148, 296, 295, '#515977', '#8f9ab4');
       for (let x = -4; x < 4; x++)
         for (let y = -4; y < 4; y++) rect(c, x * 36, y * 36, 35, 35, (x + y) % 2 ? '#424a6a' : '#404866');
-      if (i === 2 && j === 2) {
+      if (i === 3 && j === 3) {
         for (let r of [138, 128, 86, 70]) circle(c, 0, 0, r, null, '#858bb1', 3);
         for (let a = 0; a < 12; a++) {
           c.rotate(TAU / 12);
@@ -4315,21 +4458,191 @@ function city() {
       }
       c.restore();
     }
-  for (let i = 0; i < 20000; i++)
-    rect(
-      c,
-      Math.random() * WORLD,
-      Math.random() * WORLD,
-      Math.random() * 5,
-      1,
-      Math.random() < 0.5 ? '#ffffff0b' : '#070b2025',
-    );
-  c.strokeStyle = '#9ba2bb';
+}
+function routePoints(id, lane) {
+  const y = laneY(id, lane);
+  return [145, HALF, gate, y, WORLD - gate, y, WORLD - 145, HALF];
+}
+const spectrum = ['#ff80a7', '#ffc872', '#fdf19d', '#62e5c1', '#76bcff', '#c19eff'];
+function emblem(c, id, x, y, r) {
+  c.save();
+  c.translate(x, y);
+  c.scale(r / 100, r / 100);
+  const color = arenas[id].color;
+  circle(c, 0, 0, 98, '#0b14277a', color + '80', 3);
+  circle(c, 0, 0, 86, null, color + '66', 2);
+  const n = [0, 8, 6, 3, 12][id];
+  for (let i = 0; i < n; i++) {
+    if (id === 1) {
+      const d = i % 2 ? 56 : 86;
+      path(c, [0, -d, -15, -13, 0, 0], '#ffc875aa');
+      path(c, [0, -d, 15, -13, 0, 0], '#ffedc452');
+      circle(c, 0, -96, 4, '#f9d487');
+    } else if (id === 2) {
+      path(c, [0, -82, 38, -47, 18, -16, -29, -28], '#e38f7f88', '#ffc98baa', 2);
+      path(c, [0, -82, -29, -28, 8, -44], '#ffdf9566');
+    } else if (id === 3) {
+      c.beginPath();
+      c.arc(0, 0, 52, -2.05, -1.09);
+      c.strokeStyle = '#cee85b99';
+      c.lineWidth = 54;
+      c.stroke();
+    } else {
+      const tint = spectrum[i % 6];
+      path(c, [0, 0, 0, -80], null, tint + '88', 3);
+      circle(c, 0, -78, 10, tint + 'cf', '#ffe6cc88', 2);
+    }
+    c.rotate(TAU / n);
+  }
+  circle(c, 0, 0, 14, color + 'be', '#121329', 4);
+  c.restore();
+}
+function terrain(c, id) {
+  const a = arenas[id];
+  rect(c, 0, 0, WORLD, WORLD, a.floor);
+  if (id === 1) {
+    // 甲板、铆钉和舷侧的浪花。
+    for (let y = 0; y < WORLD; y += 36) {
+      rect(c, 0, y, WORLD, 34, y % 72 ? '#34505a' : '#304852');
+      rect(c, 0, y, WORLD, 2, '#99b7ab38');
+      for (let x = (y * 7) % 468; x < WORLD; x += 468) {
+        rect(c, x, y, 2, 36, '#142639');
+        for (const dx of [-7, 8]) circle(c, x + dx, y + 17, 3, '#173246', '#cbb78d66');
+        rect(c, x + 28, y + 9, 200, 2, '#151c323d');
+      }
+    }
+    for (const y of [0, WORLD - 116]) {
+      rect(c, 0, y, WORLD, 116, '#124253');
+      for (let x = 0; x < WORLD; x += 80) {
+        for (let j = 0; j < 3; j++) {
+          const px = x + j * 13, py = y + 25 + j * 29;
+          path(c, [px, py, px + 16, py - 7, px + 34, py, px + 53, py - 7], null, '#43d6dc58', 4);
+        }
+        circle(c, x, y ? y : 116, 9, '#ffd07b', INK, 3);
+      }
+      rect(c, 0, y || 116, WORLD, 4, '#e1b87b');
+    }
+  } else if (id === 2) {
+    for (let i = 0; i < 66; i++) {
+      const line = [];
+      for (let x = -10; x < WORLD + 60; x += 42)
+        line.push(x, i * 48 + Math.sin(i * 0.44 + x / 161) * 34 + Math.cos(x / 84) * 13);
+      path(c, line, null, i % 5 ? '#ffc07816' : '#391e3038', i % 5 ? 4 : 26);
+    }
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 1039) % WORLD, y = (i * i * 67) % WORLD;
+      path(c, [x, y, x + 9, y - 8, x + 19, y - 3, x + 11, y + 3], '#e59f6966', '#331e3077', 2);
+      rect(c, x + 22, y, 6, 4, '#efb47856');
+    }
+  } else if (id === 3) {
+    for (let x = 0; x < WORLD; x += 126) for (let y = 0; y < WORLD; y += 126) {
+      panel(c, x + 2, y + 2, 122, 122, '#2c3a40', '#455257');
+      rect(c, x + 9, y + 9, 5, 5, '#8eada0');
+      rect(c, x + 109, y + 109, 5, 5, '#8eada0');
+      if ((x + y) % 504 === 0)
+        for (let i = 0; i < 6; i++) rect(c, x + 32, y + 34 + i * 10, 62, 6, '#192832');
+    }
+    for (const x of [490, HALF, WORLD - 490]) {
+      for (let y = 0; y < WORLD; y += 56)
+        path(c, [x - 18, y, x + 18, y + 18, x + 18, y + 45, x - 18, y + 27], '#c0de6633');
+      for (const y of [620, HALF, WORLD - 620]) glow(c, x, y, 380, '#a7e94744');
+    }
+  } else {
+    c.save();
+    c.translate(HALF, HALF);
+    for (let i = 0; i < 24; i++) {
+      c.rotate(TAU / 24);
+      path(c, [0, 0, -290, -2200, 290, -2200], spectrum[i % 6] + '18');
+      rect(c, -2, 0, 4, 2200, '#ffd7f725');
+      for (let r = 270; r < 2160; r += 72) circle(c, 0, r, 5, spectrum[i % 6] + '99');
+    }
+    for (const r of [360, 740, 1130, 1460, 1800]) {
+      circle(c, 0, 0, r, null, '#170f3055', 114);
+      for (const d of [-1, 1]) circle(c, 0, 0, r + d * 57, null, '#d19dfb55', 5);
+    }
+    c.restore();
+  }
+  emblem(c, id, HALF, HALF, 208);
+  for (let i = 0; i < 8; i++) {
+    const p = offset(CENTER, i * Math.PI / 4, i % 2 ? 1360 : 1110);
+    emblem(c, id, p.x, p.y, 102);
+  }
+}
+function paintFloor(c, id, mode) {
+  if (id) terrain(c, id);
+  else city(c);
+  if (mode === 'tower') {
+    c.lineJoin = 'round';
+    for (const lane of lanes) {
+      const road = routePoints(id, lane);
+      const y = laneY(id, lane);
+      path(c, road, null, '#c0dffc55', 202);
+      path(c, road, null, '#161d37c9', 192);
+      for (let x = gate; x <= WORLD - gate; x += 142) {
+        const d = x < HALF ? 1 : -1;
+        path(c, [x, y - 14, x + d * 14, y, x, y + 14], null, TEAM_COLORS[d === 1 ? 0 : 1] + '88', 5);
+      }
+      for (const x of [500, WORLD - 500, HALF])
+        label(c, ['上路', '中路', '下路'][lane], x, laneHeight(id, lane, x) - 52, 27, '#dbeafd9c');
+    }
+  }
+  c.strokeStyle = arenas[id].color;
   c.lineWidth = 11;
   c.strokeRect(0, 0, WORLD, WORLD);
-  return tile;
 }
-function block(c, b) {
+function mapPreview(tile, id, mode) {
+  const c = tile.getContext('2d');
+  const unit = tile.width / WORLD;
+  const { blocks, sites } = layout(id, mode);
+  c.scale(unit, unit);
+  paintFloor(c, id, mode);
+  for (const b of blocks)
+    rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
+  if (mode === 'bomb') {
+    for (const p of sites) label(c, p.label, p.x, p.y, 440, '#ffe17c', 'center', 98);
+  } else if (mode === 'tower') {
+    for (const lane of lanes) path(c, routePoints(id, lane), null, WHITE, 38);
+    for (const team of [0, 1]) circle(c, team ? WORLD - 160 : 160, HALF, 138, TEAM_COLORS[team]);
+  } else {
+    for (const p of spawns) circle(c, p.x, p.y, 83, WHITE, INK, 34);
+  }
+}
+function themedBlock(c, b, id) {
+  const { w, h, style } = b;
+  const tint = id === 4 ? spectrum[style] : arenas[id].color;
+  panel(c, 0, -10, w, h - 3, arenas[id].floor, tint + 'bb');
+  rect(c, 0, h - 15, w, 15, '#151727');
+  if (id === 1) {
+    for (let i = 5; i < w - 14; i += 19) {
+      rect(c, i, -6, 17, h - 17, '#477579');
+      rect(c, i, -6, 3, h - 17, '#77b1a5');
+    }
+    for (const y of [4, h - 27]) rect(c, 1, y, w - 2, 6, '#d5b77b');
+    for (const x of [13, w - 22]) rect(c, x, -10, 9, h - 4, '#283347');
+  } else if (id === 2) {
+    path(c, [0, h - 19, 8, 4, w * .72, -12, w, 22, w - 8, h - 24], '#ac5941');
+    path(c, [8, 4, w * .72, -12, w * .6, h * .6, 0, h - 19], '#cd7952');
+    path(c, [8, 4, w * .72, -12, w - 15, 23, w * .44, h * .42], '#ecab72');
+    path(c, [w * .6, h * .6, w - 15, 23, w, h - 12], '#82443b');
+  } else if (id === 3) {
+    for (let y = 0; y < h - 39; y += 38) {
+      rect(c, 7, y, w - 14, 35, '#566460');
+      rect(c, 7, y, w - 14, 4, '#89938a');
+    }
+    for (let x = 10; x < w - 14; x += 22)
+      path(c, [x, h - 2, x + 9, h - 14, x + 19, h - 14, x + 10, h - 2], '#e0db78');
+  } else {
+    const dx = w / 10;
+    for (let i = 0; i < 10; i++) {
+      const x = i * dx;
+      path(c, [x, -6, x + dx, -6, w / 2, h / 2, x + dx, h - 17, x, h - 17, w / 2, h / 2],
+        i % 2 ? tint : '#f3e6cc');
+      circle(c, x + dx / 2, h - 8, 4, '#fff3b8');
+    }
+  }
+  if (id !== 2) emblem(c, id, w / 2, h / 2 - 9, Math.min(w, h) * .26);
+}
+function block(c, b, id) {
   const w = b.w,
     h = b.h;
   c.save();
@@ -4353,6 +4666,8 @@ function block(c, b) {
     rect(c, 0, -6, w, h, '#9aeafe');
     rect(c, 3, -2, w - 6, h - 9, '#4fbedf');
     path(c, [1, h - 7, w * 0.62, 0, w - 3, 0, w * 0.42, h - 7], '#ddfaff');
+  } else if (id && b.type === 'building') {
+    themedBlock(c, b, id);
   } else if (b.type === 'building') {
     const tint = ['#74f6fa', '#e795fa', '#a8b2ff', '#ffd567', '#8cffe6'][b.style];
     rect(c, 0, 0, w, h, '#272f50');
@@ -4379,7 +4694,7 @@ function block(c, b) {
     }
     rect(c, w - 28, -7, 12, h - 29, '#333951');
     rect(c, w - 25, -7, 4, h - 30, tint + '88');
-    if (h > 100) {
+    if (h > 138) {
       rect(c, 18, 68, 74, 52, '#262e4a');
       rect(c, 18, 64, 74, 49, '#40496c');
       for (let i = 0; i < 5; i++) rect(c, 22, 68 + i * 9, 66, 4, '#8894b9');
@@ -4650,15 +4965,6 @@ function drawObjectives(c, b) {
       label(c, timeText(Math.ceil(b.timer)), v.x, y + 33, 17, WHITE, 'center', 4);
     } else if (q.owner == null) label(c, '拾取装置', v.x, y + 25, 14, '#ffdb75', 'center', 3);
   } else {
-    rect(c, 0, HALF - 147, WORLD, 294, '#778bbc19');
-    for (const side of [-1, 1]) {
-      const y = HALF + 147 * side;
-      rect(c, 0, y, WORLD, 3, '#bde0fe44');
-      for (let x = 100; x < WORLD; x += 130) {
-        const d = x < HALF ? 1 : -1;
-        path(c, [x, y - 10, x + d * 12, y, x, y + 10], null, TEAM_COLORS[d === 1 ? 0 : 1] + '88', 4);
-      }
-    }
     for (const u of b.towers) {
       const tint = TEAM_COLORS[u.team],
         { x, y, r } = u;
@@ -4666,7 +4972,7 @@ function drawObjectives(c, b) {
         circle(c, x, y, r, '#12152780', '#636985', 3);
         continue;
       }
-      const locked = b.front(u.team) !== u;
+      const locked = b.locked(u);
       if (u.team !== b.me.team && distance(u, b.me) < 705) {
         c.setLineDash([13, 7]);
         circle(c, x, y, 362, tint + '0a', tint + 'aa', 2);
@@ -4760,7 +5066,7 @@ function teamHud(c, b, mid, compact) {
   const status = bomb
     ? b.bomb.site >= 0
       ? b.bomb.label + ' 点已安放'
-      : '第 ' + b.round + ' 回合'
+      : b.round + '/15 局 · 抢 8'
     : '剩余建筑';
   label(c, role + ' · ' + status + ' · ' + live(0) + 'v' + live(1), mid, 64, compact ? 11 : 13, tint);
 }
@@ -4787,7 +5093,7 @@ function teamHints(c, b, w, h, ratio) {
     const a = b.attacking === m.team,
       q = b.bomb;
     tip = task
-      ? (this.touch ? '站定并长按右侧按钮' : '站定并按住 F ') + task.name + '装置'
+      ? (this.touch ? '站定长按' : '站定按住 F ') + task.name + ' · ' + (task.duration - m.action).toFixed(1) + ' 秒'
       : q.site >= 0
         ? a
           ? '守住装置'
@@ -4800,7 +5106,7 @@ function teamHints(c, b, w, h, ratio) {
               ? '携带装置 · 前往 A 或 B 点'
               : '掩护携带者';
   } else {
-    const target = b.front(1 - m.team);
+    const target = b.guide(m);
     tip =
       target?.core && target.hp <= 1
         ? '决战 · 进攻击破核心'
@@ -4810,7 +5116,7 @@ function teamHints(c, b, w, h, ratio) {
             ? '摧毁敌方核心'
             : b.time >= 90
               ? '强化兵线 · 推进拆塔'
-              : '护送兵线 · 依次拆塔';
+              : '上中下三路 · 打穿一路攻核心';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
   if (task && m.action) {
@@ -4970,12 +5276,11 @@ function previewSkill(c, b, index, aim) {
   c.restore();
 }
 
-let ground;
 class View {
   constructor(canvas) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
-    if (!ground) ground = city();
+    this.ground = document.createElement('canvas');
     this.touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
     document.documentElement.classList.toggle('touchScreen', this.touch);
   }
@@ -5010,9 +5315,19 @@ class View {
     c.translate(w / 2 + shake * (Math.random() - 0.5), h / 2 + shake * (Math.random() - 0.5));
     c.scale(s, s);
     c.translate(-x, -y);
-    c.drawImage(ground, 0, 0);
+    const key = b.map + b.mode;
+    if (key !== this.groundKey) {
+      const n = this.touch ? 2016 : WORLD;
+      this.ground.width = this.ground.height = n;
+      const floor = this.ground.getContext('2d');
+      floor.scale(n / WORLD, n / WORLD);
+      paintFloor(floor, b.map, b.mode);
+      this.groundKey = key;
+    }
+    c.drawImage(this.ground, 0, 0, WORLD, WORLD);
     for (const b1 of b.blocks)
-      if (Math.abs(b1.x - x) < w / s / 2 + 120 && Math.abs(b1.y - y) < h / s / 2 + 140) block(c, b1);
+      if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 &&
+          Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16) block(c, b1, b.map);
     if (b.teamGame) drawObjectives(c, b);
     else {
       c.beginPath();
@@ -5078,13 +5393,14 @@ class View {
     this.hud(b);
     if (countdown > 0) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
+      label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
       if (w > 660)
         label(
           c,
           b.mode === 'bomb'
-            ? '攻守轮换  ·  站定按住 F 安放或拆除装置'
+            ? '15 局 8 胜  ·  每局换边  ·  站定长按 3 秒安放或拆除'
             : b.mode === 'tower'
-              ? '护送兵线  ·  推倒两座塔后摧毁核心'
+              ? '三路推进  ·  摧毁任一路的两座塔后攻核心'
               : '生存到最后  ·  WASD 移动   鼠标左键攻击   Q E R 技能',
           w / 2,
           h / 2 + 90,
@@ -5275,7 +5591,7 @@ class View {
     const c = this.c,
       n = tiny ? 102 : 135,
       x = w - n - 18,
-      y = tiny ? 85 : 69;
+      y = tiny ? (b.online && this.w <= 520 ? 176 : 85) : 69;
     c.save();
     c.translate(x, y);
     panel(c, 0, 0, n, n, '#0b0e20df', '#9197bb');
@@ -5300,6 +5616,8 @@ class View {
         circle(c, p.x * unit, p.y * unit, 7, null, '#ffd572', 2);
       }
     } else if (b.mode === 'tower') {
+      for (const lane of lanes)
+        path(c, routePoints(b.map, lane).map((n) => n * unit), null, '#aab8db88', 3);
       for (const u of b.towers) if (u.hp) rect(c, u.x * unit - 4, u.y * unit - 4, 8, 8, TEAM_COLORS[u.team]);
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
@@ -5352,7 +5670,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </script>
     <script>'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v4-';
+const protocolPrefix = 'lxarena-v5-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -5388,7 +5706,7 @@ function quickMenu() {
     button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
       '<p><strong>' + modeTitle(format, size) + '</strong>　·　优先选择' + abilityLabel(selected) + '</p>' +
       '<label class="minimum">开局最低真人数<select id="minimum">' + options + '</select></label>' +
-      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，难度跟随房主。</p>' +
+      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
       '<p>你将通过 WebRTC 与陌生人直连，对方可能看到你的网络地址。聊天全房可见，请勿透露个人信息。房主退出会结束对局。</p>' +
       button('match', '开始匹配') + button('back', '返回大厅', 'secondary'),
   );
@@ -5499,7 +5817,7 @@ function onlineMenu(invite = '') {
     '联机房间',
     button('back', icon('cross'), 'close') +
       '<p>创建房间　·　' +
-      modeTitle(format, size) +
+      modeTitle(format, size) + ' · ' + mapLabel() +
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
@@ -5587,6 +5905,7 @@ function validConfig(c) {
     c &&
     ['solo', 'tower', 'bomb'].includes(c.mode) &&
     [3, 5].includes(c.size) &&
+    Number.isInteger(c.map) && !!arenas[c.map] &&
     Number.isInteger(c.level) &&
     LEVELS[c.level] &&
     Array.isArray(c.seats) &&
@@ -5605,7 +5924,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   const quick = minimum !== null;
   closeRoom();
   const host = !code;
-  const config = { mode: format, size, level: difficulty, online: true };
+  const config = { mode: format, size, level: difficulty, map: resolveMap(), online: true };
   config.seats = Array(seatCount(config)).fill(null);
   config.seats[0] = { p: quick ? selected : null };
   const r = (room = {
@@ -5903,7 +6222,7 @@ function buildPicker(r) {
       '<section class="teamList"><h3>' +
       modeTitle(conf.mode, conf.size) +
       ' · ' +
-      LEVELS[conf.level].name +
+      LEVELS[conf.level].name + ' · ' + arenas[conf.map].name +
       '</h3><div class="seats"></div><p id="roomCount"></p></section></div>' +
       '<div class="roomFooter"><div><strong id="myPick"></strong><div id="netStatus" role="status"></div></div>' +
       (r.quick
@@ -6359,6 +6678,10 @@ let selected = +pref('power', 0) || 0,
   sound = pref('sound', '1') === '1',
   audio;
 const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
+const savedMap = Number(pref('map', -1));
+let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
+const mapLabel = () => arenas[chosenMap]?.name || '随机地图';
+const resolveMap = () => chosenMap < 0 ? Math.floor(Math.random() * arenas.length) : chosenMap;
 const savedFormat = pref('format', 'solo');
 let format = Object.prototype.hasOwnProperty.call(formats, savedFormat) ? savedFormat : 'solo',
   size = pref('size', '3') === '5' ? 5 : 3,
@@ -6373,6 +6696,7 @@ function selectFormat() {
     node.setAttribute('aria-pressed', node.dataset.format === format);
   for (const node of document.querySelectorAll('[data-size]'))
     node.setAttribute('aria-pressed', +node.dataset.size === size);
+  $('#mapPick').textContent = mapLabel() + ' ▾';
   $('#modeName').textContent = modeTitle(format, size);
   $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : size * 2 - 1) + ' AI';
   $('#sizes').hidden = format === 'solo';
@@ -6737,12 +7061,28 @@ function displayName(p) {
   return span.innerHTML;
 }
 
+function mapMenu() {
+  state = 'help';
+  const rule = {
+    solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
+    bomb: '15 局 8 胜 · 85 秒内安放，长按 3 秒完成',
+    tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
+  };
+  const cards = [{ name: '随机地图', detail: '每场随机抽取' }, ...arenas].map((a, i) =>
+    '<button data-action="pickMap" data-map="' + (i - 1) + '" aria-pressed="' + (chosenMap === i - 1) + '">' +
+    (i ? '<canvas width="212" height="212"></canvas>' : '<span aria-hidden="true">?</span>') +
+    '<b>' + a.name + '</b><small>' + a.detail + '</small></button>');
+  show('选择地图', button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
+    '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
+    '</div><p>单机和创建房间使用所选地图。加入好友或快速匹配时，地图跟随房主。</p>');
+  modal.querySelectorAll('.mapGrid canvas').forEach((tile, id) => mapPreview(tile, id, format));
+}
 function help() {
   state = 'help';
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
-      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　先赢两回合。携带装置到 A 或 B 点，站定按住 F 安放。守方在倒计时结束前拆除。每回合换边。</p><p><strong>推塔</strong>　跟随兵线，摧毁两座防御塔，再击破核心。靠近己方核心回血。</p>' +
+      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 F 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
       '<div class="help-grid">' +
       [
         ['WASD', '移动'],
@@ -6786,7 +7126,7 @@ function start(config = null) {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
-  const opts = config || { mode: format, size };
+  const opts = config || { mode: format, size, map: resolveMap() };
   match = new Battle(
     config ? config.seats[0].p : selected,
     config ? config.level : difficulty,
@@ -6807,7 +7147,7 @@ function pause() {
   show(
     match.online ? '联机对战仍在进行' : '对战暂停',
     '<p><strong>' +
-      LEVELS[match.level].name +
+      arenas[match.map].name + ' · ' + LEVELS[match.level].name +
       ' · ' +
       (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
       '</strong>　生存 ' +
@@ -6958,6 +7298,15 @@ document.addEventListener('click', async (e) => {
     selectFormat();
   }
   switch (action) {
+    case 'maps':
+      mapMenu();
+      break;
+    case 'pickMap':
+      chosenMap = Number(el.dataset.map);
+      save('map', chosenMap);
+      selectFormat();
+      back();
+      break;
     case 'presence':
       presenceMenu();
       break;
@@ -7236,7 +7585,7 @@ function frame(now) {
   if (match.mode === 'bomb') {
     const task = match.bombAction(match.me);
     $('#interact').hidden = !task;
-    if (task) $('#interact').textContent = '按住' + task.name;
+    if (task) $('#interact').textContent = task.name + ' · 长按 ' + (task.duration - match.me.action).toFixed(1) + ' 秒';
   }
   renderer.draw(match, aim, clock, previewKey ? 'qer'.indexOf(previewKey) : -1);
   if (match.rank) finish();

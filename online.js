@@ -1,6 +1,6 @@
 'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v4-';
+const protocolPrefix = 'lxarena-v5-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -36,7 +36,7 @@ function quickMenu() {
     button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
       '<p><strong>' + modeTitle(format, size) + '</strong>　·　优先选择' + abilityLabel(selected) + '</p>' +
       '<label class="minimum">开局最低真人数<select id="minimum">' + options + '</select></label>' +
-      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，难度跟随房主。</p>' +
+      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
       '<p>你将通过 WebRTC 与陌生人直连，对方可能看到你的网络地址。聊天全房可见，请勿透露个人信息。房主退出会结束对局。</p>' +
       button('match', '开始匹配') + button('back', '返回大厅', 'secondary'),
   );
@@ -147,7 +147,7 @@ function onlineMenu(invite = '') {
     '联机房间',
     button('back', icon('cross'), 'close') +
       '<p>创建房间　·　' +
-      modeTitle(format, size) +
+      modeTitle(format, size) + ' · ' + mapLabel() +
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
@@ -235,6 +235,7 @@ function validConfig(c) {
     c &&
     ['solo', 'tower', 'bomb'].includes(c.mode) &&
     [3, 5].includes(c.size) &&
+    Number.isInteger(c.map) && !!arenas[c.map] &&
     Number.isInteger(c.level) &&
     LEVELS[c.level] &&
     Array.isArray(c.seats) &&
@@ -253,7 +254,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   const quick = minimum !== null;
   closeRoom();
   const host = !code;
-  const config = { mode: format, size, level: difficulty, online: true };
+  const config = { mode: format, size, level: difficulty, map: resolveMap(), online: true };
   config.seats = Array(seatCount(config)).fill(null);
   config.seats[0] = { p: quick ? selected : null };
   const r = (room = {
@@ -551,7 +552,7 @@ function buildPicker(r) {
       '<section class="teamList"><h3>' +
       modeTitle(conf.mode, conf.size) +
       ' · ' +
-      LEVELS[conf.level].name +
+      LEVELS[conf.level].name + ' · ' + arenas[conf.map].name +
       '</h3><div class="seats"></div><p id="roomCount"></p></section></div>' +
       '<div class="roomFooter"><div><strong id="myPick"></strong><div id="netStatus" role="status"></div></div>' +
       (r.quick

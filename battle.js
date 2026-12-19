@@ -1,8 +1,14 @@
 'use strict';
 // 战斗世界用像素和秒作单位。模拟与画面分离，支持无界面的回归测试。
-const WORLD = 2160,
-  HALF = WORLD / 2,
-  CENTER = { x: HALF, y: HALF };
+const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
+  typeof module !== 'undefined' ? require('./maps.js') : arenaData;
+const lanes = [0, 1, 2];
+const fullRadius = HALF * Math.SQRT2;
+const bombRules = { wins: 8, round: 85, plant: 3, defuse: 3, fuse: 30 };
+function laneHeight(id, lane, x) {
+  const t = clamp((Math.min(x, WORLD - x) - 145) / (gate - 145), 0, 1);
+  return HALF + (laneY(id, lane) - HALF) * t;
+}
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
@@ -96,7 +102,7 @@ class Battle {
     this.level = level;
     this.ai = LEVELS[level];
     this.play = play;
-    this.radius = 1500;
+    this.radius = fullRadius;
     this.rank = null;
     this.upgrade = false;
     this.blocks = [];
@@ -114,7 +120,8 @@ class Battle {
     this.teamGame = this.mode !== 'solo';
     this.score = [0, 0];
     this.winner = null;
-    if (!this.teamGame) this.makeCity();
+    this.map = Number.isInteger(config.map) && arenas[config.map] ? config.map : 0;
+    if (!this.teamGame) this.loadMap();
     this.castList = cast;
     const reserved = new Set([power, ...(config.seats || []).map((s) => s?.p)]);
     const defaults = cast ? cast.map((entry) => entry.p) : POWERS.slice(0, 18).map((_, i) => i);
@@ -122,7 +129,7 @@ class Battle {
     // 联机 5v5 可能超过八个角色，补位时从未被选择的其他能力中抽取。
     const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
     this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
-      const pos = offset(CENTER, Math.PI / 2 + (i * Math.PI) / 4, i % 2 ? 648 * Math.SQRT2 : 648);
+      const pos = this.teamGame ? CENTER : spawns[i];
       const choice = config.seats?.[i];
       let ability = i ? choice?.p : power;
       if (ability == null) {
@@ -166,53 +173,26 @@ class Battle {
     this.noticeTime = 0;
     this.special = null;
     for (let f of this.fighters) this.revive(f, true);
-    const cover = (x, y, w, h, type = 'building') => {
-      const hp = type === 'box' ? 32 : 145;
-      this.blocks.push({ x, y, w, h, type, hp, max: hp, style: this.blocks.length % 5, flash: 0 });
-    };
+    this.loadMap();
     if (this.mode === 'bomb') {
-      this.timer = 85;
-      this.sites = [
-        { x: 1390, y: 636, label: 'A' },
-        { x: 1390, y: 1524, label: 'B' },
-      ];
+      this.timer = bombRules.round;
       this.bomb = { owner: this.attacking, site: -1, x: 0, y: 0 };
-      for (const y of [636, 1524]) {
-        for (const x of [690, 1130, 1670]) {
-          cover(x, y - 184, 130, 116);
-          cover(x, y + 184, 130, 116);
-          cover(x + 99, y + 168, 50, 50, 'box');
-        }
-        this.drop({ x: 920, y }, 'energy');
-      }
-      for (const x of [620, 1050, 1490]) cover(x, HALF, 165, 180);
-      this.drop({ x: 1280, y: HALF }, 'hp');
     } else {
-      for (const y of [766, 1394]) {
-        for (const x of [500, 920, 1240, 1660]) cover(x, y, 134, 100);
-        for (const x of [720, 1440]) cover(x, y, 55, 55, 'box');
-        this.drop({ x: HALF, y }, 'hp');
-      }
       this.wave = 0;
       this.towers = [];
       this.minions = [];
       for (const team of [0, 1]) {
-        for (const [x, hp, core] of [
-          [742, 670, false],
-          [431, 810, false],
-          [145, 1150, true],
-        ]) {
+        const build = (lane, x, hp, core = false) => {
           this.towers.push({
-            team,
-            x: team ? WORLD - x : x,
-            y: HALF,
-            hp,
-            max: hp,
-            r: core ? 53 : 41,
-            core,
-            reload: 0,
+            team, lane, x: team ? WORLD - x : x, y: core ? HALF : laneY(this.map, lane),
+            hp, max: hp, r: core ? 53 : 41, core, reload: 0,
           });
+        };
+        for (const lane of lanes) {
+          build(lane, 1100, 670);
+          build(lane, 700, 810);
         }
+        build(null, 145, 1150, true);
       }
     }
   }
@@ -243,7 +223,7 @@ class Battle {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
     this.reason = reason;
-    if (this.mode === 'tower' || this.score[team] === 2) {
+    if (this.mode === 'tower' || this.score[team] >= bombRules.wins) {
       this.winner = team;
       this.rank = team === this.me.team ? 1 : 2;
     } else {
@@ -269,10 +249,10 @@ class Battle {
     if (!f || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
     const b = this.bomb;
     if (b.site >= 0)
-      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: 3, name: '拆除' } : null;
+      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: bombRules.defuse, name: '拆除' } : null;
     if (b.owner === f.id) {
       const site = this.sites.findIndex((p) => distance(f, p) <= 108);
-      if (site !== -1) return { duration: 2, name: '安放', site };
+      if (site !== -1) return { duration: bombRules.plant, name: '安放', site };
     }
     return null;
   }
@@ -305,18 +285,29 @@ class Battle {
         continue;
       }
       f.action += dt;
-      if (f.action < task.duration) continue;
+      if (f.action + 1e-9 < task.duration) continue;
       f.action = 0;
       if (b.site >= 0) return this.endRound(def, '拆除成功');
       Object.assign(b, this.sites[task.site], { site: task.site, owner: null });
-      this.timer = 30;
+      this.timer = bombRules.fuse;
       this.ring(b, '#ff656f', 130);
       this.play('start');
       break;
     }
   }
-  front(team) {
-    return this.towers.find((v) => v.team === team && v.hp > 0);
+  core(team) {
+    return this.towers.find((u) => u.team === team && u.core);
+  }
+  front(team, lane = 1) {
+    return this.towers.find((u) => u.team === team && u.hp && (u.core || u.lane === lane));
+  }
+  locked(u) {
+    if (u.core) return lanes.every((lane) => this.front(u.team, lane) !== u);
+    return this.front(u.team, u.lane) !== u;
+  }
+  laneFor(f) {
+    if (!f.human) return [1, 0, 2, 0, 2][Math.floor(f.id / 2)];
+    return clamp(1 + Math.round((f.y - HALF) / arenas[this.map].gap), 0, 2);
   }
   units(f) {
     return this.mode === 'tower'
@@ -329,7 +320,7 @@ class Battle {
   }
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
-    if (!u.minion && this.front(u.team) !== u) return;
+    if (!u.minion && this.locked(u)) return;
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
     if (!u.minion && !source.minion) {
       if (distance(source, u) > 490) return;
@@ -357,7 +348,7 @@ class Battle {
   }
   tickTower(dt) {
     if (this.time >= 210) {
-      const fronts = [this.front(0), this.front(1)].filter(Boolean).sort((a, b) => a.hp - b.hp);
+      const fronts = this.towers.filter((u) => u.hp && !this.locked(u)).sort((a, b) => a.hp - b.hp);
       for (const u of fronts) {
         if (this.winner != null) return;
         // 核心至少保留一点生命，需要由选手或兵线完成最后一击。
@@ -371,27 +362,25 @@ class Battle {
     if (this.wave <= 0) {
       this.wave = this.time >= 90 ? 7 : 9;
       const hp = Math.min(315, 105 + Math.floor(Math.max(0, this.time - 65) / 22) * 42);
-      for (const team of [0, 1])
-        for (const j of [-1, 0, 1]) {
-          this.minions.push({
-            x: team ? 1940 : 220,
-            y: HALF + 56 * j,
-            team,
-            minion: true,
-            r: 15,
-            max: hp,
-            hp,
-            dmg: 1 + (hp - 105) / 210,
-            reload: 0,
-          });
+      for (const team of [0, 1]) {
+        const x = team ? WORLD - 210 : 210;
+        for (const lane of lanes) {
+          for (const spread of [-26, 26]) {
+            this.minions.push({
+              x, y: laneHeight(this.map, lane, x) + spread,
+              lane, spread, team, minion: true, r: 15, max: hp, hp,
+              dmg: 1 + (hp - 105) / 210, reload: 0,
+            });
+          }
         }
+      }
     }
     for (const f of this.fighters) {
       if (f.dead) {
         if ((f.respawn -= dt) <= 0) this.revive(f);
         continue;
       }
-      if (distance(f, this.towers[2 + f.team * 3]) < 172) f.hp = Math.min(f.max, f.hp + dt * 28);
+      if (distance(f, this.core(f.team)) < 172) f.hp = Math.min(f.max, f.hp + dt * 28);
     }
     for (const u of [...this.towers, ...this.minions]) {
       if (!u.hp) continue;
@@ -408,14 +397,13 @@ class Battle {
           this.fighters.filter((v) => !v.dead && v.team !== u.team && (!v.invis || distance(v, u) < 80)),
           range,
         ) ||
-        (u.minion &&
-          closest(
-            u,
-            this.towers.filter((v) => v.hp && v.team !== u.team),
-            range,
-          ));
+        (u.minion && closest(u, [this.front(1 - u.team, u.lane)].filter(Boolean), range));
       if (!target) {
-        if (u.minion) u.x += (u.team ? -1 : 1) * dt * 91;
+        if (u.minion) {
+          const slope = Math.min(u.x, WORLD - u.x) < gate ? (laneY(this.map, u.lane) - HALF) / (gate - 145) : 0;
+          u.x += (u.team ? -1 : 1) * dt * 105 / Math.hypot(1, slope);
+          u.y = laneHeight(this.map, u.lane, u.x) + u.spread;
+        }
         continue;
       }
       if (u.reload <= 0) {
@@ -431,7 +419,7 @@ class Battle {
       if (f.team !== this.attacking && this.bomb.site < 0) return closest(f, this.sites);
       return this.bombOrder(f);
     }
-    if (this.mode === 'tower') return this.front(1 - f.team);
+    if (this.mode === 'tower') return this.front(1 - f.team, this.laneFor(f));
   }
   teamAI(f) {
     const target = this.mode === 'bomb' ? this.bombOrder(f) : this.guide(f);
@@ -443,9 +431,9 @@ class Battle {
     f.interact = !!task;
     if (this.mode === 'tower') {
       const sign = f.team ? -1 : 1;
-      const lane = HALF + (Math.floor(f.id / 2) - (this.size - 1) / 2) * 88;
+      const lane = this.laneFor(f);
       const escort = this.minions
-        .filter((m) => m.team === f.team && m.hp)
+        .filter((m) => m.team === f.team && m.hp && m.lane === lane)
         .sort((a, b) => sign * (b.x - a.x))[0];
       // 近战跟随兵线接敌，进塔前仍需己方小兵吸引火力。
       const melee = [4, 5, 10, 15, 20].includes(f.p);
@@ -458,7 +446,8 @@ class Battle {
       if (melee && foe && distance(foe, target) > 370 && distance(f, foe) < 305) {
         x = foe.x - sign * 65;
       }
-      goal = { x, y: melee && foe ? foe.y : lane };
+      const next = f.x + clamp(x - f.x, -110, 110);
+      goal = { x: next, y: melee && foe ? foe.y : laneHeight(this.map, lane, next) };
       const u =
         distance(f, target) < 478 &&
         (rush || this.minions.some((m) => m.team === f.team && distance(m, target) < 358))
@@ -486,33 +475,11 @@ class Battle {
     }
   }
 
-  makeCity() {
-    const add = (x, y, w, h, type, hp, style = 0) =>
-      this.blocks.push({ x, y, w, h, type, hp, max: hp, style, flash: 0 });
-    for (let i = 0; i < 5; i++)
-      for (let j = 0; j < 5; j++) {
-        const x = i * 432 + 216,
-          y = j * 432 + 216,
-          style = (i * 3 + j * 2) % 5;
-        if (i === 2 && j === 2) continue;
-        if ((i + j) % 2 === 0) {
-          add(x - 53, y - 33, 146, 176, 'building', 120, style);
-          add(x + 84, y + 62, 56, 56, 'box', 32);
-          add(x + 85, y - 85, 58, 98, 'car', 54, style);
-        } else {
-          add(x + 38, y + 54, 166, 96, 'building', 105, style);
-          add(x - 96, y - 58, 54, 54, 'box', 32);
-          add(x - 96, y + 7, 54, 54, 'box', 32);
-          add(x + 60, y - 86, 106, 54, 'car', 54, style);
-        }
-      }
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
-      const p = offset(CENTER, a, 235);
-      add(p.x, p.y, 56, 56, 'box', 32);
-      this.drop(offset(CENTER, a + Math.PI / 8, 550), i % 2 ? 'energy' : 'hp');
-    }
-    this.drop(CENTER, 'hp');
+  loadMap() {
+    const { blocks, supplies, sites } = layout(this.map, this.mode);
+    this.blocks = blocks;
+    if (this.mode === 'bomb') this.sites = sites;
+    for (const p of supplies) this.drop(p, p.kind);
   }
   free(f) {
     // 从障碍内部沿最短轴推出，保留贴墙滑行。
@@ -1552,7 +1519,7 @@ class Battle {
       return;
     }
     this.time += dt;
-    if (!this.teamGame) this.radius = clamp(1500 - (this.time - 20) * 8.7, 0, 1500);
+    if (!this.teamGame) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
     this.shake = Math.max(0, this.shake - 38 * dt);
     this.noticeTime -= dt;
     this.blocks = this.blocks.filter((b) => b.type !== 'ice' || ((b.life -= dt) > 0 && b.hp));

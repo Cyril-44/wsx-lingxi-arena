@@ -20,6 +20,10 @@ let selected = +pref('power', 0) || 0,
   sound = pref('sound', '1') === '1',
   audio;
 const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
+const savedMap = Number(pref('map', -1));
+let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
+const mapLabel = () => arenas[chosenMap]?.name || '随机地图';
+const resolveMap = () => chosenMap < 0 ? Math.floor(Math.random() * arenas.length) : chosenMap;
 const savedFormat = pref('format', 'solo');
 let format = Object.prototype.hasOwnProperty.call(formats, savedFormat) ? savedFormat : 'solo',
   size = pref('size', '3') === '5' ? 5 : 3,
@@ -34,6 +38,7 @@ function selectFormat() {
     node.setAttribute('aria-pressed', node.dataset.format === format);
   for (const node of document.querySelectorAll('[data-size]'))
     node.setAttribute('aria-pressed', +node.dataset.size === size);
+  $('#mapPick').textContent = mapLabel() + ' ▾';
   $('#modeName').textContent = modeTitle(format, size);
   $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : size * 2 - 1) + ' AI';
   $('#sizes').hidden = format === 'solo';
@@ -398,12 +403,28 @@ function displayName(p) {
   return span.innerHTML;
 }
 
+function mapMenu() {
+  state = 'help';
+  const rule = {
+    solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
+    bomb: '15 局 8 胜 · 85 秒内安放，长按 3 秒完成',
+    tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
+  };
+  const cards = [{ name: '随机地图', detail: '每场随机抽取' }, ...arenas].map((a, i) =>
+    '<button data-action="pickMap" data-map="' + (i - 1) + '" aria-pressed="' + (chosenMap === i - 1) + '">' +
+    (i ? '<canvas width="212" height="212"></canvas>' : '<span aria-hidden="true">?</span>') +
+    '<b>' + a.name + '</b><small>' + a.detail + '</small></button>');
+  show('选择地图', button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
+    '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
+    '</div><p>单机和创建房间使用所选地图。加入好友或快速匹配时，地图跟随房主。</p>');
+  modal.querySelectorAll('.mapGrid canvas').forEach((tile, id) => mapPreview(tile, id, format));
+}
 function help() {
   state = 'help';
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
-      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　先赢两回合。携带装置到 A 或 B 点，站定按住 F 安放。守方在倒计时结束前拆除。每回合换边。</p><p><strong>推塔</strong>　跟随兵线，摧毁两座防御塔，再击破核心。靠近己方核心回血。</p>' +
+      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 F 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
       '<div class="help-grid">' +
       [
         ['WASD', '移动'],
@@ -447,7 +468,7 @@ function start(config = null) {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
-  const opts = config || { mode: format, size };
+  const opts = config || { mode: format, size, map: resolveMap() };
   match = new Battle(
     config ? config.seats[0].p : selected,
     config ? config.level : difficulty,
@@ -468,7 +489,7 @@ function pause() {
   show(
     match.online ? '联机对战仍在进行' : '对战暂停',
     '<p><strong>' +
-      LEVELS[match.level].name +
+      arenas[match.map].name + ' · ' + LEVELS[match.level].name +
       ' · ' +
       (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
       '</strong>　生存 ' +
@@ -619,6 +640,15 @@ document.addEventListener('click', async (e) => {
     selectFormat();
   }
   switch (action) {
+    case 'maps':
+      mapMenu();
+      break;
+    case 'pickMap':
+      chosenMap = Number(el.dataset.map);
+      save('map', chosenMap);
+      selectFormat();
+      back();
+      break;
     case 'presence':
       presenceMenu();
       break;
@@ -897,7 +927,7 @@ function frame(now) {
   if (match.mode === 'bomb') {
     const task = match.bombAction(match.me);
     $('#interact').hidden = !task;
-    if (task) $('#interact').textContent = '按住' + task.name;
+    if (task) $('#interact').textContent = task.name + ' · 长按 ' + (task.duration - match.me.action).toFixed(1) + ' 秒';
   }
   renderer.draw(match, aim, clock, previewKey ? 'qer'.indexOf(previewKey) : -1);
   if (match.rank) finish();
