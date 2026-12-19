@@ -9290,24 +9290,42 @@ const gameProfiles = (() => {
     try { saved = JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch {}
     if (!saved || typeof saved.name !== 'string' || !/^[0-9a-f]{64}$/.test(saved.key || '') ||
         !/^[0-9a-f]{64}$/.test(saved.aesKey || '')) return false;
-    try {
-      const secret = await crypto.subtle.importKey('raw',
-        Uint8Array.from(saved.aesKey.match(/../g), x => parseInt(x,16)),
-        'AES-GCM', false, ['encrypt','decrypt']);
-      const u = {name:saved.name,key:saved.key,aesKey:saved.aesKey,secret,queue:[],
-        prefix:'lx.sync.' + saved.name.toLowerCase() + '.'};
-      const page = await call(u,'history');
-      if (page.name?.toLowerCase() !== u.name.toLowerCase()) throw Error('账号校验失败');
-      await recover(u);
-      user = u;
-      update();
-      return true;
-    } catch (e) {
-      if (e.status === 401 || e.status === 403 || /账号校验失败/.test(e.message)) {
-        try { sessionStorage.removeItem(sessionKey); } catch {}
+    const btn = $('#accountBtn');
+    if (btn) { btn.textContent = '正在恢复登录…'; btn.title = '正在验证账号会话'; }
+    const secret = await crypto.subtle.importKey('raw',
+      Uint8Array.from(saved.aesKey.match(/../g), x => parseInt(x,16)),
+      'AES-GCM', false, ['encrypt','decrypt']);
+    const u = {name:saved.name,key:saved.key,aesKey:saved.aesKey,secret,queue:[],
+      prefix:'lx.sync.' + saved.name.toLowerCase() + '.'};
+    let lastError;
+    for (let attempt=0; attempt<3; attempt++) {
+      try {
+        const page = await call(u,'history');
+        if (page.name?.toLowerCase() !== u.name.toLowerCase()) throw Object.assign(Error('账号校验失败'),{status:401});
+        await recover(u);
+        user = u;
+        update();
+        return true;
+      } catch (e) {
+        lastError = e;
+        if (e.status === 401 || e.status === 403 || /账号校验失败/.test(e.message)) {
+          try { sessionStorage.removeItem(sessionKey); } catch {}
+          break;
+        }
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
       }
-      return false;
     }
+    if (btn) {
+      btn.textContent = '恢复登录失败 · 点击重试';
+      btn.title = lastError?.message || '账号服务暂时不可用';
+      btn.onclick = async () => {
+        btn.onclick = null;
+        btn.textContent = '正在恢复登录…';
+        const ok = await restore();
+        if (!ok) { btn.textContent = '注册 / 登录'; btn.onclick = null; }
+      };
+    }
+    return false;
   }
   function update() {
     const btn = $('#accountBtn');
@@ -11075,7 +11093,7 @@ function frame(now) {
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
   gameProfiles.update();
-  gameProfiles.restore();
+  gameProfiles.restore().catch(() => {});
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
