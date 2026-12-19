@@ -19,6 +19,16 @@ function duel(p = 0, other = 0) {
 function advance(b, n = 30, input) {
   for (let i = 0; i < n; i++) b.step(1 / 60, input);
 }
+test('原地按住冲刺不消耗体力，移动冲刺每秒消耗 10 点且保留 42% 加速', () => {
+  const { b, me } = duel();
+  advance(b, 30, { sprint: true });
+  assert.equal(me.energy, 100);
+  advance(b, 1, { mx: -1 });
+  const speed = me.vx;
+  advance(b, 60, { mx: -1, sprint: true });
+  assert.ok(Math.abs(me.energy - 90) < 1e-6);
+  assert.ok(Math.abs(me.vx - speed * 1.42) < 1e-6);
+});
 test('21 种能力的 63 个技能均可释放，扣除体力并进入冷却', () => {
   assert.equal(POWERS.length, 21);
   for (const [i, p] of POWERS.entries()) {

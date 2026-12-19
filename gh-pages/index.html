@@ -4978,7 +4978,7 @@ class Battle extends combat.tacticalRules({
     if (f.gear[2]) speed *= 1.1;
     if (f.root || f.stun) speed = 0;
     if (f.sprint && f.energy > 2 && !f.over && speed && (f.mx || f.my)) {
-      f.energy -= dt * 14;
+      f.energy -= dt * 10;
       speed *= 1.42;
       f.wait = 0.38;
     }
