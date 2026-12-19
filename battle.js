@@ -1413,17 +1413,24 @@ class Battle extends combat.tacticalRules({
         f.cut = 0;
         this.ring(f, c, 290);
         break;
-      case 15:
-        this.lunge(f, a, 155, 36, c, 910);
-        this.blast(f, f, 74, 9, 270, c, 105);
+      case 15: {
+        const locked = closest(f, this.targets(f), 340);
+        const dir = locked ? angle(f, locked) : a;
+        this.lunge(f, dir, locked ? Math.min(175, Math.max(90, distance(f, locked) - 24)) : 155, 42, c, 980);
+        this.blast(f, f, 82, 11, 300, c, 120);
         break;
+      }
       case 16:
         f.block = 2.9;
-        this.blast(f, f, 129, 17, 460, c);
+        this.blast(f, f, 150, 22, 500, c);
         break;
-      case 17:
-        this.blast(f, f, 233, 56, 810, c, 175);
+      case 17: {
+        const locked = closest(f, this.targets(f), 300);
+        const dir = locked ? angle(f, locked) : a;
+        if (locked) this.lunge(f, dir, Math.min(135, Math.max(70, distance(f, locked) - 22)), 64, c, 1080);
+        this.blast(f, f, 245, 56, 840, c, 190);
         break;
+      }
       case 18:
         f.absorb = 1.95;
         this.ring(f, c, 114);
