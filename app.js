@@ -354,7 +354,7 @@ function showBulletin() {
     '<path stroke="none" fill="#e2ff63" d="M140 5l4 13 12 4-12 4-4 13-4-13-12-4 12-4zM181 106l4 14 14 4-14 4-4 14-4-14-14-4 14-4z"/></svg>' +
     '<div class="betaTag">灵犀宇宙　/　内测公告</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
     groupInvite() +
-    '<p>点击「注册账号」即可自行注册。<br>目前国内 IP 可能无法注册，遇到这种情况，请加入 QQ 群，联系群主申请账号。</p>' +
+    '<p>点击「注册账号」即可自行注册。<br>现在国内用户也可以直接注册账号，欢迎加入灵犀宇宙！</p>' +
     '<div class="betaActions">' + button('register','注册账号','betaRegister') +
     button('back','进入游戏' + icon('arrow'),'primary') + '</div></div>' +
     button('back',icon('cross')+'<span class="sr">关闭公告</span>','close'));
