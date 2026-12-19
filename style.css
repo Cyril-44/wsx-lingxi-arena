@@ -2215,3 +2215,20 @@ nav [data-action='bindings'] {
 #matchHistory article { display: grid; gap: 5px; padding: 12px; font-size: 14px; border-bottom: 1px solid #ffffff24; background: #0a10244d; }
 #matchHistory small, #syncState { color: #a6bcd7; }
 #moreRecords[hidden] { display: none; }
+#accountTools, #playerAdmin > div { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+#accountTools button, #playerAdmin button {
+  background:#303953; color:#edf6ff; width:auto; padding:8px 11px;
+  font:600 14px/1.5 system-ui,sans-serif; border-radius:7px;
+}
+#accountTools button:hover, #playerAdmin button:hover { background:#495578; }
+#accountTools #managePlayers { color:#daff36; }
+#accountTools [hidden], #adminMore[hidden] { display:none; }
+#playerAdmin { max-height:42vh; overflow:auto; }
+#playerAdmin > div { border-bottom:1px solid #ffffff25; padding:9px 0; }
+#playerAdmin span { flex:1; overflow-wrap:anywhere; font-size:15px; }
+#playerAdmin button:last-child { color:#ffbaac; }
+#recoveryCode {
+  display:block; width:100%; background:#0e1224; color:#99eaff;
+  font:600 clamp(12px,3.3vw,19px)/2 monospace; text-align:center;
+  border:1px solid #628299; border-radius:7px; padding:8px 2px;
+}
