@@ -1387,6 +1387,7 @@ function frame(now) {
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
   gameProfiles.update();
+  gameProfiles.restore();
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
