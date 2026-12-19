@@ -621,6 +621,38 @@ dialog .secondary {
   top: 16px;
   right: 16px;
 }
+#metrics {
+  position: absolute;
+  right: 18px;
+  top: 209px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #090e20e6;
+  font: 600 12px/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  color: #7cf5ce;
+}
+#metrics #ping { color: #a8dafe; }
+#metrics .slow, #metrics #ping.slow { color: #ffc765; }
+@media (max-width: 689px), (max-height: 509px) {
+  #metrics {
+    top: 146px;
+    right: 13px;
+    gap: 6px;
+    font-size: 11px;
+    padding: 3px 5px;
+  }
+}
+@media (max-width: 689px) {
+  #metrics { top: 126px; right: 11px; }
+}
+@media (max-width: 520px) {
+  #metrics.online { top: 185px; }
+}
 #touch {
   display: none;
 }
@@ -1915,6 +1947,13 @@ dialog.picker h2 {
 #belt button[data-input='3'] {
   color: #ffa473;
 }
+#belt button.empty {
+  opacity: 0.65;
+  border-style: dashed;
+}
+#goods button:focus-visible {
+  outline: 2px solid #d7ff68;
+}
 #belt #dropPack {
   color: #ffda74;
 }
@@ -1952,6 +1991,29 @@ dialog.picker h2 {
 }
 .storeTitle button {
   padding: 6px;
+}
+#store #readyButton, #gearHud #readyButton {
+  display: block;
+  position: sticky;
+  bottom: 0;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--lime);
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  background: var(--lime);
+  color: #141821;
+  box-shadow: 0 3px 10px #07091ab0;
+}
+#store #readyButton { width: 100%; }
+#gearHud #readyButton { padding: 7px; font-size: 12px; }
+#game #readyButton:disabled {
+  background: #162f38;
+  border-color: #75dace;
+  color: #87efe2;
+  opacity: 1;
+  filter: none;
 }
 #rankLine,
 #storeInfo,
@@ -2364,6 +2426,9 @@ nav [data-action='bindings'] {
           <svg><use href="#pause" /></svg>
         </button>
       </div>
+      <div id="metrics" aria-label="帧率与延迟">
+        <span id="fps"></span><span id="ping"></span>
+      </div>
       <aside id="chat" aria-label="全房聊天" hidden>
         <div class="chatHead">全房聊天
           <button id="muteChat" aria-pressed="false">屏蔽消息</button>
@@ -2391,6 +2456,7 @@ nav [data-action='bindings'] {
           <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
         </div>
         <div id="rankLine"></div><div id="goods"></div><small id="storeInfo"></small>
+        <button data-action="ready" id="readyButton" hidden>确认开战</button>
       </aside>
       <div id="touch">
         <button id="interact" data-input="f" hidden>长按互动</button>
@@ -3280,6 +3346,8 @@ const combat =
     ? require('./tactics.js')
     : { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
+const spectatorSpeed = 10;
+const shoppingSeconds = 10;
 const fullRadius = HALF * Math.SQRT2;
 const bombRules = { wins: 8, round: 85, plant: 3, defuse: 3, fuse: 30 };
 function laneHeight(id, lane, x) {
@@ -3396,6 +3464,7 @@ class Battle extends combat.tacticalRules({
   constructor(power, level, play = () => {}, cast = null, config = {}) {
     super();
     this.time = 0;
+    this.fastForward = false;
     this.grenades = [];
     this.clouds = [];
     this.nextIncome = 0;
@@ -3460,6 +3529,7 @@ class Battle extends combat.tacticalRules({
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams() {
     this.round = (this.round || 0) + 1;
+    this.readySeats = [];
     this.attacking = (this.round - 1) % 2;
     this.grenades = [];
     this.clouds = [];
@@ -3539,6 +3609,22 @@ class Battle extends combat.tacticalRules({
     });
     this.resetLoadout(f);
     f.hp = f.max;
+  }
+  shoppingStatus() {
+    const players = this.fighters.filter((f) => f.human);
+    const ready = players.filter((f) => this.readySeats.includes(f.id)).length;
+    return { ready, total: players.length, all: ready === players.length };
+  }
+  shoppingStep(remaining, elapsed, input, remote = {}) {
+    for (const f of this.fighters) {
+      if (!f.human) continue;
+      const orders = f.id ? remote[f.id] : input;
+      for (const key of orders?.keys || []) {
+        if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
+        if (key === 'ready' && !this.readySeats.includes(f.id)) this.readySeats.push(f.id);
+      }
+    }
+    return this.shoppingStatus().all ? 0 : Math.max(0, remaining - elapsed);
   }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
@@ -4092,6 +4178,7 @@ class Battle extends combat.tacticalRules({
     if (v.hp > 0) return true;
     this.dropBomb(v);
     v.dead = true;
+    if (!this.teamGame) v.eliminatedAt = this.time;
     v.blind = v.flash = 0;
     this.interrupt(v);
     v.deaths++;
@@ -5048,19 +5135,16 @@ class Battle extends combat.tacticalRules({
     }
   }
   step(dt, input = {}, remote = {}) {
+    // 保留原来的模拟步长，避免高速观战时跳过碰撞、读条或复活。
+    const livingPlayer = () => this.fighters.some((f) => f.human && !f.dead);
+    this.fastForward = !this.pauseRound && this.me.dead && !livingPlayer() &&
+      this.fighters.some((f) => f.human) && this.fighters.some((f) => !f.human);
     this.tick(dt, input, remote);
-    // 真人全部出局后分帧模拟 AI 残局，保留拆弹、缩圈与最终排名。
-    if (this.rank || this.pauseRound || this.mode === 'tower' || this.upgrade) return;
-    if (!this.me.dead || this.fighters.some((f) => f.human && !f.dead) || !this.fighters.some((f) => f.human))
-      return;
-    // 爆破中只要仍有真人的队友在场，就正常观战，不能跳过队友回防或拆弹。
-    if (
-      this.mode === 'bomb' &&
-      this.fighters.some((v) => !v.dead && this.fighters.some((p) => p.human && p.team === v.team))
-    )
-      return;
-    this.fastForward = true;
-    for (let i = 0; i < 90 && !this.rank && !this.pauseRound; i++) this.tick(1 / 30, {}, {});
+    if (!this.fastForward) return;
+    for (let n = 1; n < spectatorSpeed && !this.rank && !this.pauseRound && !livingPlayer(); n++) {
+      this.tick(dt, {}, {});
+    }
+    if (this.pauseRound || livingPlayer()) this.fastForward = false;
   }
   tick(dt, input, remote) {
     if (this.rank || this.upgrade) return;
@@ -5098,19 +5182,11 @@ class Battle extends combat.tacticalRules({
     this.moveShots(dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);
     if (this.mode === 'tower') return this.tickTower(dt);
-    if (this.online) {
-      const lives = this.fighters.filter((f) => !f.dead);
-      if (lives.length <= 1) {
-        if (lives.length) lives[0].rank = 1;
-        this.rank = this.me.rank || 1;
-        this.winner = lives[0]?.id ?? -1;
-      }
-    } else if (this.me.dead) {
-      this.rank = this.me.rank;
-      return;
-    }
-    if (!this.online && this.enemies(this.me).length === 0) {
-      this.rank = 1;
+    const lives = this.fighters.filter((f) => !f.dead);
+    if (lives.length <= 1) {
+      if (lives.length) lives[0].rank = 1;
+      this.rank = this.me.rank || 1;
+      this.winner = lives[0]?.id ?? -1;
       return;
     }
     for (const f of this.fighters) {
@@ -6165,9 +6241,9 @@ function teamHints(c, b, w, h, ratio) {
   else if (m.dead)
     tip =
       b.mode === 'tower'
-        ? Math.ceil(m.respawn) + ' 秒后复活'
+        ? (b.fastForward ? spectatorSpeed + '× · ' : '') + Math.ceil(m.respawn) + ' 秒后复活'
         : b.fastForward
-          ? '真人已出局 · 快进中'
+          ? 'AI 观战 · ' + spectatorSpeed + '×'
           : '已阵亡 · 观战中';
   else if (b.mode === 'bomb') {
     const a = b.attacking === m.team,
@@ -6481,7 +6557,7 @@ class View {
       circle(c, dst.x, dst.y, 10, null, '#ffffffad', 2);
     }
     c.restore();
-    if (b.me.flash || distance(b.me, CENTER) > b.radius) {
+    if (!b.me.dead && (b.me.flash || distance(b.me, CENTER) > b.radius)) {
       const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
       g.addColorStop(0, '#ff1e4600');
       g.addColorStop(0.62, '#ff1e4600');
@@ -6496,7 +6572,7 @@ class View {
       label(c, '致盲', w / 2, h / 2 + 62, 22, WHITE, 'center', 4);
     }
     this.hud(b);
-    if (countdown > 0) {
+    if (countdown > 0 && (w >= 1150 || !b.teamGame || $('#store').hidden)) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
       label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
       if (w > 660)
@@ -6576,7 +6652,7 @@ class View {
       if (m.dead)
         label(
           c,
-          b.fastForward ? '真人已出局 · 快进中' : '已阵亡 · 观战中',
+          b.fastForward ? 'AI 观战 · ' + spectatorSpeed + '×' : '已阵亡 · 观战中',
           width / 2,
           119,
           16,
@@ -6597,7 +6673,7 @@ class View {
         LIME,
       );
     }
-    const danger = distance(m, CENTER) > b.radius;
+    const danger = !m.dead && distance(m, CENTER) > b.radius;
     if (danger) {
       const d = angle(m, CENTER);
       c.save();
@@ -6622,7 +6698,7 @@ class View {
       );
     this.radar(b, width, small || short);
     if (!small && !short)
-      b.news.forEach((n, i) => label(c, n.label, width - 20, 227 + i * 23, 14, n.color, 'right', 4));
+      b.news.forEach((n, i) => label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4));
     const row = height - (touch && !short ? 198 : 83);
     const skillWidth = small ? 106 : 118;
     const kit = [
@@ -7161,6 +7237,32 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     if (host) for (const [c] of r.links) if (now - c.lastSeen > 14000) c.close();
   }, 2000);
 }
+// 用游戏数据通道往返测时，不依赖两台设备的系统时钟一致。
+function measurePing(r, now) {
+  const links = r.host ? r.links.keys() : [r.server];
+  let worst = null;
+  for (const c of links) {
+    if (!c?.open) continue;
+    if (c.pingAt != null && now - c.pingAt < 5000) worst = Math.max(worst ?? 0, c.rtt);
+    if (c.pendingPing != null && now - c.pendingPing < 3000) continue;
+    if (now - (c.lastProbe ?? -Infinity) < 1000 || c.dataChannel?.bufferedAmount > 8192) continue;
+    c.pendingPing = c.lastProbe = now;
+    transmit(c, { type: 'ping', stamp: now });
+  }
+  return worst;
+}
+function handlePing(c, m, now) {
+  if (!Number.isFinite(m.stamp)) return;
+  if (m.type === 'ping' && now - (c.lastPong ?? -Infinity) >= 250) {
+    c.lastPong = now;
+    transmit(c, { type: 'pong', stamp: m.stamp });
+  } else if (m.type === 'pong' && m.stamp === c.pendingPing) {
+    c.pendingPing = null;
+    if (now < m.stamp || now - m.stamp > 3000) return;
+    c.pingAt = now;
+    c.rtt = Math.round(now - m.stamp);
+  }
+}
 function attach(c, r) {
   c.on('open', () => {
     if (room !== r || (r.quick && r.active)) {
@@ -7192,6 +7294,10 @@ function attach(c, r) {
     if (room !== r || typeof raw !== 'string' || raw.length > (r.host ? 1024 : 180000)) return;
     try {
       const m = JSON.parse(raw);
+      if (m.type === 'ping' || m.type === 'pong') {
+        if (r.active && (r.host ? r.links.has(c) : c === r.server)) handlePing(c, m, performance.now());
+        return;
+      }
       if (r.host) {
         const i = r.links.get(c);
         if (!i) return;
@@ -7477,7 +7583,7 @@ function cleanInput(m, previous, now) {
   if (Array.isArray(m.keys))
     for (const k of m.keys)
       if (
-        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3'].includes(k) ||
+        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready'].includes(k) ||
           (typeof k === 'string' && /^buy[0-8]$/.test(k))) &&
         !input.keys.includes(k)
       ) {
@@ -7510,7 +7616,7 @@ const worldFields =
     ' ',
   );
 function encodeWorld(b, clock) {
-  const state = {};
+  const state = { readySeats: b.readySeats };
   for (const k of worldFields) state[k] = b[k];
   const people = b.fighters.map((f) => [
     ...fighterFields.map((k) => f[k]),
@@ -7573,6 +7679,9 @@ function readWorld(m) {
     throw Error();
   if (b.mode === 'bomb' && m.state.bomb?.owner != null && !b.fighters[m.state.bomb.owner]) throw Error();
   for (const k of worldFields) b[k] = m.state[k];
+  if (b.teamGame && Array.isArray(m.state.readySeats)) {
+    b.readySeats = m.state.readySeats.filter((i) => Number.isInteger(i) && i >= 0 && i < b.fighters.length);
+  }
   clock = m.clock;
   const cards = onlineCards();
   const oldUlt = b.me.ultTime,
@@ -8330,14 +8439,17 @@ function help() {
 function showShop(open) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
   $('#store').hidden = !open;
+  (open ? $('#store') : $('#gearHud')).append($('#readyButton'));
   $('#shopToggle').setAttribute('aria-expanded', String(open));
   if (open) {
     clearInput();
     if (room) toggleChat(false);
-    refreshShop();
   }
 }
+let shoppingRound = 0;
 function setupShop() {
+  shoppingRound = 0;
+  $('#readyButton').hidden = true;
   showShop(false);
   $('#gearHud').hidden = !match.teamGame;
   if (!match.teamGame) return;
@@ -8362,7 +8474,8 @@ function setupShop() {
     })
     .join('');
   $('#storeInfo').textContent = bomb
-    ? '装备跨回合保留，投掷物每种最多 2 枚。'
+    ? (renderer.touch ? '按住左上角投掷物拖动，松手投掷。' :
+      '按住 ' + keyGroup('123') + ' 瞄准，松手投掷。') + '每种最多 2 枚。'
     : '击败小兵、野怪或对手赚取金币，阵亡不掉装备。';
   refreshShop();
 }
@@ -8372,6 +8485,21 @@ function refreshShop() {
   const put = (node, s) => {
     if (node.textContent !== s) node.textContent = s;
   };
+  const readyButton = $('#readyButton');
+  readyButton.hidden = !clock;
+  if (clock > 0) {
+    const { ready, total } = match.shoppingStatus();
+    readyButton.disabled = match.readySeats.includes(m.id);
+    const title = readyButton.disabled ? '已确认' : '确认开战';
+    put(readyButton, title + ' · ' + ready + '/' + total + ' 人 · ' + Math.ceil(clock) + 's');
+    if (shoppingRound !== match.round) {
+      shoppingRound = match.round;
+      if (state === 'battle') showShop(true);
+    }
+  } else if (shoppingRound) {
+    shoppingRound = 0;
+    showShop(false);
+  }
   put($('#wallet'), keyLabel('b') + ' 商店 · ' + m.gold);
   $('#xpTrack').style.width = (m.level === 15 ? 100 : Math.floor(m.xp)) + '%';
   if (match.mode === 'bomb') {
@@ -8379,7 +8507,11 @@ function refreshShop() {
       const i = utilityIndex(k),
         btn = $('#belt [data-input="' + k + '"]');
       put(btn, keyLabel(k) + ' ' + ['烟', '闪', '火'][i - 4] + '×' + m.gear[i]);
-      btn.disabled = !m.gear[i] || !!m.toss || m.dead;
+      btn.disabled = m.dead;
+      btn.classList.toggle('empty', !m.gear[i]);
+      const usage = m.gear[i] ? '按住瞄准，松手投掷' : '点击打开商店';
+      const title = equipment[i].name + ' · ' + usage;
+      if (btn.title !== title) btn.title = title;
     }
     $('#dropPack').hidden = match.bomb.owner !== m.id || m.dead;
     put($('#dropPack'), keyLabel('g') + ' 丢包');
@@ -8397,12 +8529,9 @@ function refreshShop() {
     const owned = m.gear[i] >= (o.r ? 2 : 1);
     btn.classList.toggle('owned', owned);
     put(btn.querySelector('em'), owned ? (o.r ? '已满' : '已装备') : String(o.price));
+    if (o.r) put(btn.querySelector('b'), o.name + ' · ' + keyLabel(String(i - 3)) + (m.gear[i] ? ' ×' + m.gear[i] : ''));
   }
 }
-function countdownOrders(f, input) {
-  for (const key of input?.keys || []) if (/^buy[0-8]$/.test(key)) match.purchase(f, Number(key[3]));
-}
-
 function start(config = null) {
   if (config) {
     clearInterval(room.countdown);
@@ -8416,7 +8545,6 @@ function start(config = null) {
   clearInput();
   mouse = null;
   state = 'battle';
-  clock = 3;
   lastTick = performance.now();
   $('#lobby').hidden = true;
   $('#game').hidden = false;
@@ -8431,7 +8559,9 @@ function start(config = null) {
     opts,
   );
   if (config) match.me = match.fighters[room.slot];
+  clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
+  resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
   renderer.draw(match, null, clock);
   beep('start');
@@ -8449,7 +8579,7 @@ function pause() {
       ' · ' +
       (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
       '</strong>　生存 ' +
-      timeText(match.time) +
+      timeText(match.me.eliminatedAt ?? match.time) +
       '　击败 ' +
       match.me.kills +
       '</p>' +
@@ -8477,6 +8607,7 @@ function resume() {
   state = 'battle';
   closeMenu();
   lastTick = performance.now();
+  resetMetrics();
 }
 function evolve() {
   state = 'evolve';
@@ -8572,7 +8703,7 @@ function finish() {
       best +
       '</strong></p>' +
       '<section class="stats"><div><b>' +
-      timeText(match.time) +
+      timeText(match.me.eliminatedAt ?? match.time) +
       '</b>存活时间</div><div><b>' +
       f.kills +
       '</b>击败</div><div><b>' +
@@ -8652,6 +8783,9 @@ document.addEventListener('click', async (e) => {
       bindings = defaultBindings();
       applyKeys();
       break;
+    case 'ready':
+      if (state === 'battle' && match.teamGame && clock > 0) queue.push('ready');
+      break;
     case 'shop':
       showShop($('#store').hidden);
       break;
@@ -8730,18 +8864,47 @@ modal.addEventListener('cancel', (e) => {
 function aimPoint() {
   if (fingerAim) {
     const { x, y } = fingerAim;
-    if (Math.hypot(x, y) < 6) return null;
+    if (Math.hypot(x, y) < 6) return previewKey === '1' ? { x: match.me.x, y: match.me.y } : null;
     const f = match.me;
     return offset(f, Math.atan2(y, x), Math.min(730, Math.hypot(x, y) * 5));
   }
   return mouse ? renderer.position(mouse.x, mouse.y) : null;
 }
+function prepareThrow(key, fromBelt = false) {
+  if (match.mode !== 'bomb') {
+    match.hint('投掷物仅在爆破模式可用');
+    return false;
+  }
+  if (match.me.dead || match.pauseRound) return false;
+  const i = utilityIndex(key);
+  const item = equipment[i];
+  if (!match.me.gear[i]) {
+    match.hint('没有' + item.name + ' · 按 ' + keyLabel('b') + ' 购买（' + item.price + '）', 1.8);
+    if (fromBelt) {
+      showShop(true);
+      const product = $('#goods [data-buy="' + i + '"]');
+      product.scrollIntoView({ block: 'nearest' });
+      product.focus({ preventScroll: true });
+    }
+    return false;
+  }
+  if (!$('#store').hidden) showShop(false);
+  match.noticeTime = 0;
+  return true;
+}
 function releaseSkill(key) {
   if (!key || previewKey !== key) return;
-  if (state === 'battle' && !clock && !match.me.dead && !match.pauseRound) {
-    const aim = aimPoint();
-    if (aim) casts[key] = aim;
-    queue.push(key);
+  if (state === 'battle' && !match.me.dead && !match.pauseRound) {
+    const f = match.me;
+    if (clock) match.hint('倒计时结束后才能投掷');
+    else if (utilityKeys.includes(key) && f.toss) match.hint('投掷冷却中 · ' + f.toss.toFixed(1) + ' 秒');
+    else if (utilityKeys.includes(key) && (f.stun || f.windup))
+      match.hint(f.stun ? '眩晕中，暂时无法投掷' : '正在施法，暂时无法投掷');
+    else {
+      const aim = aimPoint();
+      if (aim) casts[key] = aim;
+      queue.push(key);
+    }
   }
   previewKey = '';
   fingerAim = null;
@@ -8812,8 +8975,10 @@ window.addEventListener('keydown', (e) => {
   }
   e.preventDefault();
   held.add(key);
-  if (!clock && !e.repeat) {
-    if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
+  if (utilityKeys.includes(key)) {
+    if (!e.repeat && prepareThrow(key)) previewKey = key;
+  } else if (!clock && !e.repeat) {
+    if (['q', 'e', 'r'].includes(key)) {
       if (!match.me.dead && !match.pauseRound) previewKey = key;
     } else if (['t', ' ', 'g'].includes(key)) queue.push(key);
   }
@@ -8870,8 +9035,8 @@ for (const el of document.querySelectorAll('[data-input]')) {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     if (key === 'f') held.add('f');
-    else if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
-      if (!clock && !match.me.dead && !match.pauseRound) {
+    else if (['q', 'e', 'r'].includes(key) || utilityKeys.includes(key)) {
+      if (utilityKeys.includes(key) ? prepareThrow(key, true) : !clock && !match.me.dead && !match.pauseRound) {
         previewKey = key;
         fingerAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
       }
@@ -8896,12 +9061,42 @@ for (const el of document.querySelectorAll('[data-input]')) {
     if (key === 'attack') shooting = false;
   };
 }
+const fpsNode = $('#fps'), pingNode = $('#ping');
+let sampleStart = 0, frameCount = 0;
+function resetMetrics() {
+  sampleStart = performance.now();
+  frameCount = 0;
+  $('#metrics').classList.toggle('online', match.online);
+  fpsNode.textContent = 'FPS —';
+  pingNode.textContent = match.online ? 'Ping —' : 'Ping 本地';
+  fpsNode.classList.remove('slow');
+  pingNode.classList.remove('slow');
+}
+function updateMetrics(now) {
+  // 只数实际绘制帧，10 倍速观战的模拟子步不计入帧率。
+  const elapsed = now - sampleStart;
+  frameCount++;
+  if (elapsed < 500) return;
+  const fps = Math.round(frameCount * 1000 / elapsed);
+  fpsNode.textContent = 'FPS ' + fps;
+  fpsNode.classList.toggle('slow', fps < 30);
+  frameCount = 0;
+  sampleStart = now;
+  if (!room?.active) return;
+  const ms = measurePing(room, performance.now());
+  const prefix = room.host && room.links.size > 1 ? '最高 Ping ' : 'Ping ';
+  pingNode.textContent = prefix + (ms == null ? '—' : ms + ' ms');
+  pingNode.classList.toggle('slow', ms != null && ms >= 150);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (state !== 'battle' && !(state === 'paused' && match?.online)) return;
-  let dt = clamp((now - lastTick) / 1000, 0, 0.1);
+  updateMetrics(now);
+  const elapsed = Math.max(0, (now - lastTick) / 1000);
+  let dt = Math.min(0.1, elapsed);
   lastTick = now;
   const aim = aimPoint();
+  if (clock > 0 || (room && !room.host)) match.noticeTime -= dt;
   const input = {
     mx: held.has('d') - held.has('a') + stick.x,
     my: held.has('s') - held.has('w') + stick.y,
@@ -8918,25 +9113,28 @@ function frame(now) {
     casts = {};
     smoothGuests(now);
   } else if (clock > 0) {
-    if (match.teamGame) {
-      countdownOrders(match.me, input);
-      if (room)
-        for (const [id, controls] of Object.entries(peerInputs(now)))
-          countdownOrders(match.fighters[id], controls);
-      queue = [];
-      casts = {};
-    }
     const prev = Math.ceil(clock);
-    clock = Math.max(0, clock - dt);
-    if (Math.ceil(clock) < prev) beep(clock ? 'pick' : 'start');
-  } else
+    clock = match.teamGame
+      ? match.shoppingStep(clock, elapsed, input, room ? peerInputs(now) : {})
+      : Math.max(0, clock - dt);
+    queue = [];
+    casts = {};
+    if (Math.ceil(clock) < prev && clock <= 3) beep(clock ? 'pick' : 'start');
+  } else {
+    const round = match.round;
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       match.step(step, input, room ? peerInputs(now) : {});
       dt -= step;
       input.keys = queue = [];
       casts = {};
+      if (match.mode === 'bomb' && round !== match.round) {
+        clock = shoppingSeconds;
+        clearInput();
+        break;
+      }
     }
+  }
   if (room?.host) sendWorld(now);
   if (match.me.dead || match.pauseRound) {
     previewKey = '';

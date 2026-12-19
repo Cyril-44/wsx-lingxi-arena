@@ -548,14 +548,17 @@ function help() {
 function showShop(open) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
   $('#store').hidden = !open;
+  (open ? $('#store') : $('#gearHud')).append($('#readyButton'));
   $('#shopToggle').setAttribute('aria-expanded', String(open));
   if (open) {
     clearInput();
     if (room) toggleChat(false);
-    refreshShop();
   }
 }
+let shoppingRound = 0;
 function setupShop() {
+  shoppingRound = 0;
+  $('#readyButton').hidden = true;
   showShop(false);
   $('#gearHud').hidden = !match.teamGame;
   if (!match.teamGame) return;
@@ -580,7 +583,8 @@ function setupShop() {
     })
     .join('');
   $('#storeInfo').textContent = bomb
-    ? '装备跨回合保留，投掷物每种最多 2 枚。'
+    ? (renderer.touch ? '按住左上角投掷物拖动，松手投掷。' :
+      '按住 ' + keyGroup('123') + ' 瞄准，松手投掷。') + '每种最多 2 枚。'
     : '击败小兵、野怪或对手赚取金币，阵亡不掉装备。';
   refreshShop();
 }
@@ -590,6 +594,21 @@ function refreshShop() {
   const put = (node, s) => {
     if (node.textContent !== s) node.textContent = s;
   };
+  const readyButton = $('#readyButton');
+  readyButton.hidden = !clock;
+  if (clock > 0) {
+    const { ready, total } = match.shoppingStatus();
+    readyButton.disabled = match.readySeats.includes(m.id);
+    const title = readyButton.disabled ? '已确认' : '确认开战';
+    put(readyButton, title + ' · ' + ready + '/' + total + ' 人 · ' + Math.ceil(clock) + 's');
+    if (shoppingRound !== match.round) {
+      shoppingRound = match.round;
+      if (state === 'battle') showShop(true);
+    }
+  } else if (shoppingRound) {
+    shoppingRound = 0;
+    showShop(false);
+  }
   put($('#wallet'), keyLabel('b') + ' 商店 · ' + m.gold);
   $('#xpTrack').style.width = (m.level === 15 ? 100 : Math.floor(m.xp)) + '%';
   if (match.mode === 'bomb') {
@@ -597,7 +616,11 @@ function refreshShop() {
       const i = utilityIndex(k),
         btn = $('#belt [data-input="' + k + '"]');
       put(btn, keyLabel(k) + ' ' + ['烟', '闪', '火'][i - 4] + '×' + m.gear[i]);
-      btn.disabled = !m.gear[i] || !!m.toss || m.dead;
+      btn.disabled = m.dead;
+      btn.classList.toggle('empty', !m.gear[i]);
+      const usage = m.gear[i] ? '按住瞄准，松手投掷' : '点击打开商店';
+      const title = equipment[i].name + ' · ' + usage;
+      if (btn.title !== title) btn.title = title;
     }
     $('#dropPack').hidden = match.bomb.owner !== m.id || m.dead;
     put($('#dropPack'), keyLabel('g') + ' 丢包');
@@ -615,12 +638,9 @@ function refreshShop() {
     const owned = m.gear[i] >= (o.r ? 2 : 1);
     btn.classList.toggle('owned', owned);
     put(btn.querySelector('em'), owned ? (o.r ? '已满' : '已装备') : String(o.price));
+    if (o.r) put(btn.querySelector('b'), o.name + ' · ' + keyLabel(String(i - 3)) + (m.gear[i] ? ' ×' + m.gear[i] : ''));
   }
 }
-function countdownOrders(f, input) {
-  for (const key of input?.keys || []) if (/^buy[0-8]$/.test(key)) match.purchase(f, Number(key[3]));
-}
-
 function start(config = null) {
   if (config) {
     clearInterval(room.countdown);
@@ -634,7 +654,6 @@ function start(config = null) {
   clearInput();
   mouse = null;
   state = 'battle';
-  clock = 3;
   lastTick = performance.now();
   $('#lobby').hidden = true;
   $('#game').hidden = false;
@@ -649,7 +668,9 @@ function start(config = null) {
     opts,
   );
   if (config) match.me = match.fighters[room.slot];
+  clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
+  resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
   renderer.draw(match, null, clock);
   beep('start');
@@ -667,7 +688,7 @@ function pause() {
       ' · ' +
       (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
       '</strong>　生存 ' +
-      timeText(match.time) +
+      timeText(match.me.eliminatedAt ?? match.time) +
       '　击败 ' +
       match.me.kills +
       '</p>' +
@@ -695,6 +716,7 @@ function resume() {
   state = 'battle';
   closeMenu();
   lastTick = performance.now();
+  resetMetrics();
 }
 function evolve() {
   state = 'evolve';
@@ -790,7 +812,7 @@ function finish() {
       best +
       '</strong></p>' +
       '<section class="stats"><div><b>' +
-      timeText(match.time) +
+      timeText(match.me.eliminatedAt ?? match.time) +
       '</b>存活时间</div><div><b>' +
       f.kills +
       '</b>击败</div><div><b>' +
@@ -870,6 +892,9 @@ document.addEventListener('click', async (e) => {
       bindings = defaultBindings();
       applyKeys();
       break;
+    case 'ready':
+      if (state === 'battle' && match.teamGame && clock > 0) queue.push('ready');
+      break;
     case 'shop':
       showShop($('#store').hidden);
       break;
@@ -948,18 +973,47 @@ modal.addEventListener('cancel', (e) => {
 function aimPoint() {
   if (fingerAim) {
     const { x, y } = fingerAim;
-    if (Math.hypot(x, y) < 6) return null;
+    if (Math.hypot(x, y) < 6) return previewKey === '1' ? { x: match.me.x, y: match.me.y } : null;
     const f = match.me;
     return offset(f, Math.atan2(y, x), Math.min(730, Math.hypot(x, y) * 5));
   }
   return mouse ? renderer.position(mouse.x, mouse.y) : null;
 }
+function prepareThrow(key, fromBelt = false) {
+  if (match.mode !== 'bomb') {
+    match.hint('投掷物仅在爆破模式可用');
+    return false;
+  }
+  if (match.me.dead || match.pauseRound) return false;
+  const i = utilityIndex(key);
+  const item = equipment[i];
+  if (!match.me.gear[i]) {
+    match.hint('没有' + item.name + ' · 按 ' + keyLabel('b') + ' 购买（' + item.price + '）', 1.8);
+    if (fromBelt) {
+      showShop(true);
+      const product = $('#goods [data-buy="' + i + '"]');
+      product.scrollIntoView({ block: 'nearest' });
+      product.focus({ preventScroll: true });
+    }
+    return false;
+  }
+  if (!$('#store').hidden) showShop(false);
+  match.noticeTime = 0;
+  return true;
+}
 function releaseSkill(key) {
   if (!key || previewKey !== key) return;
-  if (state === 'battle' && !clock && !match.me.dead && !match.pauseRound) {
-    const aim = aimPoint();
-    if (aim) casts[key] = aim;
-    queue.push(key);
+  if (state === 'battle' && !match.me.dead && !match.pauseRound) {
+    const f = match.me;
+    if (clock) match.hint('倒计时结束后才能投掷');
+    else if (utilityKeys.includes(key) && f.toss) match.hint('投掷冷却中 · ' + f.toss.toFixed(1) + ' 秒');
+    else if (utilityKeys.includes(key) && (f.stun || f.windup))
+      match.hint(f.stun ? '眩晕中，暂时无法投掷' : '正在施法，暂时无法投掷');
+    else {
+      const aim = aimPoint();
+      if (aim) casts[key] = aim;
+      queue.push(key);
+    }
   }
   previewKey = '';
   fingerAim = null;
@@ -1030,8 +1084,10 @@ window.addEventListener('keydown', (e) => {
   }
   e.preventDefault();
   held.add(key);
-  if (!clock && !e.repeat) {
-    if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
+  if (utilityKeys.includes(key)) {
+    if (!e.repeat && prepareThrow(key)) previewKey = key;
+  } else if (!clock && !e.repeat) {
+    if (['q', 'e', 'r'].includes(key)) {
       if (!match.me.dead && !match.pauseRound) previewKey = key;
     } else if (['t', ' ', 'g'].includes(key)) queue.push(key);
   }
@@ -1088,8 +1144,8 @@ for (const el of document.querySelectorAll('[data-input]')) {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     if (key === 'f') held.add('f');
-    else if (['q', 'e', 'r'].includes(key) || (match.mode === 'bomb' && utilityKeys.includes(key))) {
-      if (!clock && !match.me.dead && !match.pauseRound) {
+    else if (['q', 'e', 'r'].includes(key) || utilityKeys.includes(key)) {
+      if (utilityKeys.includes(key) ? prepareThrow(key, true) : !clock && !match.me.dead && !match.pauseRound) {
         previewKey = key;
         fingerAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
       }
@@ -1114,12 +1170,42 @@ for (const el of document.querySelectorAll('[data-input]')) {
     if (key === 'attack') shooting = false;
   };
 }
+const fpsNode = $('#fps'), pingNode = $('#ping');
+let sampleStart = 0, frameCount = 0;
+function resetMetrics() {
+  sampleStart = performance.now();
+  frameCount = 0;
+  $('#metrics').classList.toggle('online', match.online);
+  fpsNode.textContent = 'FPS —';
+  pingNode.textContent = match.online ? 'Ping —' : 'Ping 本地';
+  fpsNode.classList.remove('slow');
+  pingNode.classList.remove('slow');
+}
+function updateMetrics(now) {
+  // 只数实际绘制帧，10 倍速观战的模拟子步不计入帧率。
+  const elapsed = now - sampleStart;
+  frameCount++;
+  if (elapsed < 500) return;
+  const fps = Math.round(frameCount * 1000 / elapsed);
+  fpsNode.textContent = 'FPS ' + fps;
+  fpsNode.classList.toggle('slow', fps < 30);
+  frameCount = 0;
+  sampleStart = now;
+  if (!room?.active) return;
+  const ms = measurePing(room, performance.now());
+  const prefix = room.host && room.links.size > 1 ? '最高 Ping ' : 'Ping ';
+  pingNode.textContent = prefix + (ms == null ? '—' : ms + ' ms');
+  pingNode.classList.toggle('slow', ms != null && ms >= 150);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   if (state !== 'battle' && !(state === 'paused' && match?.online)) return;
-  let dt = clamp((now - lastTick) / 1000, 0, 0.1);
+  updateMetrics(now);
+  const elapsed = Math.max(0, (now - lastTick) / 1000);
+  let dt = Math.min(0.1, elapsed);
   lastTick = now;
   const aim = aimPoint();
+  if (clock > 0 || (room && !room.host)) match.noticeTime -= dt;
   const input = {
     mx: held.has('d') - held.has('a') + stick.x,
     my: held.has('s') - held.has('w') + stick.y,
@@ -1136,25 +1222,28 @@ function frame(now) {
     casts = {};
     smoothGuests(now);
   } else if (clock > 0) {
-    if (match.teamGame) {
-      countdownOrders(match.me, input);
-      if (room)
-        for (const [id, controls] of Object.entries(peerInputs(now)))
-          countdownOrders(match.fighters[id], controls);
-      queue = [];
-      casts = {};
-    }
     const prev = Math.ceil(clock);
-    clock = Math.max(0, clock - dt);
-    if (Math.ceil(clock) < prev) beep(clock ? 'pick' : 'start');
-  } else
+    clock = match.teamGame
+      ? match.shoppingStep(clock, elapsed, input, room ? peerInputs(now) : {})
+      : Math.max(0, clock - dt);
+    queue = [];
+    casts = {};
+    if (Math.ceil(clock) < prev && clock <= 3) beep(clock ? 'pick' : 'start');
+  } else {
+    const round = match.round;
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       match.step(step, input, room ? peerInputs(now) : {});
       dt -= step;
       input.keys = queue = [];
       casts = {};
+      if (match.mode === 'bomb' && round !== match.round) {
+        clock = shoppingSeconds;
+        clearInput();
+        break;
+      }
     }
+  }
   if (room?.host) sendWorld(now);
   if (match.me.dead || match.pauseRound) {
     previewKey = '';

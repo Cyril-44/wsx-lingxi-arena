@@ -889,9 +889,9 @@ function teamHints(c, b, w, h, ratio) {
   else if (m.dead)
     tip =
       b.mode === 'tower'
-        ? Math.ceil(m.respawn) + ' 秒后复活'
+        ? (b.fastForward ? spectatorSpeed + '× · ' : '') + Math.ceil(m.respawn) + ' 秒后复活'
         : b.fastForward
-          ? '真人已出局 · 快进中'
+          ? 'AI 观战 · ' + spectatorSpeed + '×'
           : '已阵亡 · 观战中';
   else if (b.mode === 'bomb') {
     const a = b.attacking === m.team,
@@ -1205,7 +1205,7 @@ class View {
       circle(c, dst.x, dst.y, 10, null, '#ffffffad', 2);
     }
     c.restore();
-    if (b.me.flash || distance(b.me, CENTER) > b.radius) {
+    if (!b.me.dead && (b.me.flash || distance(b.me, CENTER) > b.radius)) {
       const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
       g.addColorStop(0, '#ff1e4600');
       g.addColorStop(0.62, '#ff1e4600');
@@ -1220,7 +1220,7 @@ class View {
       label(c, '致盲', w / 2, h / 2 + 62, 22, WHITE, 'center', 4);
     }
     this.hud(b);
-    if (countdown > 0) {
+    if (countdown > 0 && (w >= 1150 || !b.teamGame || $('#store').hidden)) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
       label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
       if (w > 660)
@@ -1300,7 +1300,7 @@ class View {
       if (m.dead)
         label(
           c,
-          b.fastForward ? '真人已出局 · 快进中' : '已阵亡 · 观战中',
+          b.fastForward ? 'AI 观战 · ' + spectatorSpeed + '×' : '已阵亡 · 观战中',
           width / 2,
           119,
           16,
@@ -1321,7 +1321,7 @@ class View {
         LIME,
       );
     }
-    const danger = distance(m, CENTER) > b.radius;
+    const danger = !m.dead && distance(m, CENTER) > b.radius;
     if (danger) {
       const d = angle(m, CENTER);
       c.save();
@@ -1346,7 +1346,7 @@ class View {
       );
     this.radar(b, width, small || short);
     if (!small && !short)
-      b.news.forEach((n, i) => label(c, n.label, width - 20, 227 + i * 23, 14, n.color, 'right', 4));
+      b.news.forEach((n, i) => label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4));
     const row = height - (touch && !short ? 198 : 83);
     const skillWidth = small ? 106 : 118;
     const kit = [

@@ -409,30 +409,53 @@ test('乱斗最后一位真人出局后快进，AI 仍按真实战果排名', ()
   b.step(1 / 60);
   assert.ok(b.time < 0.02);
   b.hit(b.fighters[1], null, 10000);
-  for (let i = 0; i < 85 && !b.rank; i++) b.step(1 / 60);
-  assert.ok(b.fastForward);
+  assert.ok(!b.fastForward);
+  const start = b.time;
+  advance(b, 6);
+  assert.ok(b.fastForward && Math.abs(b.time - start - 1) < 1e-6);
+  for (let i = 0; i < 1400 && !b.rank; i++) b.step(1 / 60);
   assert.equal(b.rank, 8);
   assert.equal(b.fighters[1].rank, 7);
   assert.deepEqual(b.fighters.map((f) => f.rank).sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+test('单机乱斗观战 10 倍速与帧率无关，存活时间停在阵亡时刻', () => {
+  for (const fps of [30, 60, 120]) {
+    const b = new Battle(0, 1);
+    advance(b, 12);
+    b.hit(b.me, null, 10000);
+    const death = b.time;
+    for (let i = 0; i < fps / 5; i++) b.step(1 / fps);
+    assert.ok(b.fastForward && !b.rank);
+    assert.ok(Math.abs(b.time - death - 2) < 1e-6);
+    assert.equal(b.me.eliminatedAt, death);
+    assert.equal(b.me.rank, 8);
+  }
 });
 test('爆破真人出局会保留引爆结果，快进在本回合结束时停止', () => {
   const b = new Battle(4, 1, () => {}, CAST, { mode: 'bomb', size: 3 });
   Object.assign(b.bomb, b.sites[0], { site: 0, owner: null });
   b.timer = 1;
   for (const f of b.fighters.filter((f) => f.team === 0)) b.hit(f, null, 10000);
-  b.step(1 / 60);
+  advance(b, 3);
+  assert.ok(b.fastForward && Math.abs(b.timer - 0.5) < 1e-6);
+  advance(b, 4);
   assert.equal(b.reason, '引爆成功');
   assert.equal(b.round, 1);
-  assert.ok(b.fastForward && b.pauseRound > 3);
+  assert.ok(!b.fastForward && b.pauseRound > 3);
   advance(b, 200);
   assert.equal(b.round, 2);
   assert.ok(!b.fastForward && !b.me.dead);
 });
-test('推塔仍按正常时间复活，决战的持续掉血不能直接摧毁核心', () => {
+test('推塔在真人复活时退出 10 倍速，决战的持续掉血不能直接摧毁核心', () => {
   const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', size: 5 });
   b.hit(b.me, null, 10000);
-  b.step(1 / 60);
-  assert.ok(b.me.respawn > 5.9 && !b.fastForward);
+  advance(b, 30);
+  assert.ok(b.fastForward && Math.abs(b.me.respawn - 1) < 1e-6);
+  advance(b, 7);
+  assert.ok(!b.me.dead && !b.fastForward);
+  const start = b.time;
+  advance(b, 6);
+  assert.ok(Math.abs(b.time - start - 0.1) < 1e-6);
   b.time = 240;
   const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
   outer.hp = inner.hp = 0;
@@ -720,7 +743,7 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
   }
 });
 
-test('最后一名真人在防守时阵亡，AI 队友按正常时间继续拆除', () => {
+test('最后一名真人在防守时阵亡，AI 队友在 10 倍速下仍能拆除', () => {
   for (const size of [3, 5]) {
     const b = new Battle(0, 3, () => {}, CAST, { mode: 'bomb', size });
     b.initTeams();
@@ -731,10 +754,10 @@ test('最后一名真人在防守时阵亡，AI 队友按正常时间继续拆�
     const teammate = b.fighters[2];
     Object.assign(teammate, b.sites[0]);
     b.hit(b.me, null, 10000);
-    advance(b, 60);
-    assert.ok(!b.fastForward && !b.pauseRound && !teammate.dead);
+    advance(b, 6);
+    assert.ok(b.fastForward && !b.pauseRound && !teammate.dead);
     assert.ok(teammate.action > 0.8 && b.timer > 6.99);
-    advance(b, 135);
+    advance(b, 14);
     assert.equal(b.reason, '拆除成功');
     assert.deepEqual(b.score, [1, 0]);
   }
@@ -936,4 +959,57 @@ test('联机只接收合法且不重复的购买、丢包与投掷指令，快�
   assert.equal(frame.state.bomb.owner, null);
   assert.ok(frame.people[0].some((v) => v?.left === 0.55));
   assert.ok(frame.people[0].some((v) => Array.isArray(v) && v.length === 9 && v[0] === 1));
+});
+
+test('购物只等真人，重复确认不叠加，双方买完即开，下一回合清空确认', () => {
+  for (const mode of ['bomb', 'tower']) {
+    const b = new Battle(0, 2, () => {}, CAST, { mode, size: 5, online: true, seats: [{ p: 0 }, { p: 1 }] });
+    const initialTimer = b.timer;
+    const clock = b.shoppingStep(10, 1, { keys: ['buy2', 'ready', 'ready'] }, { 2: { keys: ['ready'] } });
+    assert.equal(clock, 9);
+    assert.deepEqual(b.shoppingStatus(), { ready: 1, total: 2, all: false });
+    assert.equal(b.me.gear[2], 1);
+    assert.equal(b.time, 0);
+    assert.equal(b.timer, initialTimer);
+    const net = networkContext({ clamp: (x, min, max) => Math.max(min, Math.min(x, max)) });
+    const controls = net.cleanInput({ keys: ['buy2', 'ready', 'ready'] }, null, 10);
+    assert.equal(b.shoppingStep(clock, 0.1, {}, { 1: controls }), 0);
+    assert.equal(b.fighters[1].gear[2], 1);
+    assert.deepEqual(JSON.parse(net.encodeWorld(b, 0)).state.readySeats, [0, 1]);
+    assert.ok(b.shoppingStatus().all);
+    if (mode === 'bomb') {
+      b.initTeams();
+      assert.deepEqual(b.shoppingStatus(), { ready: 0, total: 2, all: false });
+      assert.equal(b.me.gear[2], 1);
+    }
+  }
+});
+test('无人确认则到时开战，离房玩家不再计数，人机局一个人确认即可', () => {
+  const b = new Battle(0, 1, () => {}, CAST, { mode: 'bomb', seats: [{ p: 0 }, { p: 1 }] });
+  assert.equal(b.shoppingStep(10, 9, {}), 1);
+  assert.equal(b.shoppingStep(1, 1, {}), 0);
+  b.initTeams();
+  assert.equal(b.shoppingStep(10, 1, { keys: ['ready'] }), 9);
+  b.fighters[1].human = false;
+  assert.equal(b.shoppingStep(9, 0.05, {}), 0);
+  b.initTeams();
+  assert.equal(b.shoppingStep(10, 0.05, { keys: ['ready'] }), 0);
+});
+test('Ping 取配对回包的往返毫秒数，房主显示最高值并丢弃过期数据', () => {
+  const net = networkContext();
+  const messages = [];
+  const peer = () => ({ open: true, send: (s) => messages.push(JSON.parse(s)) });
+  const a = peer(), b = peer();
+  const host = { host: true, links: new Map([[a, 1], [b, 2]]) };
+  assert.equal(net.measurePing(host, 100), null);
+  assert.equal(messages.length, 2);
+  net.handlePing(a, { type: 'pong', stamp: 99 }, 101);
+  assert.equal(net.measurePing(host, 105), null);
+  net.handlePing(a, { type: 'pong', stamp: 100 }, 124);
+  net.handlePing(b, { type: 'pong', stamp: 100 }, 157);
+  assert.equal(net.measurePing(host, 200), 57);
+  assert.equal(net.measurePing({ host: false, server: a }, 220), 24);
+  net.handlePing(a, messages[0], 230);
+  assert.deepEqual(messages[2], { type: 'pong', stamp: 100 });
+  assert.equal(net.measurePing(host, 5300), null);
 });

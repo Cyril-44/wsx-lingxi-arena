@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#090c18" />
     <title>超能力大作战 · 灵犀宇宙</title>
-    <link rel="stylesheet" href="style.css?v=6141a9dd49b8" />
+    <link rel="stylesheet" href="style.css?v=cdd9ac84c75a" />
   </head>
   <body>
     <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -260,6 +260,9 @@
           <svg><use href="#pause" /></svg>
         </button>
       </div>
+      <div id="metrics" aria-label="帧率与延迟">
+        <span id="fps"></span><span id="ping"></span>
+      </div>
       <aside id="chat" aria-label="全房聊天" hidden>
         <div class="chatHead">全房聊天
           <button id="muteChat" aria-pressed="false">屏蔽消息</button>
@@ -287,6 +290,7 @@
           <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
         </div>
         <div id="rankLine"></div><div id="goods"></div><small id="storeInfo"></small>
+        <button data-action="ready" id="readyButton" hidden>确认开战</button>
       </aside>
       <div id="touch">
         <button id="interact" data-input="f" hidden>长按互动</button>
@@ -308,13 +312,13 @@
     <script src="powers.js?v=e31bd236dceb"></script>
     <script src="maps.js?v=eb89d6935660"></script>
     <script src="tactics.js?v=faf0dbb89cfc"></script>
-    <script src="battle.js?v=80c55173d666"></script>
+    <script src="battle.js?v=a40d2a76928b"></script>
     <script src="portraits.js?v=01662c2d93de"></script>
-    <script src="draw.js?v=3f79c0c837cd"></script>
+    <script src="draw.js?v=0d47f0bd0a1d"></script>
     <script src="peerjs.js?v=358409d331fe"></script>
-    <script src="online.js?v=97ef5de54cd9"></script>
+    <script src="online.js?v=f29d8c2b76a1"></script>
     <script src="presence.js?v=d8a7cd46c4b6"></script>
-    <script src="app.js?v=4ac9ea5304f1"></script>
+    <script src="app.js?v=d5570b3cc856"></script>
     <script>
       if (document.getElementById('bootStatus')) {
         document.querySelector('#bootStatus p').textContent =

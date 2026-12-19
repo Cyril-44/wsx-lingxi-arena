@@ -376,6 +376,32 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     if (host) for (const [c] of r.links) if (now - c.lastSeen > 14000) c.close();
   }, 2000);
 }
+// 用游戏数据通道往返测时，不依赖两台设备的系统时钟一致。
+function measurePing(r, now) {
+  const links = r.host ? r.links.keys() : [r.server];
+  let worst = null;
+  for (const c of links) {
+    if (!c?.open) continue;
+    if (c.pingAt != null && now - c.pingAt < 5000) worst = Math.max(worst ?? 0, c.rtt);
+    if (c.pendingPing != null && now - c.pendingPing < 3000) continue;
+    if (now - (c.lastProbe ?? -Infinity) < 1000 || c.dataChannel?.bufferedAmount > 8192) continue;
+    c.pendingPing = c.lastProbe = now;
+    transmit(c, { type: 'ping', stamp: now });
+  }
+  return worst;
+}
+function handlePing(c, m, now) {
+  if (!Number.isFinite(m.stamp)) return;
+  if (m.type === 'ping' && now - (c.lastPong ?? -Infinity) >= 250) {
+    c.lastPong = now;
+    transmit(c, { type: 'pong', stamp: m.stamp });
+  } else if (m.type === 'pong' && m.stamp === c.pendingPing) {
+    c.pendingPing = null;
+    if (now < m.stamp || now - m.stamp > 3000) return;
+    c.pingAt = now;
+    c.rtt = Math.round(now - m.stamp);
+  }
+}
 function attach(c, r) {
   c.on('open', () => {
     if (room !== r || (r.quick && r.active)) {
@@ -407,6 +433,10 @@ function attach(c, r) {
     if (room !== r || typeof raw !== 'string' || raw.length > (r.host ? 1024 : 180000)) return;
     try {
       const m = JSON.parse(raw);
+      if (m.type === 'ping' || m.type === 'pong') {
+        if (r.active && (r.host ? r.links.has(c) : c === r.server)) handlePing(c, m, performance.now());
+        return;
+      }
       if (r.host) {
         const i = r.links.get(c);
         if (!i) return;
@@ -692,7 +722,7 @@ function cleanInput(m, previous, now) {
   if (Array.isArray(m.keys))
     for (const k of m.keys)
       if (
-        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3'].includes(k) ||
+        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready'].includes(k) ||
           (typeof k === 'string' && /^buy[0-8]$/.test(k))) &&
         !input.keys.includes(k)
       ) {
@@ -725,7 +755,7 @@ const worldFields =
     ' ',
   );
 function encodeWorld(b, clock) {
-  const state = {};
+  const state = { readySeats: b.readySeats };
   for (const k of worldFields) state[k] = b[k];
   const people = b.fighters.map((f) => [
     ...fighterFields.map((k) => f[k]),
@@ -788,6 +818,9 @@ function readWorld(m) {
     throw Error();
   if (b.mode === 'bomb' && m.state.bomb?.owner != null && !b.fighters[m.state.bomb.owner]) throw Error();
   for (const k of worldFields) b[k] = m.state[k];
+  if (b.teamGame && Array.isArray(m.state.readySeats)) {
+    b.readySeats = m.state.readySeats.filter((i) => Number.isInteger(i) && i >= 0 && i < b.fighters.length);
+  }
   clock = m.clock;
   const cards = onlineCards();
   const oldUlt = b.me.ultTime,

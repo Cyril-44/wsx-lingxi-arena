@@ -7,6 +7,8 @@ const combat =
     ? require('./tactics.js')
     : { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
+const spectatorSpeed = 10;
+const shoppingSeconds = 10;
 const fullRadius = HALF * Math.SQRT2;
 const bombRules = { wins: 8, round: 85, plant: 3, defuse: 3, fuse: 30 };
 function laneHeight(id, lane, x) {
@@ -123,6 +125,7 @@ class Battle extends combat.tacticalRules({
   constructor(power, level, play = () => {}, cast = null, config = {}) {
     super();
     this.time = 0;
+    this.fastForward = false;
     this.grenades = [];
     this.clouds = [];
     this.nextIncome = 0;
@@ -187,6 +190,7 @@ class Battle extends combat.tacticalRules({
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams() {
     this.round = (this.round || 0) + 1;
+    this.readySeats = [];
     this.attacking = (this.round - 1) % 2;
     this.grenades = [];
     this.clouds = [];
@@ -266,6 +270,22 @@ class Battle extends combat.tacticalRules({
     });
     this.resetLoadout(f);
     f.hp = f.max;
+  }
+  shoppingStatus() {
+    const players = this.fighters.filter((f) => f.human);
+    const ready = players.filter((f) => this.readySeats.includes(f.id)).length;
+    return { ready, total: players.length, all: ready === players.length };
+  }
+  shoppingStep(remaining, elapsed, input, remote = {}) {
+    for (const f of this.fighters) {
+      if (!f.human) continue;
+      const orders = f.id ? remote[f.id] : input;
+      for (const key of orders?.keys || []) {
+        if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
+        if (key === 'ready' && !this.readySeats.includes(f.id)) this.readySeats.push(f.id);
+      }
+    }
+    return this.shoppingStatus().all ? 0 : Math.max(0, remaining - elapsed);
   }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
@@ -819,6 +839,7 @@ class Battle extends combat.tacticalRules({
     if (v.hp > 0) return true;
     this.dropBomb(v);
     v.dead = true;
+    if (!this.teamGame) v.eliminatedAt = this.time;
     v.blind = v.flash = 0;
     this.interrupt(v);
     v.deaths++;
@@ -1775,19 +1796,16 @@ class Battle extends combat.tacticalRules({
     }
   }
   step(dt, input = {}, remote = {}) {
+    // 保留原来的模拟步长，避免高速观战时跳过碰撞、读条或复活。
+    const livingPlayer = () => this.fighters.some((f) => f.human && !f.dead);
+    this.fastForward = !this.pauseRound && this.me.dead && !livingPlayer() &&
+      this.fighters.some((f) => f.human) && this.fighters.some((f) => !f.human);
     this.tick(dt, input, remote);
-    // 真人全部出局后分帧模拟 AI 残局，保留拆弹、缩圈与最终排名。
-    if (this.rank || this.pauseRound || this.mode === 'tower' || this.upgrade) return;
-    if (!this.me.dead || this.fighters.some((f) => f.human && !f.dead) || !this.fighters.some((f) => f.human))
-      return;
-    // 爆破中只要仍有真人的队友在场，就正常观战，不能跳过队友回防或拆弹。
-    if (
-      this.mode === 'bomb' &&
-      this.fighters.some((v) => !v.dead && this.fighters.some((p) => p.human && p.team === v.team))
-    )
-      return;
-    this.fastForward = true;
-    for (let i = 0; i < 90 && !this.rank && !this.pauseRound; i++) this.tick(1 / 30, {}, {});
+    if (!this.fastForward) return;
+    for (let n = 1; n < spectatorSpeed && !this.rank && !this.pauseRound && !livingPlayer(); n++) {
+      this.tick(dt, {}, {});
+    }
+    if (this.pauseRound || livingPlayer()) this.fastForward = false;
   }
   tick(dt, input, remote) {
     if (this.rank || this.upgrade) return;
@@ -1825,19 +1843,11 @@ class Battle extends combat.tacticalRules({
     this.moveShots(dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);
     if (this.mode === 'tower') return this.tickTower(dt);
-    if (this.online) {
-      const lives = this.fighters.filter((f) => !f.dead);
-      if (lives.length <= 1) {
-        if (lives.length) lives[0].rank = 1;
-        this.rank = this.me.rank || 1;
-        this.winner = lives[0]?.id ?? -1;
-      }
-    } else if (this.me.dead) {
-      this.rank = this.me.rank;
-      return;
-    }
-    if (!this.online && this.enemies(this.me).length === 0) {
-      this.rank = 1;
+    const lives = this.fighters.filter((f) => !f.dead);
+    if (lives.length <= 1) {
+      if (lives.length) lives[0].rank = 1;
+      this.rank = this.me.rank || 1;
+      this.winner = lives[0]?.id ?? -1;
       return;
     }
     for (const f of this.fighters) {

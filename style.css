@@ -614,6 +614,38 @@ dialog .secondary {
   top: 16px;
   right: 16px;
 }
+#metrics {
+  position: absolute;
+  right: 18px;
+  top: 209px;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: #090e20e6;
+  font: 600 12px/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  color: #7cf5ce;
+}
+#metrics #ping { color: #a8dafe; }
+#metrics .slow, #metrics #ping.slow { color: #ffc765; }
+@media (max-width: 689px), (max-height: 509px) {
+  #metrics {
+    top: 146px;
+    right: 13px;
+    gap: 6px;
+    font-size: 11px;
+    padding: 3px 5px;
+  }
+}
+@media (max-width: 689px) {
+  #metrics { top: 126px; right: 11px; }
+}
+@media (max-width: 520px) {
+  #metrics.online { top: 185px; }
+}
 #touch {
   display: none;
 }
@@ -1908,6 +1940,13 @@ dialog.picker h2 {
 #belt button[data-input='3'] {
   color: #ffa473;
 }
+#belt button.empty {
+  opacity: 0.65;
+  border-style: dashed;
+}
+#goods button:focus-visible {
+  outline: 2px solid #d7ff68;
+}
 #belt #dropPack {
   color: #ffda74;
 }
@@ -1945,6 +1984,29 @@ dialog.picker h2 {
 }
 .storeTitle button {
   padding: 6px;
+}
+#store #readyButton, #gearHud #readyButton {
+  display: block;
+  position: sticky;
+  bottom: 0;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--lime);
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  background: var(--lime);
+  color: #141821;
+  box-shadow: 0 3px 10px #07091ab0;
+}
+#store #readyButton { width: 100%; }
+#gearHud #readyButton { padding: 7px; font-size: 12px; }
+#game #readyButton:disabled {
+  background: #162f38;
+  border-color: #75dace;
+  color: #87efe2;
+  opacity: 1;
+  filter: none;
 }
 #rankLine,
 #storeInfo,
