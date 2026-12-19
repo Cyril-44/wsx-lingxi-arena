@@ -340,37 +340,25 @@ function groupInvite() {
 }
 function showBulletin(page = 0) {
   state = 'help';
-  const first = page === 0;
-  const content = first
-    ? '<div class="betaNotice"><div class="betaHero">' +
-      '<svg aria-hidden="true" viewBox="0 0 210 160">' +
-      '<path fill="#bdacff" stroke="none" d="M7 142 83 78 47 80 168 13 138 58 205 41 94 144 121 92Z"/>' +
-      '<g transform="rotate(-15 106 86)" stroke="#14142d" stroke-width="5">' +
-      '<path stroke="#d6ff36" d="M10 65h58M23 79h43M1 96h53"/>' +
-      '<rect x="49" y="53" width="115" height="76" rx="7" fill="#12142b"/>' +
-      '<rect x="54" y="46" width="115" height="76" rx="7" fill="#faf9ff"/>' +
-      '<path d="M57 119l54-42 55 42" fill="#dedbff"/>' +
-      '<path d="M57 49l50 42q5 4 10 0l49-42Z" fill="white"/>' +
-      '<path fill="#d6ff36" stroke-width="3.5" d="M113 72l6 12 14 2-10 10 2 14-12-7-13 7 3-14-10-10 14-2Z"/></g>' +
-      '<path stroke="none" fill="#e2ff63" d="M140 5l4 13 12 4-12 4-4 13-4-13-12-4 12-4zM181 106l4 14 14 4-14 4-4 14-4-14-14-4 14-4z"/></svg>' +
-      '<div class="betaTag">灵犀宇宙　/　公告 1</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
-      groupInvite() +
-      '<p>点击「注册账号」即可自行注册。<br>现在国内用户也可以直接注册账号，欢迎加入灵犀宇宙！</p>' +
-      '<div class="betaActions">' + button('register','注册账号','betaRegister') +
-      button('back','进入游戏' + icon('arrow'),'primary') + '</div></div>'
-    : '<div class="betaNotice"><div class="betaHero">' +
-      '<div class="betaTag">灵犀宇宙　/　公告 2</div>' +
-      '<div class="betaTitle">后端部署完成<br>体验持续优化！</div></div>' +
-      '<p><strong>灵犀宇宙已经完成账号后端部署。</strong></p>' +
-      '<p>我们接入了独立的云端账号服务，优化了注册、登录和跨设备访问体验。国内用户现在也可以正常注册和登录。</p>' +
-      '<p>同时，我们正在持续改善服务稳定性。若服务器因空闲进入休眠，首次访问可能需要一些唤醒时间；登录时请稍候，页面会提示当前状态。</p>' +
-      '<p>感谢每一位玩家的支持与反馈，我们会继续优化联机和游戏体验！</p></div>';
-  show('灵犀宇宙公告 · ' + (page + 1) + '/2',
-    '<div class="betaPages">' + content +
-    '<div class="betaActions">' +
-    (first ? '<span></span>' : button('bulletinPrev','上一则','secondary')) +
-    (first ? button('bulletinNext','下一则公告 →','primary') : button('back','进入游戏' + icon('arrow'),'primary')) +
-    '</div></div>' +
+  const pages = [
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 1</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
+      groupInvite() + '<p>点击「注册账号」即可自行注册。<br>现在国内用户也可以直接注册账号，欢迎加入灵犀宇宙！</p>' +
+      '<div class="betaActions">' + button('register','注册账号','betaRegister') + button('back','进入游戏' + icon('arrow'),'primary') + '</div></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 2</div><div class="betaTitle">后端部署完成<br>体验持续优化！</div></div>' +
+      '<p><strong>灵犀宇宙已经完成账号后端部署。</strong></p><p>我们接入了独立的云端账号服务，优化了注册、登录和跨设备访问体验。国内用户现在也可以正常注册和登录。</p>' +
+      '<p>同时，我们正在持续改善服务稳定性。若服务器因空闲进入休眠，首次访问可能需要一些唤醒时间；登录时请稍候，页面会提示当前状态。</p><p>感谢每一位玩家的支持与反馈，我们会继续优化联机和游戏体验！</p></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 3</div><div class="betaTitle">上线后<br>确认在线状态</div></div>' +
+      '<p><strong>进入游戏后，记得检查自己的在线状态。</strong></p>' +
+      '<p>如果希望好友知道你已上线、方便互相邀请，请在在线状态菜单中确认已开启在线状态。</p>' +
+      '<p>如果暂时不想被好友打扰，也可以主动切换为离线状态。状态设置后，记得确认显示结果符合自己的选择。</p>' +
+      '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>'
+  ];
+  const last = pages.length - 1;
+  page = Math.max(0, Math.min(last, page));
+  const prev = page > 0 ? button(page === 2 ? 'bulletinPrev2' : 'bulletinPrev','上一则','secondary') : '<span></span>';
+  const next = page < last ? button(page === 0 ? 'bulletinNext' : 'bulletinNext2','下一则公告 →','primary') : button('back','进入游戏' + icon('arrow'),'primary');
+  show('灵犀宇宙公告 · ' + (page + 1) + '/' + pages.length,
+    '<div class="betaPages">' + pages[page] + '<div class="betaActions">' + prev + next + '</div></div>' +
     button('back',icon('cross')+'<span class="sr">关闭公告</span>','close'));
 }
 async function copyGroup(btn) {
@@ -960,8 +948,14 @@ document.addEventListener('click', async (e) => {
     case 'bulletinNext':
       showBulletin(1);
       break;
+    case 'bulletinNext2':
+      showBulletin(2);
+      break;
     case 'bulletinPrev':
       showBulletin(0);
+      break;
+    case 'bulletinPrev2':
+      showBulletin(1);
       break;
     case 'copyGroup':
       copyGroup(el);
