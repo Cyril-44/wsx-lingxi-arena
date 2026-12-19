@@ -334,17 +334,28 @@ class Battle extends combat.tacticalRules({
     return this.mode === 'bomb' && this.score.every((n) => n >= bombRules.wins - 1);
   }
   performance(f) {
-    return f.kills * 90 + f.assists * 45 + f.total * 0.32 + f.objectives * 95 +
-      f.siegeDamage * 0.35 + f.towerTakes * 100 - f.deaths * 32;
+    // MVP 重视直接击败与团队贡献，伤害只作辅助，避免刷伤害压过关键贡献。
+    return f.kills * 125 + f.assists * 75 + f.total * 0.16 +
+      f.objectives * 145 + f.siegeDamage * 0.22 + f.towerTakes * 180 -
+      f.deaths * 55;
   }
   bestPlayer(round = false, silver = false) {
     const winner = round ? this.roundWinner : this.winner;
     const score = f => this.performance(f) - (round ? this.roundBase[f.id] : 0);
-    let best = null;
+    let best = null, bestScore = -Infinity;
     for (const f of this.fighters) {
+      // 金牌只在胜方中评选，银牌只在败方中评选。
       const won = this.teamGame ? f.team === winner : f.rank === 1;
       if (won === silver) continue;
-      if (!best || score(f) > score(best)) best = f;
+      const value = score(f);
+      if (value > bestScore ||
+          (value === bestScore && best &&
+            (f.kills > best.kills ||
+              (f.kills === best.kills && f.assists > best.assists) ||
+              (f.kills === best.kills && f.assists === best.assists && f.deaths < best.deaths)))) {
+        best = f;
+        bestScore = value;
+      }
     }
     return best;
   }
