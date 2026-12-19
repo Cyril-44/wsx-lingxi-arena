@@ -1687,6 +1687,30 @@ class Battle extends combat.tacticalRules({
       case 65:
         this.martialStrike(f, a, 210, 74, 'shoulder');
         break;
+      case 66: {
+        const locked = closest(f, this.targets(f).filter((v) => this.clearLine(f, v)), 560);
+        const dest = locked || aim;
+        this.shoot(f, angle(f, dest), 25, 900, 'aim', c);
+        this.effect('line', f, c, 4, 0.2, { to: dest });
+        break;
+      }
+      case 67: {
+        const locked = closest(f, this.targets(f).filter((v) => this.clearLine(f, v)), 520);
+        if (!locked) {
+          if (f === this.me) this.hint('没有可锁定的目标');
+          return false;
+        }
+        this.shoot(f, angle(f, locked), 22, 620, 'homing', c);
+        this.shots[this.shots.length - 1].target = locked;
+        this.shots[this.shots.length - 1].turn = 3.8;
+        this.shots[this.shots.length - 1].homingLife = 1.4;
+        break;
+      }
+      case 68:
+        this.shoot(f, a, 48, 1050, 'pierce', c);
+        this.shots[this.shots.length - 1].pierce = 2;
+        this.shots[this.shots.length - 1].hitTargets = [];
+        break;
       case 53:
         this.zone(f, point, 158, 3, 'shadow', 6);
         break;
@@ -1727,6 +1751,17 @@ class Battle extends combat.tacticalRules({
         b.life += dt;
         continue;
       }
+      if (b.type === 'homing' && b.homingLife > 0 && b.target && !b.target.dead &&
+          b.target.team !== b.f.team && this.clearLine(b, b.target)) {
+        const speed = Math.hypot(b.vx, b.vy);
+        const desired = angle(b, b.target);
+        const current = Math.atan2(b.vy, b.vx);
+        const delta = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
+        const next = current + clamp(delta, -b.turn * dt, b.turn * dt);
+        const vel = polar(next, speed);
+        b.vx = vel.x; b.vy = vel.y;
+        b.homingLife -= dt;
+      } else if (b.type === 'homing') b.homingLife = 0;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       const catcher = this.fighters.find(
@@ -1754,6 +1789,14 @@ class Battle extends combat.tacticalRules({
         this.fighters.find((o) => !o.dead && b.f.team !== o.team && distance(o, b) < 19 + b.r && !o.ghost);
       const unit = !wall && !victim && this.units(b.f).find((u) => distance(u, b) < u.r + b.r);
       if (!wall && !victim && !unit && b.x > 0 && b.x < WORLD && b.y > 0 && b.y < WORLD) continue;
+      if (b.pierce > 0 && victim && !b.hitTargets.includes(victim)) {
+        b.hitTargets.push(victim);
+        this.hit(victim, b.f, b.damage);
+        b.damage *= 0.7;
+        b.pierce--;
+        this.effect('burst', b, b.color, 25, 0.19);
+        continue;
+      }
       b.life = 0;
       this.effect('burst', b, b.color, 25, 0.19);
       if (b.type === 'nova') {
