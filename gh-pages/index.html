@@ -3882,7 +3882,8 @@ class Battle extends combat.tacticalRules({
     this.wave -= dt;
     if (this.wave <= 0) {
       this.wave = this.time >= 90 ? 7 : 9;
-      const hp = Math.min(315, 105 + Math.floor(Math.max(0, this.time - 65) / 22) * 42);
+      const tier = Math.min(5, Math.floor(Math.max(0, this.time - 65) / 22));
+      const hp = 75 + tier * 30;
       for (const team of [0, 1]) {
         const x = team ? WORLD - 210 : 210;
         for (const lane of lanes) {
@@ -3890,7 +3891,7 @@ class Battle extends combat.tacticalRules({
             this.minions.push({
               x, y: laneHeight(this.map, lane, x) + spread,
               lane, spread, team, minion: true, r: 15, max: hp, hp,
-              dmg: 1 + (hp - 105) / 210, reload: 0,
+              dmg: 1 + tier * 0.15, reload: 0,
             });
           }
         }
@@ -3930,7 +3931,7 @@ class Battle extends combat.tacticalRules({
       }
       if (u.reload <= 0) {
         u.reload = u.minion ? 0.95 : 0.83;
-        this.turretHit(target, u, u.minion ? (target.core !== undefined ? 25 : 12) : 38);
+        this.turretHit(target, u, u.minion ? (target.core !== undefined ? 19 : 9) : 38);
       }
     }
     this.minions = this.minions.filter((v) => v.hp);
