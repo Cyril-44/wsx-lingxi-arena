@@ -2254,3 +2254,17 @@ nav [data-action='bindings'] {
   color:#101329; background:var(--lime); padding:12px 20px;
   font-weight:bold; box-shadow:0 4px 20px #08142c80; border-radius:10px;
 }
+#batchNames, #batchResults input {
+  width:100%; min-width:0; border:1px solid #58688f; border-radius:8px;
+  padding:10px; font:16px/1.5 system-ui,sans-serif; color:white; background:#101426;
+  user-select:text;
+}
+#batchNames { display:block; margin:6px 0 12px; resize:vertical; }
+#batchResults { max-height:34svh; overflow:auto; }
+#batchResults > div {
+  display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0;
+  border-bottom:1px solid #ffffff25; color:var(--muted);
+}
+#batchResults strong { flex:1; min-width:5em; overflow-wrap:anywhere; }
+#batchResults button { width:auto; padding:7px 10px; border-radius:6px; background:#303953; color:#e5edff; }
+#batchResults input { font-family:monospace; color:#a6eaff; }

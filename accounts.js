@@ -97,13 +97,13 @@ const gameProfiles = (() => {
       catch { field.select(); copy.textContent='已选中，请手动复制'; }
     };
   }
-  function resetPage(u, initial='') {
-    show(u ? '修改密码' : '找回密码', close() +
-      '<p>' + (u ? '修改密码后将生成新的找回码。' : '输入个人找回码或管理员提供的临时重置码。没有找回码时请联系管理员。') +
+  function resetPage(u, initial='', activating=false) {
+    show(u ? '修改密码' : activating ? '激活账号' : '找回密码', close() +
+      '<p>' + (u ? '修改密码后将生成新的找回码。' : activating ? '请输入管理员私发的昵称和激活码，设置只有自己知道的密码。' : '输入个人找回码或管理员提供的临时重置码。没有找回码时请联系管理员。') +
       ' 已同步的比赛记录会保留。</p><form id="accountForm">' +
       '<label>游戏昵称<input name="nickname" required minlength="2" maxlength="12" autocomplete="username"></label>' +
       (u ? '<label>当前密码<input name="current" required type="password" autocomplete="current-password"></label>' :
-        '<label>找回码或临时重置码<input name="code" required maxlength="48" spellcheck="false" autocomplete="one-time-code"></label>') +
+        '<label>'+(activating?'一次性激活码':'找回码或临时重置码')+'<input name="code" required maxlength="48" spellcheck="false" autocomplete="one-time-code"></label>') +
       '<label>新密码<input type="password" autocomplete="new-password" name="pass" required minlength="8" maxlength="80" placeholder="8–80 位，请使用独立密码"></label>' +
       '<label>确认新密码<input type="password" autocomplete="new-password" name="repeat" required maxlength="80"></label>' +
       '<p id="accountError" role="alert"></p><button type="submit" class="primary">设置新密码</button></form>' +
@@ -127,7 +127,7 @@ const gameProfiles = (() => {
         }
         const next=await credential(name,pass);
         if (!form.isConnected || state!=='help') return;
-        const page=u ? await call(u,'change',{nextKey:next.key}) : await call(next,'reset',{code:fields.code.value});
+        const page=u ? await call(u,'change',{nextKey:next.key}) : await call(next,'reset',{code:fields.code.value.trim()});
         if (!form.isConnected || state!=='help') return;
         next.name=page.name;
         user=next;
@@ -138,8 +138,118 @@ const gameProfiles = (() => {
       finally {submit.disabled=false;}
     };
   }
+  const validName = name => /^[一-鿿a-zA-Z0-9]{2,12}$/.test(name);
+  function batchNames(text) {
+    const names = new Map();
+    for (const part of text.split(/[\n,，、;；]+/)) {
+      const name = nickname(part);
+      if (!name) continue;
+      if (!validName(name)) throw Error('「'+name.slice(0,16)+'」不符合昵称格式，请用 2–12 个汉字、字母或数字。');
+      if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+    }
+    if (!names.size) throw Error('请先填写昵称，每行一个。');
+    return [...names.values()];
+  }
+  async function registerBatch(admin, names, active, result) {
+    // 每次提交均由原账号服务复核管理权限。新账号使用独立的随机密钥，不切换当前会话。
+    const check = await call(admin,'manage',{cursor:0});
+    if (!Array.isArray(check.players)) throw Error('无法确认管理员身份。');
+    for (const name of names) {
+      if (!active()) return;
+      let created;
+      try {
+        created = await call({name,key:hex(random(32))},'register');
+      } catch (e) {
+        if (e.status !== 409) {
+          if (e.temporary) throw Error('未能确认「'+name+'」的结果。请先回到账号管理查看，已创建的账号可补发临时重置码。');
+          throw e;
+        }
+      }
+      if (!active()) return;
+      if (created && !created.recovery) throw Error('「'+name+'」未收到激活码，请在账号管理中补发临时重置码。');
+      result(name,created?.recovery);
+    }
+  }
+  function batchPage(u) {
+    show('批量注册', close() +
+      '<p>每行填写一个昵称，也可用逗号分隔。重名会跳过。新账号由本人用一次性激活码设置密码。</p>' +
+      '<form id="batchForm"><label for="batchNames">游戏昵称</label>' +
+      '<textarea id="batchNames" rows="4" spellcheck="false" autocomplete="off" placeholder="每行一个，使用 2–12 个汉字、字母或数字"></textarea>' +
+      '<button class="primary" type="submit">创建账号</button></form>' +
+      '<p id="batchStatus" role="status"></p><div id="batchResults"></div>' +
+      '<p id="batchHelp" hidden>激活码仅在本页显示。请逐个私发给本人，切勿发到群里。离开后可在账号管理中补发临时重置码。</p>' +
+      '<button id="backToPlayers" class="secondary">返回账号管理</button>');
+    const form=$('#batchForm'), input=$('#batchNames'), status=$('#batchStatus'), list=$('#batchResults');
+    const submit=form.querySelector('button'), done=$('#backToPlayers');
+    const active=()=>user===u && form.isConnected && state==='help' && modal.hasAttribute('open');
+    const created=new Set();
+    done.onclick=()=>managerPage(u);
+    modal.addEventListener('close',()=>list.replaceChildren(),{once:true});
+    function append(name,code) {
+      const row=document.createElement('div'), label=document.createElement('strong');
+      label.textContent=name;
+      row.append(label);
+      if (!code) row.append('已占用，已跳过');
+      else {
+        created.add(name.toLowerCase());
+        $('#batchHelp').hidden=false;
+        const copy=document.createElement('button'), field=document.createElement('input');
+        field.readOnly=true;
+        field.type='password';
+        field.autocomplete='off';
+        field.value=code;
+        field.setAttribute('aria-label',name+' 的激活码');
+        const reveal=document.createElement('button');
+        reveal.textContent='显示';
+        reveal.onclick=()=>{
+          field.type=field.type==='text'?'password':'text';
+          reveal.textContent=field.type==='text'?'隐藏':'显示';
+        };
+        field.onclick=()=>field.select();
+        copy.textContent='复制邀请';
+        copy.onclick=async()=>{
+          try {
+            await navigator.clipboard.writeText('游戏昵称　'+name+'\n一次性激活码　'+code+
+              '\n请自行设置新密码，妥善保存新的找回码。\nhttps://tpbl543.github.io/lingxi-arena/gh-pages/#activate');
+            copy.textContent='已复制';
+          } catch {
+            field.type='text';
+            reveal.textContent='隐藏';
+            field.select();
+            copy.textContent='手动复制';
+          }
+        };
+        row.append(reveal,copy,field);
+      }
+      list.append(row);
+    }
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if (submit.disabled) return;
+      let pending;
+      try {
+        pending=batchNames(input.value).filter(n=>!created.has(n.toLowerCase()));
+        if (!pending.length) throw Error('这些账号本次已经创建。');
+      } catch(e) {status.textContent=e.message;return;}
+      const total=pending.length, before=created.size;
+      submit.disabled=done.disabled=input.readOnly=true;
+      let count=0;
+      status.textContent='正在确认管理权限…';
+      try {
+        await registerBatch(u,pending,active,(name,code)=>{
+          append(name,code);
+          count++;
+          input.value=pending.slice(count).join('\n');
+          status.textContent='已处理 '+count+' / '+total;
+        });
+        if (active()) status.textContent='新建 '+(created.size-before)+' 个，跳过 '+(total-created.size+before)+' 个。';
+      } catch(err) { if (active()) status.textContent=err.message; }
+      finally {submit.disabled=done.disabled=input.readOnly=false;}
+    };
+  }
   async function managerPage(u) {
     show('账号管理',close() + '<p>核对本人身份后再重置。停用会暂停登录和同步，已同步战绩保留。</p>' +
+      '<button id="batchCreate" class="primary" hidden>批量注册</button>' +
       '<div id="playerAdmin"></div><p id="adminMsg" role="status"></p><button id="adminMore" class="secondary">加载更多</button>' +
       button('accounts','返回个人战绩','secondary'));
     const list=$('#playerAdmin'), msg=$('#adminMsg'), more=$('#adminMore');
@@ -151,6 +261,9 @@ const gameProfiles = (() => {
         const {players}=await call(u,'manage',{cursor});
         if (!list.isConnected || user!==u) return;
         msg.textContent='';
+        if (!Array.isArray(players)) throw Error('无法确认管理员身份。');
+        $('#batchCreate').hidden=false;
+        $('#batchCreate').onclick=()=>batchPage(u);
         for (const p of players) {
           cursor=p.id;
           const row=document.createElement('div'), label=document.createElement('span');
@@ -203,6 +316,7 @@ const gameProfiles = (() => {
         '<p class="gameAddress">'+official+'</p>' + button('back','返回大厅','secondary'));
       return;
     }
+    if (signup === 'activate') return resetPage(null,'',true);
     show('游戏账号', close() +
       '<div id="accountTabs" role="group" aria-label="账号操作">' +
       '<button data-action="register">注册新账号</button><button data-action="login">登录</button></div>' +
@@ -212,7 +326,7 @@ const gameProfiles = (() => {
       '<div class="accountLine"><label for="gamePass">游戏密码</label><button id="revealPass" type="button" aria-pressed="false">显示密码</button></div>' +
       '<input id="gamePass" type="password" name="pass" required placeholder="8–80 位，请使用独立密码">' +
       '<p id="accountError" role="alert"></p><button type="submit" class="primary"></button></form>' +
-      '<button id="forgotPass" class="secondary">忘记密码</button><p id="accountNote"></p>' + button('back','继续游客模式','secondary'));
+      '<button id="forgotPass" class="secondary">忘记密码</button><button id="activateAccount" class="secondary">使用激活码</button><p id="accountNote"></p>' + button('back','继续游客模式','secondary'));
     const form = $('#accountForm'), fields = form.elements, msg = $('#accountError');
     const submit = form.querySelector('[type=submit]'), suggest = $('#suggestName'), reveal = $('#revealPass');
     const tabs = [...$('#accountTabs').querySelectorAll('button')];
@@ -225,6 +339,7 @@ const gameProfiles = (() => {
       submit.textContent = signup ? '注册并登录' : '登录';
       suggest.hidden = !signup;
       $('#forgotPass').hidden = signup;
+      $('#activateAccount').hidden = !signup;
       $('#accountNote').textContent = signup
         ? '昵称全站唯一。注册后请保存找回码，换设备也能登录。'
         : '用注册时的昵称和密码登录。旧版本机账号请先注册全站账号。';
@@ -243,13 +358,14 @@ const gameProfiles = (() => {
       msg.textContent = '';
       fields.pass.focus();
     };
+    $('#activateAccount').onclick = () => resetPage(null,nickname(fields.nickname.value),true);
     $('#forgotPass').onclick = () => resetPage(null,nickname(fields.nickname.value));
     form.onsubmit = async e => {
       e.preventDefault();
       if (submit.disabled) return;
       const name = nickname(fields.nickname.value), pass = fields.pass.value;
       fields.nickname.value = name;
-      if (!/^[一-鿿a-zA-Z0-9]{2,12}$/.test(name)) {
+      if (!validName(name)) {
         msg.textContent = '昵称限 2–12 个汉字、字母或数字。' + (signup ? '也可以点「随机昵称」。' : '');
         fields.nickname.focus();
         return;
@@ -260,7 +376,7 @@ const gameProfiles = (() => {
         return;
       }
       function busy(value) {
-        for (const el of [...tabs, submit, suggest, $('#forgotPass')]) if(el) el.disabled = value;
+        for (const el of [...tabs, submit, suggest, $('#forgotPass'), $('#activateAccount')]) if(el) el.disabled = value;
         fields.pass.readOnly = fields.nickname.readOnly = value;
       }
       busy(true);

@@ -1329,8 +1329,8 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if (['#register','#login'].includes(location.hash)) {
-    gameProfiles.menu(location.hash === '#register');
+  if (['#register','#login','#activate'].includes(location.hash)) {
+    gameProfiles.menu(location.hash === '#activate' ? 'activate' : location.hash === '#register');
     try { history.replaceState(null,'',location.pathname+location.search); } catch {}
   } else if (!offerReturn() && /^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
   window.addEventListener('online', () => {

@@ -1319,17 +1319,17 @@ test('爆破金银 MVP 每轮单算，整场按累计表现重新评选',()=>{
 
 function accountTest(request) {
   const source = require('node:fs').readFileSync(require.resolve('./accounts.js'), 'utf8');
-  const context = { window:{addEventListener(){}}, navigator:{onLine:true}, AbortController,
+  const context = { window:{addEventListener(){}}, navigator:{onLine:true}, AbortController, crypto:require('node:crypto').webcrypto,
     setTimeout(callback,ms) { if (ms < 1000) callback(); }, clearTimeout(){},
     fetch:async (url,opts) => {
       assert.equal(new URL(url).protocol,'https:');
       assert.equal(opts.credentials,'omit');
       const body=JSON.parse(opts.body);
       assert.equal(body.pass,undefined);
-      const {status=200,...reply}=request(body.action);
+      const {status=200,...reply}=request(body.action,body);
       return {ok:status===200,status,json:async()=>reply};
     } };
-  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, logout()', 'return {enterAccount, nickname, update, menu, record, logout()') +
+  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, logout()', 'return {enterAccount, nickname, registerBatch, batchNames, update, menu, record, logout()') +
     '\n gameProfiles',context);
 }
 test('注册回包丢失先验证原账号，已创建时直接登录，不重复提交', async()=>{
@@ -1426,4 +1426,39 @@ test('返房记录按席位分开，过期或退出后不再显示，不保存�
   wall+=180001;
   assert.equal(api.readReturn(),null);
   assert.equal(localStorage.getItem(r.record),null);
+});
+
+test('批量注册先检查管理员权限，昵称去重，每人独立密钥，已有账号保持不变',async()=>{
+  const manager={name:'管理测试',key:'test-only'};
+  const keys=new Set(),results=[];
+  const api=accountTest((action,body)=>{
+    if(action==='manage'){
+      assert.equal(body.key,manager.key);
+      return {players:[]};
+    }
+    assert.equal(action,'register');
+    assert.match(body.key,/^[a-f0-9]{64}$/);
+    assert.ok(!keys.has(body.key));
+    keys.add(body.key);
+    if(body.name==='已存在')return {status:409,error:'昵称已注册'};
+    return {name:body.name,recovery:'code'+keys.size};
+  });
+  assert.throws(()=>api.batchNames('昵称一,无效@'),/昵称格式/);
+  const names=api.batchNames(' 新人Ａ\n新人a，已存在、 新人二');
+  assert.deepEqual([...names],['新人A','已存在','新人二']);
+  await api.registerBatch(manager,names,()=>true,(name,code)=>results.push([name,code]));
+  assert.deepEqual(results,[['新人A','code1'],['已存在',undefined],['新人二','code3']]);
+  assert.equal(manager.name,'管理测试');
+});
+test('服务器拒绝管理权限时不提交注册，遇到限流停止，不重放请求',async()=>{
+  for(const status of [403,429]){
+    const calls=[];
+    const api=accountTest(action=>{
+      calls.push(action);
+      if(status===429 && action==='manage')return {players:[]};
+      return {status,error:'无权限或限流'};
+    });
+    await assert.rejects(api.registerBatch({name:'测试'},['新人甲','新人乙'],()=>true,()=>assert.fail()),e=>e.status===status);
+    assert.deepEqual(calls,status===403?['manage']:['manage','register']);
+  }
 });
