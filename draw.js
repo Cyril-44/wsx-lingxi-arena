@@ -773,7 +773,7 @@ class View {
   constructor(canvas) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
-    ground ??= city();
+    if (!ground) ground = city();
     this.touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
     document.documentElement.classList.toggle('touchScreen', this.touch);
   }

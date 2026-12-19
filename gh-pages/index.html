@@ -487,6 +487,40 @@ kbd {
   background: #2b2f44;
   color: white;
 }
+#bootStatus {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+#bootStatus strong {
+  font: 900 2rem var(--headline);
+}
+#bootStatus a {
+  color: var(--lime);
+  padding: 12px;
+}
+dialog:not([open]) {
+  display: none;
+}
+.menuOpen {
+  overflow: hidden;
+}
+.menuOpen #lobby,
+.menuOpen #game {
+  pointer-events: none;
+  visibility: hidden;
+}
+.menuOpen dialog[open] {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  z-index: 10;
+  overflow-y: auto;
+}
 dialog {
   color: white;
   background: linear-gradient(130deg, #20253b, #0d0e1d);
@@ -495,6 +529,7 @@ dialog {
   width: min(92vw, 465px);
   padding: 30px;
   box-shadow: 0 20px 80px #03061766;
+  max-height: 92vh;
   max-height: 92svh;
 }
 dialog::backdrop {
@@ -1416,12 +1451,12 @@ button:disabled {
 }
 
 /* 联机选人 */
-dialog:has(.roomPanel) {
+dialog.picker {
   width: min(94vw, 880px);
   padding: 18px 24px;
   font-size: 14px;
 }
-dialog:has(.roomPanel) h2 {
+dialog.picker h2 {
   margin: 0 0 12px;
   max-width: calc(100% - 295px);
 }
@@ -1541,7 +1576,7 @@ dialog:has(.roomPanel) h2 {
   flex: none;
 }
 @media (max-width: 790px) {
-  dialog:has(.roomPanel) {
+  dialog.picker {
     padding: 14px;
     font-size: 13px;
   }
@@ -1558,7 +1593,7 @@ dialog:has(.roomPanel) h2 {
   }
 }
 @media (max-width: 640px) {
-  dialog:has(.roomPanel) h2 {
+  dialog.picker h2 {
     max-width: none;
   }
   .roomPanel .invite {
@@ -1727,7 +1762,7 @@ dialog:has(.roomPanel) h2 {
     top: 18px;
     right: 64px;
   }
-  dialog:has(.roomPanel) {
+  dialog.picker {
     scroll-padding-bottom: 92px;
   }
   #chatInput {
@@ -1949,7 +1984,13 @@ dialog:has(.roomPanel) h2 {
         </symbol>
       </defs>
     </svg>
-    <main id="lobby">
+    <section id="bootStatus" role="status">
+      <strong>超能力大作战</strong>
+      <p>正在载入游戏…</p>
+      <a href="">重新载入</a>
+      <noscript>请在浏览器中启用 JavaScript 后重新载入。</noscript>
+    </section>
+    <main id="lobby" hidden>
       <div id="art"><div id="splash"></div></div>
       <header>
         <div class="brand">
@@ -2046,7 +2087,13 @@ dialog:has(.roomPanel) h2 {
         </div>
       </div>
     </section>
-    <dialog id="modal"></dialog>
+    <dialog id="modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="menuTitle"></dialog>
+    <script>
+      (function () {
+        var link = document.querySelector('#bootStatus a');
+        link.href = link.getAttribute('href') + '?retry=' + Date.now() + location.hash;
+      })();
+    </script>
     <script>'use strict';
 // 每个技能依次记录名称、简述、体力消耗、冷却秒数。
 const POWERS = [
@@ -3834,7 +3881,7 @@ class Battle {
   }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
-      const last = f.history.at(-1);
+      const last = f.history[f.history.length - 1];
       if (!last || this.time - last.time > 0.09)
         f.history.push({ time: this.time, x: f.x, y: f.y, hp: f.hp });
       while (f.history[0] && this.time - f.history[0].time > 3) f.history.shift();
@@ -4075,7 +4122,7 @@ function printPortrait(index, color) {
   <path d="M155 294L263 337 309 321 237 319ZM33 401L130 364 80 418 171 393 205 463 91 482Z" />
   <path d="${coat}" fill="${color}"/>
   <path d="M43 397L113 327 138 340 106 339ZM249 329L161 296 239 314 313 302ZM294 425L370 329 391 351 371 343ZM38 418L113 390 57 439ZM254 241L285 231 259 236Z" fill="#faf4e4"/>
-  <g fill="${color}">${details.replaceAll('"P"', '"#faf4e4"').replaceAll('"K"', '"#111321"')}</g></g>
+  <g fill="${color}">${details.replace(/"P"/g, '"#faf4e4"').replace(/"K"/g, '"#111321"')}</g></g>
   <path d="M0 364L197 316 24 392 133 373 0 436ZM326 360L480 246V269Z" fill="#f6f0df"/>
   <path d="M0 407L264 345 0 436ZM364 356L480 292V328Z" fill="${color}"/>
   <path d="M0 399L127 322 0 356ZM460 387L347 458 480 429Z" fill="url(#dots)"/>
@@ -4928,7 +4975,7 @@ class View {
   constructor(canvas) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
-    ground ??= city();
+    if (!ground) ground = city();
     this.touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
     document.documentElement.classList.toggle('touchScreen', this.touch);
   }
@@ -5424,7 +5471,7 @@ function bindChat() {
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', room.muted);
     $('#muteChat').textContent = room.muted ? '恢复消息' : '屏蔽消息';
-    if (room.muted) $('#chatLog').replaceChildren();
+    if (room.muted) $('#chatLog').textContent = '';
   };
   $('#chatForm').onsubmit = (event) => {
     event.preventDefault();
@@ -5489,7 +5536,7 @@ function closeRoom(finished = false) {
   $('#chat').hidden = $('#chatToggle').hidden = true;
   $('#chatToggle').classList.remove('unread');
   $('#chatInput').value = '';
-  $('#chatLog').replaceChildren();
+  $('#chatLog').textContent = '';
   $('#muteChat').setAttribute('aria-pressed', false);
   $('#muteChat').textContent = '屏蔽消息';
   if (finished && r.host) setTimeout(() => r.peer?.destroy(), 750);
@@ -6153,7 +6200,7 @@ function smoothGuests(now) {
     <script>'use strict';
 
 // 统计连接独立于房间。占用公共 ID 的页面只汇总连接数，退出后由其余页面重新竞争。
-const presenceId = protocolPrefix + 'online';
+const presenceId = typeof protocolPrefix === 'string' ? protocolPrefix + 'online' : null;
 function joinPresence(report) {
   let peer, timeout, retry, stopped = false;
   function connect(host) {
@@ -6312,7 +6359,8 @@ let selected = +pref('power', 0) || 0,
   sound = pref('sound', '1') === '1',
   audio;
 const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
-let format = Object.hasOwn(formats, pref('format', '')) ? pref('format', 'solo') : 'solo',
+const savedFormat = pref('format', 'solo');
+let format = Object.prototype.hasOwnProperty.call(formats, savedFormat) ? savedFormat : 'solo',
   size = pref('size', '3') === '5' ? 5 : 3,
   room = null;
 const modeTitle = (mode, n) => (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
@@ -6334,14 +6382,22 @@ function selectFormat() {
   save('size', size);
 }
 selectFormat();
-bindChat();
 let state = 'lobby',
   match,
   renderer;
 function beep(kind) {
-  if (!sound || !window.AudioContext) return;
-  audio ??= new AudioContext();
-  if (audio.state === 'suspended') audio.resume();
+  if (!sound) return;
+  try {
+    playTone(kind);
+  } catch {
+    // 有些内置浏览器禁止创建音频上下文，音效失败不能阻断菜单点击。
+    sound = false;
+    showSound();
+  }
+}
+function playTone(kind) {
+  if (!audio) audio = new AudioContext();
+  if (audio.state === 'suspended') audio.resume().catch(() => {});
   const [start, end, duration, type] = {
     pick: [520, 890, 0.085],
     start: [230, 930, 0.27],
@@ -6389,7 +6445,7 @@ function roster(extra) {
   $('#pickTitle').textContent = storyMode ? '选择出战角色' : '选择超能力';
   $('#changePage').dataset.action = storyMode ? 'edit' : 'roster';
   $('#changePage').innerHTML = (storyMode ? '编辑角色' : extra ? '返回第一页' : '更多能力') + icon('arrow');
-  grid.replaceChildren();
+  grid.textContent = '';
   if (storyMode) {
     for (const card of players) {
       const btn = document.createElement('button');
@@ -6442,7 +6498,8 @@ function choose(p, l, refresh = false) {
     const splash = document.createElement('canvas');
     splash.width = splash.height = 900;
     fillCanvas(splash, hero || players[selected % players.length]);
-    $('#splash').replaceChildren(splash);
+    $('#splash').textContent = '';
+    $('#splash').append(splash);
   }
   if (hero) {
     const label = hero.alias || hero.ability;
@@ -6522,8 +6579,27 @@ const button = (action, txt, css = 'primary') =>
   '<button class="' + css + '" data-action="' + action + '">' + txt + '</button>';
 function show(title, html) {
   clearInput();
-  modal.innerHTML = '<h2>' + title + '</h2>' + html;
-  if (!modal.open) modal.showModal();
+  modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
+  modal.classList.toggle('picker', !!modal.querySelector('.roomPanel'));
+  modal.scrollTop = 0;
+  if (modal.hasAttribute('open')) return;
+  // 部分旧浏览器和内置网页不支持原生对话框，仍可在页面内打开菜单。
+  if (typeof modal.showModal === 'function' && typeof modal.close === 'function') {
+    try {
+      modal.showModal();
+      if (modal.hasAttribute('open')) return;
+    } catch {}
+  }
+  document.body.classList.add('menuOpen');
+  modal.setAttribute('open', '');
+  modal.focus();
+}
+function closeMenu() {
+  if (!modal.hasAttribute('open')) return;
+  if (!document.body.classList.contains('menuOpen')) return modal.close();
+  document.body.classList.remove('menuOpen');
+  modal.removeAttribute('open');
+  modal.dispatchEvent(new Event('close'));
 }
 function editor() {
   state = 'help';
@@ -6599,7 +6675,7 @@ function editor() {
     } finally {
       if ($('#keepCard')) $('#keepCard').disabled = false;
     }
-    if (!modal.open || !msg.isConnected) {
+    if (!modal.hasAttribute('open') || !msg.isConnected) {
       URL.revokeObjectURL(url);
       return;
     }
@@ -6698,7 +6774,7 @@ function start(config = null) {
     $('#chatToggle').hidden = false;
     toggleChat(false);
   }
-  modal.close();
+  closeMenu();
   // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
   document.activeElement.blur();
   clearInput();
@@ -6709,7 +6785,7 @@ function start(config = null) {
   $('#lobby').hidden = true;
   $('#game').hidden = false;
   window.scrollTo(0, 0);
-  renderer ??= new View(canvas);
+  if (!renderer) renderer = new View(canvas);
   const opts = config || { mode: format, size };
   match = new Battle(
     config ? config.seats[0].p : selected,
@@ -6750,7 +6826,7 @@ function pause() {
 function resume() {
   clearInput();
   state = 'battle';
-  modal.close();
+  closeMenu();
   lastTick = performance.now();
 }
 function evolve() {
@@ -6859,7 +6935,7 @@ function finish() {
 }
 function back() {
   closeRoom();
-  modal.close();
+  closeMenu();
   state = 'lobby';
   match = null;
   $('#game').hidden = true;
@@ -6999,6 +7075,11 @@ window.addEventListener('keydown', (e) => {
       if (state === 'battle') toggleChat(false);
       else e.target.blur();
     }
+    return;
+  }
+  if (key === 'escape' && document.body.classList.contains('menuOpen')) {
+    e.preventDefault();
+    modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     return;
   }
   if (state === 'battle' && room?.active) {
@@ -7161,10 +7242,21 @@ function frame(now) {
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }
-requestAnimationFrame(frame);
-
-if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+// 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
+if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
+  bindChat();
+  $('#bootStatus')?.remove();
+  $('#lobby').hidden = false;
+  requestAnimationFrame(frame);
+  if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+}
 </script>
+    <script>
+      if (document.getElementById('bootStatus')) {
+        document.querySelector('#bootStatus p').textContent =
+          '游戏没有加载完整，请重试或用新版浏览器打开。';
+      }
+    </script>
   <template id="font-license">Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

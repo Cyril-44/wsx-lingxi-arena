@@ -480,6 +480,40 @@ kbd {
   background: #2b2f44;
   color: white;
 }
+#bootStatus {
+  display: grid;
+  place-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+#bootStatus strong {
+  font: 900 2rem var(--headline);
+}
+#bootStatus a {
+  color: var(--lime);
+  padding: 12px;
+}
+dialog:not([open]) {
+  display: none;
+}
+.menuOpen {
+  overflow: hidden;
+}
+.menuOpen #lobby,
+.menuOpen #game {
+  pointer-events: none;
+  visibility: hidden;
+}
+.menuOpen dialog[open] {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  z-index: 10;
+  overflow-y: auto;
+}
 dialog {
   color: white;
   background: linear-gradient(130deg, #20253b, #0d0e1d);
@@ -488,6 +522,7 @@ dialog {
   width: min(92vw, 465px);
   padding: 30px;
   box-shadow: 0 20px 80px #03061766;
+  max-height: 92vh;
   max-height: 92svh;
 }
 dialog::backdrop {
@@ -1409,12 +1444,12 @@ button:disabled {
 }
 
 /* 联机选人 */
-dialog:has(.roomPanel) {
+dialog.picker {
   width: min(94vw, 880px);
   padding: 18px 24px;
   font-size: 14px;
 }
-dialog:has(.roomPanel) h2 {
+dialog.picker h2 {
   margin: 0 0 12px;
   max-width: calc(100% - 295px);
 }
@@ -1534,7 +1569,7 @@ dialog:has(.roomPanel) h2 {
   flex: none;
 }
 @media (max-width: 790px) {
-  dialog:has(.roomPanel) {
+  dialog.picker {
     padding: 14px;
     font-size: 13px;
   }
@@ -1551,7 +1586,7 @@ dialog:has(.roomPanel) h2 {
   }
 }
 @media (max-width: 640px) {
-  dialog:has(.roomPanel) h2 {
+  dialog.picker h2 {
     max-width: none;
   }
   .roomPanel .invite {
@@ -1720,7 +1755,7 @@ dialog:has(.roomPanel) h2 {
     top: 18px;
     right: 64px;
   }
-  dialog:has(.roomPanel) {
+  dialog.picker {
     scroll-padding-bottom: 92px;
   }
   #chatInput {

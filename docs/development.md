@@ -25,7 +25,7 @@
 | --- | --- |
 | `node serve.cjs` | 启动开发服务器，打开 <http://localhost:3000>，按 Ctrl+C 停止 |
 | `node --test test.cjs` | 运行自动测试 |
-| `node pack.cjs` | 将运行资源内嵌到 `gh-pages/index.html`，可单独复制并离线打开 |
+| `node pack.cjs` | 按文件内容刷新根页面的资源版本，再将运行资源内嵌到 `gh-pages/index.html`，可单独复制并离线打开 |
 
 源码入口 `index.html` 依赖同目录中的脚本、样式和字体。发布页 `gh-pages/index.html` 随源码提交。改动游戏后，先运行 `node pack.cjs`，再运行 `node --test test.cjs`。测试会检查发布页与源码一致。开发服务器的 [发布页预览](http://localhost:3000/gh-pages/) 可供本地检查。
 

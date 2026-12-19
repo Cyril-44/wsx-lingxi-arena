@@ -1,7 +1,7 @@
 'use strict';
 
 // 统计连接独立于房间。占用公共 ID 的页面只汇总连接数，退出后由其余页面重新竞争。
-const presenceId = protocolPrefix + 'online';
+const presenceId = typeof protocolPrefix === 'string' ? protocolPrefix + 'online' : null;
 function joinPresence(report) {
   let peer, timeout, retry, stopped = false;
   function connect(host) {

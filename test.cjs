@@ -192,6 +192,15 @@ test('离线包只包含游戏和必要的字体许可，项目文档留在 docs
   }
 });
 
+test('大厅资源按内容更新缓存版本，加载失败可进入单文件版', () => {
+  const { versionAssets, buildHtml } = require('./pack.cjs');
+  const html = require('node:fs').readFileSync(require.resolve('./index.html'), 'utf8');
+  assert.equal(versionAssets(html), html, '资源缓存版本已过期，请运行 node pack.cjs');
+  assert.ok(html.includes('app.js?v=') && html.includes('online.js?v='));
+  assert.ok(html.includes('href="./gh-pages/"'));
+  assert.ok(!buildHtml().includes('href="./gh-pages/"'));
+});
+
 test('gh-pages 发布页与当前源码一致，可作为单文件运行', () => {
   const fs = require('node:fs');
   const path = require('node:path');

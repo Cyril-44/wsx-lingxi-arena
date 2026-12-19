@@ -1435,7 +1435,7 @@ class Battle {
   }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
-      const last = f.history.at(-1);
+      const last = f.history[f.history.length - 1];
       if (!last || this.time - last.time > 0.09)
         f.history.push({ time: this.time, x: f.x, y: f.y, hp: f.hp });
       while (f.history[0] && this.time - f.history[0].time > 3) f.history.shift();

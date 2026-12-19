@@ -20,7 +20,8 @@ let selected = +pref('power', 0) || 0,
   sound = pref('sound', '1') === '1',
   audio;
 const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
-let format = Object.hasOwn(formats, pref('format', '')) ? pref('format', 'solo') : 'solo',
+const savedFormat = pref('format', 'solo');
+let format = Object.prototype.hasOwnProperty.call(formats, savedFormat) ? savedFormat : 'solo',
   size = pref('size', '3') === '5' ? 5 : 3,
   room = null;
 const modeTitle = (mode, n) => (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
@@ -42,14 +43,22 @@ function selectFormat() {
   save('size', size);
 }
 selectFormat();
-bindChat();
 let state = 'lobby',
   match,
   renderer;
 function beep(kind) {
-  if (!sound || !window.AudioContext) return;
-  audio ??= new AudioContext();
-  if (audio.state === 'suspended') audio.resume();
+  if (!sound) return;
+  try {
+    playTone(kind);
+  } catch {
+    // 有些内置浏览器禁止创建音频上下文，音效失败不能阻断菜单点击。
+    sound = false;
+    showSound();
+  }
+}
+function playTone(kind) {
+  if (!audio) audio = new AudioContext();
+  if (audio.state === 'suspended') audio.resume().catch(() => {});
   const [start, end, duration, type] = {
     pick: [520, 890, 0.085],
     start: [230, 930, 0.27],
@@ -97,7 +106,7 @@ function roster(extra) {
   $('#pickTitle').textContent = storyMode ? '选择出战角色' : '选择超能力';
   $('#changePage').dataset.action = storyMode ? 'edit' : 'roster';
   $('#changePage').innerHTML = (storyMode ? '编辑角色' : extra ? '返回第一页' : '更多能力') + icon('arrow');
-  grid.replaceChildren();
+  grid.textContent = '';
   if (storyMode) {
     for (const card of players) {
       const btn = document.createElement('button');
@@ -150,7 +159,8 @@ function choose(p, l, refresh = false) {
     const splash = document.createElement('canvas');
     splash.width = splash.height = 900;
     fillCanvas(splash, hero || players[selected % players.length]);
-    $('#splash').replaceChildren(splash);
+    $('#splash').textContent = '';
+    $('#splash').append(splash);
   }
   if (hero) {
     const label = hero.alias || hero.ability;
@@ -230,8 +240,27 @@ const button = (action, txt, css = 'primary') =>
   '<button class="' + css + '" data-action="' + action + '">' + txt + '</button>';
 function show(title, html) {
   clearInput();
-  modal.innerHTML = '<h2>' + title + '</h2>' + html;
-  if (!modal.open) modal.showModal();
+  modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
+  modal.classList.toggle('picker', !!modal.querySelector('.roomPanel'));
+  modal.scrollTop = 0;
+  if (modal.hasAttribute('open')) return;
+  // 部分旧浏览器和内置网页不支持原生对话框，仍可在页面内打开菜单。
+  if (typeof modal.showModal === 'function' && typeof modal.close === 'function') {
+    try {
+      modal.showModal();
+      if (modal.hasAttribute('open')) return;
+    } catch {}
+  }
+  document.body.classList.add('menuOpen');
+  modal.setAttribute('open', '');
+  modal.focus();
+}
+function closeMenu() {
+  if (!modal.hasAttribute('open')) return;
+  if (!document.body.classList.contains('menuOpen')) return modal.close();
+  document.body.classList.remove('menuOpen');
+  modal.removeAttribute('open');
+  modal.dispatchEvent(new Event('close'));
 }
 function editor() {
   state = 'help';
@@ -307,7 +336,7 @@ function editor() {
     } finally {
       if ($('#keepCard')) $('#keepCard').disabled = false;
     }
-    if (!modal.open || !msg.isConnected) {
+    if (!modal.hasAttribute('open') || !msg.isConnected) {
       URL.revokeObjectURL(url);
       return;
     }
@@ -406,7 +435,7 @@ function start(config = null) {
     $('#chatToggle').hidden = false;
     toggleChat(false);
   }
-  modal.close();
+  closeMenu();
   // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
   document.activeElement.blur();
   clearInput();
@@ -417,7 +446,7 @@ function start(config = null) {
   $('#lobby').hidden = true;
   $('#game').hidden = false;
   window.scrollTo(0, 0);
-  renderer ??= new View(canvas);
+  if (!renderer) renderer = new View(canvas);
   const opts = config || { mode: format, size };
   match = new Battle(
     config ? config.seats[0].p : selected,
@@ -458,7 +487,7 @@ function pause() {
 function resume() {
   clearInput();
   state = 'battle';
-  modal.close();
+  closeMenu();
   lastTick = performance.now();
 }
 function evolve() {
@@ -567,7 +596,7 @@ function finish() {
 }
 function back() {
   closeRoom();
-  modal.close();
+  closeMenu();
   state = 'lobby';
   match = null;
   $('#game').hidden = true;
@@ -707,6 +736,11 @@ window.addEventListener('keydown', (e) => {
       if (state === 'battle') toggleChat(false);
       else e.target.blur();
     }
+    return;
+  }
+  if (key === 'escape' && document.body.classList.contains('menuOpen')) {
+    e.preventDefault();
+    modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     return;
   }
   if (state === 'battle' && room?.active) {
@@ -869,6 +903,11 @@ function frame(now) {
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }
-requestAnimationFrame(frame);
-
-if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+// 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
+if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
+  bindChat();
+  $('#bootStatus')?.remove();
+  $('#lobby').hidden = false;
+  requestAnimationFrame(frame);
+  if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+}

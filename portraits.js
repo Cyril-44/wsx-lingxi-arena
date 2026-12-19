@@ -71,7 +71,7 @@ function printPortrait(index, color) {
   <path d="M155 294L263 337 309 321 237 319ZM33 401L130 364 80 418 171 393 205 463 91 482Z" />
   <path d="${coat}" fill="${color}"/>
   <path d="M43 397L113 327 138 340 106 339ZM249 329L161 296 239 314 313 302ZM294 425L370 329 391 351 371 343ZM38 418L113 390 57 439ZM254 241L285 231 259 236Z" fill="#faf4e4"/>
-  <g fill="${color}">${details.replaceAll('"P"', '"#faf4e4"').replaceAll('"K"', '"#111321"')}</g></g>
+  <g fill="${color}">${details.replace(/"P"/g, '"#faf4e4"').replace(/"K"/g, '"#111321"')}</g></g>
   <path d="M0 364L197 316 24 392 133 373 0 436ZM326 360L480 246V269Z" fill="#f6f0df"/>
   <path d="M0 407L264 345 0 436ZM364 356L480 292V328Z" fill="${color}"/>
   <path d="M0 399L127 322 0 356ZM460 387L347 458 480 429Z" fill="url(#dots)"/>

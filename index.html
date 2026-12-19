@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#090c18" />
     <title>超能力大作战 · 灵犀宇宙</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=b9c9504950b0" />
   </head>
   <body>
     <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -176,7 +176,13 @@
         </symbol>
       </defs>
     </svg>
-    <main id="lobby">
+    <section id="bootStatus" role="status">
+      <strong>超能力大作战</strong>
+      <p>正在载入游戏…</p>
+      <a href="./gh-pages/">打开单文件版</a>
+      <noscript>请在浏览器中启用 JavaScript 后重新载入。</noscript>
+    </section>
+    <main id="lobby" hidden>
       <div id="art"><div id="splash"></div></div>
       <header>
         <div class="brand">
@@ -273,14 +279,26 @@
         </div>
       </div>
     </section>
-    <dialog id="modal"></dialog>
-    <script src="powers.js"></script>
-    <script src="battle.js"></script>
-    <script src="portraits.js"></script>
-    <script src="draw.js"></script>
-    <script src="peerjs.js"></script>
-    <script src="online.js"></script>
-    <script src="presence.js"></script>
-    <script src="app.js"></script>
+    <dialog id="modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="menuTitle"></dialog>
+    <script>
+      (function () {
+        var link = document.querySelector('#bootStatus a');
+        link.href = link.getAttribute('href') + '?retry=' + Date.now() + location.hash;
+      })();
+    </script>
+    <script src="powers.js?v=e31bd236dceb"></script>
+    <script src="battle.js?v=b9e143d6003d"></script>
+    <script src="portraits.js?v=01662c2d93de"></script>
+    <script src="draw.js?v=9e44e86cd1ab"></script>
+    <script src="peerjs.js?v=358409d331fe"></script>
+    <script src="online.js?v=ffe0667060b6"></script>
+    <script src="presence.js?v=d8a7cd46c4b6"></script>
+    <script src="app.js?v=7457ac60187e"></script>
+    <script>
+      if (document.getElementById('bootStatus')) {
+        document.querySelector('#bootStatus p').textContent =
+          '游戏没有加载完整，请重试或用新版浏览器打开。';
+      }
+    </script>
   </body>
 </html>

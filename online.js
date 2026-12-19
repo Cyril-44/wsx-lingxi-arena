@@ -119,7 +119,7 @@ function bindChat() {
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', room.muted);
     $('#muteChat').textContent = room.muted ? '恢复消息' : '屏蔽消息';
-    if (room.muted) $('#chatLog').replaceChildren();
+    if (room.muted) $('#chatLog').textContent = '';
   };
   $('#chatForm').onsubmit = (event) => {
     event.preventDefault();
@@ -184,7 +184,7 @@ function closeRoom(finished = false) {
   $('#chat').hidden = $('#chatToggle').hidden = true;
   $('#chatToggle').classList.remove('unread');
   $('#chatInput').value = '';
-  $('#chatLog').replaceChildren();
+  $('#chatLog').textContent = '';
   $('#muteChat').setAttribute('aria-pressed', false);
   $('#muteChat').textContent = '屏蔽消息';
   if (finished && r.host) setTimeout(() => r.peer?.destroy(), 750);
