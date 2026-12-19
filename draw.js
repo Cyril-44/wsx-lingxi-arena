@@ -656,6 +656,19 @@ function effect(c, e) {
   const p = 1 - e.life / e.d;
   c.save();
   c.globalAlpha = 1 - p * p;
+  if (['sweep','punch','shoulder'].includes(e.type)) {
+    c.translate(e.x,e.y);
+    c.rotate(e.dx);
+    const sweep=e.type==='sweep', heavy=e.type==='shoulder';
+    for (let i=0; i<3; i++) {
+      const start=sweep ? p*5 + i*TAU/3 : -(heavy ? 1 : 0.45);
+      c.beginPath();
+      c.arc(0,0,e.r*(0.42+0.58*Math.sqrt(p))*(1-i*0.09),start,sweep ? start+1.95 : -start);
+      c.strokeStyle=i===1 ? WHITE : e.color;
+      c.lineWidth=(heavy ? 21 : 9)*(1-p)+1;
+      c.stroke();
+    }
+  }
   if (e.type === 'ring') circle(c, e.x, e.y, e.r * Math.sqrt(p), null, e.color, 1 + 5 * (1 - p));
   if (e.type === 'text') label(c, e.msg, e.x + e.dx, e.y - 48 - p * 52, 16, e.color, 'center', 4);
   if (e.type === 'burst')
@@ -1080,8 +1093,9 @@ function previewSkill(c, b, index, aim) {
     60: 164,
     61: 52,
     62: 180,
+    64: 152,
   }[code];
-  const move = { 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242 }[code];
+  const move = { 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242, 63: 205 }[code];
   const supply =
     code === 43
       ? closest(
@@ -1096,6 +1110,7 @@ function previewSkill(c, b, index, aim) {
     f.cd[index] ||
     f.energy < POWERS[f.p].skills[index][2] * (f.awake ? 0.65 : 1) ||
     (locked && !target) ||
+    (code === 63 && f.root) ||
     (code === 43 && !supply);
   const col = unavailable ? '#ff9179' : '#65ffe3';
   c.save();
@@ -1126,7 +1141,7 @@ function previewSkill(c, b, index, aim) {
     line(point);
     area(point, radius || 152);
   } else if (move) {
-    const length = [7, 58].includes(code) ? Math.min(move, distance(f, aim)) : move;
+    const length = code === 63 ? clamp(distance(f, aim) - 32, 9, move) : [7, 58].includes(code) ? Math.min(move, distance(f, aim)) : move;
     let end = f;
     for (let d = 0; d < length; d += 9) {
       const p = offset(f, a, Math.min(length, d + 9));
@@ -1145,6 +1160,16 @@ function previewSkill(c, b, index, aim) {
     const p = f.history[0] || f;
     line(p);
     area(p, code === 50 ? 145 : 45);
+  } else if (code === 65) {
+    c.beginPath();
+    c.moveTo(f.x,f.y);
+    c.arc(f.x,f.y,210,a-Math.PI/3,a+Math.PI/3);
+    c.closePath();
+    c.fillStyle=col+'33';
+    c.fill();
+    c.strokeStyle=col;
+    c.lineWidth=2;
+    c.stroke();
   } else if (self) area(f, self);
   if ([3, 6, 9, 19, 24, 27, 33, 36, 39, 41].includes(code)) {
     let dir = a;

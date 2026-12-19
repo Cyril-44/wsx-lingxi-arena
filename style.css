@@ -2254,20 +2254,20 @@ nav [data-action='bindings'] {
   color:#101329; background:var(--lime); padding:12px 20px;
   font-weight:bold; box-shadow:0 4px 20px #08142c80; border-radius:10px;
 }
-#batchNames, #batchResults input {
+#batchRows input {
   width:100%; min-width:0; border:1px solid #58688f; border-radius:8px;
   padding:10px; font:16px/1.5 system-ui,sans-serif; color:white; background:#101426;
   user-select:text;
 }
-#batchNames { display:block; margin:6px 0 12px; resize:vertical; }
-#batchResults { max-height:34svh; overflow:auto; }
-#batchResults > div {
-  display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0;
-  border-bottom:1px solid #ffffff25; color:var(--muted);
-}
-#batchResults strong { flex:1; min-width:5em; overflow-wrap:anywhere; }
-#batchResults button { width:auto; padding:7px 10px; border-radius:6px; background:#303953; color:#e5edff; }
-#batchResults input { font-family:monospace; color:#a6eaff; }
+#batchRows > div {display:grid;grid-template-columns: 1fr 1.25fr 32px;gap:10px;align-items:end;margin-bottom:12px;}
+#batchRows label {min-width:0;font-size:14px;color:#c4cfe7;}
+#batchRows input {display:block;box-sizing:border-box;margin-top:6px;}
+#batchRows button {height:46px;color:#ffada4;font-size:22px;}
+#batchRows > div:only-child button {visibility:hidden;}
+#batchResults {max-height:28svh;overflow:auto;color:#a6eaff;}
+#batchResults > div {padding:8px 0;border-bottom:1px solid #ffffff25;}
+.characterMode #powers, #castPicks {grid-template-columns:repeat(5,minmax(0,1fr));}
+.characterMode #powers [data-power="21"], #castPicks [data-pick="21"] {grid-column:span 2;}
 
 /* 内测公告 */
 nav [data-action="notice"] { color:var(--lime); }

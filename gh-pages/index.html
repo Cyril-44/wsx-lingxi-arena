@@ -2261,20 +2261,20 @@ nav [data-action='bindings'] {
   color:#101329; background:var(--lime); padding:12px 20px;
   font-weight:bold; box-shadow:0 4px 20px #08142c80; border-radius:10px;
 }
-#batchNames, #batchResults input {
+#batchRows input {
   width:100%; min-width:0; border:1px solid #58688f; border-radius:8px;
   padding:10px; font:16px/1.5 system-ui,sans-serif; color:white; background:#101426;
   user-select:text;
 }
-#batchNames { display:block; margin:6px 0 12px; resize:vertical; }
-#batchResults { max-height:34svh; overflow:auto; }
-#batchResults > div {
-  display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 0;
-  border-bottom:1px solid #ffffff25; color:var(--muted);
-}
-#batchResults strong { flex:1; min-width:5em; overflow-wrap:anywhere; }
-#batchResults button { width:auto; padding:7px 10px; border-radius:6px; background:#303953; color:#e5edff; }
-#batchResults input { font-family:monospace; color:#a6eaff; }
+#batchRows > div {display:grid;grid-template-columns: 1fr 1.25fr 32px;gap:10px;align-items:end;margin-bottom:12px;}
+#batchRows label {min-width:0;font-size:14px;color:#c4cfe7;}
+#batchRows input {display:block;box-sizing:border-box;margin-top:6px;}
+#batchRows button {height:46px;color:#ffada4;font-size:22px;}
+#batchRows > div:only-child button {visibility:hidden;}
+#batchResults {max-height:28svh;overflow:auto;color:#a6eaff;}
+#batchResults > div {padding:8px 0;border-bottom:1px solid #ffffff25;}
+.characterMode #powers, #castPicks {grid-template-columns:repeat(5,minmax(0,1fr));}
+.characterMode #powers [data-power="21"], #castPicks [data-pick="21"] {grid-column:span 2;}
 
 /* 内测公告 */
 nav [data-action="notice"] { color:var(--lime); }
@@ -2897,10 +2897,20 @@ const POWERS = [
       ['狂化', '短时强化攻防', 40, 14],
     ],
   },
+  {
+    name: '八极拳', title: '八极拳', health: { solo: 165, bomb: 155, tower: 170 },
+    color: '#ffce43', type: '武术系',
+    skills: [
+      ['闯步冲拳', '突进出拳', 16, 3.4],
+      ['回身扫腿', '近身横扫', 20, 4.4],
+      ['贴山靠', '重创残血', 36, 10],
+    ],
+  },
 ];
 // 所有角色和复制技能共用这一份基础冷却，界面与模拟精确到十分之一秒。
 for (const power of POWERS) for (const skill of power.skills) skill[3] = Math.round(skill[3] * 11.5) / 10;
 const schoolGuide = {
+  武术系: '近身拳击 · 冲拳贴身，扫腿接普攻，留贴山靠收尾。',
   召唤系: '控场封路 · 把技能放在敌人前方或狭窄入口，逼对手绕行。',
   强化系: '把握强势期 · 开启自身强化后再交战，效果结束前留好退路。',
   异想系: '反制与变招 · 观察对手的位置和出招时机，再用能力改变局势。',
@@ -2928,6 +2938,7 @@ const skillNotes = [
   ["把半径 225 内的敌弹转向准星，并震退靠近自己的敌人。", "将 370 内最近的一份补给拉到脚下，附近没有补给则直接回复 16 生命。", "在半径 148 内悬停敌弹 2.7 秒，间歇打断区域内的敌人。"],
   ["用丝线命中可见目标，将其拉向自己，并减速 0.9 秒。", "向落点飞跃最多 242，沿途造成伤害，随后短暂无敌并加速。", "在半径 176 内布网 3.4 秒，持续伤害并反复禁锢，封住撤退路线。"],
   ["震击半径 164 的区域，击退敌人并破坏近处掩体。", "同时获得 2.5 秒格挡和 2.7 秒加速，适合接近远程敌人。", "强化攻防 5 秒，伤害提高 30%，受伤降低 28%，前 1.8 秒获得急速普攻，开启时震击附近敌人。"],
+  ['朝准星冲出最多 205，沿途出拳。突进时仍会受伤。', '扫击半径 152 内的所有敌人。', '蓄力后重击前方 210 内的 120° 扇区。对生命不高于 40% 的英雄额外造成约 51% 伤害。'],
 ];
 const CAST = [
   {
@@ -2986,6 +2997,7 @@ const CAST = [
     role: '攻防强化',
     color: '#ff736a',
   },
+  { p: 21, alias: '', ability: '八极拳', role: '近战爆发', color: '#ffce43' },
 ];
 const LEVELS = [
   {
@@ -3878,7 +3890,7 @@ class Battle extends combat.tacticalRules({
     const reserved = new Set([power, ...(config.seats || []).map((s) => s?.p)]);
     const defaults = cast ? cast.map((entry) => entry.p) : POWERS.slice(0, 18).map((_, i) => i);
     const roles = defaults.filter((i) => !reserved.has(i));
-    // 联机 5v5 可能超过八个角色，补位时从未被选择的其他能力中抽取。
+    // 联机 5v5 可能超过固定角色数量，补位时从未被选择的其他能力中抽取。
     const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
     this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
       const pos = this.teamGame ? CENTER : spawns[i];
@@ -4520,7 +4532,7 @@ class Battle extends combat.tacticalRules({
     if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > siegeTime)) f.farm = null;
     if (f.farm) {
       if (distance(f, f.farm) < 370 && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
-      return distance(f, f.farm) < 150 && this.clearLine(f, f.farm) ? f : f.farm;
+      return distance(f, f.farm) < (f.p === 21 ? 90 : 150) && this.clearLine(f, f.farm) ? f : f.farm;
     }
     const lane = this.laneFor(f),
       target = this.front(1 - f.team, lane);
@@ -4529,7 +4541,7 @@ class Battle extends combat.tacticalRules({
       .filter((m) => m.team === f.team && m.hp && m.lane === lane)
       .sort((a, b) => sign * (b.x - a.x))[0];
     const covered = escort && distance(escort, target) < 350,
-      melee = [4, 5, 10, 15, 20].includes(f.p);
+      melee = [4, 5, 10, 15, 20, 21].includes(f.p);
     const rush = target.core && (this.time >= siegeTime || target.hp < 130);
     if (!rush && !covered && !foe && !this.locked(target) && distance(f, target) < 415 && this.clearLine(f, target))
       this.botAttack(f, target);
@@ -4609,7 +4621,7 @@ class Battle extends combat.tacticalRules({
         goal = this.nearbyPack(f, 460) || kit || offset(f, angle(foe, f), 185);
       } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) {
         const d = distance(f, foe);
-        const range = [4, 5, 10, 15, 20].includes(f.p) ? 90 : 244;
+        const range = [4, 5, 10, 15, 20, 21].includes(f.p) ? 90 : 244;
         const circle = offset(foe, angle(foe, f) + f.direction * 0.45, Math.min(range, d + 90));
         if (this.clearLine(f, circle, 16) && !this.towers?.some((u) =>
             u.team !== f.team && u.hp && distance(circle, u) < 360 && distance(f, u) > 360)) goal = circle;
@@ -4913,7 +4925,7 @@ class Battle extends combat.tacticalRules({
     f.ghost = 0.3;
     this.lunge(f, a, 120, 0, f.color);
   }
-  lunge(f, a, length, damage, color, knock = 0) {
+  lunge(f, a, length, damage, color, knock = 0, grantGhost = true) {
     if (f.root) return;
     const start = { x: f.x, y: f.y },
       victims = new Set();
@@ -4940,14 +4952,32 @@ class Battle extends combat.tacticalRules({
           }
     }
     this.free(f);
-    f.ghost = 0.22;
+    if (grantGhost) f.ghost = 0.22;
     this.effect('line', start, color, 24, 0.28, { to: { x: f.x, y: f.y } });
     return start;
+  }
+  martialStrike(f, a, r, damage, type) {
+    const sweep = type === 'sweep';
+    const reaches = (v, extra = 0) => distance(f, v) <= r + extra &&
+      (sweep || Math.cos(angle(f, v) - a) >= 0.5);
+    for (const v of this.enemies(f)) {
+      if (!reaches(v) || !this.clearLine(f, v)) continue;
+      const bonus = type === 'shoulder' && v.hp <= v.max * 0.4 ? 38 : 0;
+      if (this.hit(v, f, damage + bonus)) this.effect('burst', v, f.color, 30, 0.18);
+    }
+    for (const u of this.units(f))
+      if (reaches(u, u.r) && this.clearLine(f, u)) this.damageUnit(u, damage, f);
+    for (const o of this.blocks) {
+      const edge = { x: clamp(f.x, o.x-o.w/2, o.x+o.w/2), y: clamp(f.y, o.y-o.h/2, o.y+o.h/2) };
+      if (o.hp && reaches(edge)) this.smash(o, damage, f);
+    }
+    this.effect(type, f, f.color, r, sweep ? 0.27 : 0.19, {dx:a});
   }
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
     f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (1 + 0.2 * combat.gearPower(f, 9));
-    this.shoot(f, a, (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
+    if (f.p === 21) this.martialStrike(f, a, 115, 21 + 3 * combat.gearPower(f, 21), 'punch');
+    else this.shoot(f, a, (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -4985,7 +5015,7 @@ class Battle extends combat.tacticalRules({
     }
     const code = p * 3 + i,
       skill = POWERS[f.p].skills[i];
-    if (f.root && [4, 7, 12, 15, 30, 45, 58].includes(code)) return false;
+    if (f.root && [4, 7, 12, 15, 30, 45, 58, 63].includes(code)) return false;
     if ([42, 44, 51, 52, 57].includes(code) && !target) {
       if (f === this.me) this.hint('请靠近可见的对手');
       return false;
@@ -5368,6 +5398,15 @@ class Battle extends combat.tacticalRules({
         f.rapid = 1.8;
         this.blast(f, f, 180, 18, 240, c);
         break;
+      case 63:
+        this.lunge(f, a, clamp(distance(f, aim) - 32, 9, 205), 32, c, 0, false);
+        break;
+      case 64:
+        this.martialStrike(f, a, 152, 39, 'sweep');
+        break;
+      case 65:
+        this.martialStrike(f, a, 210, 74, 'shoulder');
+        break;
       case 53:
         this.zone(f, point, 158, 3, 'shadow', 6);
         break;
@@ -5558,7 +5597,7 @@ class Battle extends combat.tacticalRules({
       dir = angle(f, v),
       error = a.error * Math.min(1, 0.32 + d / 340);
     const moving = polar(Math.random() * Math.PI * 2, error * Math.sqrt(Math.random()));
-    const predicted = d < 580 ? this.intercept(f, v) : v;
+    const predicted = f.p !== 21 && d < 580 ? this.intercept(f, v) : v;
     f.aim = { x: predicted.x + moving.x, y: predicted.y + moving.y };
     f.angle = angle(f, f.aim);
     const urgent = distance(f, CENTER) > this.radius - 75;
@@ -5570,7 +5609,7 @@ class Battle extends combat.tacticalRules({
       a.loot,
     );
     if (Math.random() < 0.16) f.direction *= -1;
-    const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15].includes(f.p) ? 74 : 255;
+    const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15, 21].includes(f.p) ? 74 : 255;
     let heading = dir;
     if (d < ideal - 54) heading = dir + Math.PI * 0.81 * f.direction;
     else if (d < ideal + 72) heading = dir + (Math.PI / 2) * f.direction;
@@ -5583,7 +5622,7 @@ class Battle extends combat.tacticalRules({
     f.last = { x: f.x, y: f.y };
     const ahead = offset(f, heading, 42);
     const obstacle = this.blocks.find((b) => touchRect(ahead, b, 20));
-    f.shooting = d < 510;
+    f.shooting = d < (f.p === 21 ? 115 : 510);
     if (!this.teamGame && (urgent || loot || obstacle || d > 460 || !this.clearLine(f, v))) {
       const dest = urgent ? CENTER : loot || v;
       const step = this.waypoint(f, dest);
@@ -5634,7 +5673,8 @@ class Battle extends combat.tacticalRules({
     if (f.interact || f.windup) return;
     const punish = this.level >= 2 && (v.windup || v.action);
     const order = punish ? ([0, 5, 16].includes(f.p) ? [1, 0, 2] : [0, 1, 2]) : [2, 0, 1];
-    if (!punish && Math.random() > 0.55) order.reverse();
+    if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
+    else if (!punish && Math.random() > 0.55) order.reverse();
     for (const i of order) {
       const ranges = [
         [460, 170, 460],
@@ -5658,6 +5698,7 @@ class Battle extends combat.tacticalRules({
         [225, 370, 440],
         [420, 330, 425],
         [163, 335, 210],
+        [243, 150, 205],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
@@ -5665,7 +5706,7 @@ class Battle extends combat.tacticalRules({
       // 持包人和拆弹人不使用会把自己送离目标的突进或换位。
       if (this.mode === 'bomb' && (this.bomb.owner === f.id ||
           (this.bomb.site >= 0 && this.attacking !== f.team))) {
-        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58].includes(f.p * 3 + i)) continue;
+        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58, 63].includes(f.p * 3 + i)) continue;
         if (i === 2 && distance(f, this.guide(f)) < 250) continue;
       }
       const skillAim = i === 2 && !punish ? offset(v, Math.atan2(v.vy, v.vx),
@@ -5905,6 +5946,12 @@ const inkLayers = [
     'M108 54L180 161 160 150ZM203 85L267 149 209 123ZM304 145L367 61 331 141 340 92Z',
     '<path d="M185 205L237 194 260 210 319 174 298 231 249 291Z" fill="K"/><path d="M200 209L226 264 242 249 250 276 265 242 280 249 304 201 264 222 249 242 228 222Z"/><path d="M248 98L264 135 254 175 240 133Z" fill="P"/>',
     'M43 239L192 322 253 402 116 306 124 329ZM270 367L319 295 433 214 365 303 381 299Z',
+  ],
+  [
+    'M135 218L110 165 132 121 101 115 159 86 131 68 182 68Q132 0 218 13L248 46 240 62 301 48 281 71 363 87 332 103 357 159 318 206 314 155 215 137 158 183 167 238Z',
+    'M120 125L205 93 311 97 340 119 210 114 142 151ZM134 134L1 44 33 96 1 91 153 164 9 180 53 198 20 223 158 163Z',
+    '<path fill="K" d="M144 149L262 112 201 163 212 135 174 193 155 181ZM181 178L241 193 232 197ZM276 188L319 164 310 181Z"/><path fill="P" d="M211 251L278 241 261 281 247 288Z"/><path fill="K" d="M213 250L275 238 270 247Z M264 471L313 341 295 281 378 241 383 320 453 401 443 480Z"/><path d="M298 301L350 273 378 284 360 311 323 310 367 321 350 336 305 329ZM241 373H300V382H241ZM223 413H280V421H223Z"/><path fill="P" stroke="#111321" stroke-width="7" d="M330 315L313 267 318 211 344 196 366 201 389 192 435 230 425 286 390 338Z"/><path fill="K" d="M315 249L363 231 401 247 371 247 380 268 363 245ZM361 201L350 234 348 203ZM389 196L380 236 373 225ZM409 216L400 239 395 227ZM324 277L400 297 328 287ZM339 300L403 305 394 313Z"/>',
+    'M116 278L219 320 269 351 243 358 145 327ZM272 346L318 315 283 361 246 480 235 480Z',
   ],
 ];
 function printPortrait(index, color) {
@@ -6663,6 +6710,19 @@ function effect(c, e) {
   const p = 1 - e.life / e.d;
   c.save();
   c.globalAlpha = 1 - p * p;
+  if (['sweep','punch','shoulder'].includes(e.type)) {
+    c.translate(e.x,e.y);
+    c.rotate(e.dx);
+    const sweep=e.type==='sweep', heavy=e.type==='shoulder';
+    for (let i=0; i<3; i++) {
+      const start=sweep ? p*5 + i*TAU/3 : -(heavy ? 1 : 0.45);
+      c.beginPath();
+      c.arc(0,0,e.r*(0.42+0.58*Math.sqrt(p))*(1-i*0.09),start,sweep ? start+1.95 : -start);
+      c.strokeStyle=i===1 ? WHITE : e.color;
+      c.lineWidth=(heavy ? 21 : 9)*(1-p)+1;
+      c.stroke();
+    }
+  }
   if (e.type === 'ring') circle(c, e.x, e.y, e.r * Math.sqrt(p), null, e.color, 1 + 5 * (1 - p));
   if (e.type === 'text') label(c, e.msg, e.x + e.dx, e.y - 48 - p * 52, 16, e.color, 'center', 4);
   if (e.type === 'burst')
@@ -7087,8 +7147,9 @@ function previewSkill(c, b, index, aim) {
     60: 164,
     61: 52,
     62: 180,
+    64: 152,
   }[code];
-  const move = { 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242 }[code];
+  const move = { 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242, 63: 205 }[code];
   const supply =
     code === 43
       ? closest(
@@ -7103,6 +7164,7 @@ function previewSkill(c, b, index, aim) {
     f.cd[index] ||
     f.energy < POWERS[f.p].skills[index][2] * (f.awake ? 0.65 : 1) ||
     (locked && !target) ||
+    (code === 63 && f.root) ||
     (code === 43 && !supply);
   const col = unavailable ? '#ff9179' : '#65ffe3';
   c.save();
@@ -7133,7 +7195,7 @@ function previewSkill(c, b, index, aim) {
     line(point);
     area(point, radius || 152);
   } else if (move) {
-    const length = [7, 58].includes(code) ? Math.min(move, distance(f, aim)) : move;
+    const length = code === 63 ? clamp(distance(f, aim) - 32, 9, move) : [7, 58].includes(code) ? Math.min(move, distance(f, aim)) : move;
     let end = f;
     for (let d = 0; d < length; d += 9) {
       const p = offset(f, a, Math.min(length, d + 9));
@@ -7152,6 +7214,16 @@ function previewSkill(c, b, index, aim) {
     const p = f.history[0] || f;
     line(p);
     area(p, code === 50 ? 145 : 45);
+  } else if (code === 65) {
+    c.beginPath();
+    c.moveTo(f.x,f.y);
+    c.arc(f.x,f.y,210,a-Math.PI/3,a+Math.PI/3);
+    c.closePath();
+    c.fillStyle=col+'33';
+    c.fill();
+    c.strokeStyle=col;
+    c.lineWidth=2;
+    c.stroke();
   } else if (self) area(f, self);
   if ([3, 6, 9, 19, 24, 27, 33, 36, 39, 41].includes(code)) {
     let dir = a;
@@ -9211,13 +9283,13 @@ const gameProfiles = (() => {
       catch { field.select(); copy.textContent='已选中，请手动复制'; }
     };
   }
-  function resetPage(u, initial='', activating=false) {
-    show(u ? '修改密码' : activating ? '激活账号' : '找回密码', close() +
-      '<p>' + (u ? '修改密码后将生成新的找回码。' : activating ? '请输入管理员私发的昵称和激活码，设置只有自己知道的密码。' : '输入个人找回码或管理员提供的临时重置码。没有找回码时请联系管理员。') +
+  function resetPage(u, initial='') {
+    show(u ? '修改密码' : '找回密码', close() +
+      '<p>' + (u ? '修改密码后将生成新的找回码。' : '输入个人找回码或管理员提供的临时重置码。没有找回码时请联系管理员。') +
       ' 已同步的比赛记录会保留。</p><form id="accountForm">' +
       '<label>游戏昵称<input name="nickname" required minlength="2" maxlength="12" autocomplete="username"></label>' +
       (u ? '<label>当前密码<input name="current" required type="password" autocomplete="current-password"></label>' :
-        '<label>'+(activating?'一次性激活码':'找回码或临时重置码')+'<input name="code" required maxlength="48" spellcheck="false" autocomplete="one-time-code"></label>') +
+        '<label>找回码或临时重置码<input name="code" required maxlength="48" spellcheck="false" autocomplete="one-time-code"></label>') +
       '<label>新密码<input type="password" autocomplete="new-password" name="pass" required minlength="8" maxlength="80" placeholder="8–80 位，请使用独立密码"></label>' +
       '<label>确认新密码<input type="password" autocomplete="new-password" name="repeat" required maxlength="80"></label>' +
       '<p id="accountError" role="alert"></p><button type="submit" class="primary">设置新密码</button></form>' +
@@ -9253,117 +9325,90 @@ const gameProfiles = (() => {
     };
   }
   const validName = name => /^[一-鿿a-zA-Z0-9]{2,12}$/.test(name);
-  function batchNames(text) {
-    const names = new Map();
-    for (const part of text.split(/[\n,，、;；]+/)) {
-      const name = nickname(part);
-      if (!name) continue;
-      if (!validName(name)) throw Error('「'+name.slice(0,16)+'」不符合昵称格式，请用 2–12 个汉字、字母或数字。');
-      if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
-    }
-    if (!names.size) throw Error('请先填写昵称，每行一个。');
-    return [...names.values()];
+  function batchEntries(rows) {
+    const seen = new Set();
+    return rows.map(({name:raw,pass}, i) => {
+      const name = nickname(raw), label = '第 ' + (i+1) + ' 行';
+      if (!validName(name)) throw Error(label+'昵称限 2–12 个汉字、字母或数字。');
+      if (seen.has(name.toLowerCase())) throw Error(label+'昵称重复，请检查。');
+      if (pass.length<8 || pass.length>80) throw Error(label+'密码需要 8–80 位。');
+      seen.add(name.toLowerCase());
+      return {name,pass};
+    });
   }
-  async function registerBatch(admin, names, active, result) {
-    // 每次提交均由原账号服务复核管理权限。新账号使用独立的随机密钥，不切换当前会话。
+  async function registerBatch(admin, entries, active, result) {
     const check = await call(admin,'manage',{cursor:0});
     if (!Array.isArray(check.players)) throw Error('无法确认管理员身份。');
-    for (const name of names) {
+    for (const {name,pass} of entries) {
       if (!active()) return;
-      let created;
+      const player=await credential(name,pass);
+      if (!active()) return;
+      let created=true;
       try {
-        created = await call({name,key:hex(random(32))},'register');
+        await call(player,'register');
       } catch (e) {
-        if (e.status !== 409) {
-          if (e.temporary) throw Error('未能确认「'+name+'」的结果。请先回到账号管理查看，已创建的账号可补发临时重置码。');
-          throw e;
-        }
+        if (e.temporary) throw Error('未能确认「'+name+'」的结果，请先用刚才的账号密码尝试登录。');
+        if (e.status!==409) throw e;
+        created=false;
       }
       if (!active()) return;
-      if (created && !created.recovery) throw Error('「'+name+'」未收到激活码，请在账号管理中补发临时重置码。');
-      result(name,created?.recovery);
+      result(name,created);
     }
   }
   function batchPage(u) {
-    show('批量注册', close() +
-      '<p>每行填写一个昵称，也可用逗号分隔。重名会跳过。新账号由本人用一次性激活码设置密码。</p>' +
-      '<form id="batchForm"><label for="batchNames">游戏昵称</label>' +
-      '<textarea id="batchNames" rows="4" spellcheck="false" autocomplete="off" placeholder="每行一个，使用 2–12 个汉字、字母或数字"></textarea>' +
+    show('创建账号', close() +
+      '<p>每人一行，设置独立的游戏密码。创建后即可登录，已有账号会跳过。</p>' +
+      '<form id="batchForm" autocomplete="off"><div id="batchRows"></div>' +
+      '<button type="button" class="secondary" id="addPlayer">＋ 再加一人</button>' +
       '<button class="primary" type="submit">创建账号</button></form>' +
       '<p id="batchStatus" role="status"></p><div id="batchResults"></div>' +
-      '<p id="batchHelp" hidden>激活码仅在本页显示。请逐个私发给本人，切勿发到群里。离开后可在账号管理中补发临时重置码。</p>' +
       '<button id="backToPlayers" class="secondary">返回账号管理</button>');
-    const form=$('#batchForm'), input=$('#batchNames'), status=$('#batchStatus'), list=$('#batchResults');
-    const submit=form.querySelector('button'), done=$('#backToPlayers');
-    const active=()=>user===u && form.isConnected && state==='help' && modal.hasAttribute('open');
-    const created=new Set();
+    const form=$('#batchForm'), rows=$('#batchRows'), status=$('#batchStatus'), done=$('#backToPlayers');
+    const active=()=>form.isConnected && state==='help' && user===u;
     done.onclick=()=>managerPage(u);
-    modal.addEventListener('close',()=>list.replaceChildren(),{once:true});
-    function append(name,code) {
-      const row=document.createElement('div'), label=document.createElement('strong');
-      label.textContent=name;
-      row.append(label);
-      if (!code) row.append('已占用，已跳过');
-      else {
-        created.add(name.toLowerCase());
-        $('#batchHelp').hidden=false;
-        const copy=document.createElement('button'), field=document.createElement('input');
-        field.readOnly=true;
-        field.type='password';
-        field.autocomplete='off';
-        field.value=code;
-        field.setAttribute('aria-label',name+' 的激活码');
-        const reveal=document.createElement('button');
-        reveal.textContent='显示';
-        reveal.onclick=()=>{
-          field.type=field.type==='text'?'password':'text';
-          reveal.textContent=field.type==='text'?'隐藏':'显示';
-        };
-        field.onclick=()=>field.select();
-        copy.textContent='复制邀请';
-        copy.onclick=async()=>{
-          try {
-            await navigator.clipboard.writeText('游戏昵称　'+name+'\n一次性激活码　'+code+
-              '\n请自行设置新密码，妥善保存新的找回码。\nhttps://tpbl543.github.io/lingxi-arena/gh-pages/#activate');
-            copy.textContent='已复制';
-          } catch {
-            field.type='text';
-            reveal.textContent='隐藏';
-            field.select();
-            copy.textContent='手动复制';
-          }
-        };
-        row.append(reveal,copy,field);
-      }
-      list.append(row);
+    function addRow() {
+      const row=document.createElement('div');
+      row.innerHTML='<label>游戏昵称<input autocomplete="off" placeholder="2–12 字" required></label>' +
+        '<label>游戏密码<input type="password" autocomplete="new-password" placeholder="8–80 位" required></label>' +
+        '<button type="button" aria-label="删除此行">×</button>';
+      row.querySelector('button').onclick=()=>{row.remove(); if(!rows.childElementCount) addRow();};
+      rows.append(row);
+      return row;
     }
+    addRow();
+    $('#addPlayer').onclick=()=>addRow().querySelector('input').focus();
     form.onsubmit=async e=>{
       e.preventDefault();
-      if (submit.disabled) return;
-      let pending;
+      if (done.disabled) return;
+      const items=[...rows.children];
       try {
-        pending=batchNames(input.value).filter(n=>!created.has(n.toLowerCase()));
-        if (!pending.length) throw Error('这些账号本次已经创建。');
-      } catch(e) {status.textContent=e.message;return;}
-      const total=pending.length, before=created.size;
-      submit.disabled=done.disabled=input.readOnly=true;
-      let count=0;
-      status.textContent='正在确认管理权限…';
-      try {
-        await registerBatch(u,pending,active,(name,code)=>{
-          append(name,code);
-          count++;
-          input.value=pending.slice(count).join('\n');
-          status.textContent='已处理 '+count+' / '+total;
+        const entries=batchEntries(items.map(row=>{
+          const [name,pass]=row.querySelectorAll('input');
+          return {name:name.value,pass:pass.value};
+        }));
+        done.disabled=true;
+        for (const el of form.elements) el.disabled=true;
+        status.textContent='正在创建…';
+        await registerBatch(u,entries,active,(name,created)=>{
+          const row=items.shift();
+          row.querySelector('input[type=password]').value='';
+          row.remove();
+          const item=document.createElement('div');
+          item.textContent=name+(created?'　已创建，可直接登录':'　已存在，未修改密码');
+          $('#batchResults').prepend(item);
         });
-        if (active()) status.textContent='新建 '+(created.size-before)+' 个，跳过 '+(total-created.size+before)+' 个。';
+        if (active()) status.textContent='处理完成，请私下告知本人账号密码。';
       } catch(err) { if (active()) status.textContent=err.message; }
-      finally {submit.disabled=done.disabled=input.readOnly=false;}
+      finally {
+        done.disabled=false;
+        for (const el of form.elements) el.disabled=false;
+        if (!rows.childElementCount) addRow();
+      }
     };
   }
   async function managerPage(u) {
     show('账号管理',close() + '<p>核对本人身份后再重置。停用会暂停登录和同步，已同步战绩保留。</p>' +
-      '<button id="batchCreate" class="primary" hidden>批量注册</button>' +
+      '<button id="batchCreate" class="primary" hidden>创建账号</button>' +
       '<div id="playerAdmin"></div><p id="adminMsg" role="status"></p><button id="adminMore" class="secondary">加载更多</button>' +
       button('accounts','返回个人战绩','secondary'));
     const list=$('#playerAdmin'), msg=$('#adminMsg'), more=$('#adminMore');
@@ -9430,7 +9475,7 @@ const gameProfiles = (() => {
         '<p class="gameAddress">'+official+'</p>' + button('back','返回大厅','secondary'));
       return;
     }
-    if (signup === 'activate') return resetPage(null,'',true);
+    if (signup === 'activate') return resetPage(null);
     show('游戏账号', close() +
       '<div id="accountTabs" role="group" aria-label="账号操作">' +
       '<button data-action="register">注册新账号</button><button data-action="login">登录</button></div>' +
@@ -9441,7 +9486,7 @@ const gameProfiles = (() => {
       '<div class="accountLine"><label for="gamePass">游戏密码</label><button id="revealPass" type="button" aria-pressed="false">显示密码</button></div>' +
       '<input id="gamePass" type="password" name="pass" required placeholder="8–80 位，请使用独立密码">' +
       '<p id="accountError" role="alert"></p><button type="submit" class="primary"></button></form>' +
-      '<button id="forgotPass" class="secondary">忘记密码</button><button id="activateAccount" class="secondary">使用激活码</button><p id="accountNote"></p>' + button('back','继续游客模式','secondary'));
+      '<button id="forgotPass" class="secondary">忘记密码</button><p id="accountNote"></p>' + button('back','继续游客模式','secondary'));
     const form = $('#accountForm'), fields = form.elements, msg = $('#accountError');
     const submit = form.querySelector('[type=submit]'), suggest = $('#suggestName'), reveal = $('#revealPass');
     const tabs = [...$('#accountTabs').querySelectorAll('button')];
@@ -9454,7 +9499,6 @@ const gameProfiles = (() => {
       submit.textContent = signup ? '注册并登录' : '登录';
       suggest.hidden = !signup;
       $('#forgotPass').hidden = signup;
-      $('#activateAccount').hidden = !signup;
       $('#betaSignup').hidden = !signup;
       $('#accountNote').textContent = signup
         ? '昵称全站唯一。注册后请保存找回码，换设备也能登录。'
@@ -9474,7 +9518,6 @@ const gameProfiles = (() => {
       msg.textContent = '';
       fields.pass.focus();
     };
-    $('#activateAccount').onclick = () => resetPage(null,nickname(fields.nickname.value),true);
     $('#forgotPass').onclick = () => resetPage(null,nickname(fields.nickname.value));
     form.onsubmit = async e => {
       e.preventDefault();
@@ -9492,7 +9535,7 @@ const gameProfiles = (() => {
         return;
       }
       function busy(value) {
-        for (const el of [...tabs, submit, suggest, $('#forgotPass'), $('#activateAccount')]) if(el) el.disabled = value;
+        for (const el of [...tabs, submit, suggest, $('#forgotPass')]) if(el) el.disabled = value;
         fields.pass.readOnly = fields.nickname.readOnly = value;
       }
       busy(true);

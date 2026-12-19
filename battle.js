@@ -169,7 +169,7 @@ class Battle extends combat.tacticalRules({
     const reserved = new Set([power, ...(config.seats || []).map((s) => s?.p)]);
     const defaults = cast ? cast.map((entry) => entry.p) : POWERS.slice(0, 18).map((_, i) => i);
     const roles = defaults.filter((i) => !reserved.has(i));
-    // 联机 5v5 可能超过八个角色，补位时从未被选择的其他能力中抽取。
+    // 联机 5v5 可能超过固定角色数量，补位时从未被选择的其他能力中抽取。
     const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
     this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
       const pos = this.teamGame ? CENTER : spawns[i];
@@ -811,7 +811,7 @@ class Battle extends combat.tacticalRules({
     if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > siegeTime)) f.farm = null;
     if (f.farm) {
       if (distance(f, f.farm) < 370 && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
-      return distance(f, f.farm) < 150 && this.clearLine(f, f.farm) ? f : f.farm;
+      return distance(f, f.farm) < (f.p === 21 ? 90 : 150) && this.clearLine(f, f.farm) ? f : f.farm;
     }
     const lane = this.laneFor(f),
       target = this.front(1 - f.team, lane);
@@ -820,7 +820,7 @@ class Battle extends combat.tacticalRules({
       .filter((m) => m.team === f.team && m.hp && m.lane === lane)
       .sort((a, b) => sign * (b.x - a.x))[0];
     const covered = escort && distance(escort, target) < 350,
-      melee = [4, 5, 10, 15, 20].includes(f.p);
+      melee = [4, 5, 10, 15, 20, 21].includes(f.p);
     const rush = target.core && (this.time >= siegeTime || target.hp < 130);
     if (!rush && !covered && !foe && !this.locked(target) && distance(f, target) < 415 && this.clearLine(f, target))
       this.botAttack(f, target);
@@ -900,7 +900,7 @@ class Battle extends combat.tacticalRules({
         goal = this.nearbyPack(f, 460) || kit || offset(f, angle(foe, f), 185);
       } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) {
         const d = distance(f, foe);
-        const range = [4, 5, 10, 15, 20].includes(f.p) ? 90 : 244;
+        const range = [4, 5, 10, 15, 20, 21].includes(f.p) ? 90 : 244;
         const circle = offset(foe, angle(foe, f) + f.direction * 0.45, Math.min(range, d + 90));
         if (this.clearLine(f, circle, 16) && !this.towers?.some((u) =>
             u.team !== f.team && u.hp && distance(circle, u) < 360 && distance(f, u) > 360)) goal = circle;
@@ -1204,7 +1204,7 @@ class Battle extends combat.tacticalRules({
     f.ghost = 0.3;
     this.lunge(f, a, 120, 0, f.color);
   }
-  lunge(f, a, length, damage, color, knock = 0) {
+  lunge(f, a, length, damage, color, knock = 0, grantGhost = true) {
     if (f.root) return;
     const start = { x: f.x, y: f.y },
       victims = new Set();
@@ -1231,14 +1231,32 @@ class Battle extends combat.tacticalRules({
           }
     }
     this.free(f);
-    f.ghost = 0.22;
+    if (grantGhost) f.ghost = 0.22;
     this.effect('line', start, color, 24, 0.28, { to: { x: f.x, y: f.y } });
     return start;
+  }
+  martialStrike(f, a, r, damage, type) {
+    const sweep = type === 'sweep';
+    const reaches = (v, extra = 0) => distance(f, v) <= r + extra &&
+      (sweep || Math.cos(angle(f, v) - a) >= 0.5);
+    for (const v of this.enemies(f)) {
+      if (!reaches(v) || !this.clearLine(f, v)) continue;
+      const bonus = type === 'shoulder' && v.hp <= v.max * 0.4 ? 38 : 0;
+      if (this.hit(v, f, damage + bonus)) this.effect('burst', v, f.color, 30, 0.18);
+    }
+    for (const u of this.units(f))
+      if (reaches(u, u.r) && this.clearLine(f, u)) this.damageUnit(u, damage, f);
+    for (const o of this.blocks) {
+      const edge = { x: clamp(f.x, o.x-o.w/2, o.x+o.w/2), y: clamp(f.y, o.y-o.h/2, o.y+o.h/2) };
+      if (o.hp && reaches(edge)) this.smash(o, damage, f);
+    }
+    this.effect(type, f, f.color, r, sweep ? 0.27 : 0.19, {dx:a});
   }
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
     f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (1 + 0.2 * combat.gearPower(f, 9));
-    this.shoot(f, a, (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
+    if (f.p === 21) this.martialStrike(f, a, 115, 21 + 3 * combat.gearPower(f, 21), 'punch');
+    else this.shoot(f, a, (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -1276,7 +1294,7 @@ class Battle extends combat.tacticalRules({
     }
     const code = p * 3 + i,
       skill = POWERS[f.p].skills[i];
-    if (f.root && [4, 7, 12, 15, 30, 45, 58].includes(code)) return false;
+    if (f.root && [4, 7, 12, 15, 30, 45, 58, 63].includes(code)) return false;
     if ([42, 44, 51, 52, 57].includes(code) && !target) {
       if (f === this.me) this.hint('请靠近可见的对手');
       return false;
@@ -1659,6 +1677,15 @@ class Battle extends combat.tacticalRules({
         f.rapid = 1.8;
         this.blast(f, f, 180, 18, 240, c);
         break;
+      case 63:
+        this.lunge(f, a, clamp(distance(f, aim) - 32, 9, 205), 32, c, 0, false);
+        break;
+      case 64:
+        this.martialStrike(f, a, 152, 39, 'sweep');
+        break;
+      case 65:
+        this.martialStrike(f, a, 210, 74, 'shoulder');
+        break;
       case 53:
         this.zone(f, point, 158, 3, 'shadow', 6);
         break;
@@ -1849,7 +1876,7 @@ class Battle extends combat.tacticalRules({
       dir = angle(f, v),
       error = a.error * Math.min(1, 0.32 + d / 340);
     const moving = polar(Math.random() * Math.PI * 2, error * Math.sqrt(Math.random()));
-    const predicted = d < 580 ? this.intercept(f, v) : v;
+    const predicted = f.p !== 21 && d < 580 ? this.intercept(f, v) : v;
     f.aim = { x: predicted.x + moving.x, y: predicted.y + moving.y };
     f.angle = angle(f, f.aim);
     const urgent = distance(f, CENTER) > this.radius - 75;
@@ -1861,7 +1888,7 @@ class Battle extends combat.tacticalRules({
       a.loot,
     );
     if (Math.random() < 0.16) f.direction *= -1;
-    const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15].includes(f.p) ? 74 : 255;
+    const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15, 21].includes(f.p) ? 74 : 255;
     let heading = dir;
     if (d < ideal - 54) heading = dir + Math.PI * 0.81 * f.direction;
     else if (d < ideal + 72) heading = dir + (Math.PI / 2) * f.direction;
@@ -1874,7 +1901,7 @@ class Battle extends combat.tacticalRules({
     f.last = { x: f.x, y: f.y };
     const ahead = offset(f, heading, 42);
     const obstacle = this.blocks.find((b) => touchRect(ahead, b, 20));
-    f.shooting = d < 510;
+    f.shooting = d < (f.p === 21 ? 115 : 510);
     if (!this.teamGame && (urgent || loot || obstacle || d > 460 || !this.clearLine(f, v))) {
       const dest = urgent ? CENTER : loot || v;
       const step = this.waypoint(f, dest);
@@ -1925,7 +1952,8 @@ class Battle extends combat.tacticalRules({
     if (f.interact || f.windup) return;
     const punish = this.level >= 2 && (v.windup || v.action);
     const order = punish ? ([0, 5, 16].includes(f.p) ? [1, 0, 2] : [0, 1, 2]) : [2, 0, 1];
-    if (!punish && Math.random() > 0.55) order.reverse();
+    if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
+    else if (!punish && Math.random() > 0.55) order.reverse();
     for (const i of order) {
       const ranges = [
         [460, 170, 460],
@@ -1949,6 +1977,7 @@ class Battle extends combat.tacticalRules({
         [225, 370, 440],
         [420, 330, 425],
         [163, 335, 210],
+        [243, 150, 205],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
@@ -1956,7 +1985,7 @@ class Battle extends combat.tacticalRules({
       // 持包人和拆弹人不使用会把自己送离目标的突进或换位。
       if (this.mode === 'bomb' && (this.bomb.owner === f.id ||
           (this.bomb.site >= 0 && this.attacking !== f.team))) {
-        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58].includes(f.p * 3 + i)) continue;
+        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58, 63].includes(f.p * 3 + i)) continue;
         if (i === 2 && distance(f, this.guide(f)) < 250) continue;
       }
       const skillAim = i === 2 && !punish ? offset(v, Math.atan2(v.vy, v.vx),

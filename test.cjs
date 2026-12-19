@@ -29,8 +29,8 @@ test('原地按住冲刺不消耗体力，移动冲刺每秒消耗 10 点且保�
   assert.ok(Math.abs(me.energy - 90) < 1e-6);
   assert.ok(Math.abs(me.vx - speed * 1.42) < 1e-6);
 });
-test('21 种能力的 63 个技能均可释放，扣除体力并进入冷却', () => {
-  assert.equal(POWERS.length, 21);
+test('22 种能力的 66 个技能均可释放，扣除体力并进入冷却', () => {
+  assert.equal(POWERS.length, 22);
   for (const [i, p] of POWERS.entries()) {
     assert.equal(p.skills.length, 3);
     for (const [j, s] of p.skills.entries()) {
@@ -143,7 +143,7 @@ test('玩家胜利和失败都会结算', () => {
   assert.equal(b.rank, 2);
 });
 const { CAST } = require('./powers.js');
-test('角色模式固定八组搭配，四档难度各自覆盖八名选手', () => {
+test('角色模式固定九组搭配，四档难度各自覆盖八名选手', () => {
   for (const { p } of CAST) {
     for (let level = 0; level < 4; level++) {
       const match = new Battle(p, level, () => {}, CAST);
@@ -183,7 +183,7 @@ test('无自定名时按能力识别，有自定名时保留该选手的设置',
   assert.ok(cards.every((entry) => !entry.alias));
   const defaults = new Battle(0, 1, () => {}, cards);
   assert.equal(defaults.me.name, '翻天覆地');
-  assert.equal(defaults.fighters.find((f) => f.p === 6).name, '吞噬天地');
+  assert.equal(new Battle(6, 1, () => {}, cards).me.name, '吞噬天地');
   cards[0].alias = '自定名称';
   const custom = new Battle(0, 1, () => {}, cards);
   assert.equal(custom.me.name, '自定名称');
@@ -384,7 +384,7 @@ test('房间内人人自选，抢选失败保留原选择，改选和离开释�
   assert.equal(claimPower(c, 1, 6), false);
   assert.equal(c.seats[1].p, 4);
   assert.equal(claimPower(c, 3, 1), false);
-  assert.equal(claimPower(c, 2, 21), false);
+  assert.equal(claimPower(c, 2, 22), false);
   assert.equal(canLaunch(c), false);
   assert.ok(claimPower(c, 0, 0));
   assert.ok(claimPower(c, 2, 6));
@@ -1319,7 +1319,7 @@ test('爆破金银 MVP 每轮单算，整场按累计表现重新评选',()=>{
 
 function accountTest(request) {
   const source = require('node:fs').readFileSync(require.resolve('./accounts.js'), 'utf8');
-  const context = { window:{addEventListener(){}}, navigator:{onLine:true}, AbortController, crypto:require('node:crypto').webcrypto,
+  const context = { TextEncoder, window:{addEventListener(){}}, navigator:{onLine:true}, AbortController, crypto:require('node:crypto').webcrypto,
     setTimeout(callback,ms) { if (ms < 1000) callback(); }, clearTimeout(){},
     fetch:async (url,opts) => {
       assert.equal(new URL(url).protocol,'https:');
@@ -1329,7 +1329,7 @@ function accountTest(request) {
       const {status=200,...reply}=request(body.action,body);
       return {ok:status===200,status,json:async()=>reply};
     } };
-  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, logout()', 'return {enterAccount, nickname, registerBatch, batchNames, update, menu, record, logout()') +
+  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, logout()', 'return {enterAccount, nickname, registerBatch, batchEntries, credential, update, menu, record, logout()') +
     '\n gameProfiles',context);
 }
 test('注册回包丢失先验证原账号，已创建时直接登录，不重复提交', async()=>{
@@ -1443,11 +1443,13 @@ test('批量注册先检查管理员权限，昵称去重，每人独立密钥�
     if(body.name==='已存在')return {status:409,error:'昵称已注册'};
     return {name:body.name,recovery:'code'+keys.size};
   });
-  assert.throws(()=>api.batchNames('昵称一,无效@'),/昵称格式/);
-  const names=api.batchNames(' 新人Ａ\n新人a，已存在、 新人二');
-  assert.deepEqual([...names],['新人A','已存在','新人二']);
-  await api.registerBatch(manager,names,()=>true,(name,code)=>results.push([name,code]));
-  assert.deepEqual(results,[['新人A','code1'],['已存在',undefined],['新人二','code3']]);
+  const rows=['新人Ａ','已存在','新人二'].map(name=>({name,pass:'testonly-'+name}));
+  const names=api.batchEntries(rows);
+  assert.throws(()=>api.batchEntries([...rows,rows[0]]),/重复/);
+  assert.throws(()=>api.batchEntries([{name:'测试',pass:'短'}]),/密码/);
+  await api.registerBatch(manager,names,()=>true,(name,ok)=>results.push([name,ok]));
+  assert.deepEqual(results,[['新人A',true],['已存在',false],['新人二',true]]);
+  assert.ok(keys.has((await api.credential('新人A',rows[0].pass)).key));
   assert.equal(manager.name,'管理测试');
 });
 test('服务器拒绝管理权限时不提交注册，遇到限流停止，不重放请求',async()=>{
@@ -1458,7 +1460,7 @@ test('服务器拒绝管理权限时不提交注册，遇到限流停止，不�
       if(status===429 && action==='manage')return {players:[]};
       return {status,error:'无权限或限流'};
     });
-    await assert.rejects(api.registerBatch({name:'测试'},['新人甲','新人乙'],()=>true,()=>assert.fail()),e=>e.status===status);
+    await assert.rejects(api.registerBatch({name:'测试'},[{name:'新人甲',pass:'test-only'},{name:'新人乙',pass:'test-only2'}],()=>true,()=>assert.fail()),e=>e.status===status);
     assert.deepEqual(calls,status===403?['manage']:['manage','register']);
   }
 });
@@ -1486,4 +1488,27 @@ test('主线路不可达时只在备用线路提交凭据，直连正常时不�
     await api.call({name:'新玩家',key:'fake'},'history');
     assert.deepEqual(seen,[['OPTIONS',false],['POST',!direct],['POST',!direct]]);
   }
+});
+
+test('八极拳近身攻击、闯步无无敌、扫腿打背后、贴山靠收割',()=>{
+  const {b,me,target}=duel(21,1);
+  const full=target.hp;
+  b.fire(me,0);
+  assert.equal(b.shots.length,0);
+  assert.equal(target.hp,full);
+  assert.ok(b.cast(me,0,target));
+  assert.ok(!me.ghost && target.hp<full);
+  me.attack=0;
+  const before=target.hp;
+  b.fire(me,0);
+  assert.ok(target.hp<before);
+  target.x=me.x-86;
+  const last=target.hp;
+  b.cast(me,1,{x:me.x+120,y:me.y});
+  assert.ok(target.hp<last);
+  target.hp=60;
+  b.cast(me,2,{x:me.x+120,y:me.y},21);
+  assert.equal(target.hp,60);
+  b.cast(me,2,target,21);
+  assert.ok(target.dead);
 });
