@@ -2164,3 +2164,54 @@ nav [data-action='bindings'] {
     width: 38px;
   }
 }
+#accountBtn {
+  order: 1;
+  font: 600 max(12px, .78em)/1.5 'Microsoft YaHei', sans-serif;
+  color: #9ce6ff;
+  max-width: 7em;
+  text-overflow: ellipsis;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#accountForm label, #accountForm input { display: block; width: 100%; }
+#accountForm input {
+  background: #101426;
+  font-size: 16px;
+  margin: 6px 0 14px;
+  padding: 12px;
+  border: 1px solid #484e69;
+  border-radius: 8px;
+  color: white;
+}
+#accountError { color: #ffad99; }
+#members div { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff16; padding: 10px 0; }
+#members span { flex: 1; overflow-wrap: anywhere; }
+#members button { width: auto; padding: 6px 10px; background: #343958; border-radius: 6px; }
+#members button:last-child { color: #ff9c98; }
+@media(max-width:450px) {
+  .setup .small { font-size: 14px; gap: 5px; }
+  #accountBtn { max-width: 5.6em; }
+  #mapPick { padding-inline: 4px; }
+}
+#medal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px;
+  background: linear-gradient(112deg, #75552d80, #272239);
+  border-left: 3px solid #ffcf68;
+}
+#medal b { grid-row: span 2; color: #ffdb78; font: italic 900 26px Arial; }
+#medal span { font-weight: bold; }
+#medal small { color: #fff0c8; }
+.scoreRow { grid-template-columns: 1.3fr 1.2fr .6fr; }
+#guideBtn { margin-left: auto; font: 600 12px/1.6 sans-serif; color: var(--lime); white-space: nowrap; }
+.moveNote { border-top: 1px solid #ffffff20; padding-top: 12px; }
+.moveNote small { float: right; color: #a6dcec; font-size: 12px; }
+.moveNote p { line-height: 1.6; }
+@media(max-width:400px) {
+  #detail h3 { gap: .32em; }
+  #detail h3 small { padding-inline: .15em; }
+}

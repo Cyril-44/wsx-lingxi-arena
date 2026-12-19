@@ -265,11 +265,11 @@ function choose(p, l, refresh = false) {
     $('#signature').textContent = hero.alias ? hero.ability : hero.role;
   }
   $('#detail').innerHTML =
-    '<h3><span></span><small></small></h3><div class="skills">' +
+    '<h3><span></span><small></small><button id="guideBtn" data-action="moves">技能详解 ↗</button></h3><div class="skills">' +
     power.skills
       .map(
         ([name, desc, cost, cd], i) =>
-          '<div title="消耗 ' +
+          '<div title="' + skillNotes[selected][i] + ' 消耗 ' +
           cost +
           ' 体力，冷却 ' +
           cd +
@@ -492,6 +492,18 @@ function displayName(p) {
   return span.innerHTML;
 }
 
+function moves(p) {
+  return POWERS[p].skills.map(([n, , cost, cd], i) =>
+    '<article class="moveNote"><kbd>' + keyLabel('qer'[i]) + '</kbd> <strong>' + n +
+    '</strong><small>' + cost + ' 体力 · 冷却 ' + cd + ' 秒</small><p>' + skillNotes[p][i] + '</p></article>').join('');
+}
+function moveGuide() {
+  state = 'help';
+  show('技能详解', button('back', icon('cross'), 'close') + '<p>' + displayName(selected) + ' · ' +
+    (cardFor(selected)?.role || POWERS[selected].type) + ' · ' + baseHealth(selected, format) + ' HP</p>' +
+    moves(selected) + '<p>以上为基础数值。大招蓄力 0.55 秒，强控可以打断。装备和状态会改变实际效果。</p>' +
+    button('back', '返回选人', 'secondary'));
+}
 function mapMenu() {
   state = 'help';
   const rule = {
@@ -505,7 +517,13 @@ function mapMenu() {
     '<b>' + a.name + '</b><small>' + a.detail + '</small></button>');
   show('选择地图', button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
     '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
-    '</div><p>单机和创建房间使用所选地图。加入好友或快速匹配时，地图跟随房主。</p>');
+    '</div><p>联机跟随房主。支线任务可选，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>');
+  const note = modal.querySelector('.mapGrid + p');
+  const guide = note.textContent;
+  for (const btn of modal.querySelectorAll('[data-map]')) {
+    const map = arenas[btn.dataset.map];
+    btn.onmouseenter = btn.onfocus = () => { note.textContent = map ? map.story + ' ' + guide : guide; };
+  }
   modal.querySelectorAll('.mapGrid canvas').forEach((tile, id) => mapPreview(tile, id, format));
 }
 function help() {
@@ -536,7 +554,7 @@ function help() {
       '<p>按住 ' +
       keyGroup('qer') +
       ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
-      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。击败野区赤焰和蓝泉守卫获得 35 秒强化。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
+      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。红蓝守卫提供 35 秒增益，击败后 180 秒刷新。普通野怪 120 秒刷新。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
@@ -585,7 +603,7 @@ function setupShop() {
   $('#storeInfo').textContent = bomb
     ? (renderer.touch ? '按住左上角投掷物拖动，松手投掷。' :
       '按住 ' + keyGroup('123') + ' 瞄准，松手投掷。') + '每种最多 2 枚。'
-    : '击败小兵、野怪或对手赚取金币，阵亡不掉装备。';
+    : '常规装备可升 5 阶，每次进阶追加初始效果的 35%。';
   refreshShop();
 }
 function refreshShop() {
@@ -610,7 +628,7 @@ function refreshShop() {
     showShop(false);
   }
   put($('#wallet'), keyLabel('b') + ' 商店 · ' + m.gold);
-  $('#xpTrack').style.width = (m.level === 15 ? 100 : Math.floor(m.xp)) + '%';
+  $('#xpTrack').style.width = (m.level >= levelCap ? 100 : Math.floor(m.xp)) + '%';
   if (match.mode === 'bomb') {
     for (const k of utilityKeys) {
       const i = utilityIndex(k),
@@ -629,15 +647,16 @@ function refreshShop() {
   put($('#balance'), String(m.gold));
   put(
     $('#rankLine'),
-    'Lv.' + m.level + ' · ' + (m.level >= 15 ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
+    'Lv.' + m.level + ' · ' + (m.level >= levelCap ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
   );
   for (const btn of $('#goods').children) {
     const i = Number(btn.dataset.buy),
       o = equipment[i];
     btn.disabled = !!match.pauseRound || !canBuy(match.mode, m, i);
-    const owned = m.gear[i] >= (o.r ? 2 : 1);
+    const owned = m.gear[i] >= gearLimit(i);
     btn.classList.toggle('owned', owned);
-    put(btn.querySelector('em'), owned ? (o.r ? '已满' : '已装备') : String(o.price));
+    put(btn.querySelector('em'), owned ? (o.r || gearLimit(i) > 1 ? '已满' : '已装备') : String(gearPrice(m, i)));
+    if (gearLimit(i) > 2) put(btn.querySelector('b'), o.name + ' · ' + m.gear[i] + '/5');
     if (o.r) put(btn.querySelector('b'), o.name + ' · ' + keyLabel(String(i - 3)) + (m.gear[i] ? ' ×' + m.gear[i] : ''));
   }
 }
@@ -692,12 +711,7 @@ function pause() {
       '　击败 ' +
       match.me.kills +
       '</p>' +
-      p.skills
-        .map(
-          ([n, d, c], i) =>
-            '<p><kbd>' + keyLabel('qer'[i]) + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>',
-        )
-        .join('') +
+      moves(match.me.p) +
       '<p>按住左键攻击。按住 ' +
       keyGroup('qer') +
       ' 瞄准，松开施放。' +
@@ -747,6 +761,15 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
+  const star = match.fighters[match.mvpId] || match.bestPlayer();
+  localPlayers.record(won, star.id === f.id);
+  const medal = '<section id="medal"><b>MVP</b><span></span><small></small></section>';
+  function showMedal() {
+    $('#medal span').textContent = star.name + (star === f ? ' · 你' : '');
+    $('#medal small').textContent = star.kills + ' 击败 · ' + star.assists + ' 助攻 · ' +
+      Math.round(star.total) + ' 伤害' + (star.siegeDamage ? ' · 拆塔 ' + Math.round(star.siegeDamage) : '') +
+      (star.objectives ? ' · 目标分 ' + star.objectives : '');
+  }
   beep(won ? 'win' : 'lose');
   if (match.teamGame || match.online) {
     const m = match;
@@ -776,7 +799,7 @@ function finish() {
           '"></b><span>' +
           v.kills +
           ' / ' +
-          v.deaths +
+          v.deaths + ' / ' + v.assists +
           '</span><span>' +
           Math.round(v.total) +
           '</span></div>',
@@ -786,14 +809,16 @@ function finish() {
     if (online) closeRoom(true);
     show(
       result,
-      '<p><strong id="summary"></strong>　' +
+      medal + '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
-        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡</span><span>伤害</span></div>' +
+        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>伤害</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
         button('home', '返回大厅', online ? 'primary' : 'secondary'),
     );
-    $('#summary').textContent = summary;
+    showMedal();
+    $('#summary').textContent = summary + (m.mode === 'bomb' && m.fighters[m.roundMvp]
+      ? ' · 末局 MVP ' + m.fighters[m.roundMvp].name : '');
     document
       .querySelectorAll('.scoreRow b')
       .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + order[i].name));
@@ -804,7 +829,7 @@ function finish() {
   save(k, best);
   show(
     won ? '对战胜利！' : '本局第 ' + match.rank + ' 名',
-    '<p>' +
+    medal + '<p>' +
       LEVELS[difficulty].name +
       '难度　·　' +
       displayName(f.p) +
@@ -821,6 +846,7 @@ function finish() {
       button('start', '再来一局') +
       button('home', match.online ? (room?.host ? '解散房间' : '离开对局') : '返回大厅', 'secondary'),
   );
+  showMedal();
 }
 function back() {
   closeRoom();
@@ -856,6 +882,16 @@ document.addEventListener('click', async (e) => {
     selectFormat();
   }
   switch (action) {
+    case 'moves':
+      moveGuide();
+      break;
+    case 'accounts':
+    case 'register':
+      localPlayers.menu(action === 'register');
+      break;
+    case 'logout':
+      localPlayers.logout();
+      break;
     case 'maps':
       mapMenu();
       break;
@@ -1216,7 +1252,12 @@ function frame(now) {
     attack: shooting || held.has('j'),
     aim,
   };
-  if (room && !room.host) {
+  const waiting = room?.host && room.holds.size && !room.links.size;
+  if (waiting || room?.rejoining) {
+    match.hint(waiting ? '保留房间中 · 等待队友重连' : '网络中断 · 自动重连中');
+    queue = [];
+    casts = {};
+  } else if (room && !room.host) {
     sendControls(input, now);
     queue = [];
     casts = {};
@@ -1261,6 +1302,7 @@ function frame(now) {
 }
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
+  localPlayers.update();
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;

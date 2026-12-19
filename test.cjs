@@ -458,7 +458,7 @@ test('推塔在真人复活时退出 10 倍速，决战的持续掉血不能直�
   const start = b.time;
   advance(b, 6);
   assert.ok(Math.abs(b.time - start - 0.1) < 1e-6);
-  b.time = 240;
+  b.time = 370;
   const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
   outer.hp = inner.hp = 0;
   core.hp = 1.1;
@@ -615,7 +615,7 @@ test('人数统计连接只计算已连接的页面，关闭后不再广播', ()
   const stop = net.joinPresence((n) => counted.push(n));
   peer.emit('open');
   const c = Object.assign(new EventEmitter(), {
-    peer: 'lxarena-v7-online-test',
+    peer: 'lxarena-v8-online-test',
     serialization: 'raw',
     open: true,
     send(n) {
@@ -667,8 +667,8 @@ test('中继保留默认连接并增加 TCP 选项，不改写 PeerJS 自带配�
   assert.equal(turn.urls.length, 1);
 });
 
-test('五张大图的出生点和目标无障碍，不同地图独立生成掩体和补给', () => {
-  assert.ok(WORLD >= 3024 && arenas.length >= 5);
+test('八张大图的出生点和目标无障碍，不同地图独立生成掩体和补给', () => {
+  assert.ok(WORLD >= 3888 && arenas.length >= 8);
   for (const mode of ['solo', 'tower', 'bomb']) {
     const shapes = new Set();
     for (const map of arenas.keys()) {
@@ -793,7 +793,7 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
     b.wave = 100;
     b.fighters = [];
     b.core(1).reload = 100;
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 540; i++) {
       b.tickTower(0.1);
       for (const m of b.minions) assert.ok(!b.blocks.some((u) =>
         Math.abs(m.x - u.x) < u.w / 2 + 15 && Math.abs(m.y - u.y) < u.h / 2 + 15));
@@ -867,7 +867,7 @@ test('赏金商店按余额、玩法和库存校验，换边保留装备和经�
   assert.equal(b.purchase(m, 0), false);
   assert.ok(m.dmg > 1.12);
 });
-test('团战等级从 1 升至 15 封顶，阵亡和复活不重置数值，乱斗保留独立进化', () => {
+test('团战等级从 1 升至 50 封顶，阵亡和复活不重置数值，乱斗保留独立进化', () => {
   for (const mode of ['bomb', 'tower']) {
     const b = teamBattle(mode),
       f = b.me,
@@ -878,15 +878,15 @@ test('团战等级从 1 升至 15 封顶，阵亡和复活不重置数值，乱�
     b.reward(f, 0, 1);
     assert.equal(f.level, 2);
     b.reward(f, 0, 9000);
-    assert.equal(f.level, 15);
-    assert.equal(f.max, max + 70);
+    assert.equal(f.level, 50);
+    assert.equal(f.max, max + 245);
     assert.equal(f.xp, 0);
     assert.ok(b.purchase(f, 3));
     b.hit(f, null, 10000);
     assert.ok(!b.purchase(f, 4));
     b.revive(f);
-    assert.equal(f.level, 15);
-    assert.equal(f.hp, max + 70);
+    assert.equal(f.level, 50);
+    assert.equal(f.hp, max + 245);
     assert.equal(f.cooling, 0.86);
   }
   const { b, me } = duel();
@@ -945,7 +945,7 @@ test('技能前摇可被击退打断，打断保留消耗，已释放的弹道�
   advance(b, 27);
   assert.ok(me.hp < hp);
 });
-test('五张地图均有可破坏掩体、草丛和六处野怪，草丛能隐藏未开火的敌人', () => {
+test('八张地图均有可破坏掩体、草丛和六处野怪，草丛能隐藏未开火的敌人', () => {
   for (let map = 0; map < arenas.length; map++) {
     const { camps, brush } = layout(map, 'tower');
     assert.equal(camps.length, 6);
@@ -965,7 +965,7 @@ test('五张地图均有可破坏掩体、草丛和六处野怪，草丛能隐�
     assert.ok(b.visible(v, b.me));
   }
 });
-test('野怪还击、掉落金币和经验，红蓝增益到期，营地按 32 / 55 秒刷新', () => {
+test('野怪还击、掉落金币和经验，红蓝增益到期，营地按 120 / 180 秒刷新', () => {
   for (const buff of [null, 'red', 'blue']) {
     const b = teamBattle('tower'),
       m = b.me,
@@ -979,7 +979,8 @@ test('野怪还击、掉落金币和经验，红蓝增益到期，营地按 32 /
     assert.equal(m.gold, 500 + (buff ? 220 : 145));
     assert.equal(m.xp, buff ? 85 : 55);
     if (buff) assert.equal(m[buff], 35);
-    b.tickCamps(buff ? 54 : 31);
+    assert.equal(u.max, buff ? 460 : 280);
+    b.tickCamps(buff ? 179 : 119);
     assert.equal(u.hp, 0);
     b.tickCamps(1);
     assert.equal(u.hp, u.max);
@@ -1087,8 +1088,8 @@ test('推塔按经验回血，击败奖励只发一次，满级仍可回血，�
   const hp = me.hp;
   b.hit(enemy, me, 999);
   assert.equal(me.hp, hp);
-  b.reward(me, 0, 2000);
-  assert.equal(me.level, 15);
+  b.reward(me, 0, 5000);
+  assert.equal(me.level, 50);
   me.hp = me.max - 3;
   b.reward(me, 0, 10);
   assert.equal(me.hp, me.max - 2);
@@ -1126,7 +1127,7 @@ test('推塔普攻和技能按兵野实际伤害回血，溢出伤害、建筑�
   assert.equal(f.hp, 55.5);
 });
 
-test('五张推塔图双方各六个塔后血包，均朝向己方且没有掩体遮挡', () => {
+test('八张推塔图双方各六个塔后血包，均朝向己方且没有掩体遮挡', () => {
   for (const map of arenas.keys()) {
     const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', map });
     for (const team of [0, 1]) {

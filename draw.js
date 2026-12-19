@@ -59,8 +59,8 @@ function glow(c, x, y, r, color) {
 }
 function city(c) {
   rect(c, 0, 0, WORLD, WORLD, '#282e4a');
-  for (let i = 0; i <= 7; i++)
-    for (let j = 0; j < 7; j++) {
+  for (let i = 0; i <= 9; i++)
+    for (let j = 0; j < 9; j++) {
       c.save();
       c.translate(i * 432, j * 432);
       // 车道、斑马线、路面排水槽
@@ -75,15 +75,15 @@ function city(c) {
       }
       c.restore();
     }
-  for (let i = 0; i < 7; i++)
-    for (let j = 0; j < 7; j++) {
+  for (let i = 0; i < 9; i++)
+    for (let j = 0; j < 9; j++) {
       c.save();
       c.translate(i * 432 + 216, j * 432 + 216);
       panel(c, -148, -143, 296, 297, '#141a32', '#191d35');
       panel(c, -148, -148, 296, 295, '#515977', '#8f9ab4');
       for (let x = -4; x < 4; x++)
         for (let y = -4; y < 4; y++) rect(c, x * 36, y * 36, 35, 35, (x + y) % 2 ? '#424a6a' : '#404866');
-      if (i === 3 && j === 3) {
+      if (i === 4 && j === 4) {
         for (let r of [138, 128, 86, 70]) circle(c, 0, 0, r, null, '#858bb1', 3);
         for (let a = 0; a < 12; a++) {
           c.rotate(TAU / 12);
@@ -123,7 +123,7 @@ function emblem(c, id, x, y, r) {
   const color = arenas[id].color;
   circle(c, 0, 0, 98, '#0b14277a', color + '80', 3);
   circle(c, 0, 0, 86, null, color + '66', 2);
-  const n = [0, 8, 6, 3, 12][id];
+  const n = [0, 8, 6, 3, 12, 12, 6, 8][id];
   for (let i = 0; i < n; i++) {
     if (id === 1) {
       const d = i % 2 ? 56 : 86;
@@ -139,6 +139,16 @@ function emblem(c, id, x, y, r) {
       c.strokeStyle = '#cee85b99';
       c.lineWidth = 54;
       c.stroke();
+    } else if (id === 5) {
+      rect(c, -3, -84, 6, i % 3 ? 10 : 24, color);
+      if (i === 0 || i === 4) path(c, [0, 0, 0, i ? -61 : -45], null, '#fff4a9', 6);
+    } else if (id === 6) {
+      path(c, [-16,-22,0,-84,16,-22,0,-36], '#df6175', '#ffc983', 3);
+    } else if (id === 7) {
+      c.beginPath();
+      c.ellipse(0, -53, 13, 32, 0.3, 0, TAU);
+      c.fillStyle = i % 2 ? '#b2d776a1' : '#50c994bf';
+      c.fill();
     } else {
       const tint = spectrum[i % 6];
       path(c, [0, 0, 0, -80], null, tint + '88', 3);
@@ -175,7 +185,7 @@ function terrain(c, id) {
       rect(c, 0, y || 116, WORLD, 4, '#e1b87b');
     }
   } else if (id === 2) {
-    for (let i = 0; i < 66; i++) {
+    for (let i = 0; i < WORLD / 48; i++) {
       const line = [];
       for (let x = -10; x < WORLD + 60; x += 42)
         line.push(x, i * 48 + Math.sin(i * 0.44 + x / 161) * 34 + Math.cos(x / 84) * 13);
@@ -199,14 +209,38 @@ function terrain(c, id) {
         path(c, [x - 18, y, x + 18, y + 18, x + 18, y + 45, x - 18, y + 27], '#c0de6633');
       for (const y of [620, HALF, WORLD - 620]) glow(c, x, y, 380, '#a7e94744');
     }
+  } else if (id >= 5) {
+    for (let x = 0; x < WORLD; x += 216) for (let y = 0; y < WORLD; y += 216) {
+      if (id === 5) {
+        panel(c, x + 2, y + 2, 212, 212, '#263e5f', '#385476');
+        for (let j = 0; j < 4; j++) rect(c, x + j * 54, y, 2, 216, '#1e304d77');
+        if ((x + y) % 864 === 0) label(c, '月 鹿', x + 108, y + 108, 22, '#98d6ed55');
+      } else if (id === 6) {
+        for (let j = 0; j < 3; j++)
+          panel(c, x + (j % 2) * 108, y + j * 72, 210, 67, '#512739', '#803e4566');
+        path(c, [x,y+108,x+108,y,x+216,y+108,x+108,y+216,x,y+108], null, '#f5ac5844', 3);
+      } else {
+        for (let j = 0; j < 7; j++) {
+          const px = x + (j * 41 + y / 3) % 216, py = y + (x / 2 + j * 99) % 216;
+          circle(c, px, py, 18 + j * 4, j % 2 ? '#85c59117' : '#04192d23');
+          path(c, [px,py,px+22,py-12,px+12,py+2], '#abe87539');
+        }
+      }
+    }
+    for (const size of [560, 1230, 1660]) {
+      c.strokeStyle = a.color + '42';
+      c.lineWidth = 6;
+      if (id === 7) circle(c, HALF, HALF, size, null, c.strokeStyle, 6);
+      else c.strokeRect(HALF - size, HALF - size, 2 * size, 2 * size);
+    }
   } else {
     c.save();
     c.translate(HALF, HALF);
     for (let i = 0; i < 24; i++) {
       c.rotate(TAU / 24);
-      path(c, [0, 0, -290, -2200, 290, -2200], spectrum[i % 6] + '18');
+      path(c, [0, 0, -380, -2860, 380, -2860], spectrum[i % 6] + '18');
       rect(c, -2, 0, 4, 2200, '#ffd7f725');
-      for (let r = 270; r < 2160; r += 72) circle(c, 0, r, 5, spectrum[i % 6] + '99');
+      for (let r = 270; r < 2780; r += 72) circle(c, 0, r, 5, spectrum[i % 6] + '99');
     }
     for (const r of [360, 740, 1130, 1460, 1800]) {
       circle(c, 0, 0, r, null, '#170f3055', 114);
@@ -265,7 +299,15 @@ function themedBlock(c, b, id) {
   const tint = id === 4 ? spectrum[style] : arenas[id].color;
   panel(c, 0, -10, w, h - 3, arenas[id].floor, tint + 'bb');
   rect(c, 0, h - 15, w, 15, '#151727');
-  if (id === 1) {
+  if (id >= 5) {
+    const roof = ['#426690', '#8f3848', '#36765c'][id - 5];
+    panel(c, 5, -6, w - 10, h - 16, roof, tint);
+    for (let i = 8; i < w - 11; i += 18) {
+      rect(c, i, -3, 5, h - 23, '#14152f45');
+      rect(c, i, h - 12, 10, 4, tint);
+    }
+    if (id === 7) for (let i = 12; i < w; i += 24) circle(c, i, 4, 11, '#83b765', '#185750', 3);
+  } else if (id === 1) {
     for (let i = 5; i < w - 14; i += 19) {
       rect(c, i, -6, 17, h - 17, '#477579');
       rect(c, i, -6, 3, h - 17, '#77b1a5');
@@ -469,6 +511,17 @@ function actor(c, f, t, b) {
     path(c, [-8, 3, 0, -2, 15, 0, 13, 9, 5, 13, -6, 9], INK);
     path(c, [-3, 2, 4, 4, 3, 7, -2, 6], fr);
     path(c, [9, 4, 14, 2, 12, 6, 9, 7], fr);
+  }
+  if (f.profile) {
+    // 头像边缘有不同轮廓的能力徽记，外侧短线显示队色。
+    const n = [4, 3, 6, 5, 2, 3, 8, 5][f.profile.index] || 4;
+    c.save();
+    c.rotate((f.awake ? 2 : 0.25) * t);
+    for (let j = 0; j < n; j++) {
+      c.rotate(TAU / n);
+      path(c, [-4,-22,0,f.awake ? -34 : -27,5,-22], f.awake ? LIME : fr, INK, 1);
+    }
+    c.restore();
   }
   if (f.flash) circle(c, 0, 0, 18, '#ffffffa8');
   c.restore();
@@ -698,7 +751,7 @@ function drawWilderness(c, b, t) {
     } else label(c, Math.ceil(u.respawn) + 's', 0, 0, 18, tint);
     label(
       c,
-      u.buff === 'blue' ? '蓝泉 · 回能' : u.buff === 'red' ? '赤焰 · 增伤' : '野怪 · 金币',
+      u.buff === 'blue' ? '蓝 BUFF · 回能' : u.buff === 'red' ? '红 BUFF · 增伤' : '野怪 · 金币',
       0,
       73,
       14,
@@ -948,7 +1001,7 @@ function teamHints(c, b, w, h, ratio) {
     tip =
       target?.core && target.hp <= 1
         ? '决战 · 进攻击破核心'
-        : b.time >= 210
+        : b.time >= siegeTime
           ? '决战 · 双方前线建筑持续掉血'
           : target?.core
             ? '摧毁敌方核心'
@@ -957,6 +1010,8 @@ function teamHints(c, b, w, h, ratio) {
               : '上中下三路 · 打穿一路攻核心';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
+  if (b.pauseRound && b.fighters[b.roundMvp])
+    label(c, '本局 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
   if (task && m.action) {
     rect(c, w / 2 - 82, 140, 164, 10, INK);
     rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
@@ -1167,7 +1222,7 @@ class View {
     c.translate(-x, -y);
     const key = b.map + b.mode;
     if (key !== this.groundKey) {
-      const n = this.touch ? 2016 : WORLD;
+      const n = this.touch ? 2160 : 3024;
       this.ground.width = this.ground.height = n;
       const floor = this.ground.getContext('2d');
       floor.scale(n / WORLD, n / WORLD);
@@ -1176,6 +1231,22 @@ class View {
     }
     c.drawImage(this.ground, 0, 0, WORLD, WORLD);
     drawWilderness(c, b, t);
+    const q = b.delivery;
+    if (!q.done) {
+      const stop = b.stations[q.to];
+      for (const p of [stop, q]) {
+        const target = p === stop;
+        const color = target ? '#a3f9ff' : '#ffdb78';
+        if (target && q.owner == null) continue;
+        glow(c, p.x, p.y, 74, color + '66');
+        circle(c, p.x, p.y, target ? 80 : 32, '#181833aa', color, 3);
+        label(c, target ? '签收站' : arenas[b.map].parcel, p.x, p.y - (target ? 0 : 53), 16, color, 'center', 4);
+        if (!target && q.owner == null) {
+          rect(c, p.x - 17, p.y - 12, 34, 24, color);
+          path(c, [p.x-17,p.y-12,p.x,p.y+2,p.x+17,p.y-12], null, INK, 3);
+        }
+      }
+    }
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
@@ -1253,6 +1324,7 @@ class View {
     if (countdown > 0 && (w >= 1150 || !b.teamGame || $('#store').hidden)) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
       label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
+      if (w > 660) label(c, arenas[b.map].story, w / 2, h / 2 + 54, 15, '#ffdc80', 'center', 4);
       if (w > 660)
         label(
           c,
@@ -1472,6 +1544,10 @@ class View {
           '#525a7b',
         );
     const unit = n / WORLD;
+    if (!b.delivery.done) {
+      const p = b.delivery.owner == null ? b.delivery : b.stations[b.delivery.to];
+      label(c, '✉', p.x * unit, p.y * unit, 15, '#ffda73', 'center', 2);
+    }
     for (const g of b.brush) circle(c, g.x * unit, g.y * unit, 3, '#438569');
     for (const u of b.camps)
       circle(c, u.x * unit, u.y * unit, u.buff ? 4 : 3, u.hp ? campColor(u) : '#50566b', INK, 1);

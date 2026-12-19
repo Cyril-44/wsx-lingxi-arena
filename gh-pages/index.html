@@ -2171,6 +2171,57 @@ nav [data-action='bindings'] {
     width: 38px;
   }
 }
+#accountBtn {
+  order: 1;
+  font: 600 max(12px, .78em)/1.5 'Microsoft YaHei', sans-serif;
+  color: #9ce6ff;
+  max-width: 7em;
+  text-overflow: ellipsis;
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#accountForm label, #accountForm input { display: block; width: 100%; }
+#accountForm input {
+  background: #101426;
+  font-size: 16px;
+  margin: 6px 0 14px;
+  padding: 12px;
+  border: 1px solid #484e69;
+  border-radius: 8px;
+  color: white;
+}
+#accountError { color: #ffad99; }
+#members div { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ffffff16; padding: 10px 0; }
+#members span { flex: 1; overflow-wrap: anywhere; }
+#members button { width: auto; padding: 6px 10px; background: #343958; border-radius: 6px; }
+#members button:last-child { color: #ff9c98; }
+@media(max-width:450px) {
+  .setup .small { font-size: 14px; gap: 5px; }
+  #accountBtn { max-width: 5.6em; }
+  #mapPick { padding-inline: 4px; }
+}
+#medal {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 14px;
+  background: linear-gradient(112deg, #75552d80, #272239);
+  border-left: 3px solid #ffcf68;
+}
+#medal b { grid-row: span 2; color: #ffdb78; font: italic 900 26px Arial; }
+#medal span { font-weight: bold; }
+#medal small { color: #fff0c8; }
+.scoreRow { grid-template-columns: 1.3fr 1.2fr .6fr; }
+#guideBtn { margin-left: auto; font: 600 12px/1.6 sans-serif; color: var(--lime); white-space: nowrap; }
+.moveNote { border-top: 1px solid #ffffff20; padding-top: 12px; }
+.moveNote small { float: right; color: #a6dcec; font-size: 12px; }
+.moveNote p { line-height: 1.6; }
+@media(max-width:400px) {
+  #detail h3 { gap: .32em; }
+  #detail h3 small { padding-inline: .15em; }
+}
 </style>
   </head>
   <body>
@@ -2399,6 +2450,7 @@ nav [data-action='bindings'] {
         </div>
         <h2 class="small">
           对战难度
+          <button id="accountBtn" data-action="accounts">游客 · 账号</button>
           <button id="mapPick" data-action="maps" title="选择地图">随机地图</button>
           <button id="presence" data-action="presence" title="全站在线人数设置">在线人数</button>
         </h2>
@@ -2714,6 +2766,29 @@ const POWERS = [
   },
 ];
 // p 对应 POWERS 中的能力序号，alias 为空时显示能力名。
+const skillNotes = [
+  ["在落点布下半径 126 的重压场，持续 2 秒，反复造成伤害与减速。", "震开半径 192 内的敌人，并加速 2 秒。可打断近身读条。", "制造半径 186 的引力场，持续 2.7 秒。把敌人拉向中心并扭转弹道。"],
+  ["撞击时在半径 86 内爆炸，留下 1.5 秒火区。瞄准敌人身边的墙也可引爆。", "向前突进 206，沿途留下持续 2 秒的火径，切断追兵路线。", "在半径 159 的区域燃烧 4 秒。能点燃荆棘和龙卷风，适合封锁入口。"],
+  ["瞄准附近敌人，闪电最多传导 3 人，每次跳跃距离 218。找不到目标时发射电弹。", "向瞄准方向移动最多 220，在终点震开半径 107 内的敌人。", "在半径 150 内连续落雷 3.3 秒，命中短暂麻痹，可中断拆除。"],
+  ["射出种子，命中英雄后禁锢 1.25 秒。先定身再铺荆棘。", "立即回复 38 生命并加速 2.5 秒，适合脱离火力线。", "在落点生长半径 168 的荆棘，持续 4.2 秒并反复减速。遇火会爆开。"],
+  ["沿直线突进 255 并击退路径上的敌人，短暂无敌。", "同时提高移动与普攻速度 3.4 秒，开启瞬间短暂无敌。", "最多连续斩击 5 次，自动追击 300 范围内的敌人，还能波及邻近目标。"],
+  ["向前冲拳 155，把敌人击退并破坏终点附近掩体。", "格挡 3.4 秒并震开半径 129 内的敌人，适合顶住集火。", "震击周围半径 233 的区域，大幅击退敌人，对掩体破坏力强。"],
+  ["开启 1.95 秒吸收，吞下靠近的敌方弹道。最多储存 6 发。", "扇形发射 3 发基础弹，再将储存的弹药一次放出。贴近能提高命中率。", "维持半径 176 的漩涡 3 秒，吞噬进入的敌弹，每次伤害结算最多回血一次。"],
+  ["瞄准 600 范围内可见敌人，复制目标第一技能，用自己的体力和冷却结算。", "借用目标第二技能。对手有位移时可借此撤退，命中复制系则使用失重。", "复制目标大招，蓄力时锁定能力类型。优先借用能压制狭窄路口的技能。"],
+  ["发出风刃，命中会击退并打断。周围 205 内的敌方弹道也会被吹偏。", "获得 3 秒加速和 0.58 秒无敌，可穿过危险区域。", "制造持续 3.6 秒的龙卷风，与火区接触会强化为火龙卷。"],
+  ["命中敌人后使其短暂眩晕并减速 1.15 秒，适合先手打断。", "在前方放置一道可破坏的冰墙，持续 5 秒。空间不足时改为震退并格挡。", "在半径 154 内降温 4 秒，间歇冻结敌人。速度系能借冰面加速。"],
+  ["向前冲撞 170，击退路径上的敌人并短暂格挡。", "持续 1.8 秒反射近身的敌方弹道，将其送回射手方向。", "格挡 3.4 秒，同时将周围半径 205 内的敌人震开，适合守点。"],
+  ["根据目标速度预判落点，发出高速狙击弹。注意掩体仍能挡住弹道。", "开启 6 秒侦察，短暂无敌并加速 2 秒，可识别隐身与草丛伏击。", "自动射击 520 内最近的可见敌人，持续 4 秒。受强控会中断。"],
+  ["命中英雄时恢复 13 生命，利用中距离对射保持血线。", "持续 5 秒每秒恢复 9 生命，适合转点途中使用。", "解除禁锢、减速和灼烧，回复 55 生命并震开附近敌人。"],
+  ["向正前方散射 5 发弹丸，近距离命中多发时伤害更高。", "部署持续 5 秒的炮台，自动攻击 320 范围内最近的可见敌人。", "震击周围敌人并向 24 个方向发射碎片，适合被包围时破局。"],
+  ["与准星附近的可见敌人互换位置，造成伤害和 1 秒减速。", "与 700 内靠近准星的补给换位，短暂无敌。预留补给可作撤离点。", "把目标周围 225 内的敌人搬到落点附近，短暂禁锢并引发爆炸。"],
+  ["向前突袭 188，命中路径上的敌人，之后隐身 1 秒。", "同时隐身和加速 2.8 秒，近身或被侦察仍会暴露。", "在目标区域制造持续 3.6 秒的伤害区，自身隐身 2 秒。"],
+  ["回到最多 3 秒前的位置，补回期间损失的生命，解除禁锢并短暂无敌。", "冲击落点附近的敌人，造成 0.86 秒基础眩晕，能打断连续动作。", "回溯并额外恢复 32 生命，清除减速，重置前两个技能后震开敌人。"],
+  ["锁住可见目标的影子，定身 0.75 秒，方便队友集火。", "闪现到敌人背后 45 的位置发动攻击，并获得短暂无敌。", "布下半径 158 的影牢，持续 3 秒，反复禁锢留在其中的敌人。"],
+  ["把半径 225 内的敌弹转向准星，并震退靠近自己的敌人。", "将 370 内最近的一份补给拉到脚下，附近没有补给则直接回复 16 生命。", "在半径 148 内悬停敌弹 2.7 秒，间歇打断区域内的敌人。"],
+  ["用丝线命中可见目标，将其拉向自己，并减速 0.9 秒。", "向落点飞跃最多 242，沿途造成伤害，随后短暂无敌并加速。", "在半径 176 内布网 3.4 秒，持续伤害并反复禁锢，封住撤退路线。"],
+  ["震击半径 164 的区域，击退敌人并破坏近处掩体。", "同时获得 2.85 秒格挡和 2.7 秒加速，适合接近远程敌人。", "强化攻防 5.5 秒，前 2.1 秒获得急速普攻，开启时震击附近敌人。"],
+];
 const CAST = [
   {
     p: 0,
@@ -2776,43 +2851,43 @@ const LEVELS = [
   {
     name: '新手',
     desc: '对手反应较慢，瞄准偏差大，适合熟悉技能。',
-    think: 0.74,
-    error: 128,
-    lead: 0,
-    dodge: 0,
+    think: 0.46,
+    error: 83,
+    lead: 0.38,
+    dodge: 0.14,
     loot: 100,
-    rate: 0.42,
-    damage: 0.6,
+    rate: 0.68,
+    damage: 0.72,
   },
   {
     name: '普通',
     desc: '对手主动追击，偶尔闪避并拾取补给。',
-    think: 0.42,
-    error: 82,
-    lead: 0.12,
-    dodge: 0.18,
+    think: 0.225,
+    error: 38,
+    lead: 0.78,
+    dodge: 0.74,
     loot: 200,
-    rate: 0.65,
-    damage: 0.76,
+    rate: 0.89,
+    damage: 0.92,
   },
   {
     name: '困难',
     desc: '对手会预判走位、躲避弹道，优先争夺补给。',
-    think: 0.24,
-    error: 46,
-    lead: 0.48,
-    dodge: 0.5,
+    think: 0.155,
+    error: 21,
+    lead: 0.92,
+    dodge: 0.74,
     loot: 285,
-    rate: 0.85,
+    rate: 0.97,
     damage: 1,
   },
   {
     name: '极限',
     desc: '对手快速反应，精准预判并频繁使用连招。',
-    think: 0.13,
-    error: 22,
-    lead: 0.83,
-    dodge: 0.84,
+    think: 0.105,
+    error: 11,
+    lead: 0.99,
+    dodge: 0.92,
     loot: 385,
     rate: 1,
     damage: 1,
@@ -2823,12 +2898,12 @@ const UPGRADES = [
   { name: '生存', text: '生命上限增加 35，立即恢复 60 生命。' },
   { name: '专注', text: '技能冷却缩短 18%，体力恢复加快 30%。' },
 ];
-if (typeof module !== 'undefined') module.exports = { POWERS, LEVELS, UPGRADES, CAST };
+if (typeof module !== 'undefined') module.exports = { POWERS, LEVELS, UPGRADES, CAST, skillNotes };
 </script>
     <script>'use strict';
 // 同一套几何数据用于地图预览、碰撞、AI 路线和小地图。联机只需约定地图编号。
 const arenaData = (() => {
-  const WORLD = 3024, HALF = WORLD / 2;
+  const WORLD = 3888, HALF = WORLD / 2;
   const CENTER = { x: HALF, y: HALF };
   const arenas = [
     { name: '迷宫市', detail: '交错街区 · 十字路口', color: '#a9beff', floor: '#282e4a', gap: 864, sites: [[2020, 740], [2020, 2284]] },
@@ -2836,9 +2911,27 @@ const arenaData = (() => {
     { name: '魔鬼城', detail: '沙棘车队 · 峡谷迂回', color: '#ffc480', floor: '#613e39', gap: 940, sites: [[1810, 630], [2230, 2394]] },
     { name: '遗忘之墙', detail: '毒气禁区 · 突破关口', color: '#b3ee69', floor: '#222f33', gap: 790, sites: [[2150, 665], [2150, 2359]] },
     { name: '彩虹游乐场', detail: '环形广场 · 放射小径', color: '#ff96dc', floor: '#382654', gap: 990, sites: [[1980, 860], [1980, 2164]] },
+    { name: '月鹿学园', detail: '钟楼庭院 · 交错长廊', color: '#84ceff', floor: '#1d385c', gap: 1020, sites: [[2150, 690], [1910, 2190]] },
+    { name: '血锈王座', detail: '秘银城门 · 内外双环', color: '#ff8f85', floor: '#472130', gap: 1140, sites: [[1960, 840], [2200, 2300]] },
+    { name: '春之国', detail: '荆棘迷径 · 森林伏击', color: '#9fe99c', floor: '#133d39', gap: 930, sites: [[2130, 910], [1850, 2390]] },
   ];
-  const spawns = [[0, 1080], [-1080, 1080], [-1080, 0], [-1080, -1080],
-    [0, -1080], [1080, -1080], [1080, 0], [1080, 1080]].map(([x, y]) => ({ x: HALF + x, y: HALF + y }));
+  // 书中场景启发的支线，每场从两个中转站之一取件，送到另一站。
+  const letters = [
+    ['未寄出的信', '暴雨封住了街区，沿外巷把最后一封信交到下一站。'],
+    ['海沟航图', '幽灵船即将离港，带着航图绕过封锁的货舱。'],
+    ['石玫瑰', '沙尘截断车队，把石玫瑰送出峡谷。'],
+    ['遗失的通行证', '隔离墙落下前，把通行证带出警戒区。'],
+    ['最后一张门票', '灯光快熄灭了，去环道另一端兑现约定。'],
+    ['午夜预言', '学园论坛提前预告了失踪案。穿过钟楼，递交下一页预言。'],
+    ['秘银密令', '猎人封锁了内城，从侧门把密令送到王座另一边。'],
+    ['号角皇冠', '荆棘正在合拢，沿林间暗径将王冠送还失落的国度。'],
+  ];
+  arenas.forEach((a, i) => {
+    [a.parcel, a.story] = letters[i];
+    a.sites = a.sites.map(([x, y]) => [x + 432, y + 432]);
+  });
+  const spawns = [[0, 1404], [-1404, 1404], [-1404, 0], [-1404, -1404],
+    [0, -1404], [1404, -1404], [1404, 0], [1404, 1404]].map(([x, y]) => ({ x: HALF + x, y: HALF + y }));
   const laneY = (id, lane) => HALF + (lane - 1) * arenas[id].gap;
   const gate = 660;
   function layout(id, mode) {
@@ -2847,6 +2940,9 @@ const arenaData = (() => {
       brush = [],
       camps = [];
     const sites = arenas[id].sites.map(([x, y], i) => ({ x, y, label: 'AB'[i] }));
+    const stations = [-1, 1].map((sign) => ({
+      x: HALF + sign * (id % 3 - 1) * 305, y: HALF + sign * (mode === 'tower' ? arenas[id].gap + 490 : 1180),
+    }));
     const clear = mode === 'solo' ? spawns : mode === 'bomb' ? sites : [];
     function put(x, y, w, h, type = 'building') {
       const gap = mode === 'bomb' ? 132 : 80;
@@ -2856,7 +2952,7 @@ const arenaData = (() => {
         )
       )
         return;
-      if (clear.some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
+      if ([...clear, ...stations].some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
       if (blocks.some((b) => Math.abs(x - b.x) < (w + b.w) / 2 + 4 && Math.abs(y - b.y) < (h + b.h) / 2 + 4)) return;
       const hp = type === 'barricade' ? 245 : type === 'box' ? 32 : type === 'car' ? 54 : 130;
       blocks.push({ x, y, w, h, type, hp, max: hp, style: blocks.length % 5, flash: 0 });
@@ -2874,6 +2970,9 @@ const arenaData = (() => {
         [[775, -100, 172, 148], [1010, 86, 145, 168], [1300, 0, 114, 122]],
         [[780, 0, 108, 350], [1190, 0, 132, 294]],
         [[800, 92, 150, 150], [1090, -125, 142, 146], [1330, 60, 104, 110]],
+        [[830, -56, 290, 84], [1030, 103, 82, 224], [1380, -74, 236, 82]],
+        [[810, 70, 124, 270], [1110, -134, 290, 108], [1340, 106, 95, 250]],
+        [[710, -74, 120, 211], [974, 65, 162, 145], [1224, -82, 186, 168], [1470, 104, 88, 88]],
       ];
       for (const sign of [-1, 1]) {
         const y = HALF + sign * arenas[id].gap / 2;
@@ -2891,6 +2990,9 @@ const arenaData = (() => {
         [[620, 1080, 140, 212], [910, 670, 205, 196], [1200, 392, 168, 146], [1450, 950, 234, 195]],
         [[750, 570, 120, 604], [750, 1260, 120, 310], [1500, 406, 156, 392], [1500, 1090, 156, 480]],
         [[670, 1170, 172, 158], [970, 706, 202, 188], [1430, 502, 154, 164], [1450, 1040, 172, 180]],
+        [[776, 436, 302, 85], [780, 885, 302, 84], [1250, 678, 115, 424], [1532, 1050, 351, 88]],
+        [[655, 960, 112, 470], [1060, 551, 375, 146], [1310, 1140, 157, 322], [1650, 812, 140, 306]],
+        [[680, 540, 199, 150], [910, 927, 189, 126], [1260, 1100, 212, 120], [1460, 645, 142, 222]],
       ];
       for (const [x, y, w, h] of patterns[id]) {
         put(x, y, w, h);
@@ -2922,8 +3024,8 @@ const arenaData = (() => {
       supply(1650, HALF, 'hp');
     } else {
       if (id === 0) {
-        for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
-          if (i === 3 && j === 3) continue;
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+          if (i === 4 && j === 4) continue;
           const x = i * 432 + 216, y = j * 432 + 216;
           if ((i + j) % 2) {
             put(x + 38, y + 54, 166, 96);
@@ -2933,6 +3035,24 @@ const arenaData = (() => {
             put(x + 85, y - 85, 58, 98, 'car');
             box(x + 84, y + 62);
           }
+        }
+      } else if (id >= 5) {
+        for (let i = 0; i < 4; i++) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+          const x = HALF + a * (355 + i * 380), y = HALF + b * (360 + i * 355);
+          if (id === 5) {
+            put(x, HALF + b * 550, 244, 86);
+            put(HALF + a * 1050, y, 86, 230);
+            put(x, HALF + b * 1310, 210, 118);
+          } else if (id === 6) {
+            const d = i < 2 ? 580 : 1280;
+            put(HALF + a * d, HALF + b * (175 + i * 310), 92, 223);
+            put(HALF + a * (170 + i * 310), HALF + b * d, 252, 110);
+            put(x, y, 142, 168);
+          } else {
+            for (let j = 0; j < 4; j++)
+              put(x + a * 126 * (j % 2), HALF + b * (315 + j * 405 + i * 58), 110 + j * 25, 126);
+          }
+          box(x + a * 138, y - b * 128);
         }
       } else if (id === 4) {
         for (let i = 0; i < 12; i++) {
@@ -3000,7 +3120,7 @@ const arenaData = (() => {
           const p = clearSpot(x, y, 46);
           if (!p) continue;
           const buff = x === HALF ? (sign < 0 ? 'blue' : 'red') : null,
-            max = buff ? 235 : 145;
+            max = buff ? 460 : 280;
           camps.push({
             ...p,
             r: 31,
@@ -3025,7 +3145,7 @@ const arenaData = (() => {
       }
     }
     // 追加交错的短墙和可破坏入口。保留横向兵线、战术据点和出生口。
-    const stagger = [0, 80, -50, 115, -90][id];
+    const stagger = [0, 80, -50, 115, -90, 48, -120, 145][id];
     for (const sign of [-1, 1]) {
       const flank = (x, d, w, h, type) => put(x, HALF + sign * d, w, h, type);
       if (mode === 'tower') {
@@ -3074,7 +3194,32 @@ const arenaData = (() => {
         }
       }
     }
-    return { blocks, sites, supplies, brush, camps };
+    // 双层外环。横墙隔断直射，短墙可破开，夹层留伏击位和撤退通道。
+    for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+      const depth = mode === 'tower' ? arenas[id].gap + 345 : 1350;
+      for (let j = 0; j < 4; j++) {
+        const x = HALF + side * (380 + j * 390 + stagger * (j % 2));
+        const y = HALF + sign * (depth + ((j + id) % 2) * 195);
+        put(x, y, 214, 68, j % 2 ? 'barricade' : 'building');
+        put(x + side * 134, y - sign * 96, 65, 142);
+        if (j % 2 === 0 || id === 7) grove(x, y + sign * 125);
+      }
+      if (mode === 'tower') {
+        const gap = arenas[id].gap;
+        for (const d of [0.29, 0.68]) {
+          put(HALF + side * 630, HALF + sign * gap * d, 164, 75, 'barricade');
+          grove(HALF + side * 496, HALF + sign * gap * d);
+        }
+      } else {
+        for (let j = 0; j < 4; j++) {
+          const x = HALF + side * (1300 + ((j + id) % 2) * 287);
+          const y = HALF + sign * (260 + j * 292);
+          put(x, y, j % 2 ? 225 : 86, j % 2 ? 74 : 184, j === 2 ? 'barricade' : 'building');
+          grove(x - side * 150, y + sign * 121);
+        }
+      }
+    }
+    return { blocks, sites, supplies, brush, camps, stations };
   }
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
 })();
@@ -3082,6 +3227,7 @@ if (typeof module !== 'undefined') module.exports = arenaData;
 </script>
     <script>'use strict';
 // 装备序号也是联机购买指令的编号。费用、库存和效果仅在模拟端结算。
+const levelCap = 50;
 const equipment = [
   { name: '强攻', price: 650, desc: '输出伤害 +12%', icon: 'p5' },
   { name: '护甲', price: 550, desc: '受到伤害 −14%', icon: 'p10' },
@@ -3100,7 +3246,16 @@ const equipment = [
   { name: '防火服', price: 440, desc: '火区伤害 −40%', icon: 'p1', mode: 'bomb' },
   { name: '猎手', price: 500, desc: '对野怪 +35% · 额外 25 金', icon: 'p3', mode: 'tower' },
   { name: '攻城盾', price: 730, desc: '承受塔伤 −25%', icon: 'p10', mode: 'tower' },
+  { name: '暮刃', price: 820, desc: '对生命低于 35% 的英雄增伤 15%', icon: 'p4' },
+  { name: '守望铠', price: 780, desc: '自身生命低于 35% 时减伤 15%', icon: 'p10' },
+  { name: '追风弓', price: 700, desc: '普攻弹速 +20%，不增加射程', icon: 'p13' },
+  { name: '泉心', price: 680, desc: '每秒回复 2 点血，受伤后暂停 4 秒', icon: 'p12' },
+  { name: '星火', price: 750, desc: '普攻追加 3 点基础伤害', icon: 'p1' },
 ];
+// 进阶只增加初始效果的一部分，避免高阶减伤、冷却叠到 100%。
+const gearLimit = (i) => equipment[i].r ? 2 : [13, 14, 15, 16].includes(i) ? 1 : 5;
+const gearPrice = (f, i) => Math.ceil(equipment[i].price * (1 + (equipment[i].r ? 0 : f.gear[i] * 0.4)));
+const gearPower = (f, i) => f.gear?.[i] ? 1 + (f.gear[i] - 1) * 0.35 : 0;
 const utilityKeys = ['1', '2', '3'];
 const utilityIndex = (k) => utilityKeys.indexOf(k) + 4;
 const canBuy = (mode, f, i) => {
@@ -3111,8 +3266,8 @@ const canBuy = (mode, f, i) => {
     mode !== 'solo' &&
     (!item.mode || mode === item.mode) &&
     !f.dead &&
-    f.gold >= item.price &&
-    f.gear[i] < (item.r ? 2 : 1)
+    f.gold >= gearPrice(f, i) &&
+    f.gear[i] < gearLimit(i)
   );
 };
 const windupSeconds = 0.55;
@@ -3162,7 +3317,8 @@ function tacticalRules({
     // 直路不通才在通行网格上寻路。掩体被击毁或冰墙出现时重建。
     waypoint(f, goal) {
       if (!goal || this.clearLine(f, goal, 16)) return goal;
-      if (f.route && this.time < f.route.until && distance(f, f.route) > 25) return f.route;
+      if (f.route && this.time < f.route.until && distance(f, f.route) > 25 &&
+          distance(f.route.goal, goal) < 230 && this.clearLine(f, f.route, 16)) return f.route;
       if (!this.grid || this.topology !== this.blocks.length) {
         this.topology = this.blocks.length;
         this.grid = new Uint8Array(side * side);
@@ -3191,7 +3347,9 @@ function tacticalRules({
         min = Infinity;
       for (let n = 0, end = 1; n < end; n++) {
         const i = open[n],
-          d = distance(point(i), goal);
+          dx = ((i % side) + 0.5) * cell - goal.x,
+          dy = (Math.floor(i / side) + 0.5) * cell - goal.y,
+          d = dx * dx + dy * dy;
         if (d < min) {
           min = d;
           best = i;
@@ -3211,7 +3369,7 @@ function tacticalRules({
         }
       }
       while (best !== start && !this.clearLine(f, point(best), 16)) best = parent[best];
-      f.route = { ...point(best), until: this.time + 0.36 };
+      f.route = { ...point(best), goal: { x: goal.x, y: goal.y }, until: this.time + 0.48 };
       return f.route;
     }
     concealed(v, f) {
@@ -3226,24 +3384,24 @@ function tacticalRules({
       );
     }
     resetLoadout(f) {
-      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1) + (f.gear[10] ? 35 : 0);
-      f.regen = f.gear[11] ? 1.25 : 1;
-      f.dmg = (1 + 0.021 * (f.level - 1)) * (f.gear[0] ? 1.12 : 1);
-      f.cooling = f.gear[3] ? 0.86 : 1;
+      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1) + Math.round(35 * gearPower(f, 10));
+      f.regen = 1 + 0.25 * gearPower(f, 11);
+      f.dmg = (1 + 0.021 * (f.level - 1)) * (1 + 0.12 * gearPower(f, 0));
+      f.cooling = 1 - 0.14 * gearPower(f, 3);
     }
     reward(f, gold, xp = 0) {
       if (!this.teamGame || !f || f.id == null) return;
       f.gold += gold;
       // 推塔的经验奖励在满级后依旧可以回血，阵亡期间只发金币和经验。
       if (this.mode === 'tower' && xp > 0) this.heal(f, xp * 0.1);
-      if (f.level >= 15) return;
+      if (f.level >= levelCap) return;
       f.xp += xp;
       const was = f.level;
-      while (f.xp >= 100 && f.level < 15) {
+      while (f.xp >= 100 && f.level < levelCap) {
         f.xp -= 100;
         f.level++;
       }
-      if (f.level === 15) f.xp = 0;
+      if (f.level === levelCap) f.xp = 0;
       if (f.level !== was) {
         this.resetLoadout(f);
         if (!f.dead) {
@@ -3254,7 +3412,7 @@ function tacticalRules({
     }
     purchase(f, i) {
       if (!canBuy(this.mode, f, i) || this.pauseRound || this.rank) return false;
-      f.gold -= equipment[i].price;
+      f.gold -= gearPrice(f, i);
       const max = f.max;
       f.gear[i]++;
       this.resetLoadout(f);
@@ -3292,7 +3450,7 @@ function tacticalRules({
           this.ring(g, '#fff5b7', r);
           for (const v of this.enemies(f))
             if (!v.ghost && distance(g, v) <= r && this.clearLine(g, v)) {
-              v.blind = 2.1 * (v.gear[12] ? 0.75 : 1);
+              v.blind = 2.1 * (1 - 0.25 * gearPower(v, 12));
               this.stagger(v, 0.38);
             }
         }
@@ -3319,7 +3477,7 @@ function tacticalRules({
     }
     stagger(f, duration) {
       if (f.dead || f.ghost) return;
-      f.stun = Math.max(f.stun, duration * (f.gear[12] ? 0.75 : 1));
+      f.stun = Math.max(f.stun, duration * (1 - 0.25 * gearPower(f, 12)));
       this.interrupt(f);
     }
     tickCasting(f, dt) {
@@ -3340,6 +3498,7 @@ function tacticalRules({
       this.nextIncome = this.time + 1;
       for (const f of this.fighters) {
         if (this.mode === 'tower') this.reward(f, 7, 4);
+        if (!f.dead && f.gear[20] && this.time - (f.lastHurt ?? -10) >= 4) this.heal(f, 2 * gearPower(f, 20));
         if (f.human || f.dead) continue;
         const priorities =
           this.mode === 'bomb'
@@ -3347,8 +3506,12 @@ function tacticalRules({
             : f.id % 3 === 0
               ? [15, 2, 8, 9, 0, 1, 7, 3, 10, 16, 11, 12]
               : [0, 1, 10, 7, 2, 9, 8, 3, 16, 12, 11, 15];
-        for (const i of priorities) {
-          if (f.gear[i]) continue;
+        const build = f.hp < f.max * 0.45 ? [1, 10, 18, 20] : f.p === 4 || f.p === 20 ? [17, 18, 0] : [21, 19, 9];
+        if (this.mode === 'bomb' && f.team !== this.attacking) build.unshift(13);
+        const options = [...new Set([...priorities.slice(0, 3), ...build, ...priorities])];
+        options.sort((a, b) => f.gear[a] - f.gear[b]);
+        for (const i of options) {
+          if (f.gear[i] >= gearLimit(i)) continue;
           if (equipment[i].r && f.boughtRound === this.round) continue;
           if (this.purchase(f, i) && equipment[i].r) f.boughtRound = this.round;
           break;
@@ -3378,7 +3541,7 @@ function tacticalRules({
     rewardUnit(u, f) {
       if (u.neutral) {
         u.mark = null;
-        u.respawn = u.buff ? 55 : 32;
+        u.respawn = u.buff ? 180 : 120;
         if (f.id == null) return;
         const bounty = (u.buff ? 220 : 145) + (f.gear?.[15] ? 25 : 0);
         this.reward(f, bounty, u.buff ? 85 : 55);
@@ -3399,7 +3562,7 @@ function tacticalRules({
   };
 }
 if (typeof module !== 'undefined')
-  module.exports = { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
+  module.exports = { tacticalRules, equipment, gearLimit, gearPrice, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };
 </script>
     <script>'use strict';
 // 战斗世界用像素和秒作单位。模拟与画面分离，支持无界面的回归测试。
@@ -3408,8 +3571,9 @@ const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
 const combat =
   typeof module !== 'undefined'
     ? require('./tactics.js')
-    : { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
+    : { tacticalRules, equipment, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
+const siegeTime = 360;
 const spectatorSpeed = 10;
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
@@ -3484,6 +3648,10 @@ function fighter(id, p, pos, mode) {
     energy: 100,
     charge: 0,
     kills: 0,
+    assists: 0,
+    contributors: {},
+    objectives: 0,
+    siegeDamage: 0,
     total: 0,
     dead: false,
     stock: 0,
@@ -3502,7 +3670,7 @@ function fighter(id, p, pos, mode) {
     windup: null,
     route: null,
     botLane: null,
-    think: 0.5 + Math.random(),
+    think: 0.14 + Math.random() * 0.28,
     direction: Math.random() > 0.5 ? 1 : -1,
     mx: 0,
     my: 0,
@@ -3594,6 +3762,8 @@ class Battle extends combat.tacticalRules({
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams(openingCarrier) {
     this.round = (this.round || 0) + 1;
+    this.roundBase = this.fighters.map((f) => this.performance(f));
+    this.roundMvp = null;
     this.readySeats = [];
     if (this.mode === 'bomb') {
       // 首局从全场等概率抽取持包人，其所在队先攻。换边后只在新攻方抽取。
@@ -3650,8 +3820,8 @@ class Battle extends combat.tacticalRules({
           this.towers.push(tower);
         };
         for (const lane of lanes) {
-          build(lane, 1100, 670);
-          build(lane, 700, 810);
+          build(lane, 1400, 670);
+          build(lane, 850, 810);
         }
         build(null, 145, 1150, true);
       }
@@ -3668,6 +3838,9 @@ class Battle extends combat.tacticalRules({
       color: f.color,
       profile: f.profile,
       kills: f.kills,
+      assists: f.assists,
+      objectives: f.objectives,
+      siegeDamage: f.siegeDamage,
       total: f.total,
       deaths: f.deaths || 0,
       level: f.level,
@@ -3711,9 +3884,19 @@ class Battle extends combat.tacticalRules({
   get overtime() {
     return this.mode === 'bomb' && this.score.every((n) => n >= bombRules.wins - 1);
   }
+  performance(f) {
+    return f.kills * 90 + f.assists * 45 + f.total * 0.32 + f.objectives * 95 +
+      f.siegeDamage * 0.18 - f.deaths * 32;
+  }
+  bestPlayer(round = false) {
+    const score = (f) => this.performance(f) - (round ? this.roundBase[f.id] : 0) +
+      (!this.teamGame && f.rank === 1 ? 100 : 0);
+    return this.fighters.reduce((best, f) => score(f) > score(best) ? f : best);
+  }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
+    this.roundMvp = this.bestPlayer(true).id;
     if (this.mode === 'bomb') for (const f of this.fighters) this.reward(f, f.team === team ? 480 : 360, 115);
     this.reason = reason;
     const won = this.score[team] >= bombRules.wins && this.score[team] - this.score[1 - team] >= 2;
@@ -3777,6 +3960,7 @@ class Battle extends combat.tacticalRules({
       f.action += dt;
       if (f.action + 1e-9 < task.duration) continue;
       f.action = 0;
+      f.objectives += 2;
       this.reward(f, 280, 55);
       if (b.site >= 0) return this.endRound(def, '拆除成功');
       Object.assign(b, this.sites[task.site], { site: task.site, owner: null });
@@ -3816,10 +4000,10 @@ class Battle extends combat.tacticalRules({
       u.mark = source.id;
       if (source.gear?.[15]) amount *= 1.35;
     }
-    if (source.gear?.[8]) amount *= 1.25;
+    if (source.gear?.[8]) amount *= 1 + 0.25 * combat.gearPower(source, 8);
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
     if (!u.minion && !u.neutral && !source.minion) {
-      if (distance(source, u) > 490) return;
+      if (distance(source, u) > 420) return;
       const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
       amount *= covered ? 0.88 : 0.18;
     }
@@ -3828,6 +4012,7 @@ class Battle extends combat.tacticalRules({
     // 只按敌兵、野怪实际失去的血量回血，排除溢出伤害、建筑和兵塔攻击。
     const dealt = Math.min(amount, u.hp);
     u.hp -= dealt;
+    if (source.id != null && !u.neutral && !u.minion) source.siegeDamage += dealt;
     if (source.id != null && (u.minion || u.neutral)) this.heal(source, dealt * 0.1);
     if (!u.hp) {
       this.rewardUnit(u, source);
@@ -3868,7 +4053,7 @@ class Battle extends combat.tacticalRules({
     if (ally === this.me) this.play('item');
   }
   tickTower(dt) {
-    if (this.time >= 210) {
+    if (this.time >= siegeTime) {
       const fronts = this.towers.filter((u) => u.hp && !this.locked(u)).sort((a, b) => a.hp - b.hp);
       for (const u of fronts) {
         if (this.winner != null) return;
@@ -3945,6 +4130,40 @@ class Battle extends combat.tacticalRules({
     if (this.mode === 'tower') return this.front(1 - f.team, this.laneFor(f));
   }
   // 以可见性、危险程度和目标动作排序。高难优先打断施法者、保护据点。
+  // 根据相对速度预判最近交会点，横移时排除撞墙、圈外和敌塔火力区。
+  evade(f, goal) {
+    if (f.root || f.stun || f.action || f.windup || f.ghost || !this.shots.length) return null;
+    let threat, soon = 0.45;
+    for (const shot of this.shots) {
+      if (shot.f.team === f.team || Math.abs(shot.x - f.x) > 470 || Math.abs(shot.y - f.y) > 470) continue;
+      const x = f.x - shot.x, y = f.y - shot.y, vx = shot.vx - f.vx, vy = shot.vy - f.vy;
+      const t = (x * vx + y * vy) / (vx * vx + vy * vy || 1);
+      if (t <= 0 || t >= soon || t > shot.life || Math.hypot(x - t * vx, y - t * vy) > 31 + shot.r) continue;
+      if (!this.clearLine(shot, f)) continue;
+      threat = shot;
+      soon = t;
+    }
+    if (!threat || Math.random() > this.ai.dodge) return null;
+    const dir = Math.atan2(threat.vy, threat.vx);
+    const options = [-1, 1].map((side) => offset(f, dir + side * Math.PI / 2, 116))
+      .filter((p) => p.x > 24 && p.x < WORLD - 24 && p.y > 24 && p.y < WORLD - 24 &&
+        distance(p, CENTER) < this.radius && this.clearLine(f, p, 18) &&
+        !this.towers?.some((u) => u.team !== f.team && u.hp && distance(p, u) < 362 && distance(f, u) >= 362));
+    const safe = closest(goal, options);
+    if (safe && soon < 0.19 && !f.dash && f.energy >= 34) this.dodge(f, angle(f, safe));
+    return safe;
+  }
+  intercept(f, v) {
+    const speed = 570 * (1 + 0.2 * combat.gearPower(f, 19));
+    let t = distance(f, v) / speed;
+    const p = { x: v.x, y: v.y };
+    for (let i = 0; i < 3; i++) {
+      p.x = clamp(v.x + v.vx * t * this.ai.lead, 20, WORLD - 20);
+      p.y = clamp(v.y + v.vy * t * this.ai.lead, 20, WORLD - 20);
+      t = distance(f, p) / speed;
+    }
+    return this.clearLine(v, p, 15) ? p : v;
+  }
   chooseFoe(f) {
     const candidates = this.targets(f);
     if (this.level === 0) return closest(f, candidates);
@@ -3953,15 +4172,18 @@ class Battle extends combat.tacticalRules({
     for (const v of candidates) {
       const d = distance(f, v);
       const threat = (v.windup ? 140 : 0) + (v.action ? 280 : 0) + (this.bomb?.owner === v.id ? 90 : 0);
+      const focus = this.teamGame && d < 480 && this.fighters.some((ally) =>
+        ally.team === f.team && ally !== f && !ally.dead && ally.focus === v.id && distance(ally, v) < 450);
       const value =
-        d +
-        (d < 620 && !this.clearLine(f, v) ? 150 : 0) -
+        d - (focus ? 75 : 0) - (v.hp < 45 && d < 490 ? 120 : 0) +
+        (d < 620 && !this.clearLine(f, v) ? 290 : 0) -
         (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.level) : 0);
       if (value < score) {
         score = value;
         best = v;
       }
     }
+    f.focus = best?.id;
     return best;
   }
   bombGoal(f, foe) {
@@ -3974,14 +4196,23 @@ class Battle extends combat.tacticalRules({
     const carrier = this.fighters[q.owner];
     if (q.site >= 0) {
       if (!atk) {
-        const defuser = group.find((a) => a.action > 0) || closest(q, group);
+        // 真人正在拆时掩护。否则由预计最先完成拆除的 AI 接手，避免全队等真人。
+        const eta = (a) => Math.max(0, distance(a, q) - 88) / 200 + (a.gear[13] ? 2 : 3) + a.stun;
+        const defuser = group.find((a) => a.action > 0) ||
+          group.filter((a) => !a.human).sort((a, b) => eta(a) - eta(b))[0];
         if (f === defuser || this.timer < 6) return q;
         if (foe && distance(q, foe) < 420) return offset(foe, angle(foe, q), 120);
       }
-      return offset(q, (role + plan.style) * 2.4, atk ? 196 : 118);
+      if (atk && foe?.action) return offset(foe, angle(foe, f), 128);
+      // 分守不同射界，保证能看见装置。
+      for (let i = 0; i < 8; i++) {
+        const cover = offset(q, (role + plan.style) * 2.4 + i * 0.79, atk ? 210 : 138);
+        if (this.clearLine(q, cover, 21)) return cover;
+      }
+      return q;
     }
     if (!carrier) {
-      if (atk && closest(q, group) === f) return q;
+      if (atk && closest(q, group.filter((a) => !a.human)) === f) return q;
       return offset(q, role * 2.4, atk ? 118 : 195);
     }
     if (!atk) {
@@ -3996,7 +4227,9 @@ class Battle extends combat.tacticalRules({
       const last = plan.seen?.until > this.time ? plan.seen : null;
       const site = last ? closest(last, this.sites) : this.sites[role % 2];
       if (last && distance(last, site) > 475 && role === 0) return last;
-      if (!last && role === 2 && this.level > 0) return { x: HALF + 355, y: HALF };
+      if (!last && role === 2 && group.length > 2 && this.level > 0) return { x: HALF + 355, y: HALF };
+      const ambush = closest(site, this.brush.filter((g) => g.x < site.x && this.clearLine(g, site, 8)), 330);
+      if (ambush && role < 2 && !last) return ambush;
       return offset(site, Math.PI + flank * (0.55 + role * 0.22), 170);
     }
     if (!carrier.human && this.time >= plan.next && this.timer > 33 && this.level > 0) {
@@ -4012,10 +4245,27 @@ class Battle extends combat.tacticalRules({
     }
     const site = carrier.human ? closest(carrier, this.sites) : this.sites[plan.site];
     if (f === carrier) {
+      // 有火力掩护时贴近包点边缘安放，利用短墙隔开守方直射。
+      if (distance(f, site) < 570) {
+        let entry = site, best = Infinity;
+        const defenders = this.targets(f).filter((v) => distance(v, site) < 600);
+        for (let i = 0; i < 8; i++) {
+          const p = offset(site, i * Math.PI / 4, 84);
+          const risk = distance(f, p) + defenders.reduce((n, v) =>
+            n + (this.clearLine(v, p, 5) ? 205 : 0) + Math.max(0, 244 - distance(v, p)), 0);
+          if (risk < best) { entry = p; best = risk; }
+        }
+        return entry;
+      }
       if (plan.style === 1 && f.x < 1230 && this.timer > 45) return { x: 1380, y: HALF };
       if (plan.style === 2 && f.x < 1450 && this.timer > 45)
         return { x: 1610, y: site.y < HALF ? 220 : WORLD - 220 };
       return site;
+    }
+    const support = closest(carrier, group.filter((a) => a !== carrier && !a.human));
+    if (support === f || distance(carrier, site) < 400) {
+      const ahead = offset(carrier, angle(carrier, site), Math.min(distance(carrier, site), 160));
+      return offset(ahead, flank * 1.45 + role * 0.36, 115 + role * 21);
     }
     if (role === 1 && plan.style === 2 && this.time - this.roundStart < 9) return this.sites[1 - plan.site];
     if (role === 2 && this.level > 0 && f.x < 1450 && !carrier.action) return { x: 1630, y: HALF };
@@ -4048,7 +4298,8 @@ class Battle extends combat.tacticalRules({
         (u) =>
           u.team === f.team &&
           u.hp &&
-          this.enemies(f).some((v) => distance(v, u) < 385 && this.visible(v, f)) &&
+          (this.enemies(f).some((v) => distance(v, u) < 385 && this.visible(v, f)) ||
+           this.minions.some((v) => v.team !== f.team && distance(v, u) < 240 && u.hp < u.max * .65)) &&
           distance(f, u) < 1150,
       );
       if (this.level > 0 && urgent && (urgent.core || this.level === 3 || f.id < 4)) {
@@ -4074,7 +4325,7 @@ class Battle extends combat.tacticalRules({
       )
         f.farm = farm;
     }
-    if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > 210)) f.farm = null;
+    if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > siegeTime)) f.farm = null;
     if (f.farm) {
       if (distance(f, f.farm) < 370 && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
       return distance(f, f.farm) < 150 && this.clearLine(f, f.farm) ? f : f.farm;
@@ -4087,15 +4338,17 @@ class Battle extends combat.tacticalRules({
       .sort((a, b) => sign * (b.x - a.x))[0];
     const covered = escort && distance(escort, target) < 350,
       melee = [4, 5, 10, 15, 20].includes(f.p);
-    const rush = target.core && this.time >= 210;
-    let x = target.x - sign * (covered ? (melee ? 125 : 244) : 402);
+    const rush = target.core && (this.time >= siegeTime || target.hp < 130);
+    if (!rush && !covered && !foe && !this.locked(target) && distance(f, target) < 415 && this.clearLine(f, target))
+      this.botAttack(f, target);
+    let x = target.x - sign * (covered ? (melee ? 125 : 244) : 392);
     if (!rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
     const unit = closest(
       f,
       this.minions.filter((m) => m.team !== f.team && m.hp),
       515,
     );
-    if ((rush || covered) && distance(f, target) < 468) {
+    if ((rush || covered) && distance(f, target) < 416) {
       this.botAttack(f, target);
       if (f.p === 20 && distance(f, target) < 175 && f.energy >= 40 && !f.fury) this.cast(f, 2, target);
     } else if (unit && (!foe || distance(f, foe) > 330)) this.botAttack(f, unit);
@@ -4103,6 +4356,7 @@ class Battle extends combat.tacticalRules({
       return offset(foe, angle(foe, f), 72);
     if (!covered && !rush && distance(f, target) < 355 && this.level > 0)
       return offset(target, angle(target, f), 425);
+    if (target.core && (rush || covered)) return offset(target, angle(target, f), melee ? 95 : 205);
     const next = f.x + clamp(x - f.x, -215, 215);
     return { x: next, y: laneHeight(this.map, lane, next) };
   }
@@ -4117,19 +4371,30 @@ class Battle extends combat.tacticalRules({
       f.interact = false;
       return;
     }
-    if (this.time < f.nextPlan && f.think < this.ai.think * 0.72) return;
+    if (this.time < f.nextPlan && f.think < this.ai.think * 0.72 && (f.interact || !this.bombAction(f))) return;
     f.nextPlan = this.time + Math.max(0.08, this.ai.think * 0.5);
-    const foe = closest(f, this.targets(f), 435);
+    const focus = this.fighters[f.focus];
+    const foe = focus && !focus.dead && distance(f, focus) < 500 && this.visible(focus, f)
+      ? focus : closest(f, this.targets(f), 475);
     const bomb = this.mode === 'bomb';
     let goal = bomb ? this.bombGoal(f, foe) : this.towerGoal(f, foe);
     const task = this.bombAction(f);
+    const carrier = bomb && this.fighters[this.bomb.owner];
+    if (carrier && f.team === carrier.team && f !== carrier && f.gear[4] && !f.toss &&
+        this.time > (this.plan.smoked || 0) && this.level > 0) {
+      const site = closest(carrier, this.sites);
+      if (distance(site, carrier) < 455 && distance(f, site) < 510 &&
+          this.throwItem(f, 4, offset(site, 0, 76))) this.plan.smoked = this.time + 5;
+    }
     f.interact =
       !!task &&
       (this.bomb.site < 0 || !this.fighters.some((v) => v !== f && v.team === f.team && v.action > 0));
     if (bomb && this.level >= 1 && this.time >= f.nextUtility && !f.windup) {
-      const item = task || f.hp < f.max * 0.4 ? 4 : foe && (foe.action || foe.windup) ? 5 : 6;
-      const chosen = f.gear[item] ? item : foe && [5, 6, 4].find((i) => f.gear[i]);
-      if (chosen && (foe || task) && this.throwItem(f, chosen, chosen === 4 ? f : foe || goal))
+      const cover = task || this.fighters.find((a) => a.team === f.team && a.action && distance(f, a) < 485);
+      const item = cover || f.hp < f.max * 0.4 ? 4 : foe && (foe.action || foe.windup) ? 5 : 6;
+      const chosen = f.gear[item] ? item : foe && [5, 6].find((i) => f.gear[i]);
+      const landing = chosen === 4 ? (task ? f : cover || f) : foe && this.intercept(f, foe);
+      if (chosen && landing && (foe || cover) && this.throwItem(f, chosen, landing))
         f.nextUtility = this.time + 5;
     }
     if (f.interact) {
@@ -4138,7 +4403,8 @@ class Battle extends combat.tacticalRules({
       return;
     }
     if (!goal) return;
-    const emergency = bomb && (this.timer < 9 || this.bomb.owner === f.id || this.bomb.site >= 0);
+    const emergency = bomb && (this.timer < 11 || this.bomb.owner === f.id || this.bomb.site >= 0 ||
+      (this.bomb.owner == null && f.team === this.attacking));
     if (!emergency && this.level > 0) {
       const fire = this.fields.find((z) => z.f.team !== f.team && distance(z, f) < z.r + 15);
       if (fire) goal = offset(fire, angle(fire, f), fire.r + 75);
@@ -4149,7 +4415,13 @@ class Battle extends combat.tacticalRules({
           440,
         );
         goal = this.nearbyPack(f, 460) || kit || offset(f, angle(foe, f), 185);
-      } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) return;
+      } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) {
+        const d = distance(f, foe);
+        const range = [4, 5, 10, 15, 20].includes(f.p) ? 90 : 244;
+        const circle = offset(foe, angle(foe, f) + f.direction * 0.45, Math.min(range, d + 90));
+        if (this.clearLine(f, circle, 16) && !this.towers?.some((u) =>
+            u.team !== f.team && u.hp && distance(circle, u) < 360 && distance(f, u) > 360)) goal = circle;
+      }
     }
     // 闪光和燃烧弹有飞行时间。高难度队员按落点躲避，读条时优先保住进度。
     if (this.level >= 2 && !f.windup) {
@@ -4172,27 +4444,57 @@ class Battle extends combat.tacticalRules({
           this.dodge(f, dir);
       }
     }
+    if (!emergency || this.timer > 14) goal = this.evade(f, goal) || goal;
     const dist = distance(f, goal);
-    f.sprint = this.level >= 2 && !foe && dist > 340 && f.energy > 68;
+    f.sprint = (emergency || !foe || f.retreat) && dist > 300 && f.energy > (emergency ? 30 : 66);
     if (dist < 32) {
       f.mx = f.my = 0;
       return;
     }
     const step = this.waypoint(f, goal);
     const heading = angle(f, step),
-      speed = 0.65 + this.ai.rate * 0.24;
+      speed = 0.6 + this.ai.rate * 0.4;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
     const block = this.blocks.find((b) => touchRect(offset(f, heading, 36), b, 17));
     if (block && (f.stuck || !foe)) this.botAttack(f, block);
   }
   loadMap() {
-    const { blocks, supplies, sites, brush, camps } = layout(this.map, this.mode);
+    const { blocks, supplies, sites, brush, camps, stations } = layout(this.map, this.mode);
+    this.stations = stations;
+    const from = ((this.round || 1) + this.map) % 2;
+    this.delivery = { ...stations[from], to: 1 - from, owner: null, done: false };
     this.brush = brush;
     this.camps = camps;
     this.blocks = blocks;
     if (this.mode === 'bomb') this.sites = sites;
     for (const p of supplies) this.drop(p, p.kind);
+  }
+  tickDelivery() {
+    const q = this.delivery;
+    if (q.done) return;
+    if (q.owner == null) {
+      const f = closest(q, this.fighters.filter((v) => !v.dead), 72);
+      if (f) {
+        q.owner = f.id;
+        this.text(f, '已取件 · 前往信封标记', '#ffe787');
+      }
+      return;
+    }
+    const f = this.fighters[q.owner];
+    q.x = f.x;
+    q.y = f.y;
+    if (f.dead) {
+      q.owner = null;
+      return;
+    }
+    if (distance(f, this.stations[q.to]) > 86) return;
+    q.done = true;
+    f.objectives += 1;
+    this.heal(f, 60);
+    f.energy = 100;
+    this.reward(f, 200);
+    this.hint(f.name + ' 送达了' + arenas[this.map].parcel);
   }
   free(f) {
     // 从障碍内部沿最短轴推出，保留贴墙滑行。
@@ -4274,6 +4576,7 @@ class Battle extends combat.tacticalRules({
   hit(v, f, amount, knock = 0, from = f) {
     if (v.dead || (f && (v.team === f.team || v.ghost > 0))) return false;
 
+    if (v.hp < v.max * 0.35) amount *= 1 - 0.15 * combat.gearPower(v, 18);
     if (f) {
       amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
       amount *= v.block ? 0.36 : v.fury ? 0.64 : 1;
@@ -4289,15 +4592,18 @@ class Battle extends combat.tacticalRules({
         v.ky += Math.sin(a) * knock;
       }
       if (f.red) amount *= 1.15;
-      if (v.gear[1]) amount *= 0.86;
-      if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1);
+      if (v.hp < v.max * 0.35) amount *= 1 + 0.15 * combat.gearPower(f, 17);
+      if (v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+      if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
       if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
       f.total += Math.min(amount, v.hp);
+      if (this.teamGame && amount > 0) v.contributors[f.id] = this.time;
       f.charge = clamp(f.charge + amount * 0.27, 0, 100);
       if (v === this.me || f === this.me || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
-    if (!f && v.gear[1]) amount *= 0.86;
+    if (!f && v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+    v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
     v.charge = clamp(v.charge + amount * 0.18, 0, 100);
@@ -4312,6 +4618,10 @@ class Battle extends combat.tacticalRules({
     v.blind = v.flash = 0;
     this.interrupt(v);
     v.deaths++;
+    for (const [id, when] of Object.entries(v.contributors)) {
+      const ally = this.fighters[id];
+      if (ally && ally !== f && this.time - when <= 8) ally.assists++;
+    }
     v.respawn = 6;
     v.action = 0;
     v.rank = this.fighters.filter((o) => !o.dead).length + 1;
@@ -4387,7 +4697,7 @@ class Battle extends combat.tacticalRules({
       f,
       type,
       color,
-      life: 710 / speed,
+      life: (type === 'bolt' ? 510 : 610) / speed,
       r: type === 'bolt' ? 6 : type === 'nova' ? 12 : 9,
     });
   }
@@ -4443,8 +4753,8 @@ class Battle extends combat.tacticalRules({
   }
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
-    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (f.gear[9] ? 1.2 : 1);
-    this.shoot(f, a, f.p === 5 ? 14 : 12);
+    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (1 + 0.2 * combat.gearPower(f, 9));
+    this.shoot(f, a, (f.p === 5 ? 14 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -5036,7 +5346,11 @@ class Battle extends combat.tacticalRules({
       return;
     }
     f.think = a.think * (0.75 + Math.random() * 0.45);
-    if (f.interact && this.bombAction(f)) return;
+    if (this.bombAction(f)) {
+      f.shooting = false;
+      f.nextPlan = 0;
+      return;
+    }
     const v = this.chooseFoe(f);
     if (!v) {
       f.shooting = false;
@@ -5048,7 +5362,8 @@ class Battle extends combat.tacticalRules({
       dir = angle(f, v),
       error = a.error * Math.min(1, 0.32 + d / 340);
     const moving = polar(Math.random() * Math.PI * 2, error * Math.sqrt(Math.random()));
-    f.aim = { x: v.x + moving.x + (v.vx * a.lead * d) / 570, y: v.y + moving.y + (v.vy * a.lead * d) / 570 };
+    const predicted = d < 580 ? this.intercept(f, v) : v;
+    f.aim = { x: predicted.x + moving.x, y: predicted.y + moving.y };
     f.angle = angle(f, f.aim);
     const urgent = distance(f, CENTER) > this.radius - 75;
     const loot = closest(
@@ -5072,9 +5387,14 @@ class Battle extends combat.tacticalRules({
     f.last = { x: f.x, y: f.y };
     const ahead = offset(f, heading, 42);
     const obstacle = this.blocks.find((b) => touchRect(ahead, b, 20));
-    f.shooting = d < 590;
-    if (!this.teamGame && this.level > 0 && obstacle && !urgent && !hazard)
-      heading = angle(f, this.waypoint(f, loot || v));
+    f.shooting = d < 510;
+    if (!this.teamGame && (urgent || loot || obstacle || d > 460 || !this.clearLine(f, v))) {
+      const dest = urgent ? CENTER : loot || v;
+      const step = this.waypoint(f, dest);
+      heading = angle(f, step);
+      f.sprint = (urgent || d > 550) && f.energy > 60;
+      if (f.stuck > 2 && obstacle) this.botAttack(f, obstacle);
+    }
     else if (obstacle) {
       if (urgent || f.stuck || d > 410) {
         f.angle = angle(f, obstacle);
@@ -5082,18 +5402,18 @@ class Battle extends combat.tacticalRules({
       }
       heading += f.direction * 1.22;
     }
-    const speed = 0.66 + 0.25 * a.rate;
+    if (!this.teamGame) {
+      const safe = this.evade(f, CENTER);
+      if (safe) heading = angle(f, safe);
+      else if (!urgent && d < 450 && !loot) f.sprint = false;
+      if (hazard && !urgent) heading = angle(hazard, f);
+      if (distance(offset(f, heading, 100), CENTER) > this.radius - 20) heading = angle(f, this.waypoint(f, CENTER));
+    }
+    const speed = 0.60 + 0.4 * a.rate;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
     if (f.charge >= 100 && d < 410) this.awaken(f);
     if (f.shooting && this.time >= f.nextShot) this.botShot(f);
-    if (!f.dash && f.energy > 29 && Math.random() < a.dodge) {
-      const incoming = this.shots.find(
-        (b) => b.f.team !== f.team && distance(f, b) < 168 && (f.x - b.x) * b.vx + (f.y - b.y) * b.vy > 0,
-      );
-      if (hazard || incoming)
-        this.dodge(f, hazard ? heading : Math.atan2(incoming.vy, incoming.vx) + (f.direction * Math.PI) / 2);
-    }
     if (
       this.mode === 'tower' &&
       [4, 5, 20].includes(f.p) &&
@@ -5146,15 +5466,23 @@ class Battle extends combat.tacticalRules({
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
         continue;
-      if (this.cast(f, i, f.aim)) {
-        f.nextSkill = this.time + (1 + Math.random() * 0.75) / a.rate;
+      // 持包人和拆弹人不使用会把自己送离目标的突进或换位。
+      if (this.mode === 'bomb' && (this.bomb.owner === f.id ||
+          (this.bomb.site >= 0 && this.attacking !== f.team))) {
+        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58].includes(f.p * 3 + i)) continue;
+        if (i === 2 && distance(f, this.guide(f)) < 250) continue;
+      }
+      const skillAim = i === 2 && !punish ? offset(v, Math.atan2(v.vy, v.vx),
+        Math.min(110, Math.hypot(v.vx, v.vy) * combat.windupSeconds * a.lead)) : f.aim;
+      if (this.cast(f, i, skillAim)) {
+        f.nextSkill = this.time + (0.42 + Math.random() * 0.35) / a.rate;
         break;
       }
     }
   }
   botShot(f) {
     this.fire(f, f.angle);
-    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (f.gear[9] ? 1.2 : 1);
+    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (1 + 0.2 * combat.gearPower(f, 9));
   }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
@@ -5192,7 +5520,7 @@ class Battle extends combat.tacticalRules({
     let speed =
       198 * (f.p === 4 ? 1.16 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
     if (f.windup) speed *= 0.55;
-    if (f.gear[2]) speed *= 1.1;
+    if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
     if (f.root || f.stun) speed = 0;
     if (f.sprint && f.energy > 2 && !f.over && speed && (f.mx || f.my)) {
       f.energy -= dt * 10;
@@ -5308,6 +5636,7 @@ class Battle extends combat.tacticalRules({
       if (f.dead) continue;
       this.walk(f, dt);
     }
+    this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);
@@ -5541,8 +5870,8 @@ function glow(c, x, y, r, color) {
 }
 function city(c) {
   rect(c, 0, 0, WORLD, WORLD, '#282e4a');
-  for (let i = 0; i <= 7; i++)
-    for (let j = 0; j < 7; j++) {
+  for (let i = 0; i <= 9; i++)
+    for (let j = 0; j < 9; j++) {
       c.save();
       c.translate(i * 432, j * 432);
       // 车道、斑马线、路面排水槽
@@ -5557,15 +5886,15 @@ function city(c) {
       }
       c.restore();
     }
-  for (let i = 0; i < 7; i++)
-    for (let j = 0; j < 7; j++) {
+  for (let i = 0; i < 9; i++)
+    for (let j = 0; j < 9; j++) {
       c.save();
       c.translate(i * 432 + 216, j * 432 + 216);
       panel(c, -148, -143, 296, 297, '#141a32', '#191d35');
       panel(c, -148, -148, 296, 295, '#515977', '#8f9ab4');
       for (let x = -4; x < 4; x++)
         for (let y = -4; y < 4; y++) rect(c, x * 36, y * 36, 35, 35, (x + y) % 2 ? '#424a6a' : '#404866');
-      if (i === 3 && j === 3) {
+      if (i === 4 && j === 4) {
         for (let r of [138, 128, 86, 70]) circle(c, 0, 0, r, null, '#858bb1', 3);
         for (let a = 0; a < 12; a++) {
           c.rotate(TAU / 12);
@@ -5605,7 +5934,7 @@ function emblem(c, id, x, y, r) {
   const color = arenas[id].color;
   circle(c, 0, 0, 98, '#0b14277a', color + '80', 3);
   circle(c, 0, 0, 86, null, color + '66', 2);
-  const n = [0, 8, 6, 3, 12][id];
+  const n = [0, 8, 6, 3, 12, 12, 6, 8][id];
   for (let i = 0; i < n; i++) {
     if (id === 1) {
       const d = i % 2 ? 56 : 86;
@@ -5621,6 +5950,16 @@ function emblem(c, id, x, y, r) {
       c.strokeStyle = '#cee85b99';
       c.lineWidth = 54;
       c.stroke();
+    } else if (id === 5) {
+      rect(c, -3, -84, 6, i % 3 ? 10 : 24, color);
+      if (i === 0 || i === 4) path(c, [0, 0, 0, i ? -61 : -45], null, '#fff4a9', 6);
+    } else if (id === 6) {
+      path(c, [-16,-22,0,-84,16,-22,0,-36], '#df6175', '#ffc983', 3);
+    } else if (id === 7) {
+      c.beginPath();
+      c.ellipse(0, -53, 13, 32, 0.3, 0, TAU);
+      c.fillStyle = i % 2 ? '#b2d776a1' : '#50c994bf';
+      c.fill();
     } else {
       const tint = spectrum[i % 6];
       path(c, [0, 0, 0, -80], null, tint + '88', 3);
@@ -5657,7 +5996,7 @@ function terrain(c, id) {
       rect(c, 0, y || 116, WORLD, 4, '#e1b87b');
     }
   } else if (id === 2) {
-    for (let i = 0; i < 66; i++) {
+    for (let i = 0; i < WORLD / 48; i++) {
       const line = [];
       for (let x = -10; x < WORLD + 60; x += 42)
         line.push(x, i * 48 + Math.sin(i * 0.44 + x / 161) * 34 + Math.cos(x / 84) * 13);
@@ -5681,14 +6020,38 @@ function terrain(c, id) {
         path(c, [x - 18, y, x + 18, y + 18, x + 18, y + 45, x - 18, y + 27], '#c0de6633');
       for (const y of [620, HALF, WORLD - 620]) glow(c, x, y, 380, '#a7e94744');
     }
+  } else if (id >= 5) {
+    for (let x = 0; x < WORLD; x += 216) for (let y = 0; y < WORLD; y += 216) {
+      if (id === 5) {
+        panel(c, x + 2, y + 2, 212, 212, '#263e5f', '#385476');
+        for (let j = 0; j < 4; j++) rect(c, x + j * 54, y, 2, 216, '#1e304d77');
+        if ((x + y) % 864 === 0) label(c, '月 鹿', x + 108, y + 108, 22, '#98d6ed55');
+      } else if (id === 6) {
+        for (let j = 0; j < 3; j++)
+          panel(c, x + (j % 2) * 108, y + j * 72, 210, 67, '#512739', '#803e4566');
+        path(c, [x,y+108,x+108,y,x+216,y+108,x+108,y+216,x,y+108], null, '#f5ac5844', 3);
+      } else {
+        for (let j = 0; j < 7; j++) {
+          const px = x + (j * 41 + y / 3) % 216, py = y + (x / 2 + j * 99) % 216;
+          circle(c, px, py, 18 + j * 4, j % 2 ? '#85c59117' : '#04192d23');
+          path(c, [px,py,px+22,py-12,px+12,py+2], '#abe87539');
+        }
+      }
+    }
+    for (const size of [560, 1230, 1660]) {
+      c.strokeStyle = a.color + '42';
+      c.lineWidth = 6;
+      if (id === 7) circle(c, HALF, HALF, size, null, c.strokeStyle, 6);
+      else c.strokeRect(HALF - size, HALF - size, 2 * size, 2 * size);
+    }
   } else {
     c.save();
     c.translate(HALF, HALF);
     for (let i = 0; i < 24; i++) {
       c.rotate(TAU / 24);
-      path(c, [0, 0, -290, -2200, 290, -2200], spectrum[i % 6] + '18');
+      path(c, [0, 0, -380, -2860, 380, -2860], spectrum[i % 6] + '18');
       rect(c, -2, 0, 4, 2200, '#ffd7f725');
-      for (let r = 270; r < 2160; r += 72) circle(c, 0, r, 5, spectrum[i % 6] + '99');
+      for (let r = 270; r < 2780; r += 72) circle(c, 0, r, 5, spectrum[i % 6] + '99');
     }
     for (const r of [360, 740, 1130, 1460, 1800]) {
       circle(c, 0, 0, r, null, '#170f3055', 114);
@@ -5747,7 +6110,15 @@ function themedBlock(c, b, id) {
   const tint = id === 4 ? spectrum[style] : arenas[id].color;
   panel(c, 0, -10, w, h - 3, arenas[id].floor, tint + 'bb');
   rect(c, 0, h - 15, w, 15, '#151727');
-  if (id === 1) {
+  if (id >= 5) {
+    const roof = ['#426690', '#8f3848', '#36765c'][id - 5];
+    panel(c, 5, -6, w - 10, h - 16, roof, tint);
+    for (let i = 8; i < w - 11; i += 18) {
+      rect(c, i, -3, 5, h - 23, '#14152f45');
+      rect(c, i, h - 12, 10, 4, tint);
+    }
+    if (id === 7) for (let i = 12; i < w; i += 24) circle(c, i, 4, 11, '#83b765', '#185750', 3);
+  } else if (id === 1) {
     for (let i = 5; i < w - 14; i += 19) {
       rect(c, i, -6, 17, h - 17, '#477579');
       rect(c, i, -6, 3, h - 17, '#77b1a5');
@@ -5951,6 +6322,17 @@ function actor(c, f, t, b) {
     path(c, [-8, 3, 0, -2, 15, 0, 13, 9, 5, 13, -6, 9], INK);
     path(c, [-3, 2, 4, 4, 3, 7, -2, 6], fr);
     path(c, [9, 4, 14, 2, 12, 6, 9, 7], fr);
+  }
+  if (f.profile) {
+    // 头像边缘有不同轮廓的能力徽记，外侧短线显示队色。
+    const n = [4, 3, 6, 5, 2, 3, 8, 5][f.profile.index] || 4;
+    c.save();
+    c.rotate((f.awake ? 2 : 0.25) * t);
+    for (let j = 0; j < n; j++) {
+      c.rotate(TAU / n);
+      path(c, [-4,-22,0,f.awake ? -34 : -27,5,-22], f.awake ? LIME : fr, INK, 1);
+    }
+    c.restore();
   }
   if (f.flash) circle(c, 0, 0, 18, '#ffffffa8');
   c.restore();
@@ -6180,7 +6562,7 @@ function drawWilderness(c, b, t) {
     } else label(c, Math.ceil(u.respawn) + 's', 0, 0, 18, tint);
     label(
       c,
-      u.buff === 'blue' ? '蓝泉 · 回能' : u.buff === 'red' ? '赤焰 · 增伤' : '野怪 · 金币',
+      u.buff === 'blue' ? '蓝 BUFF · 回能' : u.buff === 'red' ? '红 BUFF · 增伤' : '野怪 · 金币',
       0,
       73,
       14,
@@ -6430,7 +6812,7 @@ function teamHints(c, b, w, h, ratio) {
     tip =
       target?.core && target.hp <= 1
         ? '决战 · 进攻击破核心'
-        : b.time >= 210
+        : b.time >= siegeTime
           ? '决战 · 双方前线建筑持续掉血'
           : target?.core
             ? '摧毁敌方核心'
@@ -6439,6 +6821,8 @@ function teamHints(c, b, w, h, ratio) {
               : '上中下三路 · 打穿一路攻核心';
   }
   if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
+  if (b.pauseRound && b.fighters[b.roundMvp])
+    label(c, '本局 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
   if (task && m.action) {
     rect(c, w / 2 - 82, 140, 164, 10, INK);
     rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
@@ -6649,7 +7033,7 @@ class View {
     c.translate(-x, -y);
     const key = b.map + b.mode;
     if (key !== this.groundKey) {
-      const n = this.touch ? 2016 : WORLD;
+      const n = this.touch ? 2160 : 3024;
       this.ground.width = this.ground.height = n;
       const floor = this.ground.getContext('2d');
       floor.scale(n / WORLD, n / WORLD);
@@ -6658,6 +7042,22 @@ class View {
     }
     c.drawImage(this.ground, 0, 0, WORLD, WORLD);
     drawWilderness(c, b, t);
+    const q = b.delivery;
+    if (!q.done) {
+      const stop = b.stations[q.to];
+      for (const p of [stop, q]) {
+        const target = p === stop;
+        const color = target ? '#a3f9ff' : '#ffdb78';
+        if (target && q.owner == null) continue;
+        glow(c, p.x, p.y, 74, color + '66');
+        circle(c, p.x, p.y, target ? 80 : 32, '#181833aa', color, 3);
+        label(c, target ? '签收站' : arenas[b.map].parcel, p.x, p.y - (target ? 0 : 53), 16, color, 'center', 4);
+        if (!target && q.owner == null) {
+          rect(c, p.x - 17, p.y - 12, 34, 24, color);
+          path(c, [p.x-17,p.y-12,p.x,p.y+2,p.x+17,p.y-12], null, INK, 3);
+        }
+      }
+    }
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
@@ -6735,6 +7135,7 @@ class View {
     if (countdown > 0 && (w >= 1150 || !b.teamGame || $('#store').hidden)) {
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
       label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
+      if (w > 660) label(c, arenas[b.map].story, w / 2, h / 2 + 54, 15, '#ffdc80', 'center', 4);
       if (w > 660)
         label(
           c,
@@ -6954,6 +7355,10 @@ class View {
           '#525a7b',
         );
     const unit = n / WORLD;
+    if (!b.delivery.done) {
+      const p = b.delivery.owner == null ? b.delivery : b.stations[b.delivery.to];
+      label(c, '✉', p.x * unit, p.y * unit, 15, '#ffda73', 'center', 2);
+    }
     for (const g of b.brush) circle(c, g.x * unit, g.y * unit, 3, '#438569');
     for (const u of b.camps)
       circle(c, u.x * unit, u.y * unit, u.buff ? 4 : 3, u.hp ? campColor(u) : '#50566b', INK, 1);
@@ -7029,7 +7434,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </script>
     <script>'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v7-';
+const protocolPrefix = 'lxarena-v8-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -7082,7 +7487,7 @@ const pickTime = 15000;
 function refreshMinimum(r, now) {
   const min = Math.max(r.minimum, ...Array.from(r.links.keys(), (c) => c.minimum));
   r.config.minimum = min;
-  if (r.links.size + 1 < min) {
+  if (r.holds?.size || r.links.size + 1 < min) {
     if (r.deadline) r.waitSince = now;
     r.deadline = 0;
   } else if (!r.deadline) r.deadline = now + pickTime;
@@ -7091,6 +7496,10 @@ function updateQueue(r) {
   if (r !== room || r.active || !r.ready) return;
   const now = performance.now();
   const status = $('#queueStatus');
+  if (r.rejoining || r.config.seats.some((s) => s?.away)) {
+    status.textContent = '等待断线玩家重连 · 最多 3 分钟';
+    return;
+  }
   if (!r.deadline) {
     const needed = r.config.minimum - r.config.seats.filter(Boolean).length;
     status.textContent = '还差 ' + needed + ' 人 · ' + Math.floor((now - r.waitSince) / 1000) + ' 秒';
@@ -7207,6 +7616,12 @@ function closeRoom(finished = false) {
   room = null;
   clearTimeout(r.timer);
   clearTimeout(r.reconnect);
+  clearTimeout(r.nextTry);
+  clearTimeout(r.restoreTimer);
+  if (!finished && r.ready) {
+    if (r.host) for (const [c] of r.links) transmit(c, { type: 'ended' });
+    else transmit(r.server, { type: 'leave' });
+  }
   clearInterval(r.watch);
   clearInterval(r.countdown);
   $('#game').append($('#chat'));
@@ -7216,8 +7631,9 @@ function closeRoom(finished = false) {
   $('#chatLog').textContent = '';
   $('#muteChat').setAttribute('aria-pressed', false);
   $('#muteChat').textContent = '屏蔽消息';
-  if (finished && r.host) setTimeout(() => r.peer?.destroy(), 750);
-  else r.peer?.destroy();
+  const destroy = () => { r.peer?.destroy(); r.recovery?.destroy(); };
+  if (r.ready) setTimeout(destroy, finished ? 750 : 120);
+  else destroy();
 }
 function netFail(msg) {
   if (!room) return;
@@ -7250,7 +7666,7 @@ function transmit(c, message) {
 // null 表示空位，{p: null} 表示已经入房、尚未选人。
 function canLaunch(config) {
   const people = config.seats.filter(Boolean);
-  return people.length >= (config.minimum ?? 2) && people.every((s) => validPower(s.p));
+  return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
 }
 function claimPower(config, slot, p) {
   if (!config.seats[slot] || !validPower(p)) return false;
@@ -7295,6 +7711,8 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     config,
     code: quick ? queueKey(format, size) : code || randomCode(),
     links: new Map(),
+    holds: new Map(),
+    recoveryId: host ? 'resume-' + randomCode() + randomCode() : null,
     inputs: {},
     active: false,
     stamp: 0,
@@ -7338,9 +7756,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       : '连接房间服务超时，请检查网络后重试。');
   }, attempt === 0 ? 9000 : 13000);
   peer.on('error', (e) => {
-    if (room !== r || r.active) return;
-    // 信令短暂中断时保留已建立的数据通道，交给 disconnected 处理。
-    if (r.ready && ['network', 'socket-error', 'socket-closed', 'peer-unavailable'].includes(e.type)) return;
+    if (room !== r || peer !== r.peer || r.active || r.ready) return;
     if (quick && host && !r.ready && e.type === 'unavailable-id')
       return connectRoom(r.code, attempt, minimum);
     if (e.type === 'peer-unavailable' && (quick || !attempt)) return retry();
@@ -7350,7 +7766,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     else if (!host || !r.ready) netFail('连接出错，请重试或更换网络。');
   });
   peer.on('open', () => {
-    if (room !== r) return;
+    if (room !== r || peer !== r.peer || r.active) return;
     if (host) {
       r.ready = true;
       r.reconnects = 0;
@@ -7376,34 +7792,158 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     attach(c, r);
   });
   peer.on('disconnected', () => {
-    if (room !== r || r.active) return;
+    if (room !== r || peer !== r.peer || r.active || r.rejoining) return;
     if (!r.ready) return retry();
     if (!host) return;
-    if (++r.reconnects > 3 || peer.destroyed) {
-      if (quick) return retry();
-      return netFail('房间服务连接已中断，请重新建房。');
-    }
     $('#netStatus').textContent = '正在恢复房间服务…';
     r.reconnect = setTimeout(() => {
-      if (room !== r || r.active || !peer.disconnected) return;
-      try {
-        peer.reconnect();
-      } catch {
-        retry();
-      }
-    }, 1000 * r.reconnects);
+      if (room !== r || r.active || !peer.disconnected || peer.destroyed) return;
+      try { peer.reconnect(); } catch {}
+    }, Math.min(5000, 1000 * ++r.reconnects));
   });
-  r.watch = setInterval(() => {
-    if (r !== room) return;
-    if (!r.active) {
-      if (!host && r.server?.open && !r.ready) transmit(r.server, { type: 'sync' });
-      if (!host && quick && r.deadline && performance.now() > r.deadline + 7000) retry();
+  r.watch = setInterval(() => watchRoom(r), 2000);
+}
+// 公开队列开战后立即让给下一组。断线的老玩家只连本房私有入口，凭各自的随机票据恢复。
+const holdMs = 180000;
+function openRecovery(r) {
+  if (r !== room || !r.host || !r.recoveryId || r.recovery) return;
+  let peer;
+  const retry = () => {
+    if (room !== r || peer !== r.recovery) return;
+    r.recovery = null;
+    peer.destroy();
+    r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
+  };
+  try {
+    peer = r.recovery = createPeer(protocolPrefix + r.recoveryId);
+    peer.on('connection', (c) => {
+      if (room !== r || c.serialization !== 'raw' || !c.metadata?.resume) return c.close();
+      attach(c, r);
+    });
+    peer.on('error', (e) => {
+      if (peer.destroyed || e.type === 'unavailable-id') retry();
+    });
+    peer.on('disconnected', () => {
+      if (room !== r || r.recovery !== peer) return;
+      r.restoreTimer = setTimeout(() => {
+        if (room !== r || r.recovery !== peer || peer.open) return;
+        try { peer.reconnect(); } catch { retry(); }
+      }, 2000);
+    });
+    peer.on('close', retry);
+  } catch {
+    r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
+  }
+}
+function reconnectSeat(r) {
+  if (r !== room || r.host || !r.ticket || r.rejoining) return;
+  r.rejoining = performance.now() + holdMs;
+  r.server = null;
+  r.previous = null;
+  clearInput();
+  if (!r.active) {
+    r.deadline = 0;
+    $('#netStatus').textContent = '网络中断，正在自动重连，保留原席位 3 分钟…';
+  }
+  const tryAgain = () => {
+    if (room !== r || !r.rejoining) return;
+    if (performance.now() >= r.rejoining) return netFail('重连超时，原席位已释放。');
+    const old = r.peer;
+    r.peer = null;
+    r.server = null;
+    old?.destroy();
+    r.nextTry = setTimeout(tryAgain, 8500);
+    if (navigator.onLine === false) return;
+    try {
+      const peer = r.peer = createPeer(protocolPrefix + 'guest-' + randomCode() + randomCode());
+      const retry = () => {
+        if (r.peer !== peer || room !== r || !r.rejoining) return;
+        clearTimeout(r.nextTry);
+        r.nextTry = setTimeout(tryAgain, 1800);
+      };
+      peer.on('error', retry);
+      peer.on('open', () => {
+        if (room !== r || peer !== r.peer || !r.rejoining) return;
+        const c = peer.connect(protocolPrefix + r.recoveryId, {
+          serialization: 'raw', reliable: true, metadata: { resume: r.ticket },
+        });
+        if (!c) return retry();
+        r.server = c;
+        attach(c, r);
+      });
+    } catch {}
+  };
+  r.nextTry = setTimeout(tryAgain, 650);
+}
+function restoreSeat(r, c) {
+  const ticket = c.metadata.resume;
+  if (typeof ticket !== 'string' || ticket.length !== 32) return c.close();
+  const previous = [...r.links.keys()].find((link) => link.ticket === ticket);
+  const saved = r.holds.get(ticket);
+  if (!previous && (!saved || performance.now() >= saved.until)) return c.close();
+  const slot = previous ? r.links.get(previous) : saved.slot;
+  c.minimum = previous?.minimum ?? saved?.minimum;
+  c.ticket = ticket;
+  c.lastSync = c.lastSeen;
+  r.holds.delete(ticket);
+  if (previous) {
+    r.links.delete(previous);
+    previous.close();
+  }
+  r.links.set(c, slot);
+  delete r.inputs[slot];
+  const seat = r.config.seats[slot];
+  delete seat.away;
+  if (!r.active) return reportSeats();
+  const f = match.fighters[slot];
+  f.human = true;
+  f.interact = f.sprint = f.shooting = false;
+  f.mx = f.my = 0;
+  f.name = 'P' + (slot + 1) + '·' + abilityLabel(f.p);
+  transmit(c, { type: 'resume', slot, config: r.config });
+  transmit(c, encodeWorld(match, clock));
+  match.hint('P' + (slot + 1) + ' 已重连');
+}
+function releaseSeat(r, i) {
+  r.config.seats[i] = null;
+  if (r.active) return;
+  // 只有确认离开或保留超时才回收席位。掉线期间不移动其他席位。
+  if (r.quick && !r.holds.size && r.config.mode !== 'solo') {
+    for (const [player, slot] of r.links) {
+      if (slot <= r.links.size) continue;
+      const free = r.config.seats.indexOf(null);
+      r.config.seats[free] = r.config.seats[slot];
+      r.config.seats[slot] = null;
+      r.links.set(player, free);
+    }
+  }
+  reportSeats();
+}
+function watchRoom(r) {
+  if (room !== r) return;
+  const now = performance.now();
+  if (!r.host) {
+    if (r.rejoining) {
+      if (now >= r.rejoining) netFail('重连超时，请重新加入。');
       return;
     }
-    const now = performance.now();
-    if (!host && now - r.lastSeen > 14000) netFail('房主连接中断。');
-    if (host) for (const [c] of r.links) if (now - c.lastSeen > 14000) c.close();
-  }, 2000);
+    if (!r.ready && r.server?.open) transmit(r.server, { type: 'sync' });
+    if (r.ready && now - r.lastSeen > 12000) {
+      const c = r.server;
+      reconnectSeat(r);
+      c?.close();
+    } else if (r.ready && !r.active) transmit(r.server, { type: 'alive' });
+    return;
+  }
+  for (const [c] of r.links) {
+    if (now - c.lastSeen > 12000) c.close();
+    else if (!r.active) transmit(c, { type: 'alive' });
+  }
+  for (const [ticket, saved] of r.holds) {
+    if (saved.until > now) continue;
+    r.holds.delete(ticket);
+    releaseSeat(r, saved.slot);
+  }
 }
 // 用游戏数据通道往返测时，不依赖两台设备的系统时钟一致。
 function measurePing(r, now) {
@@ -7433,7 +7973,7 @@ function handlePing(c, m, now) {
 }
 function attach(c, r) {
   c.on('open', () => {
-    if (room !== r || (r.quick && r.active)) {
+    if (room !== r || (!r.host && r.rejoining && r.server !== c)) {
       c.close();
       return;
     }
@@ -7443,12 +7983,15 @@ function attach(c, r) {
       if (!r.ready) $('#netProgress').textContent = '已连接房主，正在同步选人名单…';
       return;
     }
+    if (c.metadata?.resume) return restoreSeat(r, c);
     const slot = r.config.seats.indexOf(null);
     if (r.active || slot < 0) {
       transmit(c, { type: 'refuse', busy: r.active });
       setTimeout(() => c.close(), 450);
       return;
     }
+    openRecovery(r);
+    c.ticket = randomCode() + randomCode() + randomCode() + randomCode();
     r.links.set(c, slot);
     r.config.seats[slot] = { p: null };
     c.lastSync = c.lastSeen;
@@ -7461,7 +8004,9 @@ function attach(c, r) {
   c.on('data', (raw) => {
     if (room !== r || typeof raw !== 'string' || raw.length > (r.host ? 1024 : 180000)) return;
     try {
+      if (!r.host && (r.server && c !== r.server || r.rejoining && c !== r.server)) return;
       const m = JSON.parse(raw);
+      if (!r.host && m.type === 'alive') r.lastSeen = performance.now();
       if (m.type === 'ping' || m.type === 'pong') {
         if (r.active && (r.host ? r.links.has(c) : c === r.server)) handlePing(c, m, performance.now());
         return;
@@ -7470,9 +8015,14 @@ function attach(c, r) {
         const i = r.links.get(c);
         if (!i) return;
         c.lastSeen = performance.now();
+        if (m.type === 'leave') {
+          c.left = true;
+          c.close();
+          return;
+        }
         if (!r.active && m.type === 'sync' && c.lastSeen - c.lastSync >= 1000) {
           c.lastSync = c.lastSeen;
-          transmit(c, { type: 'roster', slot: i, config: r.config, remaining: remainingTime(r) });
+          sendSeat(c, i, r, remainingTime(r));
         }
         if (m.type === 'chat') return relayChat(r, c, i, m.text);
         if (!r.active && m.type === 'pick' && validPower(m.p)) {
@@ -7491,6 +8041,22 @@ function attach(c, r) {
         }
         if (r.active && m.type === 'input') r.inputs[i] = cleanInput(m, r.inputs[i], c.lastSeen);
       } else {
+        if (m.type === 'ended') {
+          if (r.quick && !r.active) return r.retry();
+          return netFail('房主已主动解散房间。');
+        }
+        if (m.type === 'resume' && r.rejoining && validConfig(m.config) && m.slot === r.slot) {
+          r.config = m.config;
+          r.lastSeen = performance.now();
+          r.rejoining = 0;
+          clearTimeout(r.nextTry);
+          if (!r.active) {
+            r.active = true;
+            start(r.config);
+          }
+          match.hint('已重连 · 恢复原席位');
+          return;
+        }
         if (m.type === 'chat' && r.ready) {
           const text = cleanChat(m.text);
           if (text && Number.isInteger(m.slot) && r.config.seats[m.slot])
@@ -7521,6 +8087,13 @@ function attach(c, r) {
             r.deadline = m.remaining < 0 ? 0 : performance.now() + Math.min(m.remaining, pickTime);
           }
           clearTimeout(r.timer);
+          clearTimeout(r.nextTry);
+          if (/^[A-Z2-9]{32}$/.test(m.ticket) && /^resume-[A-Z2-9]{16}$/.test(m.recoveryId)) {
+            r.ticket = m.ticket;
+            r.recoveryId = m.recoveryId;
+          }
+          r.lastSeen = performance.now();
+          r.rejoining = 0;
           r.ready = true;
           r.config = m.config;
           r.slot = m.slot;
@@ -7531,8 +8104,10 @@ function attach(c, r) {
           r.lastSeen = performance.now();
           start({ ...r.config, online: true, openingCarrier: m.openingCarrier });
         }
-        if (m.type === 'frame' && r.active) {
-          readWorld(m);
+        if ((m.type === 'frame' || m.type === 'delta') && r.active) {
+          if (m.type === 'delta' && !r.previous) return;
+          r.previous = m.type === 'frame' ? m : applyChanges(r.previous, m.patch);
+          readWorld(r.previous);
           r.lastSeen = performance.now();
         }
       }
@@ -7544,6 +8119,8 @@ function attach(c, r) {
   c.on('close', () => {
     if (room !== r) return;
     if (!r.host) {
+      if (r.server && r.server !== c || r.rejoining) return;
+      if (r.ready && r.ticket) return reconnectSeat(r);
       if ((r.quick || !r.ready) && !r.active) return r.retry();
       if (!match?.rank) netFail('与房主的连接已关闭。');
       return;
@@ -7552,34 +8129,27 @@ function attach(c, r) {
     if (!i) return;
     r.links.delete(c);
     delete r.inputs[i];
-    r.config.seats[i] = null;
     if (r.active) {
       const f = match.fighters[i];
       f.human = false;
-      f.sprint = false;
-      f.interact = false;
+      f.sprint = f.interact = false;
       f.name = 'AI·' + abilityLabel(f.p);
-      match.hint('P' + (i + 1) + ' 离开 · AI 接管');
-    } else {
-      // 匹配时补上退出玩家留下的空档，保持两队真人数之差不超过一。
-      if (r.quick && r.config.mode !== 'solo' && i <= r.links.size) {
-        for (const [player, slot] of r.links) {
-          if (slot <= r.links.size) continue;
-          r.config.seats[i] = r.config.seats[slot];
-          r.config.seats[slot] = null;
-          r.links.set(player, i);
-          break;
-        }
-      }
-      reportSeats();
+      match.hint('P' + (i + 1) + (c.left ? ' 离开' : ' 掉线') + ' · AI 接管');
     }
+    if (c.left || !c.ticket) return releaseSeat(r, i);
+    r.config.seats[i].away = true;
+    r.holds.set(c.ticket, { slot: i, minimum: c.minimum, until: performance.now() + holdMs });
+    if (!r.active) reportSeats();
   });
+}
+function sendSeat(c, slot, r, remaining) {
+  transmit(c, { type: 'roster', slot, config: r.config, remaining, ticket: c.ticket, recoveryId: r.recoveryId });
 }
 function remainingTime(r) {
   return r.deadline ? Math.max(0, r.deadline - performance.now()) : -1;
 }
 function sendRoster(r, remaining) {
-  for (const [c, slot] of r.links) transmit(c, { type: 'roster', slot, config: r.config, remaining });
+  for (const [c, slot] of r.links) sendSeat(c, slot, r, remaining);
 }
 function reportSeats() {
   const r = room;
@@ -7653,7 +8223,7 @@ function showSeats() {
     conf = r.config,
     solo = conf.mode === 'solo';
   if (!$('#castPicks')) buildPicker(r);
-  const count = conf.seats.filter(Boolean).length;
+  const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot].p;
   const seatName = (i) => (solo ? '' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
@@ -7669,7 +8239,7 @@ function showSeats() {
         '</span><b>' +
         (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
         '</b><small>' +
-        (i === r.slot ? '你' : i === 0 ? '房主' : s ? '' : 'AI 补位') +
+        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : 'AI 补位') +
         '</small></div>',
     )
     .join('');
@@ -7738,7 +8308,7 @@ function launchRoom() {
 }
 function cleanInput(m, previous, now) {
   const number = (v, limit) => (Number.isFinite(v) ? clamp(v, -limit, limit) : 0);
-  const point = (p) => (p ? { x: number(p.x, 3200), y: number(p.y, 3200) } : null);
+  const point = (p) => (p ? { x: number(p.x, 4400), y: number(p.y, 4400) } : null);
   const input = {
     stamp: now,
     attack: !!m.attack,
@@ -7764,8 +8334,13 @@ function cleanInput(m, previous, now) {
 }
 function sendControls(input, now) {
   if (!input.keys.length && (now - room.stamp < 33 || room.server.dataChannel?.bufferedAmount > 2048)) return;
+  if (!room.server?.open || room.rejoining) return;
+  const wire = JSON.stringify({ type: 'input', ...input }, (_, n) =>
+    typeof n === 'number' ? Math.round(n * 1000) / 1000 : n);
+  if (!input.keys.length && wire === room.lastInput && now - room.stamp < 150) return;
+  room.lastInput = wire;
   room.stamp = now;
-  transmit(room.server, { type: 'input', ...input });
+  transmit(room.server, wire);
 }
 function peerInputs(now) {
   const inputs = {};
@@ -7778,11 +8353,11 @@ function peerInputs(now) {
 }
 // 可见状态按固定字段排序，跳过 AI 决策、历史队列和循环引用。
 const fighterFields =
-  'x y vx vy p hp max charge energy angle kills deaths total dead stock level combo respawn action ultTime human gold xp gear windup'
+  'x y vx vy p hp max charge energy angle kills deaths total assists objectives siegeDamage dead stock level combo respawn action ultTime human gold xp gear windup'
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave camps clouds grenades'.split(
+  'time radius score timer round pauseRound fastForward roundWinner roundMvp reason attacking bomb winner delivery wave camps clouds grenades'.split(
     ' ',
   );
 function encodeWorld(b, clock) {
@@ -7825,18 +8400,61 @@ function encodeWorld(b, clock) {
       news: b.news,
       towers: b.towers,
       minions: b.minions,
+      mvp: b.rank ? b.bestPlayer().id : null,
       result: b.rank ? b.fighters.map((f) => (b.teamGame ? (b.winner === f.team ? 1 : 2) : f.rank)) : null,
     },
     (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v),
   );
 }
+// 可靠有序通道。路径只允许修改上一帧已有的自有键，数组长度变化时替换整段。
+function changes(old, next) {
+  if (old === next) return undefined;
+  const array = Array.isArray(next);
+  if (!old || !next || typeof old !== 'object' || typeof next !== 'object' ||
+      Array.isArray(old) !== array || (array ? old.length !== next.length :
+        Object.keys(old).length !== Object.keys(next).length)) return [next];
+  const patch = [];
+  for (const k of Object.keys(next)) {
+    if (!Object.prototype.hasOwnProperty.call(old, k)) return [next];
+    const diff = changes(old[k], next[k]);
+    if (diff) patch.push(array ? Number(k) : k, diff);
+  }
+  if (patch.length) return patch;
+}
+function applyChanges(base, patch, depth = 0) {
+  if (!Array.isArray(patch) || depth > 12) throw Error();
+  if (patch.length === 1) return patch[0];
+  if (patch.length % 2 || !base || typeof base !== 'object') throw Error();
+  for (let n = 0; n < patch.length; n += 2) {
+    const k = patch[n];
+    if (!['number', 'string'].includes(typeof k) || ['__proto__', 'constructor', 'prototype', 'length'].includes(k) ||
+        !Object.prototype.hasOwnProperty.call(base, k)) throw Error();
+    base[k] = applyChanges(base[k], patch[n + 1], depth + 1);
+  }
+  return base;
+}
 function sendWorld(now) {
   if (!room.links.size || (!match.rank && now - room.stamp < 60)) return;
   room.stamp = now;
-  const data = encodeWorld(match, clock);
-  // 优先发送最新画面，弱网时避免排队积压多帧。结算必须送达。
-  for (const [c] of room.links)
-    if (match.rank || c.dataChannel?.bufferedAmount < 8192) transmit(c, data);
+  const full = encodeWorld(match, clock);
+  const next = JSON.parse(full);
+  let delta;
+  for (const [c] of room.links) {
+    if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
+        (c.rtt > 240 && now - c.sentAt < 110))) continue;
+    let data = full;
+    if (!match.rank && c.baseline && now - c.keyAt < 3000) {
+      const diff = c.baseline === room.baseline && delta ||
+        JSON.stringify({ type: 'delta', patch: changes(c.baseline, next) || [] });
+      if (c.baseline === room.baseline) delta = diff;
+      if (diff.length < full.length) data = diff;
+    }
+    if (data === full) c.keyAt = now;
+    transmit(c, data);
+    c.baseline = next;
+    c.sentAt = now;
+  }
+  room.baseline = next;
 }
 function readWorld(m) {
   const b = match;
@@ -7868,7 +8486,7 @@ function readWorld(m) {
       !Number.isFinite(f.xp) ||
       !Array.isArray(f.gear) ||
       f.gear.length !== equipment.length ||
-      !f.gear.every((n) => Number.isInteger(n) && n >= 0 && n <= 2) ||
+      !f.gear.every((n, i) => Number.isInteger(n) && n >= 0 && n <= gearLimit(i)) ||
       !Number.isSafeInteger(f.kills) ||
       !Number.isSafeInteger(f.deaths) ||
       !Number.isFinite(f.total)
@@ -7907,6 +8525,7 @@ function readWorld(m) {
       m.result.some((n) => !Number.isInteger(n) || n < 1 || n > b.fighters.length)
     )
       throw Error();
+    b.mvpId = m.mvp;
     b.rank = m.result[room.slot];
     for (const f of b.fighters) f.rank = m.result[f.id];
   }
@@ -8058,6 +8677,136 @@ function presenceMenu() {
   );
 }
 window.addEventListener('pagehide', disablePresence);
+</script>
+    <script>'use strict';
+// 本机档案仅在当前浏览器有效。凭据和昵称都不经过联机通道。
+const localPlayers = (() => {
+  const key = 'lx.localProfiles.v1';
+  let user = null;
+  const read = () => JSON.parse(localStorage.getItem(key) || '[]');
+  const write = (rows) => localStorage.setItem(key, JSON.stringify(rows));
+  const current = (rows) => rows.find((a) => a.id === user && !a.disabled);
+  const random = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+  async function derive(pass, salt) {
+    const encoder = new TextEncoder();
+    const k = await crypto.subtle.importKey('raw', encoder.encode(pass), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2', salt: encoder.encode(salt), hash: 'SHA-256', iterations: 600000,
+    }, k, 256);
+    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+  }
+  function update() {
+    let account;
+    try { account = current(read()); } catch {}
+    if (!account) user = null;
+    const btn = $('#accountBtn');
+    btn.textContent = account ? account.name : '游客 · 账号';
+    btn.title = account ? '本机账号 · ' + account.name : '本机注册或登录';
+  }
+  function menu(signup = false) {
+    state = 'help';
+    const close = button('back', icon('cross') + '<span class="sr">返回</span>', 'close');
+    let rows;
+    try { rows = read(); } catch {
+      return show('本机账号', close + '<p>无法读取本机存储，仍可作为游客游玩。</p>');
+    }
+    const me = current(rows);
+    const privacy = '<p>账号和战绩只存于当前浏览器。清除网站数据会删除全部档案。管理员仅能管理本机账号。</p>';
+    if (me) {
+      show('本机档案', close + '<h3 id="who"></h3><section class="stats"><div><b>' + me.games +
+        '</b>场次</div><div><b>' + me.wins + '</b>胜场</div><div><b>' + me.mvp +
+        '</b>MVP</div></section><div id="members"></div>' + privacy + button('logout', '退出登录，切换游客', 'secondary'));
+      $('#who').textContent = me.name + (me.admin ? ' · 本机管理员' : '');
+      if (me.admin) {
+        const list = $('#members');
+        list.textContent = '账号管理';
+        for (const other of rows) {
+          const line = document.createElement('div');
+          const name = document.createElement('span');
+          name.textContent = other.name + ' · ' + other.games + ' 场';
+          line.append(name);
+          list.append(line);
+          if (other.admin) continue;
+          for (const action of ['toggle', 'delete']) {
+            const b = document.createElement('button');
+            b.textContent = action === 'delete' ? '删除' : other.disabled ? '启用' : '停用';
+            b.onclick = () => {
+              if (action === 'delete' && !confirm('永久删除 ' + other.name + ' 的本机账号和战绩？')) return;
+              const latest = read(), target = latest.find((a) => a.id === other.id);
+              if (!current(latest)?.admin || !target || target.admin) return menu();
+              if (action === 'delete') latest.splice(latest.indexOf(target), 1);
+              else target.disabled = !target.disabled;
+              write(latest);
+              menu();
+            };
+            line.append(b);
+          }
+        }
+      }
+      return;
+    }
+    signup = signup || !rows.length;
+    show(signup ? '注册本机账号' : '登录本机账号', close + privacy +
+      (!rows.length ? '<p><strong>首个注册账号将成为本机管理员。</strong></p>' : '') +
+      '<form id="accountForm"><label>昵称<input name="nickname" required minlength="2" maxlength="12" placeholder="2–12 个汉字、字母或数字" autocomplete="username"></label>' +
+      '<label>本机密码<input type="password" name="pass" minlength="8" maxlength="80" required placeholder="至少 8 位，请勿使用常用密码" autocomplete="' +
+      (signup ? 'new-password' : 'current-password') + '"></label><p id="accountError" role="alert"></p>' +
+      '<button type="submit" class="primary">' + (signup ? '注册并登录' : '登录') + '</button></form>' +
+      (rows.length ? button(signup ? 'accounts' : 'register', signup ? '已有账号，去登录' : '注册新账号', 'secondary') : '') +
+      button('back', '继续游客模式', 'secondary'));
+    const form = $('#accountForm');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const msg = $('#accountError'), submit = form.querySelector('button');
+      const name = form.elements.nickname.value.trim(), pass = form.elements.pass.value;
+      if (!/^[一-鿿a-zA-Z0-9]{2,12}$/.test(name)) {
+        msg.textContent = '昵称限 2–12 个汉字、字母或数字。';
+        return;
+      }
+      const find = (rows) => rows.find((a) => a.name.toLowerCase() === name.toLowerCase());
+      submit.disabled = true;
+      try {
+        const salt = signup ? random() : find(rows)?.salt || random();
+        const proof = await derive(pass, salt);
+        if (state !== 'help' || $('#accountForm') !== form) return;
+        rows = read();
+        let record = find(rows);
+        if (signup) {
+          if (record) return void (msg.textContent = '本机已有同名账号。');
+          record = { id: random(), name, salt, proof, admin: !rows.length, games: 0, wins: 0, mvp: 0 };
+          rows.push(record);
+          write(rows);
+        } else if (!record || record.disabled || record.proof !== proof) {
+          msg.textContent = '昵称或密码错误，或账号已停用。';
+          return;
+        }
+        user = record.id;
+        update();
+        menu();
+      } catch {
+        msg.textContent = '本机注册需要 HTTPS 和浏览器存储权限，可继续游客游玩。';
+      } finally { submit.disabled = false; }
+    };
+  }
+  function record(win, mvp) {
+    if (!user) return;
+    try {
+      const rows = read(), me = current(rows);
+      if (!me) return update();
+      me.games++;
+      if (win) me.wins++;
+      if (mvp) me.mvp++;
+      write(rows);
+    } catch { update(); }
+  }
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === key) {
+      update();
+      if (state === 'help' && $('#members')) menu();
+    }
+  });
+  return { update, menu, record, logout() { user = null; update(); back(); } };
+})();
 </script>
     <script>'use strict';
 const $ = (s) => document.querySelector(s);
@@ -8326,11 +9075,11 @@ function choose(p, l, refresh = false) {
     $('#signature').textContent = hero.alias ? hero.ability : hero.role;
   }
   $('#detail').innerHTML =
-    '<h3><span></span><small></small></h3><div class="skills">' +
+    '<h3><span></span><small></small><button id="guideBtn" data-action="moves">技能详解 ↗</button></h3><div class="skills">' +
     power.skills
       .map(
         ([name, desc, cost, cd], i) =>
-          '<div title="消耗 ' +
+          '<div title="' + skillNotes[selected][i] + ' 消耗 ' +
           cost +
           ' 体力，冷却 ' +
           cd +
@@ -8553,6 +9302,18 @@ function displayName(p) {
   return span.innerHTML;
 }
 
+function moves(p) {
+  return POWERS[p].skills.map(([n, , cost, cd], i) =>
+    '<article class="moveNote"><kbd>' + keyLabel('qer'[i]) + '</kbd> <strong>' + n +
+    '</strong><small>' + cost + ' 体力 · 冷却 ' + cd + ' 秒</small><p>' + skillNotes[p][i] + '</p></article>').join('');
+}
+function moveGuide() {
+  state = 'help';
+  show('技能详解', button('back', icon('cross'), 'close') + '<p>' + displayName(selected) + ' · ' +
+    (cardFor(selected)?.role || POWERS[selected].type) + ' · ' + baseHealth(selected, format) + ' HP</p>' +
+    moves(selected) + '<p>以上为基础数值。大招蓄力 0.55 秒，强控可以打断。装备和状态会改变实际效果。</p>' +
+    button('back', '返回选人', 'secondary'));
+}
 function mapMenu() {
   state = 'help';
   const rule = {
@@ -8566,7 +9327,13 @@ function mapMenu() {
     '<b>' + a.name + '</b><small>' + a.detail + '</small></button>');
   show('选择地图', button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
     '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
-    '</div><p>单机和创建房间使用所选地图。加入好友或快速匹配时，地图跟随房主。</p>');
+    '</div><p>联机跟随房主。支线任务可选，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>');
+  const note = modal.querySelector('.mapGrid + p');
+  const guide = note.textContent;
+  for (const btn of modal.querySelectorAll('[data-map]')) {
+    const map = arenas[btn.dataset.map];
+    btn.onmouseenter = btn.onfocus = () => { note.textContent = map ? map.story + ' ' + guide : guide; };
+  }
   modal.querySelectorAll('.mapGrid canvas').forEach((tile, id) => mapPreview(tile, id, format));
 }
 function help() {
@@ -8597,7 +9364,7 @@ function help() {
       '<p>按住 ' +
       keyGroup('qer') +
       ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
-      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。击败野区赤焰和蓝泉守卫获得 35 秒强化。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
+      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。红蓝守卫提供 35 秒增益，击败后 180 秒刷新。普通野怪 120 秒刷新。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
@@ -8646,7 +9413,7 @@ function setupShop() {
   $('#storeInfo').textContent = bomb
     ? (renderer.touch ? '按住左上角投掷物拖动，松手投掷。' :
       '按住 ' + keyGroup('123') + ' 瞄准，松手投掷。') + '每种最多 2 枚。'
-    : '击败小兵、野怪或对手赚取金币，阵亡不掉装备。';
+    : '常规装备可升 5 阶，每次进阶追加初始效果的 35%。';
   refreshShop();
 }
 function refreshShop() {
@@ -8671,7 +9438,7 @@ function refreshShop() {
     showShop(false);
   }
   put($('#wallet'), keyLabel('b') + ' 商店 · ' + m.gold);
-  $('#xpTrack').style.width = (m.level === 15 ? 100 : Math.floor(m.xp)) + '%';
+  $('#xpTrack').style.width = (m.level >= levelCap ? 100 : Math.floor(m.xp)) + '%';
   if (match.mode === 'bomb') {
     for (const k of utilityKeys) {
       const i = utilityIndex(k),
@@ -8690,15 +9457,16 @@ function refreshShop() {
   put($('#balance'), String(m.gold));
   put(
     $('#rankLine'),
-    'Lv.' + m.level + ' · ' + (m.level >= 15 ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
+    'Lv.' + m.level + ' · ' + (m.level >= levelCap ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
   );
   for (const btn of $('#goods').children) {
     const i = Number(btn.dataset.buy),
       o = equipment[i];
     btn.disabled = !!match.pauseRound || !canBuy(match.mode, m, i);
-    const owned = m.gear[i] >= (o.r ? 2 : 1);
+    const owned = m.gear[i] >= gearLimit(i);
     btn.classList.toggle('owned', owned);
-    put(btn.querySelector('em'), owned ? (o.r ? '已满' : '已装备') : String(o.price));
+    put(btn.querySelector('em'), owned ? (o.r || gearLimit(i) > 1 ? '已满' : '已装备') : String(gearPrice(m, i)));
+    if (gearLimit(i) > 2) put(btn.querySelector('b'), o.name + ' · ' + m.gear[i] + '/5');
     if (o.r) put(btn.querySelector('b'), o.name + ' · ' + keyLabel(String(i - 3)) + (m.gear[i] ? ' ×' + m.gear[i] : ''));
   }
 }
@@ -8753,12 +9521,7 @@ function pause() {
       '　击败 ' +
       match.me.kills +
       '</p>' +
-      p.skills
-        .map(
-          ([n, d, c], i) =>
-            '<p><kbd>' + keyLabel('qer'[i]) + '</kbd>　' + n + '　' + d + ' · ' + c + ' 体力</p>',
-        )
-        .join('') +
+      moves(match.me.p) +
       '<p>按住左键攻击。按住 ' +
       keyGroup('qer') +
       ' 瞄准，松开施放。' +
@@ -8808,6 +9571,15 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
+  const star = match.fighters[match.mvpId] || match.bestPlayer();
+  localPlayers.record(won, star.id === f.id);
+  const medal = '<section id="medal"><b>MVP</b><span></span><small></small></section>';
+  function showMedal() {
+    $('#medal span').textContent = star.name + (star === f ? ' · 你' : '');
+    $('#medal small').textContent = star.kills + ' 击败 · ' + star.assists + ' 助攻 · ' +
+      Math.round(star.total) + ' 伤害' + (star.siegeDamage ? ' · 拆塔 ' + Math.round(star.siegeDamage) : '') +
+      (star.objectives ? ' · 目标分 ' + star.objectives : '');
+  }
   beep(won ? 'win' : 'lose');
   if (match.teamGame || match.online) {
     const m = match;
@@ -8837,7 +9609,7 @@ function finish() {
           '"></b><span>' +
           v.kills +
           ' / ' +
-          v.deaths +
+          v.deaths + ' / ' + v.assists +
           '</span><span>' +
           Math.round(v.total) +
           '</span></div>',
@@ -8847,14 +9619,16 @@ function finish() {
     if (online) closeRoom(true);
     show(
       result,
-      '<p><strong id="summary"></strong>　' +
+      medal + '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
-        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡</span><span>伤害</span></div>' +
+        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>伤害</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
         button('home', '返回大厅', online ? 'primary' : 'secondary'),
     );
-    $('#summary').textContent = summary;
+    showMedal();
+    $('#summary').textContent = summary + (m.mode === 'bomb' && m.fighters[m.roundMvp]
+      ? ' · 末局 MVP ' + m.fighters[m.roundMvp].name : '');
     document
       .querySelectorAll('.scoreRow b')
       .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + order[i].name));
@@ -8865,7 +9639,7 @@ function finish() {
   save(k, best);
   show(
     won ? '对战胜利！' : '本局第 ' + match.rank + ' 名',
-    '<p>' +
+    medal + '<p>' +
       LEVELS[difficulty].name +
       '难度　·　' +
       displayName(f.p) +
@@ -8882,6 +9656,7 @@ function finish() {
       button('start', '再来一局') +
       button('home', match.online ? (room?.host ? '解散房间' : '离开对局') : '返回大厅', 'secondary'),
   );
+  showMedal();
 }
 function back() {
   closeRoom();
@@ -8917,6 +9692,16 @@ document.addEventListener('click', async (e) => {
     selectFormat();
   }
   switch (action) {
+    case 'moves':
+      moveGuide();
+      break;
+    case 'accounts':
+    case 'register':
+      localPlayers.menu(action === 'register');
+      break;
+    case 'logout':
+      localPlayers.logout();
+      break;
     case 'maps':
       mapMenu();
       break;
@@ -9277,7 +10062,12 @@ function frame(now) {
     attack: shooting || held.has('j'),
     aim,
   };
-  if (room && !room.host) {
+  const waiting = room?.host && room.holds.size && !room.links.size;
+  if (waiting || room?.rejoining) {
+    match.hint(waiting ? '保留房间中 · 等待队友重连' : '网络中断 · 自动重连中');
+    queue = [];
+    casts = {};
+  } else if (room && !room.host) {
     sendControls(input, now);
     queue = [];
     casts = {};
@@ -9322,6 +10112,7 @@ function frame(now) {
 }
 // 所有入口就绪后再显示大厅，避免加载期间按钮只出现按压动画。
 if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof presenceMenu === 'function') {
+  localPlayers.update();
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;

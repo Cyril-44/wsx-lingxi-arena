@@ -1,5 +1,6 @@
 'use strict';
 // 装备序号也是联机购买指令的编号。费用、库存和效果仅在模拟端结算。
+const levelCap = 50;
 const equipment = [
   { name: '强攻', price: 650, desc: '输出伤害 +12%', icon: 'p5' },
   { name: '护甲', price: 550, desc: '受到伤害 −14%', icon: 'p10' },
@@ -18,7 +19,16 @@ const equipment = [
   { name: '防火服', price: 440, desc: '火区伤害 −40%', icon: 'p1', mode: 'bomb' },
   { name: '猎手', price: 500, desc: '对野怪 +35% · 额外 25 金', icon: 'p3', mode: 'tower' },
   { name: '攻城盾', price: 730, desc: '承受塔伤 −25%', icon: 'p10', mode: 'tower' },
+  { name: '暮刃', price: 820, desc: '对生命低于 35% 的英雄增伤 15%', icon: 'p4' },
+  { name: '守望铠', price: 780, desc: '自身生命低于 35% 时减伤 15%', icon: 'p10' },
+  { name: '追风弓', price: 700, desc: '普攻弹速 +20%，不增加射程', icon: 'p13' },
+  { name: '泉心', price: 680, desc: '每秒回复 2 点血，受伤后暂停 4 秒', icon: 'p12' },
+  { name: '星火', price: 750, desc: '普攻追加 3 点基础伤害', icon: 'p1' },
 ];
+// 进阶只增加初始效果的一部分，避免高阶减伤、冷却叠到 100%。
+const gearLimit = (i) => equipment[i].r ? 2 : [13, 14, 15, 16].includes(i) ? 1 : 5;
+const gearPrice = (f, i) => Math.ceil(equipment[i].price * (1 + (equipment[i].r ? 0 : f.gear[i] * 0.4)));
+const gearPower = (f, i) => f.gear?.[i] ? 1 + (f.gear[i] - 1) * 0.35 : 0;
 const utilityKeys = ['1', '2', '3'];
 const utilityIndex = (k) => utilityKeys.indexOf(k) + 4;
 const canBuy = (mode, f, i) => {
@@ -29,8 +39,8 @@ const canBuy = (mode, f, i) => {
     mode !== 'solo' &&
     (!item.mode || mode === item.mode) &&
     !f.dead &&
-    f.gold >= item.price &&
-    f.gear[i] < (item.r ? 2 : 1)
+    f.gold >= gearPrice(f, i) &&
+    f.gear[i] < gearLimit(i)
   );
 };
 const windupSeconds = 0.55;
@@ -80,7 +90,8 @@ function tacticalRules({
     // 直路不通才在通行网格上寻路。掩体被击毁或冰墙出现时重建。
     waypoint(f, goal) {
       if (!goal || this.clearLine(f, goal, 16)) return goal;
-      if (f.route && this.time < f.route.until && distance(f, f.route) > 25) return f.route;
+      if (f.route && this.time < f.route.until && distance(f, f.route) > 25 &&
+          distance(f.route.goal, goal) < 230 && this.clearLine(f, f.route, 16)) return f.route;
       if (!this.grid || this.topology !== this.blocks.length) {
         this.topology = this.blocks.length;
         this.grid = new Uint8Array(side * side);
@@ -109,7 +120,9 @@ function tacticalRules({
         min = Infinity;
       for (let n = 0, end = 1; n < end; n++) {
         const i = open[n],
-          d = distance(point(i), goal);
+          dx = ((i % side) + 0.5) * cell - goal.x,
+          dy = (Math.floor(i / side) + 0.5) * cell - goal.y,
+          d = dx * dx + dy * dy;
         if (d < min) {
           min = d;
           best = i;
@@ -129,7 +142,7 @@ function tacticalRules({
         }
       }
       while (best !== start && !this.clearLine(f, point(best), 16)) best = parent[best];
-      f.route = { ...point(best), until: this.time + 0.36 };
+      f.route = { ...point(best), goal: { x: goal.x, y: goal.y }, until: this.time + 0.48 };
       return f.route;
     }
     concealed(v, f) {
@@ -144,24 +157,24 @@ function tacticalRules({
       );
     }
     resetLoadout(f) {
-      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1) + (f.gear[10] ? 35 : 0);
-      f.regen = f.gear[11] ? 1.25 : 1;
-      f.dmg = (1 + 0.021 * (f.level - 1)) * (f.gear[0] ? 1.12 : 1);
-      f.cooling = f.gear[3] ? 0.86 : 1;
+      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1) + Math.round(35 * gearPower(f, 10));
+      f.regen = 1 + 0.25 * gearPower(f, 11);
+      f.dmg = (1 + 0.021 * (f.level - 1)) * (1 + 0.12 * gearPower(f, 0));
+      f.cooling = 1 - 0.14 * gearPower(f, 3);
     }
     reward(f, gold, xp = 0) {
       if (!this.teamGame || !f || f.id == null) return;
       f.gold += gold;
       // 推塔的经验奖励在满级后依旧可以回血，阵亡期间只发金币和经验。
       if (this.mode === 'tower' && xp > 0) this.heal(f, xp * 0.1);
-      if (f.level >= 15) return;
+      if (f.level >= levelCap) return;
       f.xp += xp;
       const was = f.level;
-      while (f.xp >= 100 && f.level < 15) {
+      while (f.xp >= 100 && f.level < levelCap) {
         f.xp -= 100;
         f.level++;
       }
-      if (f.level === 15) f.xp = 0;
+      if (f.level === levelCap) f.xp = 0;
       if (f.level !== was) {
         this.resetLoadout(f);
         if (!f.dead) {
@@ -172,7 +185,7 @@ function tacticalRules({
     }
     purchase(f, i) {
       if (!canBuy(this.mode, f, i) || this.pauseRound || this.rank) return false;
-      f.gold -= equipment[i].price;
+      f.gold -= gearPrice(f, i);
       const max = f.max;
       f.gear[i]++;
       this.resetLoadout(f);
@@ -210,7 +223,7 @@ function tacticalRules({
           this.ring(g, '#fff5b7', r);
           for (const v of this.enemies(f))
             if (!v.ghost && distance(g, v) <= r && this.clearLine(g, v)) {
-              v.blind = 2.1 * (v.gear[12] ? 0.75 : 1);
+              v.blind = 2.1 * (1 - 0.25 * gearPower(v, 12));
               this.stagger(v, 0.38);
             }
         }
@@ -237,7 +250,7 @@ function tacticalRules({
     }
     stagger(f, duration) {
       if (f.dead || f.ghost) return;
-      f.stun = Math.max(f.stun, duration * (f.gear[12] ? 0.75 : 1));
+      f.stun = Math.max(f.stun, duration * (1 - 0.25 * gearPower(f, 12)));
       this.interrupt(f);
     }
     tickCasting(f, dt) {
@@ -258,6 +271,7 @@ function tacticalRules({
       this.nextIncome = this.time + 1;
       for (const f of this.fighters) {
         if (this.mode === 'tower') this.reward(f, 7, 4);
+        if (!f.dead && f.gear[20] && this.time - (f.lastHurt ?? -10) >= 4) this.heal(f, 2 * gearPower(f, 20));
         if (f.human || f.dead) continue;
         const priorities =
           this.mode === 'bomb'
@@ -265,8 +279,12 @@ function tacticalRules({
             : f.id % 3 === 0
               ? [15, 2, 8, 9, 0, 1, 7, 3, 10, 16, 11, 12]
               : [0, 1, 10, 7, 2, 9, 8, 3, 16, 12, 11, 15];
-        for (const i of priorities) {
-          if (f.gear[i]) continue;
+        const build = f.hp < f.max * 0.45 ? [1, 10, 18, 20] : f.p === 4 || f.p === 20 ? [17, 18, 0] : [21, 19, 9];
+        if (this.mode === 'bomb' && f.team !== this.attacking) build.unshift(13);
+        const options = [...new Set([...priorities.slice(0, 3), ...build, ...priorities])];
+        options.sort((a, b) => f.gear[a] - f.gear[b]);
+        for (const i of options) {
+          if (f.gear[i] >= gearLimit(i)) continue;
           if (equipment[i].r && f.boughtRound === this.round) continue;
           if (this.purchase(f, i) && equipment[i].r) f.boughtRound = this.round;
           break;
@@ -296,7 +314,7 @@ function tacticalRules({
     rewardUnit(u, f) {
       if (u.neutral) {
         u.mark = null;
-        u.respawn = u.buff ? 55 : 32;
+        u.respawn = u.buff ? 180 : 120;
         if (f.id == null) return;
         const bounty = (u.buff ? 220 : 145) + (f.gear?.[15] ? 25 : 0);
         this.reward(f, bounty, u.buff ? 85 : 55);
@@ -317,4 +335,4 @@ function tacticalRules({
   };
 }
 if (typeof module !== 'undefined')
-  module.exports = { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
+  module.exports = { tacticalRules, equipment, gearLimit, gearPrice, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };

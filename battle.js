@@ -5,8 +5,9 @@ const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
 const combat =
   typeof module !== 'undefined'
     ? require('./tactics.js')
-    : { tacticalRules, equipment, canBuy, utilityKeys, utilityIndex, windupSeconds };
+    : { tacticalRules, equipment, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };
 const lanes = [0, 1, 2];
+const siegeTime = 360;
 const spectatorSpeed = 10;
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
@@ -81,6 +82,10 @@ function fighter(id, p, pos, mode) {
     energy: 100,
     charge: 0,
     kills: 0,
+    assists: 0,
+    contributors: {},
+    objectives: 0,
+    siegeDamage: 0,
     total: 0,
     dead: false,
     stock: 0,
@@ -99,7 +104,7 @@ function fighter(id, p, pos, mode) {
     windup: null,
     route: null,
     botLane: null,
-    think: 0.5 + Math.random(),
+    think: 0.14 + Math.random() * 0.28,
     direction: Math.random() > 0.5 ? 1 : -1,
     mx: 0,
     my: 0,
@@ -191,6 +196,8 @@ class Battle extends combat.tacticalRules({
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams(openingCarrier) {
     this.round = (this.round || 0) + 1;
+    this.roundBase = this.fighters.map((f) => this.performance(f));
+    this.roundMvp = null;
     this.readySeats = [];
     if (this.mode === 'bomb') {
       // 首局从全场等概率抽取持包人，其所在队先攻。换边后只在新攻方抽取。
@@ -247,8 +254,8 @@ class Battle extends combat.tacticalRules({
           this.towers.push(tower);
         };
         for (const lane of lanes) {
-          build(lane, 1100, 670);
-          build(lane, 700, 810);
+          build(lane, 1400, 670);
+          build(lane, 850, 810);
         }
         build(null, 145, 1150, true);
       }
@@ -265,6 +272,9 @@ class Battle extends combat.tacticalRules({
       color: f.color,
       profile: f.profile,
       kills: f.kills,
+      assists: f.assists,
+      objectives: f.objectives,
+      siegeDamage: f.siegeDamage,
       total: f.total,
       deaths: f.deaths || 0,
       level: f.level,
@@ -308,9 +318,19 @@ class Battle extends combat.tacticalRules({
   get overtime() {
     return this.mode === 'bomb' && this.score.every((n) => n >= bombRules.wins - 1);
   }
+  performance(f) {
+    return f.kills * 90 + f.assists * 45 + f.total * 0.32 + f.objectives * 95 +
+      f.siegeDamage * 0.18 - f.deaths * 32;
+  }
+  bestPlayer(round = false) {
+    const score = (f) => this.performance(f) - (round ? this.roundBase[f.id] : 0) +
+      (!this.teamGame && f.rank === 1 ? 100 : 0);
+    return this.fighters.reduce((best, f) => score(f) > score(best) ? f : best);
+  }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
+    this.roundMvp = this.bestPlayer(true).id;
     if (this.mode === 'bomb') for (const f of this.fighters) this.reward(f, f.team === team ? 480 : 360, 115);
     this.reason = reason;
     const won = this.score[team] >= bombRules.wins && this.score[team] - this.score[1 - team] >= 2;
@@ -374,6 +394,7 @@ class Battle extends combat.tacticalRules({
       f.action += dt;
       if (f.action + 1e-9 < task.duration) continue;
       f.action = 0;
+      f.objectives += 2;
       this.reward(f, 280, 55);
       if (b.site >= 0) return this.endRound(def, '拆除成功');
       Object.assign(b, this.sites[task.site], { site: task.site, owner: null });
@@ -413,10 +434,10 @@ class Battle extends combat.tacticalRules({
       u.mark = source.id;
       if (source.gear?.[15]) amount *= 1.35;
     }
-    if (source.gear?.[8]) amount *= 1.25;
+    if (source.gear?.[8]) amount *= 1 + 0.25 * combat.gearPower(source, 8);
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
     if (!u.minion && !u.neutral && !source.minion) {
-      if (distance(source, u) > 490) return;
+      if (distance(source, u) > 420) return;
       const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
       amount *= covered ? 0.88 : 0.18;
     }
@@ -425,6 +446,7 @@ class Battle extends combat.tacticalRules({
     // 只按敌兵、野怪实际失去的血量回血，排除溢出伤害、建筑和兵塔攻击。
     const dealt = Math.min(amount, u.hp);
     u.hp -= dealt;
+    if (source.id != null && !u.neutral && !u.minion) source.siegeDamage += dealt;
     if (source.id != null && (u.minion || u.neutral)) this.heal(source, dealt * 0.1);
     if (!u.hp) {
       this.rewardUnit(u, source);
@@ -465,7 +487,7 @@ class Battle extends combat.tacticalRules({
     if (ally === this.me) this.play('item');
   }
   tickTower(dt) {
-    if (this.time >= 210) {
+    if (this.time >= siegeTime) {
       const fronts = this.towers.filter((u) => u.hp && !this.locked(u)).sort((a, b) => a.hp - b.hp);
       for (const u of fronts) {
         if (this.winner != null) return;
@@ -542,6 +564,40 @@ class Battle extends combat.tacticalRules({
     if (this.mode === 'tower') return this.front(1 - f.team, this.laneFor(f));
   }
   // 以可见性、危险程度和目标动作排序。高难优先打断施法者、保护据点。
+  // 根据相对速度预判最近交会点，横移时排除撞墙、圈外和敌塔火力区。
+  evade(f, goal) {
+    if (f.root || f.stun || f.action || f.windup || f.ghost || !this.shots.length) return null;
+    let threat, soon = 0.45;
+    for (const shot of this.shots) {
+      if (shot.f.team === f.team || Math.abs(shot.x - f.x) > 470 || Math.abs(shot.y - f.y) > 470) continue;
+      const x = f.x - shot.x, y = f.y - shot.y, vx = shot.vx - f.vx, vy = shot.vy - f.vy;
+      const t = (x * vx + y * vy) / (vx * vx + vy * vy || 1);
+      if (t <= 0 || t >= soon || t > shot.life || Math.hypot(x - t * vx, y - t * vy) > 31 + shot.r) continue;
+      if (!this.clearLine(shot, f)) continue;
+      threat = shot;
+      soon = t;
+    }
+    if (!threat || Math.random() > this.ai.dodge) return null;
+    const dir = Math.atan2(threat.vy, threat.vx);
+    const options = [-1, 1].map((side) => offset(f, dir + side * Math.PI / 2, 116))
+      .filter((p) => p.x > 24 && p.x < WORLD - 24 && p.y > 24 && p.y < WORLD - 24 &&
+        distance(p, CENTER) < this.radius && this.clearLine(f, p, 18) &&
+        !this.towers?.some((u) => u.team !== f.team && u.hp && distance(p, u) < 362 && distance(f, u) >= 362));
+    const safe = closest(goal, options);
+    if (safe && soon < 0.19 && !f.dash && f.energy >= 34) this.dodge(f, angle(f, safe));
+    return safe;
+  }
+  intercept(f, v) {
+    const speed = 570 * (1 + 0.2 * combat.gearPower(f, 19));
+    let t = distance(f, v) / speed;
+    const p = { x: v.x, y: v.y };
+    for (let i = 0; i < 3; i++) {
+      p.x = clamp(v.x + v.vx * t * this.ai.lead, 20, WORLD - 20);
+      p.y = clamp(v.y + v.vy * t * this.ai.lead, 20, WORLD - 20);
+      t = distance(f, p) / speed;
+    }
+    return this.clearLine(v, p, 15) ? p : v;
+  }
   chooseFoe(f) {
     const candidates = this.targets(f);
     if (this.level === 0) return closest(f, candidates);
@@ -550,15 +606,18 @@ class Battle extends combat.tacticalRules({
     for (const v of candidates) {
       const d = distance(f, v);
       const threat = (v.windup ? 140 : 0) + (v.action ? 280 : 0) + (this.bomb?.owner === v.id ? 90 : 0);
+      const focus = this.teamGame && d < 480 && this.fighters.some((ally) =>
+        ally.team === f.team && ally !== f && !ally.dead && ally.focus === v.id && distance(ally, v) < 450);
       const value =
-        d +
-        (d < 620 && !this.clearLine(f, v) ? 150 : 0) -
+        d - (focus ? 75 : 0) - (v.hp < 45 && d < 490 ? 120 : 0) +
+        (d < 620 && !this.clearLine(f, v) ? 290 : 0) -
         (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.level) : 0);
       if (value < score) {
         score = value;
         best = v;
       }
     }
+    f.focus = best?.id;
     return best;
   }
   bombGoal(f, foe) {
@@ -571,14 +630,23 @@ class Battle extends combat.tacticalRules({
     const carrier = this.fighters[q.owner];
     if (q.site >= 0) {
       if (!atk) {
-        const defuser = group.find((a) => a.action > 0) || closest(q, group);
+        // 真人正在拆时掩护。否则由预计最先完成拆除的 AI 接手，避免全队等真人。
+        const eta = (a) => Math.max(0, distance(a, q) - 88) / 200 + (a.gear[13] ? 2 : 3) + a.stun;
+        const defuser = group.find((a) => a.action > 0) ||
+          group.filter((a) => !a.human).sort((a, b) => eta(a) - eta(b))[0];
         if (f === defuser || this.timer < 6) return q;
         if (foe && distance(q, foe) < 420) return offset(foe, angle(foe, q), 120);
       }
-      return offset(q, (role + plan.style) * 2.4, atk ? 196 : 118);
+      if (atk && foe?.action) return offset(foe, angle(foe, f), 128);
+      // 分守不同射界，保证能看见装置。
+      for (let i = 0; i < 8; i++) {
+        const cover = offset(q, (role + plan.style) * 2.4 + i * 0.79, atk ? 210 : 138);
+        if (this.clearLine(q, cover, 21)) return cover;
+      }
+      return q;
     }
     if (!carrier) {
-      if (atk && closest(q, group) === f) return q;
+      if (atk && closest(q, group.filter((a) => !a.human)) === f) return q;
       return offset(q, role * 2.4, atk ? 118 : 195);
     }
     if (!atk) {
@@ -593,7 +661,9 @@ class Battle extends combat.tacticalRules({
       const last = plan.seen?.until > this.time ? plan.seen : null;
       const site = last ? closest(last, this.sites) : this.sites[role % 2];
       if (last && distance(last, site) > 475 && role === 0) return last;
-      if (!last && role === 2 && this.level > 0) return { x: HALF + 355, y: HALF };
+      if (!last && role === 2 && group.length > 2 && this.level > 0) return { x: HALF + 355, y: HALF };
+      const ambush = closest(site, this.brush.filter((g) => g.x < site.x && this.clearLine(g, site, 8)), 330);
+      if (ambush && role < 2 && !last) return ambush;
       return offset(site, Math.PI + flank * (0.55 + role * 0.22), 170);
     }
     if (!carrier.human && this.time >= plan.next && this.timer > 33 && this.level > 0) {
@@ -609,10 +679,27 @@ class Battle extends combat.tacticalRules({
     }
     const site = carrier.human ? closest(carrier, this.sites) : this.sites[plan.site];
     if (f === carrier) {
+      // 有火力掩护时贴近包点边缘安放，利用短墙隔开守方直射。
+      if (distance(f, site) < 570) {
+        let entry = site, best = Infinity;
+        const defenders = this.targets(f).filter((v) => distance(v, site) < 600);
+        for (let i = 0; i < 8; i++) {
+          const p = offset(site, i * Math.PI / 4, 84);
+          const risk = distance(f, p) + defenders.reduce((n, v) =>
+            n + (this.clearLine(v, p, 5) ? 205 : 0) + Math.max(0, 244 - distance(v, p)), 0);
+          if (risk < best) { entry = p; best = risk; }
+        }
+        return entry;
+      }
       if (plan.style === 1 && f.x < 1230 && this.timer > 45) return { x: 1380, y: HALF };
       if (plan.style === 2 && f.x < 1450 && this.timer > 45)
         return { x: 1610, y: site.y < HALF ? 220 : WORLD - 220 };
       return site;
+    }
+    const support = closest(carrier, group.filter((a) => a !== carrier && !a.human));
+    if (support === f || distance(carrier, site) < 400) {
+      const ahead = offset(carrier, angle(carrier, site), Math.min(distance(carrier, site), 160));
+      return offset(ahead, flank * 1.45 + role * 0.36, 115 + role * 21);
     }
     if (role === 1 && plan.style === 2 && this.time - this.roundStart < 9) return this.sites[1 - plan.site];
     if (role === 2 && this.level > 0 && f.x < 1450 && !carrier.action) return { x: 1630, y: HALF };
@@ -645,7 +732,8 @@ class Battle extends combat.tacticalRules({
         (u) =>
           u.team === f.team &&
           u.hp &&
-          this.enemies(f).some((v) => distance(v, u) < 385 && this.visible(v, f)) &&
+          (this.enemies(f).some((v) => distance(v, u) < 385 && this.visible(v, f)) ||
+           this.minions.some((v) => v.team !== f.team && distance(v, u) < 240 && u.hp < u.max * .65)) &&
           distance(f, u) < 1150,
       );
       if (this.level > 0 && urgent && (urgent.core || this.level === 3 || f.id < 4)) {
@@ -671,7 +759,7 @@ class Battle extends combat.tacticalRules({
       )
         f.farm = farm;
     }
-    if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > 210)) f.farm = null;
+    if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > siegeTime)) f.farm = null;
     if (f.farm) {
       if (distance(f, f.farm) < 370 && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
       return distance(f, f.farm) < 150 && this.clearLine(f, f.farm) ? f : f.farm;
@@ -684,15 +772,17 @@ class Battle extends combat.tacticalRules({
       .sort((a, b) => sign * (b.x - a.x))[0];
     const covered = escort && distance(escort, target) < 350,
       melee = [4, 5, 10, 15, 20].includes(f.p);
-    const rush = target.core && this.time >= 210;
-    let x = target.x - sign * (covered ? (melee ? 125 : 244) : 402);
+    const rush = target.core && (this.time >= siegeTime || target.hp < 130);
+    if (!rush && !covered && !foe && !this.locked(target) && distance(f, target) < 415 && this.clearLine(f, target))
+      this.botAttack(f, target);
+    let x = target.x - sign * (covered ? (melee ? 125 : 244) : 392);
     if (!rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
     const unit = closest(
       f,
       this.minions.filter((m) => m.team !== f.team && m.hp),
       515,
     );
-    if ((rush || covered) && distance(f, target) < 468) {
+    if ((rush || covered) && distance(f, target) < 416) {
       this.botAttack(f, target);
       if (f.p === 20 && distance(f, target) < 175 && f.energy >= 40 && !f.fury) this.cast(f, 2, target);
     } else if (unit && (!foe || distance(f, foe) > 330)) this.botAttack(f, unit);
@@ -700,6 +790,7 @@ class Battle extends combat.tacticalRules({
       return offset(foe, angle(foe, f), 72);
     if (!covered && !rush && distance(f, target) < 355 && this.level > 0)
       return offset(target, angle(target, f), 425);
+    if (target.core && (rush || covered)) return offset(target, angle(target, f), melee ? 95 : 205);
     const next = f.x + clamp(x - f.x, -215, 215);
     return { x: next, y: laneHeight(this.map, lane, next) };
   }
@@ -714,19 +805,30 @@ class Battle extends combat.tacticalRules({
       f.interact = false;
       return;
     }
-    if (this.time < f.nextPlan && f.think < this.ai.think * 0.72) return;
+    if (this.time < f.nextPlan && f.think < this.ai.think * 0.72 && (f.interact || !this.bombAction(f))) return;
     f.nextPlan = this.time + Math.max(0.08, this.ai.think * 0.5);
-    const foe = closest(f, this.targets(f), 435);
+    const focus = this.fighters[f.focus];
+    const foe = focus && !focus.dead && distance(f, focus) < 500 && this.visible(focus, f)
+      ? focus : closest(f, this.targets(f), 475);
     const bomb = this.mode === 'bomb';
     let goal = bomb ? this.bombGoal(f, foe) : this.towerGoal(f, foe);
     const task = this.bombAction(f);
+    const carrier = bomb && this.fighters[this.bomb.owner];
+    if (carrier && f.team === carrier.team && f !== carrier && f.gear[4] && !f.toss &&
+        this.time > (this.plan.smoked || 0) && this.level > 0) {
+      const site = closest(carrier, this.sites);
+      if (distance(site, carrier) < 455 && distance(f, site) < 510 &&
+          this.throwItem(f, 4, offset(site, 0, 76))) this.plan.smoked = this.time + 5;
+    }
     f.interact =
       !!task &&
       (this.bomb.site < 0 || !this.fighters.some((v) => v !== f && v.team === f.team && v.action > 0));
     if (bomb && this.level >= 1 && this.time >= f.nextUtility && !f.windup) {
-      const item = task || f.hp < f.max * 0.4 ? 4 : foe && (foe.action || foe.windup) ? 5 : 6;
-      const chosen = f.gear[item] ? item : foe && [5, 6, 4].find((i) => f.gear[i]);
-      if (chosen && (foe || task) && this.throwItem(f, chosen, chosen === 4 ? f : foe || goal))
+      const cover = task || this.fighters.find((a) => a.team === f.team && a.action && distance(f, a) < 485);
+      const item = cover || f.hp < f.max * 0.4 ? 4 : foe && (foe.action || foe.windup) ? 5 : 6;
+      const chosen = f.gear[item] ? item : foe && [5, 6].find((i) => f.gear[i]);
+      const landing = chosen === 4 ? (task ? f : cover || f) : foe && this.intercept(f, foe);
+      if (chosen && landing && (foe || cover) && this.throwItem(f, chosen, landing))
         f.nextUtility = this.time + 5;
     }
     if (f.interact) {
@@ -735,7 +837,8 @@ class Battle extends combat.tacticalRules({
       return;
     }
     if (!goal) return;
-    const emergency = bomb && (this.timer < 9 || this.bomb.owner === f.id || this.bomb.site >= 0);
+    const emergency = bomb && (this.timer < 11 || this.bomb.owner === f.id || this.bomb.site >= 0 ||
+      (this.bomb.owner == null && f.team === this.attacking));
     if (!emergency && this.level > 0) {
       const fire = this.fields.find((z) => z.f.team !== f.team && distance(z, f) < z.r + 15);
       if (fire) goal = offset(fire, angle(fire, f), fire.r + 75);
@@ -746,7 +849,13 @@ class Battle extends combat.tacticalRules({
           440,
         );
         goal = this.nearbyPack(f, 460) || kit || offset(f, angle(foe, f), 185);
-      } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) return;
+      } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) {
+        const d = distance(f, foe);
+        const range = [4, 5, 10, 15, 20].includes(f.p) ? 90 : 244;
+        const circle = offset(foe, angle(foe, f) + f.direction * 0.45, Math.min(range, d + 90));
+        if (this.clearLine(f, circle, 16) && !this.towers?.some((u) =>
+            u.team !== f.team && u.hp && distance(circle, u) < 360 && distance(f, u) > 360)) goal = circle;
+      }
     }
     // 闪光和燃烧弹有飞行时间。高难度队员按落点躲避，读条时优先保住进度。
     if (this.level >= 2 && !f.windup) {
@@ -769,27 +878,57 @@ class Battle extends combat.tacticalRules({
           this.dodge(f, dir);
       }
     }
+    if (!emergency || this.timer > 14) goal = this.evade(f, goal) || goal;
     const dist = distance(f, goal);
-    f.sprint = this.level >= 2 && !foe && dist > 340 && f.energy > 68;
+    f.sprint = (emergency || !foe || f.retreat) && dist > 300 && f.energy > (emergency ? 30 : 66);
     if (dist < 32) {
       f.mx = f.my = 0;
       return;
     }
     const step = this.waypoint(f, goal);
     const heading = angle(f, step),
-      speed = 0.65 + this.ai.rate * 0.24;
+      speed = 0.6 + this.ai.rate * 0.4;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
     const block = this.blocks.find((b) => touchRect(offset(f, heading, 36), b, 17));
     if (block && (f.stuck || !foe)) this.botAttack(f, block);
   }
   loadMap() {
-    const { blocks, supplies, sites, brush, camps } = layout(this.map, this.mode);
+    const { blocks, supplies, sites, brush, camps, stations } = layout(this.map, this.mode);
+    this.stations = stations;
+    const from = ((this.round || 1) + this.map) % 2;
+    this.delivery = { ...stations[from], to: 1 - from, owner: null, done: false };
     this.brush = brush;
     this.camps = camps;
     this.blocks = blocks;
     if (this.mode === 'bomb') this.sites = sites;
     for (const p of supplies) this.drop(p, p.kind);
+  }
+  tickDelivery() {
+    const q = this.delivery;
+    if (q.done) return;
+    if (q.owner == null) {
+      const f = closest(q, this.fighters.filter((v) => !v.dead), 72);
+      if (f) {
+        q.owner = f.id;
+        this.text(f, '已取件 · 前往信封标记', '#ffe787');
+      }
+      return;
+    }
+    const f = this.fighters[q.owner];
+    q.x = f.x;
+    q.y = f.y;
+    if (f.dead) {
+      q.owner = null;
+      return;
+    }
+    if (distance(f, this.stations[q.to]) > 86) return;
+    q.done = true;
+    f.objectives += 1;
+    this.heal(f, 60);
+    f.energy = 100;
+    this.reward(f, 200);
+    this.hint(f.name + ' 送达了' + arenas[this.map].parcel);
   }
   free(f) {
     // 从障碍内部沿最短轴推出，保留贴墙滑行。
@@ -871,6 +1010,7 @@ class Battle extends combat.tacticalRules({
   hit(v, f, amount, knock = 0, from = f) {
     if (v.dead || (f && (v.team === f.team || v.ghost > 0))) return false;
 
+    if (v.hp < v.max * 0.35) amount *= 1 - 0.15 * combat.gearPower(v, 18);
     if (f) {
       amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
       amount *= v.block ? 0.36 : v.fury ? 0.64 : 1;
@@ -886,15 +1026,18 @@ class Battle extends combat.tacticalRules({
         v.ky += Math.sin(a) * knock;
       }
       if (f.red) amount *= 1.15;
-      if (v.gear[1]) amount *= 0.86;
-      if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1);
+      if (v.hp < v.max * 0.35) amount *= 1 + 0.15 * combat.gearPower(f, 17);
+      if (v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+      if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
       if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
       f.total += Math.min(amount, v.hp);
+      if (this.teamGame && amount > 0) v.contributors[f.id] = this.time;
       f.charge = clamp(f.charge + amount * 0.27, 0, 100);
       if (v === this.me || f === this.me || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
-    if (!f && v.gear[1]) amount *= 0.86;
+    if (!f && v.gear[1]) amount *= 1 - 0.14 * combat.gearPower(v, 1);
+    v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
     v.charge = clamp(v.charge + amount * 0.18, 0, 100);
@@ -909,6 +1052,10 @@ class Battle extends combat.tacticalRules({
     v.blind = v.flash = 0;
     this.interrupt(v);
     v.deaths++;
+    for (const [id, when] of Object.entries(v.contributors)) {
+      const ally = this.fighters[id];
+      if (ally && ally !== f && this.time - when <= 8) ally.assists++;
+    }
     v.respawn = 6;
     v.action = 0;
     v.rank = this.fighters.filter((o) => !o.dead).length + 1;
@@ -984,7 +1131,7 @@ class Battle extends combat.tacticalRules({
       f,
       type,
       color,
-      life: 710 / speed,
+      life: (type === 'bolt' ? 510 : 610) / speed,
       r: type === 'bolt' ? 6 : type === 'nova' ? 12 : 9,
     });
   }
@@ -1040,8 +1187,8 @@ class Battle extends combat.tacticalRules({
   }
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
-    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (f.gear[9] ? 1.2 : 1);
-    this.shoot(f, a, f.p === 5 ? 14 : 12);
+    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (1 + 0.2 * combat.gearPower(f, 9));
+    this.shoot(f, a, (f.p === 5 ? 14 : 12) + 3 * combat.gearPower(f, 21), 570 * (1 + 0.2 * combat.gearPower(f, 19)));
     if (f === this.me) this.play('shot');
   }
   awaken(f) {
@@ -1633,7 +1780,11 @@ class Battle extends combat.tacticalRules({
       return;
     }
     f.think = a.think * (0.75 + Math.random() * 0.45);
-    if (f.interact && this.bombAction(f)) return;
+    if (this.bombAction(f)) {
+      f.shooting = false;
+      f.nextPlan = 0;
+      return;
+    }
     const v = this.chooseFoe(f);
     if (!v) {
       f.shooting = false;
@@ -1645,7 +1796,8 @@ class Battle extends combat.tacticalRules({
       dir = angle(f, v),
       error = a.error * Math.min(1, 0.32 + d / 340);
     const moving = polar(Math.random() * Math.PI * 2, error * Math.sqrt(Math.random()));
-    f.aim = { x: v.x + moving.x + (v.vx * a.lead * d) / 570, y: v.y + moving.y + (v.vy * a.lead * d) / 570 };
+    const predicted = d < 580 ? this.intercept(f, v) : v;
+    f.aim = { x: predicted.x + moving.x, y: predicted.y + moving.y };
     f.angle = angle(f, f.aim);
     const urgent = distance(f, CENTER) > this.radius - 75;
     const loot = closest(
@@ -1669,9 +1821,14 @@ class Battle extends combat.tacticalRules({
     f.last = { x: f.x, y: f.y };
     const ahead = offset(f, heading, 42);
     const obstacle = this.blocks.find((b) => touchRect(ahead, b, 20));
-    f.shooting = d < 590;
-    if (!this.teamGame && this.level > 0 && obstacle && !urgent && !hazard)
-      heading = angle(f, this.waypoint(f, loot || v));
+    f.shooting = d < 510;
+    if (!this.teamGame && (urgent || loot || obstacle || d > 460 || !this.clearLine(f, v))) {
+      const dest = urgent ? CENTER : loot || v;
+      const step = this.waypoint(f, dest);
+      heading = angle(f, step);
+      f.sprint = (urgent || d > 550) && f.energy > 60;
+      if (f.stuck > 2 && obstacle) this.botAttack(f, obstacle);
+    }
     else if (obstacle) {
       if (urgent || f.stuck || d > 410) {
         f.angle = angle(f, obstacle);
@@ -1679,18 +1836,18 @@ class Battle extends combat.tacticalRules({
       }
       heading += f.direction * 1.22;
     }
-    const speed = 0.66 + 0.25 * a.rate;
+    if (!this.teamGame) {
+      const safe = this.evade(f, CENTER);
+      if (safe) heading = angle(f, safe);
+      else if (!urgent && d < 450 && !loot) f.sprint = false;
+      if (hazard && !urgent) heading = angle(hazard, f);
+      if (distance(offset(f, heading, 100), CENTER) > this.radius - 20) heading = angle(f, this.waypoint(f, CENTER));
+    }
+    const speed = 0.60 + 0.4 * a.rate;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
     if (f.charge >= 100 && d < 410) this.awaken(f);
     if (f.shooting && this.time >= f.nextShot) this.botShot(f);
-    if (!f.dash && f.energy > 29 && Math.random() < a.dodge) {
-      const incoming = this.shots.find(
-        (b) => b.f.team !== f.team && distance(f, b) < 168 && (f.x - b.x) * b.vx + (f.y - b.y) * b.vy > 0,
-      );
-      if (hazard || incoming)
-        this.dodge(f, hazard ? heading : Math.atan2(incoming.vy, incoming.vx) + (f.direction * Math.PI) / 2);
-    }
     if (
       this.mode === 'tower' &&
       [4, 5, 20].includes(f.p) &&
@@ -1743,15 +1900,23 @@ class Battle extends combat.tacticalRules({
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
         continue;
-      if (this.cast(f, i, f.aim)) {
-        f.nextSkill = this.time + (1 + Math.random() * 0.75) / a.rate;
+      // 持包人和拆弹人不使用会把自己送离目标的突进或换位。
+      if (this.mode === 'bomb' && (this.bomb.owner === f.id ||
+          (this.bomb.site >= 0 && this.attacking !== f.team))) {
+        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58].includes(f.p * 3 + i)) continue;
+        if (i === 2 && distance(f, this.guide(f)) < 250) continue;
+      }
+      const skillAim = i === 2 && !punish ? offset(v, Math.atan2(v.vy, v.vx),
+        Math.min(110, Math.hypot(v.vx, v.vy) * combat.windupSeconds * a.lead)) : f.aim;
+      if (this.cast(f, i, skillAim)) {
+        f.nextSkill = this.time + (0.42 + Math.random() * 0.35) / a.rate;
         break;
       }
     }
   }
   botShot(f) {
     this.fire(f, f.angle);
-    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (f.gear[9] ? 1.2 : 1);
+    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (1 + 0.2 * combat.gearPower(f, 9));
   }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
@@ -1789,7 +1954,7 @@ class Battle extends combat.tacticalRules({
     let speed =
       198 * (f.p === 4 ? 1.16 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
     if (f.windup) speed *= 0.55;
-    if (f.gear[2]) speed *= 1.1;
+    if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
     if (f.root || f.stun) speed = 0;
     if (f.sprint && f.energy > 2 && !f.over && speed && (f.mx || f.my)) {
       f.energy -= dt * 10;
@@ -1905,6 +2070,7 @@ class Battle extends combat.tacticalRules({
       if (f.dead) continue;
       this.walk(f, dt);
     }
+    this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);

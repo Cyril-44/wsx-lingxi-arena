@@ -10,6 +10,7 @@ const types = {
   'peerjs.js': 'text/javascript',
   'presence.js': 'text/javascript',
   'online.js': 'text/javascript',
+  'accounts.js': 'text/javascript',
   'app.js': 'text/javascript',
   'maps.js': 'text/javascript',
   'tactics.js': 'text/javascript',

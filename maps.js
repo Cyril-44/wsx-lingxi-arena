@@ -1,7 +1,7 @@
 'use strict';
 // 同一套几何数据用于地图预览、碰撞、AI 路线和小地图。联机只需约定地图编号。
 const arenaData = (() => {
-  const WORLD = 3024, HALF = WORLD / 2;
+  const WORLD = 3888, HALF = WORLD / 2;
   const CENTER = { x: HALF, y: HALF };
   const arenas = [
     { name: '迷宫市', detail: '交错街区 · 十字路口', color: '#a9beff', floor: '#282e4a', gap: 864, sites: [[2020, 740], [2020, 2284]] },
@@ -9,9 +9,27 @@ const arenaData = (() => {
     { name: '魔鬼城', detail: '沙棘车队 · 峡谷迂回', color: '#ffc480', floor: '#613e39', gap: 940, sites: [[1810, 630], [2230, 2394]] },
     { name: '遗忘之墙', detail: '毒气禁区 · 突破关口', color: '#b3ee69', floor: '#222f33', gap: 790, sites: [[2150, 665], [2150, 2359]] },
     { name: '彩虹游乐场', detail: '环形广场 · 放射小径', color: '#ff96dc', floor: '#382654', gap: 990, sites: [[1980, 860], [1980, 2164]] },
+    { name: '月鹿学园', detail: '钟楼庭院 · 交错长廊', color: '#84ceff', floor: '#1d385c', gap: 1020, sites: [[2150, 690], [1910, 2190]] },
+    { name: '血锈王座', detail: '秘银城门 · 内外双环', color: '#ff8f85', floor: '#472130', gap: 1140, sites: [[1960, 840], [2200, 2300]] },
+    { name: '春之国', detail: '荆棘迷径 · 森林伏击', color: '#9fe99c', floor: '#133d39', gap: 930, sites: [[2130, 910], [1850, 2390]] },
   ];
-  const spawns = [[0, 1080], [-1080, 1080], [-1080, 0], [-1080, -1080],
-    [0, -1080], [1080, -1080], [1080, 0], [1080, 1080]].map(([x, y]) => ({ x: HALF + x, y: HALF + y }));
+  // 书中场景启发的支线，每场从两个中转站之一取件，送到另一站。
+  const letters = [
+    ['未寄出的信', '暴雨封住了街区，沿外巷把最后一封信交到下一站。'],
+    ['海沟航图', '幽灵船即将离港，带着航图绕过封锁的货舱。'],
+    ['石玫瑰', '沙尘截断车队，把石玫瑰送出峡谷。'],
+    ['遗失的通行证', '隔离墙落下前，把通行证带出警戒区。'],
+    ['最后一张门票', '灯光快熄灭了，去环道另一端兑现约定。'],
+    ['午夜预言', '学园论坛提前预告了失踪案。穿过钟楼，递交下一页预言。'],
+    ['秘银密令', '猎人封锁了内城，从侧门把密令送到王座另一边。'],
+    ['号角皇冠', '荆棘正在合拢，沿林间暗径将王冠送还失落的国度。'],
+  ];
+  arenas.forEach((a, i) => {
+    [a.parcel, a.story] = letters[i];
+    a.sites = a.sites.map(([x, y]) => [x + 432, y + 432]);
+  });
+  const spawns = [[0, 1404], [-1404, 1404], [-1404, 0], [-1404, -1404],
+    [0, -1404], [1404, -1404], [1404, 0], [1404, 1404]].map(([x, y]) => ({ x: HALF + x, y: HALF + y }));
   const laneY = (id, lane) => HALF + (lane - 1) * arenas[id].gap;
   const gate = 660;
   function layout(id, mode) {
@@ -20,6 +38,9 @@ const arenaData = (() => {
       brush = [],
       camps = [];
     const sites = arenas[id].sites.map(([x, y], i) => ({ x, y, label: 'AB'[i] }));
+    const stations = [-1, 1].map((sign) => ({
+      x: HALF + sign * (id % 3 - 1) * 305, y: HALF + sign * (mode === 'tower' ? arenas[id].gap + 490 : 1180),
+    }));
     const clear = mode === 'solo' ? spawns : mode === 'bomb' ? sites : [];
     function put(x, y, w, h, type = 'building') {
       const gap = mode === 'bomb' ? 132 : 80;
@@ -29,7 +50,7 @@ const arenaData = (() => {
         )
       )
         return;
-      if (clear.some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
+      if ([...clear, ...stations].some((p) => Math.abs(x - p.x) < w / 2 + gap && Math.abs(y - p.y) < h / 2 + gap)) return;
       if (blocks.some((b) => Math.abs(x - b.x) < (w + b.w) / 2 + 4 && Math.abs(y - b.y) < (h + b.h) / 2 + 4)) return;
       const hp = type === 'barricade' ? 245 : type === 'box' ? 32 : type === 'car' ? 54 : 130;
       blocks.push({ x, y, w, h, type, hp, max: hp, style: blocks.length % 5, flash: 0 });
@@ -47,6 +68,9 @@ const arenaData = (() => {
         [[775, -100, 172, 148], [1010, 86, 145, 168], [1300, 0, 114, 122]],
         [[780, 0, 108, 350], [1190, 0, 132, 294]],
         [[800, 92, 150, 150], [1090, -125, 142, 146], [1330, 60, 104, 110]],
+        [[830, -56, 290, 84], [1030, 103, 82, 224], [1380, -74, 236, 82]],
+        [[810, 70, 124, 270], [1110, -134, 290, 108], [1340, 106, 95, 250]],
+        [[710, -74, 120, 211], [974, 65, 162, 145], [1224, -82, 186, 168], [1470, 104, 88, 88]],
       ];
       for (const sign of [-1, 1]) {
         const y = HALF + sign * arenas[id].gap / 2;
@@ -64,6 +88,9 @@ const arenaData = (() => {
         [[620, 1080, 140, 212], [910, 670, 205, 196], [1200, 392, 168, 146], [1450, 950, 234, 195]],
         [[750, 570, 120, 604], [750, 1260, 120, 310], [1500, 406, 156, 392], [1500, 1090, 156, 480]],
         [[670, 1170, 172, 158], [970, 706, 202, 188], [1430, 502, 154, 164], [1450, 1040, 172, 180]],
+        [[776, 436, 302, 85], [780, 885, 302, 84], [1250, 678, 115, 424], [1532, 1050, 351, 88]],
+        [[655, 960, 112, 470], [1060, 551, 375, 146], [1310, 1140, 157, 322], [1650, 812, 140, 306]],
+        [[680, 540, 199, 150], [910, 927, 189, 126], [1260, 1100, 212, 120], [1460, 645, 142, 222]],
       ];
       for (const [x, y, w, h] of patterns[id]) {
         put(x, y, w, h);
@@ -95,8 +122,8 @@ const arenaData = (() => {
       supply(1650, HALF, 'hp');
     } else {
       if (id === 0) {
-        for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
-          if (i === 3 && j === 3) continue;
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
+          if (i === 4 && j === 4) continue;
           const x = i * 432 + 216, y = j * 432 + 216;
           if ((i + j) % 2) {
             put(x + 38, y + 54, 166, 96);
@@ -106,6 +133,24 @@ const arenaData = (() => {
             put(x + 85, y - 85, 58, 98, 'car');
             box(x + 84, y + 62);
           }
+        }
+      } else if (id >= 5) {
+        for (let i = 0; i < 4; i++) for (const a of [-1, 1]) for (const b of [-1, 1]) {
+          const x = HALF + a * (355 + i * 380), y = HALF + b * (360 + i * 355);
+          if (id === 5) {
+            put(x, HALF + b * 550, 244, 86);
+            put(HALF + a * 1050, y, 86, 230);
+            put(x, HALF + b * 1310, 210, 118);
+          } else if (id === 6) {
+            const d = i < 2 ? 580 : 1280;
+            put(HALF + a * d, HALF + b * (175 + i * 310), 92, 223);
+            put(HALF + a * (170 + i * 310), HALF + b * d, 252, 110);
+            put(x, y, 142, 168);
+          } else {
+            for (let j = 0; j < 4; j++)
+              put(x + a * 126 * (j % 2), HALF + b * (315 + j * 405 + i * 58), 110 + j * 25, 126);
+          }
+          box(x + a * 138, y - b * 128);
         }
       } else if (id === 4) {
         for (let i = 0; i < 12; i++) {
@@ -173,7 +218,7 @@ const arenaData = (() => {
           const p = clearSpot(x, y, 46);
           if (!p) continue;
           const buff = x === HALF ? (sign < 0 ? 'blue' : 'red') : null,
-            max = buff ? 235 : 145;
+            max = buff ? 460 : 280;
           camps.push({
             ...p,
             r: 31,
@@ -198,7 +243,7 @@ const arenaData = (() => {
       }
     }
     // 追加交错的短墙和可破坏入口。保留横向兵线、战术据点和出生口。
-    const stagger = [0, 80, -50, 115, -90][id];
+    const stagger = [0, 80, -50, 115, -90, 48, -120, 145][id];
     for (const sign of [-1, 1]) {
       const flank = (x, d, w, h, type) => put(x, HALF + sign * d, w, h, type);
       if (mode === 'tower') {
@@ -247,7 +292,32 @@ const arenaData = (() => {
         }
       }
     }
-    return { blocks, sites, supplies, brush, camps };
+    // 双层外环。横墙隔断直射，短墙可破开，夹层留伏击位和撤退通道。
+    for (const side of [-1, 1]) for (const sign of [-1, 1]) {
+      const depth = mode === 'tower' ? arenas[id].gap + 345 : 1350;
+      for (let j = 0; j < 4; j++) {
+        const x = HALF + side * (380 + j * 390 + stagger * (j % 2));
+        const y = HALF + sign * (depth + ((j + id) % 2) * 195);
+        put(x, y, 214, 68, j % 2 ? 'barricade' : 'building');
+        put(x + side * 134, y - sign * 96, 65, 142);
+        if (j % 2 === 0 || id === 7) grove(x, y + sign * 125);
+      }
+      if (mode === 'tower') {
+        const gap = arenas[id].gap;
+        for (const d of [0.29, 0.68]) {
+          put(HALF + side * 630, HALF + sign * gap * d, 164, 75, 'barricade');
+          grove(HALF + side * 496, HALF + sign * gap * d);
+        }
+      } else {
+        for (let j = 0; j < 4; j++) {
+          const x = HALF + side * (1300 + ((j + id) % 2) * 287);
+          const y = HALF + sign * (260 + j * 292);
+          put(x, y, j % 2 ? 225 : 86, j % 2 ? 74 : 184, j === 2 ? 'barricade' : 'building');
+          grove(x - side * 150, y + sign * 121);
+        }
+      }
+    }
+    return { blocks, sites, supplies, brush, camps, stations };
   }
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
 })();

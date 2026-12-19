@@ -1,6 +1,6 @@
 'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v7-';
+const protocolPrefix = 'lxarena-v8-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -53,7 +53,7 @@ const pickTime = 15000;
 function refreshMinimum(r, now) {
   const min = Math.max(r.minimum, ...Array.from(r.links.keys(), (c) => c.minimum));
   r.config.minimum = min;
-  if (r.links.size + 1 < min) {
+  if (r.holds?.size || r.links.size + 1 < min) {
     if (r.deadline) r.waitSince = now;
     r.deadline = 0;
   } else if (!r.deadline) r.deadline = now + pickTime;
@@ -62,6 +62,10 @@ function updateQueue(r) {
   if (r !== room || r.active || !r.ready) return;
   const now = performance.now();
   const status = $('#queueStatus');
+  if (r.rejoining || r.config.seats.some((s) => s?.away)) {
+    status.textContent = '等待断线玩家重连 · 最多 3 分钟';
+    return;
+  }
   if (!r.deadline) {
     const needed = r.config.minimum - r.config.seats.filter(Boolean).length;
     status.textContent = '还差 ' + needed + ' 人 · ' + Math.floor((now - r.waitSince) / 1000) + ' 秒';
@@ -178,6 +182,12 @@ function closeRoom(finished = false) {
   room = null;
   clearTimeout(r.timer);
   clearTimeout(r.reconnect);
+  clearTimeout(r.nextTry);
+  clearTimeout(r.restoreTimer);
+  if (!finished && r.ready) {
+    if (r.host) for (const [c] of r.links) transmit(c, { type: 'ended' });
+    else transmit(r.server, { type: 'leave' });
+  }
   clearInterval(r.watch);
   clearInterval(r.countdown);
   $('#game').append($('#chat'));
@@ -187,8 +197,9 @@ function closeRoom(finished = false) {
   $('#chatLog').textContent = '';
   $('#muteChat').setAttribute('aria-pressed', false);
   $('#muteChat').textContent = '屏蔽消息';
-  if (finished && r.host) setTimeout(() => r.peer?.destroy(), 750);
-  else r.peer?.destroy();
+  const destroy = () => { r.peer?.destroy(); r.recovery?.destroy(); };
+  if (r.ready) setTimeout(destroy, finished ? 750 : 120);
+  else destroy();
 }
 function netFail(msg) {
   if (!room) return;
@@ -221,7 +232,7 @@ function transmit(c, message) {
 // null 表示空位，{p: null} 表示已经入房、尚未选人。
 function canLaunch(config) {
   const people = config.seats.filter(Boolean);
-  return people.length >= (config.minimum ?? 2) && people.every((s) => validPower(s.p));
+  return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
 }
 function claimPower(config, slot, p) {
   if (!config.seats[slot] || !validPower(p)) return false;
@@ -266,6 +277,8 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     config,
     code: quick ? queueKey(format, size) : code || randomCode(),
     links: new Map(),
+    holds: new Map(),
+    recoveryId: host ? 'resume-' + randomCode() + randomCode() : null,
     inputs: {},
     active: false,
     stamp: 0,
@@ -309,9 +322,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       : '连接房间服务超时，请检查网络后重试。');
   }, attempt === 0 ? 9000 : 13000);
   peer.on('error', (e) => {
-    if (room !== r || r.active) return;
-    // 信令短暂中断时保留已建立的数据通道，交给 disconnected 处理。
-    if (r.ready && ['network', 'socket-error', 'socket-closed', 'peer-unavailable'].includes(e.type)) return;
+    if (room !== r || peer !== r.peer || r.active || r.ready) return;
     if (quick && host && !r.ready && e.type === 'unavailable-id')
       return connectRoom(r.code, attempt, minimum);
     if (e.type === 'peer-unavailable' && (quick || !attempt)) return retry();
@@ -321,7 +332,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     else if (!host || !r.ready) netFail('连接出错，请重试或更换网络。');
   });
   peer.on('open', () => {
-    if (room !== r) return;
+    if (room !== r || peer !== r.peer || r.active) return;
     if (host) {
       r.ready = true;
       r.reconnects = 0;
@@ -347,34 +358,158 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     attach(c, r);
   });
   peer.on('disconnected', () => {
-    if (room !== r || r.active) return;
+    if (room !== r || peer !== r.peer || r.active || r.rejoining) return;
     if (!r.ready) return retry();
     if (!host) return;
-    if (++r.reconnects > 3 || peer.destroyed) {
-      if (quick) return retry();
-      return netFail('房间服务连接已中断，请重新建房。');
-    }
     $('#netStatus').textContent = '正在恢复房间服务…';
     r.reconnect = setTimeout(() => {
-      if (room !== r || r.active || !peer.disconnected) return;
-      try {
-        peer.reconnect();
-      } catch {
-        retry();
-      }
-    }, 1000 * r.reconnects);
+      if (room !== r || r.active || !peer.disconnected || peer.destroyed) return;
+      try { peer.reconnect(); } catch {}
+    }, Math.min(5000, 1000 * ++r.reconnects));
   });
-  r.watch = setInterval(() => {
-    if (r !== room) return;
-    if (!r.active) {
-      if (!host && r.server?.open && !r.ready) transmit(r.server, { type: 'sync' });
-      if (!host && quick && r.deadline && performance.now() > r.deadline + 7000) retry();
+  r.watch = setInterval(() => watchRoom(r), 2000);
+}
+// 公开队列开战后立即让给下一组。断线的老玩家只连本房私有入口，凭各自的随机票据恢复。
+const holdMs = 180000;
+function openRecovery(r) {
+  if (r !== room || !r.host || !r.recoveryId || r.recovery) return;
+  let peer;
+  const retry = () => {
+    if (room !== r || peer !== r.recovery) return;
+    r.recovery = null;
+    peer.destroy();
+    r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
+  };
+  try {
+    peer = r.recovery = createPeer(protocolPrefix + r.recoveryId);
+    peer.on('connection', (c) => {
+      if (room !== r || c.serialization !== 'raw' || !c.metadata?.resume) return c.close();
+      attach(c, r);
+    });
+    peer.on('error', (e) => {
+      if (peer.destroyed || e.type === 'unavailable-id') retry();
+    });
+    peer.on('disconnected', () => {
+      if (room !== r || r.recovery !== peer) return;
+      r.restoreTimer = setTimeout(() => {
+        if (room !== r || r.recovery !== peer || peer.open) return;
+        try { peer.reconnect(); } catch { retry(); }
+      }, 2000);
+    });
+    peer.on('close', retry);
+  } catch {
+    r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
+  }
+}
+function reconnectSeat(r) {
+  if (r !== room || r.host || !r.ticket || r.rejoining) return;
+  r.rejoining = performance.now() + holdMs;
+  r.server = null;
+  r.previous = null;
+  clearInput();
+  if (!r.active) {
+    r.deadline = 0;
+    $('#netStatus').textContent = '网络中断，正在自动重连，保留原席位 3 分钟…';
+  }
+  const tryAgain = () => {
+    if (room !== r || !r.rejoining) return;
+    if (performance.now() >= r.rejoining) return netFail('重连超时，原席位已释放。');
+    const old = r.peer;
+    r.peer = null;
+    r.server = null;
+    old?.destroy();
+    r.nextTry = setTimeout(tryAgain, 8500);
+    if (navigator.onLine === false) return;
+    try {
+      const peer = r.peer = createPeer(protocolPrefix + 'guest-' + randomCode() + randomCode());
+      const retry = () => {
+        if (r.peer !== peer || room !== r || !r.rejoining) return;
+        clearTimeout(r.nextTry);
+        r.nextTry = setTimeout(tryAgain, 1800);
+      };
+      peer.on('error', retry);
+      peer.on('open', () => {
+        if (room !== r || peer !== r.peer || !r.rejoining) return;
+        const c = peer.connect(protocolPrefix + r.recoveryId, {
+          serialization: 'raw', reliable: true, metadata: { resume: r.ticket },
+        });
+        if (!c) return retry();
+        r.server = c;
+        attach(c, r);
+      });
+    } catch {}
+  };
+  r.nextTry = setTimeout(tryAgain, 650);
+}
+function restoreSeat(r, c) {
+  const ticket = c.metadata.resume;
+  if (typeof ticket !== 'string' || ticket.length !== 32) return c.close();
+  const previous = [...r.links.keys()].find((link) => link.ticket === ticket);
+  const saved = r.holds.get(ticket);
+  if (!previous && (!saved || performance.now() >= saved.until)) return c.close();
+  const slot = previous ? r.links.get(previous) : saved.slot;
+  c.minimum = previous?.minimum ?? saved?.minimum;
+  c.ticket = ticket;
+  c.lastSync = c.lastSeen;
+  r.holds.delete(ticket);
+  if (previous) {
+    r.links.delete(previous);
+    previous.close();
+  }
+  r.links.set(c, slot);
+  delete r.inputs[slot];
+  const seat = r.config.seats[slot];
+  delete seat.away;
+  if (!r.active) return reportSeats();
+  const f = match.fighters[slot];
+  f.human = true;
+  f.interact = f.sprint = f.shooting = false;
+  f.mx = f.my = 0;
+  f.name = 'P' + (slot + 1) + '·' + abilityLabel(f.p);
+  transmit(c, { type: 'resume', slot, config: r.config });
+  transmit(c, encodeWorld(match, clock));
+  match.hint('P' + (slot + 1) + ' 已重连');
+}
+function releaseSeat(r, i) {
+  r.config.seats[i] = null;
+  if (r.active) return;
+  // 只有确认离开或保留超时才回收席位。掉线期间不移动其他席位。
+  if (r.quick && !r.holds.size && r.config.mode !== 'solo') {
+    for (const [player, slot] of r.links) {
+      if (slot <= r.links.size) continue;
+      const free = r.config.seats.indexOf(null);
+      r.config.seats[free] = r.config.seats[slot];
+      r.config.seats[slot] = null;
+      r.links.set(player, free);
+    }
+  }
+  reportSeats();
+}
+function watchRoom(r) {
+  if (room !== r) return;
+  const now = performance.now();
+  if (!r.host) {
+    if (r.rejoining) {
+      if (now >= r.rejoining) netFail('重连超时，请重新加入。');
       return;
     }
-    const now = performance.now();
-    if (!host && now - r.lastSeen > 14000) netFail('房主连接中断。');
-    if (host) for (const [c] of r.links) if (now - c.lastSeen > 14000) c.close();
-  }, 2000);
+    if (!r.ready && r.server?.open) transmit(r.server, { type: 'sync' });
+    if (r.ready && now - r.lastSeen > 12000) {
+      const c = r.server;
+      reconnectSeat(r);
+      c?.close();
+    } else if (r.ready && !r.active) transmit(r.server, { type: 'alive' });
+    return;
+  }
+  for (const [c] of r.links) {
+    if (now - c.lastSeen > 12000) c.close();
+    else if (!r.active) transmit(c, { type: 'alive' });
+  }
+  for (const [ticket, saved] of r.holds) {
+    if (saved.until > now) continue;
+    r.holds.delete(ticket);
+    releaseSeat(r, saved.slot);
+  }
 }
 // 用游戏数据通道往返测时，不依赖两台设备的系统时钟一致。
 function measurePing(r, now) {
@@ -404,7 +539,7 @@ function handlePing(c, m, now) {
 }
 function attach(c, r) {
   c.on('open', () => {
-    if (room !== r || (r.quick && r.active)) {
+    if (room !== r || (!r.host && r.rejoining && r.server !== c)) {
       c.close();
       return;
     }
@@ -414,12 +549,15 @@ function attach(c, r) {
       if (!r.ready) $('#netProgress').textContent = '已连接房主，正在同步选人名单…';
       return;
     }
+    if (c.metadata?.resume) return restoreSeat(r, c);
     const slot = r.config.seats.indexOf(null);
     if (r.active || slot < 0) {
       transmit(c, { type: 'refuse', busy: r.active });
       setTimeout(() => c.close(), 450);
       return;
     }
+    openRecovery(r);
+    c.ticket = randomCode() + randomCode() + randomCode() + randomCode();
     r.links.set(c, slot);
     r.config.seats[slot] = { p: null };
     c.lastSync = c.lastSeen;
@@ -432,7 +570,9 @@ function attach(c, r) {
   c.on('data', (raw) => {
     if (room !== r || typeof raw !== 'string' || raw.length > (r.host ? 1024 : 180000)) return;
     try {
+      if (!r.host && (r.server && c !== r.server || r.rejoining && c !== r.server)) return;
       const m = JSON.parse(raw);
+      if (!r.host && m.type === 'alive') r.lastSeen = performance.now();
       if (m.type === 'ping' || m.type === 'pong') {
         if (r.active && (r.host ? r.links.has(c) : c === r.server)) handlePing(c, m, performance.now());
         return;
@@ -441,9 +581,14 @@ function attach(c, r) {
         const i = r.links.get(c);
         if (!i) return;
         c.lastSeen = performance.now();
+        if (m.type === 'leave') {
+          c.left = true;
+          c.close();
+          return;
+        }
         if (!r.active && m.type === 'sync' && c.lastSeen - c.lastSync >= 1000) {
           c.lastSync = c.lastSeen;
-          transmit(c, { type: 'roster', slot: i, config: r.config, remaining: remainingTime(r) });
+          sendSeat(c, i, r, remainingTime(r));
         }
         if (m.type === 'chat') return relayChat(r, c, i, m.text);
         if (!r.active && m.type === 'pick' && validPower(m.p)) {
@@ -462,6 +607,22 @@ function attach(c, r) {
         }
         if (r.active && m.type === 'input') r.inputs[i] = cleanInput(m, r.inputs[i], c.lastSeen);
       } else {
+        if (m.type === 'ended') {
+          if (r.quick && !r.active) return r.retry();
+          return netFail('房主已主动解散房间。');
+        }
+        if (m.type === 'resume' && r.rejoining && validConfig(m.config) && m.slot === r.slot) {
+          r.config = m.config;
+          r.lastSeen = performance.now();
+          r.rejoining = 0;
+          clearTimeout(r.nextTry);
+          if (!r.active) {
+            r.active = true;
+            start(r.config);
+          }
+          match.hint('已重连 · 恢复原席位');
+          return;
+        }
         if (m.type === 'chat' && r.ready) {
           const text = cleanChat(m.text);
           if (text && Number.isInteger(m.slot) && r.config.seats[m.slot])
@@ -492,6 +653,13 @@ function attach(c, r) {
             r.deadline = m.remaining < 0 ? 0 : performance.now() + Math.min(m.remaining, pickTime);
           }
           clearTimeout(r.timer);
+          clearTimeout(r.nextTry);
+          if (/^[A-Z2-9]{32}$/.test(m.ticket) && /^resume-[A-Z2-9]{16}$/.test(m.recoveryId)) {
+            r.ticket = m.ticket;
+            r.recoveryId = m.recoveryId;
+          }
+          r.lastSeen = performance.now();
+          r.rejoining = 0;
           r.ready = true;
           r.config = m.config;
           r.slot = m.slot;
@@ -502,8 +670,10 @@ function attach(c, r) {
           r.lastSeen = performance.now();
           start({ ...r.config, online: true, openingCarrier: m.openingCarrier });
         }
-        if (m.type === 'frame' && r.active) {
-          readWorld(m);
+        if ((m.type === 'frame' || m.type === 'delta') && r.active) {
+          if (m.type === 'delta' && !r.previous) return;
+          r.previous = m.type === 'frame' ? m : applyChanges(r.previous, m.patch);
+          readWorld(r.previous);
           r.lastSeen = performance.now();
         }
       }
@@ -515,6 +685,8 @@ function attach(c, r) {
   c.on('close', () => {
     if (room !== r) return;
     if (!r.host) {
+      if (r.server && r.server !== c || r.rejoining) return;
+      if (r.ready && r.ticket) return reconnectSeat(r);
       if ((r.quick || !r.ready) && !r.active) return r.retry();
       if (!match?.rank) netFail('与房主的连接已关闭。');
       return;
@@ -523,34 +695,27 @@ function attach(c, r) {
     if (!i) return;
     r.links.delete(c);
     delete r.inputs[i];
-    r.config.seats[i] = null;
     if (r.active) {
       const f = match.fighters[i];
       f.human = false;
-      f.sprint = false;
-      f.interact = false;
+      f.sprint = f.interact = false;
       f.name = 'AI·' + abilityLabel(f.p);
-      match.hint('P' + (i + 1) + ' 离开 · AI 接管');
-    } else {
-      // 匹配时补上退出玩家留下的空档，保持两队真人数之差不超过一。
-      if (r.quick && r.config.mode !== 'solo' && i <= r.links.size) {
-        for (const [player, slot] of r.links) {
-          if (slot <= r.links.size) continue;
-          r.config.seats[i] = r.config.seats[slot];
-          r.config.seats[slot] = null;
-          r.links.set(player, i);
-          break;
-        }
-      }
-      reportSeats();
+      match.hint('P' + (i + 1) + (c.left ? ' 离开' : ' 掉线') + ' · AI 接管');
     }
+    if (c.left || !c.ticket) return releaseSeat(r, i);
+    r.config.seats[i].away = true;
+    r.holds.set(c.ticket, { slot: i, minimum: c.minimum, until: performance.now() + holdMs });
+    if (!r.active) reportSeats();
   });
+}
+function sendSeat(c, slot, r, remaining) {
+  transmit(c, { type: 'roster', slot, config: r.config, remaining, ticket: c.ticket, recoveryId: r.recoveryId });
 }
 function remainingTime(r) {
   return r.deadline ? Math.max(0, r.deadline - performance.now()) : -1;
 }
 function sendRoster(r, remaining) {
-  for (const [c, slot] of r.links) transmit(c, { type: 'roster', slot, config: r.config, remaining });
+  for (const [c, slot] of r.links) sendSeat(c, slot, r, remaining);
 }
 function reportSeats() {
   const r = room;
@@ -624,7 +789,7 @@ function showSeats() {
     conf = r.config,
     solo = conf.mode === 'solo';
   if (!$('#castPicks')) buildPicker(r);
-  const count = conf.seats.filter(Boolean).length;
+  const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot].p;
   const seatName = (i) => (solo ? '' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
@@ -640,7 +805,7 @@ function showSeats() {
         '</span><b>' +
         (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
         '</b><small>' +
-        (i === r.slot ? '你' : i === 0 ? '房主' : s ? '' : 'AI 补位') +
+        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : 'AI 补位') +
         '</small></div>',
     )
     .join('');
@@ -709,7 +874,7 @@ function launchRoom() {
 }
 function cleanInput(m, previous, now) {
   const number = (v, limit) => (Number.isFinite(v) ? clamp(v, -limit, limit) : 0);
-  const point = (p) => (p ? { x: number(p.x, 3200), y: number(p.y, 3200) } : null);
+  const point = (p) => (p ? { x: number(p.x, 4400), y: number(p.y, 4400) } : null);
   const input = {
     stamp: now,
     attack: !!m.attack,
@@ -735,8 +900,13 @@ function cleanInput(m, previous, now) {
 }
 function sendControls(input, now) {
   if (!input.keys.length && (now - room.stamp < 33 || room.server.dataChannel?.bufferedAmount > 2048)) return;
+  if (!room.server?.open || room.rejoining) return;
+  const wire = JSON.stringify({ type: 'input', ...input }, (_, n) =>
+    typeof n === 'number' ? Math.round(n * 1000) / 1000 : n);
+  if (!input.keys.length && wire === room.lastInput && now - room.stamp < 150) return;
+  room.lastInput = wire;
   room.stamp = now;
-  transmit(room.server, { type: 'input', ...input });
+  transmit(room.server, wire);
 }
 function peerInputs(now) {
   const inputs = {};
@@ -749,11 +919,11 @@ function peerInputs(now) {
 }
 // 可见状态按固定字段排序，跳过 AI 决策、历史队列和循环引用。
 const fighterFields =
-  'x y vx vy p hp max charge energy angle kills deaths total dead stock level combo respawn action ultTime human gold xp gear windup'
+  'x y vx vy p hp max charge energy angle kills deaths total assists objectives siegeDamage dead stock level combo respawn action ultTime human gold xp gear windup'
     .split(' ')
     .concat(timers);
 const worldFields =
-  'time radius score timer round pauseRound fastForward roundWinner reason attacking bomb winner wave camps clouds grenades'.split(
+  'time radius score timer round pauseRound fastForward roundWinner roundMvp reason attacking bomb winner delivery wave camps clouds grenades'.split(
     ' ',
   );
 function encodeWorld(b, clock) {
@@ -796,18 +966,61 @@ function encodeWorld(b, clock) {
       news: b.news,
       towers: b.towers,
       minions: b.minions,
+      mvp: b.rank ? b.bestPlayer().id : null,
       result: b.rank ? b.fighters.map((f) => (b.teamGame ? (b.winner === f.team ? 1 : 2) : f.rank)) : null,
     },
     (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v),
   );
 }
+// 可靠有序通道。路径只允许修改上一帧已有的自有键，数组长度变化时替换整段。
+function changes(old, next) {
+  if (old === next) return undefined;
+  const array = Array.isArray(next);
+  if (!old || !next || typeof old !== 'object' || typeof next !== 'object' ||
+      Array.isArray(old) !== array || (array ? old.length !== next.length :
+        Object.keys(old).length !== Object.keys(next).length)) return [next];
+  const patch = [];
+  for (const k of Object.keys(next)) {
+    if (!Object.prototype.hasOwnProperty.call(old, k)) return [next];
+    const diff = changes(old[k], next[k]);
+    if (diff) patch.push(array ? Number(k) : k, diff);
+  }
+  if (patch.length) return patch;
+}
+function applyChanges(base, patch, depth = 0) {
+  if (!Array.isArray(patch) || depth > 12) throw Error();
+  if (patch.length === 1) return patch[0];
+  if (patch.length % 2 || !base || typeof base !== 'object') throw Error();
+  for (let n = 0; n < patch.length; n += 2) {
+    const k = patch[n];
+    if (!['number', 'string'].includes(typeof k) || ['__proto__', 'constructor', 'prototype', 'length'].includes(k) ||
+        !Object.prototype.hasOwnProperty.call(base, k)) throw Error();
+    base[k] = applyChanges(base[k], patch[n + 1], depth + 1);
+  }
+  return base;
+}
 function sendWorld(now) {
   if (!room.links.size || (!match.rank && now - room.stamp < 60)) return;
   room.stamp = now;
-  const data = encodeWorld(match, clock);
-  // 优先发送最新画面，弱网时避免排队积压多帧。结算必须送达。
-  for (const [c] of room.links)
-    if (match.rank || c.dataChannel?.bufferedAmount < 8192) transmit(c, data);
+  const full = encodeWorld(match, clock);
+  const next = JSON.parse(full);
+  let delta;
+  for (const [c] of room.links) {
+    if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
+        (c.rtt > 240 && now - c.sentAt < 110))) continue;
+    let data = full;
+    if (!match.rank && c.baseline && now - c.keyAt < 3000) {
+      const diff = c.baseline === room.baseline && delta ||
+        JSON.stringify({ type: 'delta', patch: changes(c.baseline, next) || [] });
+      if (c.baseline === room.baseline) delta = diff;
+      if (diff.length < full.length) data = diff;
+    }
+    if (data === full) c.keyAt = now;
+    transmit(c, data);
+    c.baseline = next;
+    c.sentAt = now;
+  }
+  room.baseline = next;
 }
 function readWorld(m) {
   const b = match;
@@ -839,7 +1052,7 @@ function readWorld(m) {
       !Number.isFinite(f.xp) ||
       !Array.isArray(f.gear) ||
       f.gear.length !== equipment.length ||
-      !f.gear.every((n) => Number.isInteger(n) && n >= 0 && n <= 2) ||
+      !f.gear.every((n, i) => Number.isInteger(n) && n >= 0 && n <= gearLimit(i)) ||
       !Number.isSafeInteger(f.kills) ||
       !Number.isSafeInteger(f.deaths) ||
       !Number.isFinite(f.total)
@@ -878,6 +1091,7 @@ function readWorld(m) {
       m.result.some((n) => !Number.isInteger(n) || n < 1 || n > b.fighters.length)
     )
       throw Error();
+    b.mvpId = m.mvp;
     b.rank = m.result[room.slot];
     for (const f of b.fighters) f.rank = m.result[f.id];
   }
