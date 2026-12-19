@@ -25,6 +25,9 @@
         </symbol>
         <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9zM16 10l5 5m0-5-5 5" /></symbol>
         <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" /></symbol>
+        <symbol id="message" viewBox="0 0 24 24">
+          <path d="M5 4h14a2 2 0 012 2v10a2 2 0 01-2 2h-8l-6 4v-4a2 2 0 01-2-2V6a2 2 0 012-2Z M7 9h10m-10 4h6" />
+        </symbol>
         <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12m8-12v12" /></symbol>
         <symbol id="swords" viewBox="0 0 24 24">
           <path d="M16 19L3 6V3h3l13 13M13 19l6-6m-2 4 4 4M10 14l-4 4m8-10 5-5h2v3l-5 5M4 14l6 6m-3-3-4 4" />
@@ -221,27 +224,45 @@
           </div>
           <span id="soloSize">8 人</span>
         </div>
-        <h2 class="small">对战难度</h2>
+        <h2 class="small">
+          对战难度
+          <button id="presence" data-action="presence" title="全站在线人数设置">在线人数</button>
+        </h2>
         <div id="levels"></div>
         <div class="launch">
           <button data-action="start" class="primary">
             开始对战 <svg><use href="#arrow" /></svg>
           </button>
-          <button data-action="online" class="secondary">
-            <svg><use href="#people" /></svg>联机房间
+          <button data-action="quick" class="secondary">
+            <svg><use href="#people" /></svg>快速匹配
           </button>
+          <button data-action="online" class="secondary">联机房间</button>
         </div>
       </section>
     </main>
     <section id="game" hidden>
       <canvas id="field"></canvas>
       <div class="controls">
+        <button data-action="chat" id="chatToggle" aria-label="全房聊天" aria-expanded="false" aria-controls="chat" title="全房聊天 (Enter)" hidden>
+          <svg><use href="#message" /></svg>
+        </button>
         <button data-action="sound" aria-label="音效">
           <svg><use href="#sound" /></svg></button
         ><button data-action="pause" aria-label="暂停">
           <svg><use href="#pause" /></svg>
         </button>
       </div>
+      <aside id="chat" aria-label="全房聊天" hidden>
+        <div class="chatHead">全房聊天
+          <button id="muteChat" aria-pressed="false">屏蔽消息</button>
+          <button data-action="chat" aria-label="收起聊天"><svg><use href="#cross" /></svg></button>
+        </div>
+        <div id="chatLog" role="log" aria-label="聊天记录"></div>
+        <form id="chatForm">
+          <input id="chatInput" aria-label="聊天内容" maxlength="80" placeholder="发给所有人…" autocomplete="off" enterkeyhint="send" />
+          <button type="submit">发送</button>
+        </form>
+      </aside>
       <div id="touch">
         <button id="interact" data-input="f" hidden>按住 F</button>
         <div id="stick"><i></i></div>
@@ -259,6 +280,7 @@
     <script src="draw.js"></script>
     <script src="peerjs.js"></script>
     <script src="online.js"></script>
+    <script src="presence.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -454,3 +454,147 @@ test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同'
     assert.ok(Math.abs(host.hp - (111 - 69 * LEVELS[level].damage)) < 1e-6);
   }
 });
+
+function networkContext(extra = {}) {
+  const vm = require('node:vm');
+  const context = vm.createContext({ POWERS, LEVELS, timers: [], ...extra });
+  vm.runInContext(require('node:fs').readFileSync(require.resolve('./online.js'), 'utf8'), context);
+  return context;
+}
+
+test('快速匹配区分玩法和规模，个人乱斗忽略此前选择的队伍人数', () => {
+  const { queueKey, validMinimum } = networkContext();
+  const keys = new Set();
+  for (const mode of ['solo', 'bomb', 'tower']) {
+    for (const size of [3, 5]) {
+      keys.add(queueKey(mode, size));
+      const capacity = mode === 'solo' ? 8 : size * 2;
+      for (const n of [2, capacity]) assert.ok(validMinimum(n, { mode, size }));
+      for (const n of [1, '2', 2.5, capacity + 1]) assert.ok(!validMinimum(n, { mode, size }));
+    }
+  }
+  assert.equal(keys.size, 5);
+});
+
+test('全房最低真人数取最大值，人数不足会取消倒计时，满足后重新计时', () => {
+  const { refreshMinimum, canLaunch } = networkContext();
+  const a = { minimum: 2 }, b = { minimum: 4 };
+  const r = { minimum: 2, links: new Map(), config: { seats: [{ p: 1 }, { p: 0 }] } };
+  refreshMinimum(r, 0);
+  assert.equal(r.deadline, 0);
+  r.links.set(a, 1);
+  refreshMinimum(r, 500);
+  assert.equal(r.deadline, 15500);
+  refreshMinimum(r, 1500);
+  assert.equal(r.deadline, 15500);
+  r.links.set(b, 2);
+  refreshMinimum(r, 2000);
+  assert.equal(r.deadline, 0);
+  assert.equal(r.config.minimum, 4);
+  assert.ok(!canLaunch(r.config));
+  r.links.delete(b);
+  refreshMinimum(r, 3000);
+  assert.equal(r.deadline, 18000);
+  assert.ok(canLaunch(r.config));
+});
+
+test('匹配超时补齐未选真人，先广播最终阵容，再开战并释放匹配入口', () => {
+  const events = [];
+  const guest = { open: true, send(raw) { events.push(JSON.parse(raw)); } };
+  const room = {
+    host: true, ready: true, quick: true, deadline: 5, links: new Map([[guest, 1]]),
+    config: { minimum: 2, seats: [{ p: 0 }, { p: null }, null] },
+    peer: { disconnect() { events.push({ type: 'release' }); } },
+  };
+  const net = networkContext({ room, performance: { now: () => 6 }, $: () => ({}), start() {} });
+  net.updateQueue(room);
+  net.updateQueue(room);
+  assert.deepEqual(events.map((m) => m.type), ['roster', 'release', 'begin']);
+  const { seats } = events[0].config;
+  assert.ok(seats[1].p > 0 && seats[1].p < POWERS.length);
+  assert.equal(seats[2], null);
+});
+
+test('聊天按连接识别玩家，过滤控制字符、空白和过长消息，限制发送频率', () => {
+  const sent = [];
+  let now = 0;
+  const c = {
+    open: true,
+    on(event, listener) { this[event] = listener; },
+    send(raw) { sent.push(JSON.parse(raw)); },
+  };
+  const room = { host: true, muted: true, slot: 0, links: new Map([[c, 1]]) };
+  const net = networkContext({ room, performance: { now: () => now } });
+  net.attach(c, room);
+  for (const text of [false, '\n ', '字'.repeat(81), ' 大家\n好 ', '刷屏'])
+    c.data(JSON.stringify({ type: 'chat', slot: 0, text }));
+  assert.deepEqual(sent, [{ type: 'chat', slot: 1, text: '大家 好' }]);
+  now = 800;
+  c.data(JSON.stringify({ type: 'chat', text: '继续' }));
+  assert.equal(sent.length, 2);
+  room.links.delete(c);
+  now = 2000;
+  c.data(JSON.stringify({ type: 'chat', text: '已离开' }));
+  assert.equal(sent.length, 2);
+});
+
+test('人数统计连接只计算已连接的页面，关闭后不再广播', () => {
+  const { EventEmitter } = require('node:events');
+  let peer;
+  class Peer extends EventEmitter {
+    constructor() { super(); peer = this; }
+    destroy() { this.emit('disconnected'); }
+  }
+  const net = networkContext({ Peer, window: new EventEmitter(), setTimeout, clearTimeout });
+  net.window.addEventListener = net.window.on;
+  require('node:vm').runInContext(require('node:fs').readFileSync(require.resolve('./presence.js'), 'utf8'), net);
+  const counted = [];
+  const stop = net.joinPresence((n) => counted.push(n));
+  peer.emit('open');
+  const c = Object.assign(new EventEmitter(), {
+    peer: 'lxarena-v4-online-test', serialization: 'raw', open: true, send(n) { assert.equal(n, '2'); },
+  });
+  peer.emit('connection', c);
+  assert.deepEqual(counted, [null, 1]);
+  c.emit('open');
+  c.emit('close');
+  stop();
+  c.emit('open');
+  assert.deepEqual(counted, [null, 1, 2, 1]);
+});
+
+test('好友进房丢失第一份选人名单后，可补请求且不会占用第二个席位', () => {
+  let now = 0;
+  const replies = [];
+  const c = {
+    open: true,
+    lastSync: 0,
+    on(event, listener) { this[event] = listener; },
+    send(raw) { replies.push(JSON.parse(raw)); },
+  };
+  const room = { host: true, config: { seats: [{ p: 0 }, { p: null }] }, links: new Map([[c, 1]]) };
+  const net = networkContext({ room, performance: { now: () => now } });
+  net.attach(c, room);
+  now = 2000;
+  c.data('{"type":"sync"}');
+  c.data('{"type":"sync"}');
+  assert.deepEqual(replies, [{ type: 'roster', slot: 1, config: room.config, remaining: -1 }]);
+  assert.equal(room.links.size, 1);
+  room.active = true;
+  now = 4000;
+  c.data('{"type":"sync"}');
+  assert.equal(replies.length, 1);
+});
+
+test('中继保留默认连接并增加 TCP 选项，不改写 PeerJS 自带配置', () => {
+  const turn = { urls: ['turn:example.org:3478'], username: 'test', credential: 'test' };
+  const defaultConfig = { iceServers: [turn] };
+  class Peer {
+    constructor(id, options) { this.options = options; }
+  }
+  const net = networkContext({ Peer, window: { peerjs: { util: { defaultConfig } } } });
+  const { iceServers } = net.createPeer('demo').options.config;
+  assert.deepEqual(Array.from(iceServers[0].urls), ['turn:example.org:3478', 'turn:example.org:3478?transport=tcp']);
+  assert.equal(iceServers[0].username, turn.username);
+  assert.equal(turn.urls.length, 1);
+});
