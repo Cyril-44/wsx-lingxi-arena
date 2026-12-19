@@ -7734,16 +7734,27 @@ const randomCode = () =>
     (v) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 32],
   ).join('');
 // 保留 PeerJS 自带的直连和 UDP 中继，同时尝试同一组 TURN 服务器的 TCP 端口。
-function createPeer(id) {
+function createPeer(id, relayOnly = false) {
   const defaults = window.peerjs?.util.defaultConfig;
-  if (!defaults) return new Peer(id, { secure: true });
+  if (!defaults) return new Peer(id, {
+    secure: true,
+    config: relayOnly ? { iceTransportPolicy: 'relay' } : {},
+  });
   const iceServers = defaults.iceServers.map((server) => {
     const urls = [server.urls].flat();
     const tcp = urls.filter((url) => /^turn:[^?]+$/.test(url)).map((url) => url + '?transport=tcp');
     return tcp.length ? { ...server, urls: urls.concat(tcp) } : server;
   });
   iceServers.push({ urls: 'stun:stun.cloudflare.com:3478' });
-  return new Peer(id, { secure: true, config: { ...defaults, iceServers } });
+  return new Peer(id, {
+    secure: true,
+    config: {
+      ...defaults,
+      iceServers,
+      // 首次优先直连；重试时强制 TURN 中继，避免双方 NAT 限制导致永远卡在 ICE。
+      iceTransportPolicy: relayOnly ? 'relay' : 'all',
+    },
+  });
 }
 const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
 const abilityLabel = (p) => CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
@@ -8003,6 +8014,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     host,
     quick,
     minimum,
+    relayOnly: attempt > 0,
     waitSince: performance.now(),
     slot: 0,
     config,
@@ -8041,7 +8053,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   r.retry = retry;
   let peer;
   try {
-    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()));
+    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()), attempt > 0);
   } catch {
     return netFail('当前浏览器无法建立联机连接。');
   }
@@ -8070,7 +8082,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       clearTimeout(r.timer);
       reportSeats();
     } else {
-      $('#netProgress').textContent = '正在与房主建立 WebRTC 连接…';
+      $('#netProgress').textContent = r.relayOnly ? '正在通过 TURN 中继建立安全连接…' : '正在与房主建立 WebRTC 直连…';
       attach(
         peer.connect(protocolPrefix + code, {
           serialization: 'raw',
