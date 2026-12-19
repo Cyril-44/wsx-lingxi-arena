@@ -9181,7 +9181,7 @@ window.addEventListener('pagehide', disablePresence);
     <script>'use strict';
 // 玩家密钥仅在当前页面使用。对局连接和房主都不会收到账号凭据。
 const gameProfiles = (() => {
-  const endpoint = 'https://lingxi-arena-records.hardsoft-cyr-6409.chatgpt.site/profile';
+  const endpoint = 'https://lingxi-account-gateway.onrender.com/profile';
   // 只有核实运营方和 HTTPS 域名后才写入备用地址。禁止从链接、缓存或玩家输入加载地址。
   const backupEndpoint = '';
   let preferred=endpoint, nextCheck=0, checking;
