@@ -496,7 +496,7 @@ function mapMenu() {
   state = 'help';
   const rule = {
     solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
-    bomb: '15 局 8 胜 · 85 秒内安放，长按 3 秒完成',
+    bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
     tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
   };
   const cards = [{ name: '随机地图', detail: '每场随机抽取' }, ...arenas].map((a, i) =>
@@ -513,7 +513,7 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
-      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　最多 15 局，先赢 8 局获胜，每局换边。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
+      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
       ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　上、中、下三路均有兵线。摧毁任一路的外塔和内塔，再击破核心。靠近己方核心回血。</p>' +
       '<div class="help-grid">' +

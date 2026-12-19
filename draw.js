@@ -869,8 +869,10 @@ function teamHud(c, b, mid, compact) {
   const role = bomb ? (m.team === b.attacking ? '进攻' : '防守') : m.team ? '红方' : '蓝方';
   const status = bomb
     ? b.bomb.site >= 0
-      ? b.bomb.label + ' 点已安放'
-      : b.round + '/15 局 · 抢 8'
+      ? (b.overtime ? '加赛 · ' : '') + b.bomb.label + ' 点已安放'
+      : b.overtime
+        ? '加赛 · 净胜 2 局'
+        : '第 ' + b.round + ' 局 · 抢 8'
     : '剩余建筑';
   label(c, role + ' · ' + status + ' · ' + live(0) + 'v' + live(1), mid, 64, compact ? 11 : 13, tint);
 }
@@ -912,7 +914,7 @@ function teamHints(c, b, w, h, ratio) {
             ? '靠近拾取装置'
             : q.owner === m.id
               ? '携带装置 · 前往 A 或 B 点'
-              : '掩护携带者';
+              : '掩护持包人 · ' + b.fighters[q.owner].name;
   } else {
     const target = b.guide(m);
     tip =

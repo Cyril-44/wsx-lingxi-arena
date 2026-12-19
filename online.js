@@ -500,7 +500,7 @@ function attach(c, r) {
         if (m.type === 'begin' && r.ready && !r.active && canLaunch(r.config)) {
           r.active = true;
           r.lastSeen = performance.now();
-          start({ ...r.config, online: true });
+          start({ ...r.config, online: true, openingCarrier: m.openingCarrier });
         }
         if (m.type === 'frame' && r.active) {
           readWorld(m);
@@ -699,11 +699,13 @@ function launchRoom() {
   if (!room?.host || room.active || !canLaunch(room.config)) return;
   room.active = true;
   if (room.quick) room.peer.disconnect();
+  start(room.config);
+  // 让客端在首个购物画面就显示与房主相同的攻守、出生点和持包人。
+  const openingCarrier = room.config.mode === 'bomb' ? match.bomb.owner : undefined;
   for (const [c] of room.links) {
     c.lastSeen = performance.now();
-    transmit(c, { type: 'begin' });
+    transmit(c, { type: 'begin', openingCarrier });
   }
-  start(room.config);
 }
 function cleanInput(m, previous, now) {
   const number = (v, limit) => (Number.isFinite(v) ? clamp(v, -limit, limit) : 0);

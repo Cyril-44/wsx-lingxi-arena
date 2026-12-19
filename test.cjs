@@ -228,6 +228,7 @@ function teamBattle(mode, size = 3) {
   return new Battle(0, 1, () => {}, CAST, {
     mode,
     size,
+    openingCarrier: 0,
     seats: Array.from({ length: 2 * size }, () => ({ p: 0 })),
   });
 }
@@ -276,10 +277,11 @@ test('爆破能中断安放、拾取装置、拆除、换边及按胜场结算',
   assert.deepEqual(b.score, [0, 1]);
   advance(b, 200);
   assert.equal(b.attacking, 1);
-  assert.equal(b.bomb.owner, 1);
+  const carrier = b.fighters[b.bomb.owner];
+  assert.equal(carrier.team, 1);
   assert.ok(!b.me.dead);
-  Object.assign(b.fighters[1], b.sites[1]);
-  for (let i = 0; i < 180; i++) b.step(1 / 60, {}, { 1: { interact: true } });
+  Object.assign(carrier, b.sites[1]);
+  for (let i = 0; i < 180; i++) b.step(1 / 60, {}, { [carrier.id]: { interact: true } });
   for (const f of b.fighters.filter((f) => f.team === 1)) b.hit(f, b.me, 10000);
   advance(b, 1);
   assert.equal(b.rank, null);
@@ -432,7 +434,7 @@ test('单机乱斗观战 10 倍速与帧率无关，存活时间停在阵亡时�
   }
 });
 test('爆破真人出局会保留引爆结果，快进在本回合结束时停止', () => {
-  const b = new Battle(4, 1, () => {}, CAST, { mode: 'bomb', size: 3 });
+  const b = new Battle(4, 1, () => {}, CAST, { mode: 'bomb', size: 3, openingCarrier: 0 });
   Object.assign(b.bomb, b.sites[0], { site: 0, owner: null });
   b.timer = 1;
   for (const f of b.fighters.filter((f) => f.team === 0)) b.hit(f, null, 10000);
@@ -690,28 +692,85 @@ test('五张大图的出生点和目标无障碍，不同地图独立生成掩�
   }
 });
 
-test('爆破 7 比 7 进入第 15 局，换边恢复据点和掩体，胜者拿到第八分即结束', () => {
-  const b = new Battle(0, 1, () => {}, CAST, { mode: 'bomb', map: 2 });
-  const initial = layout(2, 'bomb');
-  for (let n = 1; n <= 15; n++) {
-    assert.equal(b.round, n);
-    assert.equal(b.attacking, (n - 1) % 2);
-    assert.equal(b.timer, 85);
-    assert.deepEqual(b.sites, initial.sites);
-    assert.deepEqual(b.blocks, initial.blocks);
-    b.blocks[0].hp = 0;
-    b.timer = 0.001;
-    b.step(1 / 60);
-    if (n < 15) {
-      assert.equal(b.winner, null);
-      b.step(3.3);
+test('3v3 和 5v5 首局任一席位都能持包，每回合换边并在新攻方重新抽取', (t) => {
+  let roll = 0;
+  t.mock.method(Math, 'random', () => roll);
+  for (const size of [3, 5]) {
+    for (let id = 0; id < 2 * size; id++) {
+      roll = (id + 0.5) / (2 * size);
+      const b = new Battle(0, 1, () => {}, CAST, { mode: 'bomb', size });
+      assert.equal(b.bomb.owner, id);
+      assert.equal(b.attacking, id % 2);
+      assert.equal(distance(b.bomb, b.fighters[id]), 0);
+      for (const f of b.fighters) assert.equal(f.x < HALF, f.team === b.attacking);
+      for (let i = 0; i < size; i++) {
+        roll = (i + 0.5) / size;
+        const previous = b.attacking;
+        b.initTeams();
+        assert.equal(b.attacking, 1 - previous);
+        assert.equal(b.bomb.owner, i * 2 + b.attacking);
+        assert.equal(distance(b.bomb, b.fighters[b.bomb.owner]), 0);
+      }
     }
   }
-  assert.deepEqual(b.score, [7, 8]);
-  assert.equal(b.winner, 1);
-  assert.equal(b.rank, 2);
-  advance(b, 250);
-  assert.equal(b.round, 15);
+});
+
+test('房主在开战消息中同步首局持包席位，双方购物阶段的攻守和出生点相同', () => {
+  const config = { mode: 'bomb', size: 5, online: true, seats: [{ p: 0 }, { p: 1 }] };
+  const host = new Battle(0, 1, () => {}, CAST, { ...config, openingCarrier: 9 });
+  let begin, guest;
+  const connection = { open: true, send(raw) { begin = JSON.parse(raw); } };
+  const room = { host: true, config, links: new Map([[connection, 1]]) };
+  const net = networkContext({ room, match: host, start() {}, performance: { now: () => 1 } });
+  net.launchRoom();
+  const client = { host: false, ready: true, config };
+  const remote = networkContext({
+    room: client, performance: { now: () => 2 },
+    start(options) { guest = new Battle(0, 1, () => {}, CAST, options); },
+  });
+  const peer = { on(name, handler) { this[name] = handler; } };
+  remote.attach(peer, client);
+  peer.data(JSON.stringify(begin));
+  assert.equal(guest.attacking, 1);
+  assert.deepEqual(guest.bomb, host.bomb);
+  for (const f of guest.fighters) assert.equal(distance(f, host.fighters[f.id]), 0);
+});
+
+test('爆破 8 比 6 正常结束，7 比 7 后每局换边，直到一方净胜两局', () => {
+  const regular = teamBattle('bomb');
+  regular.score = [7, 6];
+  regular.endRound(0, '守住据点');
+  assert.equal(regular.winner, 0);
+  assert.equal(regular.overtime, false);
+  const initial = layout(2, 'bomb');
+  for (const first of [0, 1]) {
+    const b = new Battle(0, 1, () => {}, CAST, { mode: 'bomb', map: 2, openingCarrier: first });
+    for (let n = 1; n <= 18; n++) {
+      assert.equal(b.round, n);
+      assert.equal(b.attacking, (first + n - 1) % 2);
+      assert.equal(b.timer, 85);
+      assert.deepEqual(b.sites, initial.sites);
+      assert.deepEqual(b.blocks, initial.blocks);
+      b.blocks[0].hp = 0;
+      b.timer = 0.001;
+      b.step(1 / 60);
+      assert.equal(b.overtime, n >= 14);
+      assert.equal(b.winner, null);
+      assert.equal(b.rank, null);
+      b.step(3.3);
+    }
+    assert.deepEqual(b.score, [9, 9]);
+    b.endRound(first, '引爆成功');
+    assert.equal(b.winner, null);
+    b.step(3.3);
+    b.endRound(first, '拆除成功');
+    assert.equal(b.score[first], 11);
+    assert.equal(b.score[1 - first], 9);
+    assert.equal(b.winner, first);
+    assert.equal(b.rank, first + 1);
+    advance(b, 250);
+    assert.equal(b.round, 20);
+  }
 });
 
 test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核心', () => {
@@ -745,7 +804,7 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
 
 test('最后一名真人在防守时阵亡，AI 队友在 10 倍速下仍能拆除', () => {
   for (const size of [3, 5]) {
-    const b = new Battle(0, 3, () => {}, CAST, { mode: 'bomb', size });
+    const b = new Battle(0, 3, () => {}, CAST, { mode: 'bomb', size, openingCarrier: 0 });
     b.initTeams();
     assert.notEqual(b.me.team, b.attacking);
     Object.assign(b.bomb, b.sites[0], { site: 0, owner: null });
@@ -932,7 +991,7 @@ test('野怪还击、掉落金币和经验，红蓝增益到期，营地按 32 /
   }
 });
 test('高难度 AI 根据守点人数转点，优先锁定读条中的敌人', () => {
-  const b = new Battle(0, 3, () => {}, null, { mode: 'bomb' });
+  const b = new Battle(0, 3, () => {}, null, { mode: 'bomb', openingCarrier: 0 });
   const [m, v, , other] = b.fighters;
   m.human = false;
   b.plan = { site: 0, style: 0, next: 0 };

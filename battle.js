@@ -185,13 +185,20 @@ class Battle extends combat.tacticalRules({
       return p;
     });
     this.me = this.fighters[0];
-    if (this.teamGame) this.initTeams();
+    if (this.teamGame) this.initTeams(config.openingCarrier);
   }
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
-  initTeams() {
+  initTeams(openingCarrier) {
     this.round = (this.round || 0) + 1;
     this.readySeats = [];
-    this.attacking = (this.round - 1) % 2;
+    if (this.mode === 'bomb') {
+      // 首局从全场等概率抽取持包人，其所在队先攻。换边后只在新攻方抽取。
+      const pool = this.round === 1 ? this.fighters : this.fighters.filter((f) => f.team !== this.attacking);
+      const assigned = this.round === 1 && Number.isInteger(openingCarrier) && this.fighters[openingCarrier];
+      const carrier = assigned || pool[Math.floor(Math.random() * pool.length)];
+      this.attacking = carrier.team;
+      this.bomb = { owner: carrier.id, site: -1, x: 0, y: 0 };
+    }
     this.grenades = [];
     this.clouds = [];
     this.grid = null;
@@ -217,7 +224,9 @@ class Battle extends combat.tacticalRules({
     this.loadMap();
     if (this.mode === 'bomb') {
       this.timer = bombRules.round;
-      this.bomb = { owner: this.attacking, site: -1, x: 0, y: 0 };
+      const carrier = this.fighters[this.bomb.owner];
+      this.bomb.x = carrier.x;
+      this.bomb.y = carrier.y;
     } else {
       this.wave = 0;
       this.towers = [];
@@ -287,12 +296,16 @@ class Battle extends combat.tacticalRules({
     }
     return this.shoppingStatus().all ? 0 : Math.max(0, remaining - elapsed);
   }
+  get overtime() {
+    return this.mode === 'bomb' && this.score.every((n) => n >= bombRules.wins - 1);
+  }
   endRound(team, reason) {
     if (this.pauseRound || this.winner != null) return;
     this.score[team]++;
     if (this.mode === 'bomb') for (const f of this.fighters) this.reward(f, f.team === team ? 480 : 360, 115);
     this.reason = reason;
-    if (this.mode === 'tower' || this.score[team] >= bombRules.wins) {
+    const won = this.score[team] >= bombRules.wins && this.score[team] - this.score[1 - team] >= 2;
+    if (this.mode === 'tower' || won) {
       this.winner = team;
       this.rank = team === this.me.team ? 1 : 2;
     } else {
