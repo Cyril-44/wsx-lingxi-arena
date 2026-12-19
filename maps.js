@@ -197,6 +197,56 @@ const arenaData = (() => {
         for (const x of [920, 2080]) grove(x, HALF + sign * 1100);
       }
     }
+    // 追加交错的短墙和可破坏入口。保留横向兵线、战术据点和出生口。
+    const stagger = [0, 80, -50, 115, -90][id];
+    for (const sign of [-1, 1]) {
+      const flank = (x, d, w, h, type) => put(x, HALF + sign * d, w, h, type);
+      if (mode === 'tower') {
+        const gap = arenas[id].gap;
+        for (const side of [-1, 1]) {
+          const x = HALF + side * (490 + stagger);
+          // 边路外侧新绕后小路，内侧丛林交叉口可破墙突入。
+          flank(x, gap + 205, 218, 78, 'barricade');
+          flank(x + side * 172, gap + 290, 86, 138);
+          flank(HALF + side * 338, gap * .72, 68, 105, 'barricade');
+          flank(HALF + side * 240, gap * .25, 172, 65);
+          flank(HALF + side * 915, gap * .34, 104, 62, 'box');
+          grove(HALF + side * 225, HALF + sign * (gap + 130));
+          grove(HALF + side * 710, HALF + sign * gap * .68);
+        }
+        flank(HALF, gap + 330, 264, 72);
+        supply(HALF, HALF + sign * (gap + 170), 'energy');
+      } else if (mode === 'bomb') {
+        // 中门两侧交替开口，外圈的掩体让绕后队员可以分段推进。
+        flank(552, 195, 202, 68);
+        flank(720, 88, 72, 145, 'barricade');
+        flank(1410 + stagger, 222, 158, 72, 'barricade');
+        flank(1845, 142, 100, 105, 'car');
+        flank(2190, 255, 140, 58);
+        flank(487, 1190, 240, 86);
+        flank(650, 1110, 72, 208, 'barricade');
+        flank(940 + stagger, 1335, 148, 72, 'car');
+        flank(1690 + stagger, 1120, 85, 246);
+        flank(2500, 1260, 245, 76);
+        flank(2770, 475, 108, 214, 'barricade');
+        flank(2850, 1110, 116, 74);
+        grove(1550 + stagger, HALF + sign * 815);
+        grove(2640, HALF + sign * 1170);
+        grove(935, HALF + sign * 240);
+        supply(740, HALF + sign * 1360, 'energy');
+      } else {
+        // 风暴收紧时仍可在中心环和外环之间交替转移。
+        for (const side of [-1, 1]) {
+          const x = HALF + side * (550 + stagger);
+          flank(x, 175, 175, 64, 'barricade');
+          flank(x + side * 120, 288, 62, 134);
+          flank(HALF + side * 1360, 520 + stagger, 82, 205, 'barricade');
+          flank(HALF + side * 710, 1330 + stagger, 182, 68);
+          flank(HALF + side * 260, 900, 82, 170, 'barricade');
+          grove(x, HALF + sign * 820);
+        }
+      }
+    }
     return { blocks, sites, supplies, brush, camps };
   }
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };

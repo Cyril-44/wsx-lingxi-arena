@@ -1,6 +1,6 @@
 'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v6-';
+const protocolPrefix = 'lxarena-v7-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -725,7 +725,7 @@ function cleanInput(m, previous, now) {
     for (const k of m.keys)
       if (
         (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready'].includes(k) ||
-          (typeof k === 'string' && /^buy[0-8]$/.test(k))) &&
+          (typeof k === 'string' && /^buy(?:0|[1-9]\d?)$/.test(k) && Number(k.slice(3)) < equipment.length)) &&
         !input.keys.includes(k)
       ) {
         input.keys.push(k);
@@ -838,7 +838,7 @@ function readWorld(m) {
       !Number.isFinite(f.gold) ||
       !Number.isFinite(f.xp) ||
       !Array.isArray(f.gear) ||
-      f.gear.length !== 9 ||
+      f.gear.length !== equipment.length ||
       !f.gear.every((n) => Number.isInteger(n) && n >= 0 && n <= 2) ||
       !Number.isSafeInteger(f.kills) ||
       !Number.isSafeInteger(f.deaths) ||

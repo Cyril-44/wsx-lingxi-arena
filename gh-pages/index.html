@@ -3024,6 +3024,56 @@ const arenaData = (() => {
         for (const x of [920, 2080]) grove(x, HALF + sign * 1100);
       }
     }
+    // 追加交错的短墙和可破坏入口。保留横向兵线、战术据点和出生口。
+    const stagger = [0, 80, -50, 115, -90][id];
+    for (const sign of [-1, 1]) {
+      const flank = (x, d, w, h, type) => put(x, HALF + sign * d, w, h, type);
+      if (mode === 'tower') {
+        const gap = arenas[id].gap;
+        for (const side of [-1, 1]) {
+          const x = HALF + side * (490 + stagger);
+          // 边路外侧新绕后小路，内侧丛林交叉口可破墙突入。
+          flank(x, gap + 205, 218, 78, 'barricade');
+          flank(x + side * 172, gap + 290, 86, 138);
+          flank(HALF + side * 338, gap * .72, 68, 105, 'barricade');
+          flank(HALF + side * 240, gap * .25, 172, 65);
+          flank(HALF + side * 915, gap * .34, 104, 62, 'box');
+          grove(HALF + side * 225, HALF + sign * (gap + 130));
+          grove(HALF + side * 710, HALF + sign * gap * .68);
+        }
+        flank(HALF, gap + 330, 264, 72);
+        supply(HALF, HALF + sign * (gap + 170), 'energy');
+      } else if (mode === 'bomb') {
+        // 中门两侧交替开口，外圈的掩体让绕后队员可以分段推进。
+        flank(552, 195, 202, 68);
+        flank(720, 88, 72, 145, 'barricade');
+        flank(1410 + stagger, 222, 158, 72, 'barricade');
+        flank(1845, 142, 100, 105, 'car');
+        flank(2190, 255, 140, 58);
+        flank(487, 1190, 240, 86);
+        flank(650, 1110, 72, 208, 'barricade');
+        flank(940 + stagger, 1335, 148, 72, 'car');
+        flank(1690 + stagger, 1120, 85, 246);
+        flank(2500, 1260, 245, 76);
+        flank(2770, 475, 108, 214, 'barricade');
+        flank(2850, 1110, 116, 74);
+        grove(1550 + stagger, HALF + sign * 815);
+        grove(2640, HALF + sign * 1170);
+        grove(935, HALF + sign * 240);
+        supply(740, HALF + sign * 1360, 'energy');
+      } else {
+        // 风暴收紧时仍可在中心环和外环之间交替转移。
+        for (const side of [-1, 1]) {
+          const x = HALF + side * (550 + stagger);
+          flank(x, 175, 175, 64, 'barricade');
+          flank(x + side * 120, 288, 62, 134);
+          flank(HALF + side * 1360, 520 + stagger, 82, 205, 'barricade');
+          flank(HALF + side * 710, 1330 + stagger, 182, 68);
+          flank(HALF + side * 260, 900, 82, 170, 'barricade');
+          grove(x, HALF + sign * 820);
+        }
+      }
+    }
     return { blocks, sites, supplies, brush, camps };
   }
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
@@ -3042,6 +3092,14 @@ const equipment = [
   { name: '燃烧弹', price: 220, desc: '持续灼烧 5 秒', icon: 'p1', r: 138, mode: 'bomb' },
   { name: '汲取', price: 850, desc: '对英雄伤害吸血 10%', icon: 'p12', mode: 'tower' },
   { name: '破城', price: 720, desc: '对兵、塔和野怪 +25%', icon: 'p13', mode: 'tower' },
+  { name: '速射', price: 760, desc: '普攻速度 +20%', icon: 'p13' },
+  { name: '强健', price: 620, desc: '生命上限 +35', icon: 'p12' },
+  { name: '回能', price: 480, desc: '自然回能 +25%', icon: 'p6' },
+  { name: '韧性', price: 560, desc: '眩晕与致盲缩短 25%', icon: 'p16' },
+  { name: '拆弹工具', price: 400, desc: '拆除仅需 2 秒', icon: 'p18', mode: 'bomb' },
+  { name: '防火服', price: 440, desc: '火区伤害 −40%', icon: 'p1', mode: 'bomb' },
+  { name: '猎手', price: 500, desc: '对野怪 +35% · 额外 25 金', icon: 'p3', mode: 'tower' },
+  { name: '攻城盾', price: 730, desc: '承受塔伤 −25%', icon: 'p10', mode: 'tower' },
 ];
 const utilityKeys = ['1', '2', '3'];
 const utilityIndex = (k) => utilityKeys.indexOf(k) + 4;
@@ -3168,7 +3226,8 @@ function tacticalRules({
       );
     }
     resetLoadout(f) {
-      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1);
+      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1) + (f.gear[10] ? 35 : 0);
+      f.regen = f.gear[11] ? 1.25 : 1;
       f.dmg = (1 + 0.021 * (f.level - 1)) * (f.gear[0] ? 1.12 : 1);
       f.cooling = f.gear[3] ? 0.86 : 1;
     }
@@ -3196,8 +3255,10 @@ function tacticalRules({
     purchase(f, i) {
       if (!canBuy(this.mode, f, i) || this.pauseRound || this.rank) return false;
       f.gold -= equipment[i].price;
+      const max = f.max;
       f.gear[i]++;
       this.resetLoadout(f);
+      if (f.max > max) this.heal(f, f.max - max);
       this.text(f, '+' + equipment[i].name, '#ffdc77');
       return true;
     }
@@ -3231,7 +3292,7 @@ function tacticalRules({
           this.ring(g, '#fff5b7', r);
           for (const v of this.enemies(f))
             if (!v.ghost && distance(g, v) <= r && this.clearLine(g, v)) {
-              v.blind = 2.1;
+              v.blind = 2.1 * (v.gear[12] ? 0.75 : 1);
               this.stagger(v, 0.38);
             }
         }
@@ -3258,7 +3319,7 @@ function tacticalRules({
     }
     stagger(f, duration) {
       if (f.dead || f.ghost) return;
-      f.stun = Math.max(f.stun, duration);
+      f.stun = Math.max(f.stun, duration * (f.gear[12] ? 0.75 : 1));
       this.interrupt(f);
     }
     tickCasting(f, dt) {
@@ -3282,10 +3343,10 @@ function tacticalRules({
         if (f.human || f.dead) continue;
         const priorities =
           this.mode === 'bomb'
-            ? [4 + (f.id % 3), ...(f.id % 3 === 1 ? [1, 0] : [0, 1]), 2, 3, 4, 5, 6]
+            ? [4 + (f.id % 3), ...(f.id % 3 === 1 ? [1, 10, 0] : [0, 9, 1]), 2, 3, 13, 12, 11, 14, 10, 9, 4, 5, 6]
             : f.id % 3 === 0
-              ? [2, 8, 0, 1, 7, 3]
-              : [0, 1, 7, 2, 8, 3];
+              ? [15, 2, 8, 9, 0, 1, 7, 3, 10, 16, 11, 12]
+              : [0, 1, 10, 7, 2, 9, 8, 3, 16, 12, 11, 15];
         for (const i of priorities) {
           if (f.gear[i]) continue;
           if (equipment[i].r && f.boughtRound === this.round) continue;
@@ -3319,11 +3380,12 @@ function tacticalRules({
         u.mark = null;
         u.respawn = u.buff ? 55 : 32;
         if (f.id == null) return;
-        this.reward(f, u.buff ? 220 : 145, u.buff ? 85 : 55);
+        const bounty = (u.buff ? 220 : 145) + (f.gear?.[15] ? 25 : 0);
+        this.reward(f, bounty, u.buff ? 85 : 55);
         if (u.buff && !f.dead) f[u.buff] = 35;
         this.text(
           f,
-          u.buff === 'red' ? '赤焰 · 35s' : u.buff === 'blue' ? '蓝泉 · 35s' : '+145 金币',
+          u.buff === 'red' ? '赤焰 · 35s' : u.buff === 'blue' ? '蓝泉 · 35s' : '+' + bounty + ' 金币',
           '#ffe288',
         );
       } else if (u.minion) {
@@ -3640,7 +3702,7 @@ class Battle extends combat.tacticalRules({
       if (!f.human) continue;
       const orders = f.id ? remote[f.id] : input;
       for (const key of orders?.keys || []) {
-        if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
+        if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
         if (key === 'ready' && !this.readySeats.includes(f.id)) this.readySeats.push(f.id);
       }
     }
@@ -3667,7 +3729,7 @@ class Battle extends combat.tacticalRules({
     if (!f || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
     const b = this.bomb;
     if (b.site >= 0)
-      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: bombRules.defuse, name: '拆除' } : null;
+      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: f.gear[13] ? 2 : bombRules.defuse, name: '拆除' } : null;
     if (b.owner === f.id) {
       const site = this.sites.findIndex((p) => distance(f, p) <= 108);
       if (site !== -1) return { duration: bombRules.plant, name: '安放', site };
@@ -3750,7 +3812,10 @@ class Battle extends combat.tacticalRules({
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
     if (!u.minion && !u.neutral && this.locked(u)) return;
-    if (u.neutral) u.mark = source.id;
+    if (u.neutral) {
+      u.mark = source.id;
+      if (source.gear?.[15]) amount *= 1.35;
+    }
     if (source.gear?.[8]) amount *= 1.25;
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
     if (!u.minion && !u.neutral && !source.minion) {
@@ -3775,6 +3840,7 @@ class Battle extends combat.tacticalRules({
     }
   }
   turretHit(v, u, amount) {
+    if (v.gear?.[16] && u.core === false) amount *= 0.75;
     this.effect('line', u, u.team ? '#ff697d' : '#5cdbff', u.minion ? 2 : 6, 0.22, {
       to: { x: v.x, y: v.y },
     });
@@ -4376,7 +4442,7 @@ class Battle extends combat.tacticalRules({
   }
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
-    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1);
+    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (f.gear[9] ? 1.2 : 1);
     this.shoot(f, a, f.p === 5 ? 14 : 12);
     if (f === this.me) this.play('shot');
   }
@@ -4953,7 +5019,7 @@ class Battle extends combat.tacticalRules({
           this.heal(z.f, 2);
           drained = true;
         }
-        this.hit(v, z.f, z.dmg);
+        this.hit(v, z.f, z.dmg * (v.gear[14] && (z.type === 'fire' || z.lit) ? 0.6 : 1));
       }
       for (const u of this.units(z.f)) if (distance(z, u) < z.r + u.r) this.damageUnit(u, z.dmg * 0.8, z.f);
       for (const b of this.blocks) if (b.hp && distance(z, b) < z.r + b.w * 0.32) this.smash(b, z.dmg, z.f);
@@ -5087,7 +5153,7 @@ class Battle extends combat.tacticalRules({
   }
   botShot(f) {
     this.fire(f, f.angle);
-    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate;
+    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (f.gear[9] ? 1.2 : 1);
   }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
@@ -5192,7 +5258,7 @@ class Battle extends combat.tacticalRules({
       if (key === 'g') this.dropBomb(f);
       if (combat.utilityKeys.includes(key))
         this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
-      if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
+      if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
       const index = ['q', 'e', 'r'].indexOf(key);
       if (index !== -1) this.cast(f, index, input.casts?.[key] || f.aim);
     }
@@ -6962,7 +7028,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 </script>
     <script>'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
-const protocolPrefix = 'lxarena-v6-';
+const protocolPrefix = 'lxarena-v7-';
 const randomCode = () =>
   Array.from(
     crypto.getRandomValues(new Uint8Array(8)),
@@ -7687,7 +7753,7 @@ function cleanInput(m, previous, now) {
     for (const k of m.keys)
       if (
         (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready'].includes(k) ||
-          (typeof k === 'string' && /^buy[0-8]$/.test(k))) &&
+          (typeof k === 'string' && /^buy(?:0|[1-9]\d?)$/.test(k) && Number(k.slice(3)) < equipment.length)) &&
         !input.keys.includes(k)
       ) {
         input.keys.push(k);
@@ -7800,7 +7866,7 @@ function readWorld(m) {
       !Number.isFinite(f.gold) ||
       !Number.isFinite(f.xp) ||
       !Array.isArray(f.gear) ||
-      f.gear.length !== 9 ||
+      f.gear.length !== equipment.length ||
       !f.gear.every((n) => Number.isInteger(n) && n >= 0 && n <= 2) ||
       !Number.isSafeInteger(f.kills) ||
       !Number.isSafeInteger(f.deaths) ||

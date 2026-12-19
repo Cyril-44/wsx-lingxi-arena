@@ -10,6 +10,14 @@ const equipment = [
   { name: '燃烧弹', price: 220, desc: '持续灼烧 5 秒', icon: 'p1', r: 138, mode: 'bomb' },
   { name: '汲取', price: 850, desc: '对英雄伤害吸血 10%', icon: 'p12', mode: 'tower' },
   { name: '破城', price: 720, desc: '对兵、塔和野怪 +25%', icon: 'p13', mode: 'tower' },
+  { name: '速射', price: 760, desc: '普攻速度 +20%', icon: 'p13' },
+  { name: '强健', price: 620, desc: '生命上限 +35', icon: 'p12' },
+  { name: '回能', price: 480, desc: '自然回能 +25%', icon: 'p6' },
+  { name: '韧性', price: 560, desc: '眩晕与致盲缩短 25%', icon: 'p16' },
+  { name: '拆弹工具', price: 400, desc: '拆除仅需 2 秒', icon: 'p18', mode: 'bomb' },
+  { name: '防火服', price: 440, desc: '火区伤害 −40%', icon: 'p1', mode: 'bomb' },
+  { name: '猎手', price: 500, desc: '对野怪 +35% · 额外 25 金', icon: 'p3', mode: 'tower' },
+  { name: '攻城盾', price: 730, desc: '承受塔伤 −25%', icon: 'p10', mode: 'tower' },
 ];
 const utilityKeys = ['1', '2', '3'];
 const utilityIndex = (k) => utilityKeys.indexOf(k) + 4;
@@ -136,7 +144,8 @@ function tacticalRules({
       );
     }
     resetLoadout(f) {
-      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1);
+      f.max = baseHealth(f.p, this.mode) + 5 * (f.level - 1) + (f.gear[10] ? 35 : 0);
+      f.regen = f.gear[11] ? 1.25 : 1;
       f.dmg = (1 + 0.021 * (f.level - 1)) * (f.gear[0] ? 1.12 : 1);
       f.cooling = f.gear[3] ? 0.86 : 1;
     }
@@ -164,8 +173,10 @@ function tacticalRules({
     purchase(f, i) {
       if (!canBuy(this.mode, f, i) || this.pauseRound || this.rank) return false;
       f.gold -= equipment[i].price;
+      const max = f.max;
       f.gear[i]++;
       this.resetLoadout(f);
+      if (f.max > max) this.heal(f, f.max - max);
       this.text(f, '+' + equipment[i].name, '#ffdc77');
       return true;
     }
@@ -199,7 +210,7 @@ function tacticalRules({
           this.ring(g, '#fff5b7', r);
           for (const v of this.enemies(f))
             if (!v.ghost && distance(g, v) <= r && this.clearLine(g, v)) {
-              v.blind = 2.1;
+              v.blind = 2.1 * (v.gear[12] ? 0.75 : 1);
               this.stagger(v, 0.38);
             }
         }
@@ -226,7 +237,7 @@ function tacticalRules({
     }
     stagger(f, duration) {
       if (f.dead || f.ghost) return;
-      f.stun = Math.max(f.stun, duration);
+      f.stun = Math.max(f.stun, duration * (f.gear[12] ? 0.75 : 1));
       this.interrupt(f);
     }
     tickCasting(f, dt) {
@@ -250,10 +261,10 @@ function tacticalRules({
         if (f.human || f.dead) continue;
         const priorities =
           this.mode === 'bomb'
-            ? [4 + (f.id % 3), ...(f.id % 3 === 1 ? [1, 0] : [0, 1]), 2, 3, 4, 5, 6]
+            ? [4 + (f.id % 3), ...(f.id % 3 === 1 ? [1, 10, 0] : [0, 9, 1]), 2, 3, 13, 12, 11, 14, 10, 9, 4, 5, 6]
             : f.id % 3 === 0
-              ? [2, 8, 0, 1, 7, 3]
-              : [0, 1, 7, 2, 8, 3];
+              ? [15, 2, 8, 9, 0, 1, 7, 3, 10, 16, 11, 12]
+              : [0, 1, 10, 7, 2, 9, 8, 3, 16, 12, 11, 15];
         for (const i of priorities) {
           if (f.gear[i]) continue;
           if (equipment[i].r && f.boughtRound === this.round) continue;
@@ -287,11 +298,12 @@ function tacticalRules({
         u.mark = null;
         u.respawn = u.buff ? 55 : 32;
         if (f.id == null) return;
-        this.reward(f, u.buff ? 220 : 145, u.buff ? 85 : 55);
+        const bounty = (u.buff ? 220 : 145) + (f.gear?.[15] ? 25 : 0);
+        this.reward(f, bounty, u.buff ? 85 : 55);
         if (u.buff && !f.dead) f[u.buff] = 35;
         this.text(
           f,
-          u.buff === 'red' ? '赤焰 · 35s' : u.buff === 'blue' ? '蓝泉 · 35s' : '+145 金币',
+          u.buff === 'red' ? '赤焰 · 35s' : u.buff === 'blue' ? '蓝泉 · 35s' : '+' + bounty + ' 金币',
           '#ffe288',
         );
       } else if (u.minion) {

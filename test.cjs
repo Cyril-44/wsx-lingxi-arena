@@ -520,7 +520,7 @@ test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同'
 
 function networkContext(extra = {}) {
   const vm = require('node:vm');
-  const context = vm.createContext({ POWERS, LEVELS, arenas, timers: [], ...extra });
+  const context = vm.createContext({ POWERS, LEVELS, arenas, equipment: require('./tactics.js').equipment, timers: [], ...extra });
   vm.runInContext(require('node:fs').readFileSync(require.resolve('./online.js'), 'utf8'), context);
   return context;
 }
@@ -615,7 +615,7 @@ test('人数统计连接只计算已连接的页面，关闭后不再广播', ()
   const stop = net.joinPresence((n) => counted.push(n));
   peer.emit('open');
   const c = Object.assign(new EventEmitter(), {
-    peer: 'lxarena-v6-online-test',
+    peer: 'lxarena-v7-online-test',
     serialization: 'raw',
     open: true,
     send(n) {
@@ -1007,7 +1007,7 @@ test('高难度 AI 根据守点人数转点，优先锁定读条中的敌人', (
 });
 test('联机只接收合法且不重复的购买、丢包与投掷指令，快照包含商店和施法状态', () => {
   const net = networkContext({ clamp: (x, a, b) => Math.max(a, Math.min(x, b)) });
-  const keys = ['buy0', 'buy0', 'buy4', 'buy9', 'buy-1', 'g', '1', '2', '3', '4'];
+  const keys = ['buy0', 'buy0', 'buy4', 'buy99', 'buy-1', 'g', '1', '2', '3', '4'];
   const input = net.cleanInput({ keys }, null, 10);
   assert.deepEqual([...input.keys], ['buy0', 'buy4', 'g', '1', '2', '3']);
   const b = teamBattle('bomb');
@@ -1017,7 +1017,7 @@ test('联机只接收合法且不重复的购买、丢包与投掷指令，快�
   assert.equal(frame.state.grenades.length, 1);
   assert.equal(frame.state.bomb.owner, null);
   assert.ok(frame.people[0].some((v) => v?.left === 0.55));
-  assert.ok(frame.people[0].some((v) => Array.isArray(v) && v.length === 9 && v[0] === 1));
+  assert.ok(frame.people[0].some((v) => Array.isArray(v) && v.length === require('./tactics.js').equipment.length && v[0] === 1));
 });
 
 test('购物只等真人，重复确认不叠加，双方买完即开，下一回合清空确认', () => {

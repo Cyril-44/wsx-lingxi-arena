@@ -299,7 +299,7 @@ class Battle extends combat.tacticalRules({
       if (!f.human) continue;
       const orders = f.id ? remote[f.id] : input;
       for (const key of orders?.keys || []) {
-        if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
+        if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
         if (key === 'ready' && !this.readySeats.includes(f.id)) this.readySeats.push(f.id);
       }
     }
@@ -326,7 +326,7 @@ class Battle extends combat.tacticalRules({
     if (!f || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
     const b = this.bomb;
     if (b.site >= 0)
-      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: bombRules.defuse, name: '拆除' } : null;
+      return f.team !== this.attacking && distance(f, b) <= 88 ? { duration: f.gear[13] ? 2 : bombRules.defuse, name: '拆除' } : null;
     if (b.owner === f.id) {
       const site = this.sites.findIndex((p) => distance(f, p) <= 108);
       if (site !== -1) return { duration: bombRules.plant, name: '安放', site };
@@ -409,7 +409,10 @@ class Battle extends combat.tacticalRules({
   damageUnit(u, amount, source) {
     if (!u.hp || u.team === source.team) return;
     if (!u.minion && !u.neutral && this.locked(u)) return;
-    if (u.neutral) u.mark = source.id;
+    if (u.neutral) {
+      u.mark = source.id;
+      if (source.gear?.[15]) amount *= 1.35;
+    }
     if (source.gear?.[8]) amount *= 1.25;
     // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
     if (!u.minion && !u.neutral && !source.minion) {
@@ -434,6 +437,7 @@ class Battle extends combat.tacticalRules({
     }
   }
   turretHit(v, u, amount) {
+    if (v.gear?.[16] && u.core === false) amount *= 0.75;
     this.effect('line', u, u.team ? '#ff697d' : '#5cdbff', u.minion ? 2 : 6, 0.22, {
       to: { x: v.x, y: v.y },
     });
@@ -1035,7 +1039,7 @@ class Battle extends combat.tacticalRules({
   }
   fire(f, a) {
     if (f.attack || f.dead || f.stun || f.windup) return;
-    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1);
+    f.attack = (f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1) / (f.gear[9] ? 1.2 : 1);
     this.shoot(f, a, f.p === 5 ? 14 : 12);
     if (f === this.me) this.play('shot');
   }
@@ -1612,7 +1616,7 @@ class Battle extends combat.tacticalRules({
           this.heal(z.f, 2);
           drained = true;
         }
-        this.hit(v, z.f, z.dmg);
+        this.hit(v, z.f, z.dmg * (v.gear[14] && (z.type === 'fire' || z.lit) ? 0.6 : 1));
       }
       for (const u of this.units(z.f)) if (distance(z, u) < z.r + u.r) this.damageUnit(u, z.dmg * 0.8, z.f);
       for (const b of this.blocks) if (b.hp && distance(z, b) < z.r + b.w * 0.32) this.smash(b, z.dmg, z.f);
@@ -1746,7 +1750,7 @@ class Battle extends combat.tacticalRules({
   }
   botShot(f) {
     this.fire(f, f.angle);
-    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate;
+    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (f.gear[9] ? 1.2 : 1);
   }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
@@ -1851,7 +1855,7 @@ class Battle extends combat.tacticalRules({
       if (key === 'g') this.dropBomb(f);
       if (combat.utilityKeys.includes(key))
         this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
-      if (/^buy[0-8]$/.test(key)) this.purchase(f, Number(key[3]));
+      if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
       const index = ['q', 'e', 'r'].indexOf(key);
       if (index !== -1) this.cast(f, index, input.casts?.[key] || f.aim);
     }
