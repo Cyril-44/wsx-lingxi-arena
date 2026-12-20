@@ -2,11 +2,14 @@ import { deflateSync, inflateSync } from 'fflate';
 import { pref } from '../preferences';
 
 export type Signal = { id: string; type: 'offer' | 'answer'; sdp: string };
+export let useStun = pref('stun', '1') === '1';
+export function setStun(enabled: boolean) {
+  useStun = enabled;
+}
 export function createPeer() {
-  const iceServers =
-    pref('stun', '1') === '1'
-      ? [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]
-      : [];
+  const iceServers = useStun
+    ? [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]
+    : [];
   return new RTCPeerConnection({ iceServers });
 }
 

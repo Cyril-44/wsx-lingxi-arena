@@ -1,7 +1,6 @@
 import { ArenaRoom, valid, type Seat, type RoomLink } from '../../../shared/room';
 import {
   FrameDecoder,
-  packInput,
   unpackInput,
   type Command,
   type Input,
@@ -10,7 +9,7 @@ import {
   type Frame,
 } from '../../../shared/protocol';
 import { createPeer, describe, parseSignal } from './signaling';
-import type { Events } from '../network';
+import { InputStream, type Events } from '../network';
 
 // The host renders its own simulation directly. Only guests need serialized frames.
 class Host extends ArenaRoom {
@@ -26,8 +25,7 @@ export class DirectSession {
   private timer?: number;
   private probe?: number;
   private latency: number | null = null;
-  private last?: Uint8Array;
-  private sent = 0;
+  private stream = new InputStream();
   private closed = false;
   dismiss = () => {};
   leaveGuest() {
@@ -67,7 +65,10 @@ export class DirectSession {
   private drop(pc: RTCPeerConnection) {
     if (!this.peers.delete(pc)) return;
     pc.close();
-    if (this.pending?.peer === pc) this.pending = undefined;
+    if (this.pending?.peer === pc) {
+      this.pending = undefined;
+      if (!this.closed) this.progress('未能建立直连，请重新邀请或切换网络。');
+    }
     if (!this.host && !this.closed) this.events.error('与房主的直连已中断，请联系房主重新邀请。');
   }
   cancelPending() {
@@ -194,19 +195,9 @@ export class DirectSession {
     }
     const ch = this.channel;
     if (!ch || ch.readyState !== 'open') return;
-    const dt = now - this.sent;
-    if (!input.keys.length && (dt < 32 || ch.bufferedAmount > 2048)) return;
-    const data = packInput(input);
-    if (
-      !input.keys.length &&
-      dt < 150 &&
-      data.length === this.last?.length &&
-      data.every((v, i) => v === this.last![i])
-    )
-      return;
-    ch.send(data);
-    this.last = data;
-    this.sent = now;
+    if (ch.bufferedAmount > 65536) return ch.close();
+    const data = this.stream.next(input, now, ch.bufferedAmount);
+    if (data) ch.send(data);
   }
   get open() {
     return !!this.host || this.channel?.readyState === 'open';

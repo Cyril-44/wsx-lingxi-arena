@@ -352,7 +352,7 @@ function connectRoom(
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
   show(
-    quick ? '快速匹配' : '服务器房间',
+    direct ? '好友直连' : quick ? '快速匹配' : '服务器房间',
     '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'),
   );
   const events: Events = {

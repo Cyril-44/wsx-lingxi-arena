@@ -27,6 +27,26 @@ export interface Events {
   status: (retrying: boolean) => void;
   error: (message: string) => void;
 }
+// Keep discrete actions, coalesce continuous motion, refresh held input before host timeout.
+export class InputStream {
+  private lastInput?: Uint8Array;
+  private lastSent = 0;
+  next(input: Input, now: number, buffered: number) {
+    const dt = now - this.lastSent;
+    if (!input.keys.length && (dt < 32 || buffered > 2048)) return;
+    const bytes = packInput(input);
+    if (
+      !input.keys.length &&
+      dt < 150 &&
+      bytes.length === this.lastInput?.length &&
+      bytes.every((b, i) => b === this.lastInput![i])
+    )
+      return;
+    this.lastInput = bytes;
+    this.lastSent = now;
+    return bytes;
+  }
+}
 export class Session {
   private ws?: WebSocket;
   private admitted = false;
@@ -34,9 +54,8 @@ export class Session {
   private retry?: number;
   private ticket?: Ticket;
   private deadline = 0;
-  private lastInput?: Uint8Array;
+  private stream = new InputStream();
   private serial = 0;
-  private lastSent = 0;
   private lastSeen = 0;
   private probe = 0;
   private sent = 0;
@@ -58,8 +77,8 @@ export class Session {
     let decoder = new FrameDecoder(),
       recovering = false;
     this.serial = 0;
-    this.lastInput = undefined;
-    this.lastSent = this.probe = 0;
+    this.stream = new InputStream();
+    this.probe = 0;
     this.lastSeen = performance.now();
     // 申请入场票和连接并行。确认席位之前，禁止心跳和战斗输入抢先成为首包。
     this.admitted = false;
@@ -180,18 +199,8 @@ export class Session {
       ws.close();
       return;
     }
-    const dt = now - this.lastSent;
-    if (!input.keys.length && (dt < 32 || ws.bufferedAmount > 2048)) return;
-    const bytes = packInput(input);
-    if (
-      !input.keys.length &&
-      dt < 150 &&
-      bytes.length === this.lastInput?.length &&
-      bytes.every((b, i) => b === this.lastInput![i])
-    )
-      return;
-    this.lastInput = bytes;
-    this.lastSent = now;
+    const bytes = this.stream.next(input, now, ws.bufferedAmount);
+    if (!bytes) return;
     const packet = numberedInput(bytes, ++this.serial);
     this.sent += packet.length;
     ws.send(packet);

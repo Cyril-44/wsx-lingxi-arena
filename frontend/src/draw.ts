@@ -1,5 +1,5 @@
 import { UDON, copies, exchange, reach, stationPose, tint } from '../../shared/doubles.ts';
-import { viewWidth,viewHeight,WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns } from '../../shared/maps.ts';
+import { viewWidth, viewHeight, WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns } from '../../shared/maps.ts';
 import {
   offset,
   lanes,
@@ -969,7 +969,7 @@ function drawObjectives(c: CanvasRenderingContext2D, b: Battle, viewer: Fighter)
     }
     const q = b.bomb,
       v = q.owner == null ? q : b.fighters[q.owner];
-    if(q.owner===-1)return;
+    if (q.owner === -1) return;
     if (q.owner != null) for (const d of copies(b, b.fighters[q.owner])) {
       if (!b.visible(d, viewer)) continue;
       rect(c, d.x - 14, d.y - 89, 28, 20, INK);
@@ -1391,7 +1391,7 @@ class View {
     this.s = clamp(Math.max(w / viewWidth, h / viewHeight), 0.64, 2.5);
     const focus =
       b.me.dead && !b.caseFile?.down[b.me.id]
-        ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || (!b.screened&&b.fighters.find((f) => !f.dead)) || b.me
+        ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || (!b.screened && b.fighters.find((f) => !f.dead)) || b.me
         : b.me;
     this.viewer = focus;
     this.x = clamp(focus.x, w / 2 / this.s, WORLD - w / 2 / this.s);
@@ -1433,7 +1433,7 @@ class View {
       for (const p of [stop, q]) {
         const target = p === stop;
         const color = target ? '#a3f9ff' : '#ffdb78';
-        if ((target && q.owner == null)||(!target&&q.owner===-1)) continue;
+        if ((target && q.owner == null) || (!target && q.owner === -1)) continue;
         glow(c, p.x, p.y, 74, color + '66');
         circle(c, p.x, p.y, target ? 80 : 32, '#181833aa', color, 3);
         label(c, target ? '签收站' : arenas[b.map].parcel, p.x, p.y - (target ? 0 : 53), 16, color, 'center', 4);
@@ -1830,8 +1830,8 @@ class View {
       if (
         !f.dead &&
         b.visible(f, this.viewer) &&
-        (b.screened|| !b.caseFile || f === this.viewer || distance(f, this.viewer) < 540) &&
-        (b.screened|| !b.freight || f.team === this.viewer.team || this.viewer.scan || distance(f, this.viewer) < 540)
+        (b.screened || !b.caseFile || f === this.viewer || distance(f, this.viewer) < 540) &&
+        (b.screened || !b.freight || f.team === this.viewer.team || this.viewer.scan || distance(f, this.viewer) < 540)
       )
         circle(
           c,

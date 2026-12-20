@@ -41,6 +41,10 @@ function profiles() {
     }
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt && state !== 'lobby') {
+        update();
+        return false;
+      }
       try {
         const page = await call(u, 'history');
         signedIn(u, page);
@@ -115,7 +119,7 @@ function profiles() {
         (u
           ? '修改密码后将生成新的找回码。'
           : '输入个人找回码或管理员提供的临时重置码。没有找回码时请联系管理员。') +
-        ' 已同步的比赛记录会保留。</p><form id="accountForm">' +
+        ' 已有比赛记录会保留。</p><form id="accountForm">' +
         '<label>游戏昵称<input name="nickname" required minlength="2" maxlength="12" autocomplete="username"></label>' +
         (u
           ? '<label>当前密码<input name="current" required type="password" autocomplete="current-password"></label>'
@@ -267,7 +271,7 @@ function profiles() {
     show(
       '账号管理',
       close() +
-        '<p>核对本人身份后再重置。停用会暂停登录和同步，已同步战绩保留。</p>' +
+        '<p>核对本人身份后再重置。停用会断开对局并暂停登录，已有战绩保留。</p>' +
         '<button id="batchCreate" class="primary" hidden>创建账号</button>' +
         '<button id="suggestionInboxButton" class="secondary">查看玩家建议</button>' +
         '<div id="playerAdmin"></div><p id="adminMsg" role="status"></p><button id="adminMore" class="secondary">加载更多</button>' +
@@ -363,7 +367,7 @@ function profiles() {
       show(
         '游戏账号',
         close() +
-          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回大厅以游客身份练习。</p>' :
+          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回大厅选择单人游戏或好友直连。</p>' :
             '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
           button('back', '返回大厅', 'secondary'),
       );

@@ -1,4 +1,5 @@
-import { pref, save } from '../preferences';
+import { useStun, setStun } from './signaling';
+import { save } from '../preferences';
 import type { DirectSession } from './session';
 import './menu.css';
 
@@ -8,8 +9,11 @@ export const directHelp = `<p>房主为每位好友单独发邀请。好友粘�
 <textarea class="rtcText" id="rtcOffer" placeholder="粘贴好友的邀请链接或文本" aria-label="好友邀请"></textarea>`;
 export function settings(offer: string) {
   const toggle = document.querySelector<HTMLInputElement>('#useStun')!;
-  toggle.checked = pref('stun', '1') === '1';
-  toggle.onchange = () => save('stun', Number(toggle.checked));
+  toggle.checked = useStun;
+  toggle.onchange = () => {
+    setStun(toggle.checked);
+    save('stun', Number(toggle.checked));
+  };
   document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value = offer;
 }
 export function exchange(session: DirectSession, offer?: string) {

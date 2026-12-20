@@ -71,8 +71,10 @@ try {
   await click(offline, 'mode');
   assert.equal(await offline.locator('#changePage').isVisible(), false);
   await click(offline, 'accounts');
-  assert.match(await offline.locator('#modal').innerText(), /以游客身份练习/);
-  assert.doesNotMatch(await offline.locator('#modal').innerText(), /HTTPS|服务器|后端|config.json/);
+  const offlineHelp = await offline.locator('#modal').innerText();
+  assert.match(offlineHelp, /单人游戏/);
+  assert.match(offlineHelp, /好友直连/);
+  assert.doesNotMatch(offlineHelp, /HTTPS|服务器|后端|config\.json/);
   await offline.locator('#modal [data-action=back]').last().click();
   await offline.click('[data-power="23"]');
   assert.equal(await offline.locator('#callSign').innerText(), '乌冬');

@@ -9,7 +9,7 @@ export function advancedSettings(show: (title: string, html: string) => void) {
       <p id="backendRecommended"></p>
       <input id="backendAddress" type="url" inputmode="url" autocomplete="off"
         placeholder="https://…" required aria-describedby="backendHint">
-      <p id="backendHint">仅连接你信任的服务器。账号和战绩各自独立，好友需选择同一服务器才能联机。切换后页面会刷新。</p>
+      <p id="backendHint">仅连接你信任的服务器。各服账号和正式战绩独立。加入服务器房间需选择同一服务器，好友直连不受影响。切换后页面会刷新。</p>
       <p role="alert" id="backendError"></p>
       <button class="primary" type="submit">保存并切换</button>
       <button class="secondary" type="button" id="backendReset">恢复推荐</button>

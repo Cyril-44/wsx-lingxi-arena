@@ -215,26 +215,26 @@ export class FrameDecoder {
 }
 
 // Ordered WebSocket input stream. The counter advances only for frames actually sent.
-export function numberedInput(payload:Uint8Array, serial:number) {
-  const prefix=[];
+export function numberedInput(payload: Uint8Array, serial: number) {
+  const prefix = [];
   do {
-    const n=serial & 127;
+    const n = serial & 127;
     serial >>>= 7;
-    prefix.push(serial ? n|128 : n);
-  } while(serial);
-  const data=new Uint8Array(prefix.length+payload.length);
+    prefix.push(serial ? n | 128 : n);
+  } while (serial);
+  const data = new Uint8Array(prefix.length + payload.length);
   data.set(prefix);
-  data.set(payload,prefix.length);
+  data.set(payload, prefix.length);
   return data;
 }
-export function readInput(data:Uint8Array, expected:number) {
-  let serial=0;
-  for(let i=0;i<5 && i<data.length;i++){
-    const n=data[i];
-    serial+=(n&127)*2**(7*i);
-    if(n<128){
-      if((i&&n===0)||serial!==expected)return null;
-      return unpackInput(data.subarray(i+1));
+export function readInput(data: Uint8Array, expected: number) {
+  let serial = 0;
+  for (let i = 0; i < 5 && i < data.length; i++) {
+    const n = data[i];
+    serial += (n & 127) * 2 ** (7 * i);
+    if (n < 128) {
+      if ((i && n === 0) || serial !== expected) return null;
+      return unpackInput(data.subarray(i + 1));
     }
   }
   throw Error('Invalid serial');

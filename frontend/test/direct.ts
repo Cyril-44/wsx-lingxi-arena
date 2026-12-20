@@ -28,6 +28,7 @@ async function open(mode: string) {
   await click(p, 'multi');
   await p.click('[data-format=' + mode + ']');
   await click(p, 'direct');
+  assert.ok(await p.isChecked('#useStun'));
   await p.uncheck('#useStun');
   return p;
 }
@@ -52,6 +53,9 @@ async function handshake(a: Page, b: Page) {
   await b.fill('#rtcOffer', offer);
   await click(b, 'rtcJoin');
   const answer = await text(b);
+  await a.fill('#rtcAnswer', offer);
+  await a.click('#rtcAccept');
+  await a.getByText('请粘贴好友返回的完整回执。').waitFor();
   await a.fill('#rtcAnswer', answer);
   await a.click('#rtcAccept');
   await b.waitForSelector('#castPicks');
@@ -63,6 +67,9 @@ try {
       b = await open(mode);
     await click(a, 'rtcHost');
     await handshake(a, b);
+    await b.fill('#chatInput', '朋友开黑');
+    await b.press('#chatInput', 'Enter');
+    await a.locator('#chatLog').getByText('朋友开黑', { exact: false }).first().waitFor({ state: 'attached' });
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="23"]');
     if (mode === 'solo') {

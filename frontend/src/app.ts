@@ -994,7 +994,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   if (!renderer) renderer = new View(canvas);
   touchDevice = renderer.touch;
   const opts = config ? { ...config, client: true } : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
-  const hosted=room?.direct?.host?.game;
+  const hosted = room?.direct?.host?.game;
   match = hosted ?? new Battle(
     config ? config.seats[0]!.p! : selected,
     config ? config.level : difficulty,
@@ -1002,10 +1002,10 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
     config || storyMode ? players : null,
     opts,
   );
-  if(hosted){
-    hosted.play=beep;
-    hosted.castList=players;
-    for(const f of hosted.fighters) f.profile=players.find(c=>c.p===f.p);
+  if (hosted) {
+    hosted.play = beep;
+    hosted.castList = players;
+    for (const f of hosted.fighters) f.profile = players.find((c) => c.p === f.p);
   }
   if (config) match.me = match.fighters[room!.slot];
   startBattleChat(!!config);
@@ -1050,7 +1050,7 @@ function pause() {
       ' 闪避，' +
       keyLabel('t') +
       ' 觉醒。</p>') +
-      (room?.direct?.host?button('rtcInvite','邀请掉线好友返房','secondary'):'')+
+      (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
       button('resume', '继续对战') +
       button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
   );
@@ -1094,10 +1094,10 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
+  if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
   if (match.caseFile) return finishCase(won);
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
-  if(!match.online || room?.direct)recordLocal(match,!!room?.direct);
   const medal = '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
     for (const star of [gold, silver]) {
@@ -1239,7 +1239,11 @@ document.addEventListener('click', async (e) => {
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
-  if(['accounts','signIn','register','advanced','quick','online','presence'].includes(action)){const before=state;await configReady;if(state!==before)return}
+  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence'].includes(action)) {
+    const before = state;
+    await configReady;
+    if (state !== before) return;
+  }
   switch (action) {
     case 'tutorialPracticeStart':
       beginTutorialPractice();
@@ -1275,7 +1279,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'localHistory':
       setState('help');
-      show('本机战绩', '<div id="matchHistory"></div>'+button('back','返回大厅'));
+      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回大厅'));
       localHistory($('#matchHistory'));
       break;
     case 'accounts':
@@ -1346,13 +1350,17 @@ document.addEventListener('click', async (e) => {
       resumeGame();
       break;
     case 'direct':
-      directMenu();break;
+      directMenu();
+      break;
     case 'rtcHost':
-      connectRoom('',null,null,'host');break;
+      connectRoom('', null, null, 'host');
+      break;
     case 'rtcJoin':
-      connectRoom('',null,null,'guest');break;
+      connectRoom('', null, null, 'guest');
+      break;
     case 'rtcInvite':
-      inviteFriend();break;
+      inviteFriend();
+      break;
     case 'online':
       onlineMenu(el.dataset.invite);
       break;
@@ -1899,7 +1907,8 @@ function frame(now: number) {
     room.server.input(input, now);
     queue = [];
     casts = {};
-    if(room.direct?.host)clock=room.direct.host.clock;else smoothGuests(now, input);
+    if (room.direct?.host) clock = room.direct.host.clock;
+    else smoothGuests(now, input);
   } else if (clock > 0) {
     const prev = Math.ceil(clock);
     clock = match.teamGame ? match.shoppingStep(clock, elapsed, input, {}) : Math.max(0, clock - dt);
@@ -1955,26 +1964,30 @@ function boot() {
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if(location.hash.startsWith('#rtc=')){
-    const offer=location.hash;
-    try{history.replaceState(null,'',location.pathname+location.search)}catch{}
-    directMenu(offer);
-  }else void configReady.then(()=>{
-    if(state!=='lobby')return;
-    syncLobby();
-    const restored=gameProfiles.restore().catch(()=>false);
-    if (location.hash === '#register' || location.hash === '#login') {
-    gameProfiles.menu(location.hash === '#register');
+  if (location.hash.startsWith('#rtc=')) {
+    const offer = location.hash;
     try {
       history.replaceState(null, '', location.pathname + location.search);
     } catch {}
-  } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
-    void restored.then(() => {
-      if (state !== 'lobby' || offerReturn()) return;
-      if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+    directMenu(offer);
+  } else {
+    void configReady.then(() => {
+      if (state !== 'lobby') return;
+      syncLobby();
+      const restored = gameProfiles.restore().catch(() => false);
+      if (location.hash === '#register' || location.hash === '#login') {
+        gameProfiles.menu(location.hash === '#register');
+        try {
+          history.replaceState(null, '', location.pathname + location.search);
+        } catch {}
+      } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
+        void restored.then(() => {
+          if (state !== 'lobby' || offerReturn()) return;
+          if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+        });
+      }
     });
   }
-  });
   window.addEventListener('pagehide', () => room?.server.close(false));
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();
