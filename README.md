@@ -6,4 +6,4 @@
 
 用浏览器打开 [gh-pages/index.html](gh-pages/index.html) 即可离线游玩。根目录的 `index.html` 用于开发。
 
-[项目文档](docs/README.md) · [玩法指南](docs/play.md) · [开发与打包](docs/development.md)
+[项目文档](docs/README.md) · [玩法指南](docs/play.md) · [开发与打包](docs/development.md) · [账号服务源码](server/)
