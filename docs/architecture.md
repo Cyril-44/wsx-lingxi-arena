@@ -15,6 +15,7 @@
 | 修改目标 | 入口 | 相关文件 |
 | --- | --- | --- |
 | 大厅和玩法选择 | `frontend/src/main.ts`、`Lobby.vue`、`lobby.ts` | `app.ts` 管理输入、菜单、商店、音效、动画循环和结算 |
+| 移动端操作 | `frontend/src/mobile.ts`、`mobile.css` | 按触点编号独立追踪摇杆、普攻、技能及互动，接入现有对战输入协议 |
 | 战场显示 | `frontend/src/draw.ts` | `portraits.ts` 管理头像，`case-ui.ts` 显示卧底行动与会议 |
 | 能力、AI、地图 | `shared/battle.ts`、`shared/tactics.ts` | `powers.ts`、`maps.ts`、`undercover.ts`、`freight.ts` |
 | 匹配和实时对战 | `backend/src/rooms.ts` | `frontend/src/online.ts` 负责选人和应用快照，`prediction.ts` 预测移动，`network.ts` 管理连接 |
@@ -24,6 +25,8 @@
 | 部署配置 | `frontend/public/config.json`、`backend/.env.example` | `frontend/src/config.ts`、`backend/src/main.ts` |
 
 ## 系统边界
+
+移动端需要用户点击全屏按钮。进入全屏后尝试锁定横屏，浏览器、系统设置及内嵌网页可能限制其中一项或两项。系统手势可以中断指针捕获，此时清除对应输入，未松手的技能不会施放。手机与桌面使用同一套战斗规则。双指可以同时移动和瞄准，普攻和技能共用当前瞄准点，技能预览优先。触控布局固定，竖屏视野和按键间距更有限。浏览器模拟测试不能覆盖实体屏幕边缘手势、发热和多点触控硬件差异。
 
 推荐地址和本地覆盖统一经过 `frontend/src/config.ts` 解析。玩家从高级设置切换服务，账号、角色、房间和在线人数使用同一个来源。后端从 SQLite 按需读取账号、角色、建议和战绩，不在进程中维护用户集合。短期票据和活跃战局可以使用内存。
 
