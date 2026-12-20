@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { manage, type Env } from './accounts';
+import { manage, type AccountContext } from './accounts';
 import type { listenRooms } from './rooms';
 
 export function loadAdminToken() {
@@ -26,12 +26,12 @@ function origin(value: unknown) {
 
 export function registerAdmin(
   app: FastifyInstance,
-  env: Env,
+  accounts: AccountContext,
   live: ReturnType<typeof listenRooms>,
   allowed: Set<string>,
   token?: string,
 ) {
-  const db = env.DB;
+  const { db } = accounts;
   const initial = [...allowed];
   const stored = db.one<{ origins: string }>('SELECT origins FROM origin_policy WHERE id=1');
   function replace(origins: string[]) {
@@ -75,7 +75,7 @@ export function registerAdmin(
       }));
       panel.get<{ Querystring: { cursor?: string; q?: string } }>('/api/players', async (req, reply) => {
         const result = await manage(
-          env,
+          accounts,
           { cursor: Number(req.query.cursor ?? 0) },
           String(req.query.q ?? '').slice(0, 32),
         );
@@ -86,7 +86,7 @@ export function registerAdmin(
         if (!Number.isSafeInteger(id) || !id || !['disable', 'enable', 'reset'].includes(action ?? ''))
           return reply.code(400).send({ error: '请选择账号和操作' });
         const result = await manage(
-          env,
+          accounts,
           action === 'reset' ? { id, issue: true } : { id, disabled: action === 'disable' ? 1 : 0 },
         );
         return reply.code(result.status).send(result.value);

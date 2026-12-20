@@ -1,6 +1,7 @@
+import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
 import { advancedSettings } from './advanced';
-import { arenas } from '../../shared/maps.ts';
+import { arenas, supportsMap } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
@@ -189,16 +190,13 @@ function recordKey(e: KeyboardEvent) {
 
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
-const mapLabel = () =>
-  chosenMap < 0 || (format !== 'freight' && arenas[chosenMap]?.freightOnly)
-    ? '随机地图'
-    : arenas[chosenMap]?.name || '随机地图';
-const resolveMap = () => {
-  const choices = arenas.map((_, i) => i).filter((i) => format === 'freight' || !arenas[i].freightOnly);
-  return chosenMap < 0 || !choices.includes(chosenMap)
-    ? choices[Math.floor(Math.random() * choices.length)]
-    : chosenMap;
-};
+const mapLabel = () => supportsMap(format, chosenMap) ? arenas[chosenMap].name : '随机地图';
+const mapChoices = () => arenas.map((_, id) => id).filter((id) => supportsMap(format, id));
+function resolveMap() {
+  if (supportsMap(format, chosenMap)) return chosenMap;
+  const choices = mapChoices();
+  return choices[Math.floor(Math.random() * choices.length)];
+}
 let format = preferences.mode,
   size = preferences.size;
 function setClock(value: number) {
@@ -299,7 +297,6 @@ function ensureMonoWorkspace() {
 function refreshMonoWorkspace() {
   if (!monochrome) return;
   ensureMonoWorkspace();
-  const modeNames: Record<string, string> = { solo: '个人乱斗', tower: '推塔', bomb: '爆破', spy: '卧底', freight: '亡命快递' };
   const mode = match?.mode || format;
   const modeText = modeNames[mode] || '大厅';
   const mapText = match ? arenas[match.map]?.name || '未知地图' : chosenMap >= 0 ? arenas[chosenMap]?.name || '随机地图' : '随机地图';
@@ -532,15 +529,10 @@ function showBulletin(page?: number) {
       '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。大厅选择「亡命快递」即可挑选阵营练习。</strong></p>' +
       '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　12 月 20 日公告</div><div class="betaTitle">联机服务<br>正在调试</div></div>' +
-      '<p>联机服务暂不稳定，匹配或加入房间可能失败。预计今晚修复，感谢大家的耐心等待！</p>' +
-      '<p><strong>联机对战现已要求注册并登录游戏账号。</strong>游客可以单机练习。和好友联机前，请在「高级设置」中选择同一服务器。</p>' +
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 7</div><div class="betaTitle">和好友<br>联机对战</div></div>' +
+      '<p><strong>联机对战需要注册并登录游戏账号。</strong>游客可以单机练习。和好友联机前，请在「高级设置」中选择同一服务器。</p>' +
       (gameProfiles.loggedIn() ? '' : '<div class="betaActions">' + button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录') + '</div>') +
       '</div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　网络方案说明</div><div class="betaTitle">服务器与<br>直连切换</div></div>' +
-      '<p>我们正在准备的联机方案将依赖一台服务器来协调玩家连接。若服务器关机或暂时不可用，游戏会自动尝试切换为玩家直连模式。</p>' +
-      '<p>切换期间或直连游玩时，可能出现连接不稳定、匹配失败、同步延迟或部分玩法体验下降等情况。给大家带来的不便，敬请谅解。</p>' +
-      '<p>我们会在后续持续改善切换机制与联机稳定性，尽量减少服务器异常对游戏的影响。</p></div>',
   ];
   const last = pages.length - 1;
   page = Math.max(0, Math.min(last, page ?? last));
@@ -722,9 +714,6 @@ function suggestionMenu() {
     );
     return;
   }
-  const modeNames: Record<string, string> = {
-    solo: '个人乱斗', tower: '推塔', bomb: '爆破', spy: '卧底', freight: '亡命快递',
-  };
   const mode = match?.mode || format;
   const map = match ? arenas[match.map] : arenas[resolveMap()];
   const context = modeNames[mode] + ' · ' + map.name + (match?.online ? ' · 联机' : '');
@@ -777,7 +766,7 @@ function mapMenu() {
     bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
     tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
   };
-  const available = arenas.map((a, id) => ({ ...a, id })).filter((a) => format === 'freight' || !a.freightOnly);
+  const available = mapChoices().map((id) => ({ ...arenas[id], id }));
   const cards = [{ name: '随机地图', detail: '每场随机抽取', id: -1 }, ...available].map(
     (a) =>
       '<button data-action="pickMap" data-map="' +
@@ -1981,8 +1970,8 @@ function boot() {
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if (['#register', '#login', '#activate'].includes(location.hash)) {
-    gameProfiles.menu(location.hash === '#activate' ? 'activate' : location.hash === '#register');
+  if (location.hash === '#register' || location.hash === '#login') {
+    gameProfiles.menu(location.hash === '#register');
     try {
       history.replaceState(null, '', location.pathname + location.search);
     } catch {}

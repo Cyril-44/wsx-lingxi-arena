@@ -606,3 +606,7 @@ const arenaData = (() => {
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
 })();
 export const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } = arenaData;
+
+export function supportsMap(mode: Mode, id: number) {
+  return Number.isInteger(id) && !!arenas[id] && (mode === 'freight' || !arenas[id].freightOnly);
+}

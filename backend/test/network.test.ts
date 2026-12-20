@@ -262,7 +262,7 @@ test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
       const res = await app.inject({ ...req, headers: { origin } });
       assert.equal(res.statusCode, 200);
       assert.equal(res.json().name, payload.name);
-      assert.equal(res.json().cardEditor, true);
+      assert.equal(res.json().manager, true);
       const send = (action: string, data: object = {}) => app.inject({
         method: 'POST', headers: { origin }, url: action === 'publish' ? '/cards' : '/profile',
         payload: { ...payload, action, ...data },

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/database.ts';
 import { profile } from '../src/accounts.ts';
-const DB = openDatabase(':memory:');
-const sql = DB.raw;
+const db = openDatabase(':memory:');
+const sql = db.raw;
 const call = async (data: Parameters<typeof profile>[1], status = 200) => {
-  const r = await profile({ DB, ADMIN_PLAYER_ID: '2', ADMIN_PLAYER_NAME: 'Player2' }, data, 'localhost');
+  const r = await profile({ db, adminId: '2', adminName: 'Player2' }, data, 'localhost');
   assert.equal(r.status, status, JSON.stringify(r.value));
   return r.value as {
     games: number;
-    history: Array<{ damage: number; towers: number; siege: number; silver: number }>;
+    history: Array<{ arena: number; damage: number; towers: number; siege: number; silver: number }>;
     players: object[];
     manager: boolean;
     code: string;
@@ -25,7 +25,7 @@ const record = {
   uuid: 'c'.repeat(32),
   played: Date.now(),
   arena: 2,
-  mode: 'bomb',
+  mode: 'bomb' as const,
   rank: 1,
   power: 3,
   online: 1,
@@ -78,7 +78,7 @@ console.log('Verified manager binding, password changes, recovery, expiry, one-u
 
 const silverMatch = {
   ...record,
-  mode: 'tower',
+  mode: 'tower' as const,
   uuid: 'f'.repeat(32),
   won: 0,
   mvp: 0,
@@ -95,4 +95,8 @@ assert.equal(scores.history[0].siege, 977);
 assert.equal(scores.history[0].silver, 1);
 console.log('Verified silver medals and siege history.');
 
+const freight = { ...record, uuid: '9'.repeat(32), arena: 8, mode: 'freight' as const };
+await call({ ...next, action: 'save', record: { ...freight, mode: 'solo' } }, 400);
+await call({ ...next, action: 'save', record: freight });
+assert.equal((await call({ ...next, action: 'history' })).history[0].arena, 8);
 sql.close();

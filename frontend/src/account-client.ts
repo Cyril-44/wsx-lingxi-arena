@@ -1,8 +1,9 @@
 import { routes } from '../../shared/routes';
-import type { Action, Score, HistoryPage, AdminReply } from '../../shared/accounts.ts';
+import type { Action, Score, HistoryPage, AdminReply, InboxItem } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
 type Entry = { name: string; pass: string };
 export type Account = Credentials & {
+  manager: boolean;
   aesKey: string;
   secret: CryptoKey;
   queue: Score[];
@@ -20,10 +21,10 @@ type Replies = {
   manage: AdminReply;
   save: object;
   recovery: { recovery: string };
-  reset: { name: string; recovery: string; cardEditor?: boolean };
-  change: { name: string; recovery: string; cardEditor?: boolean };
+  reset: HistoryPage & { recovery: string };
+  change: HistoryPage & { recovery: string };
   suggestion: { ok: true; id: number };
-  suggestions: { suggestions: { id: number; name: string; category: string; title: string; content: string; mode: string; arena: number; created: number; status: string }[] };
+  suggestions: { suggestions: InboxItem[] };
 };
 export function createAccountClient(
   endpoint: string,
@@ -32,6 +33,29 @@ export function createAccountClient(
 ) {
   const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
   const hex = (bytes: Uint8Array) => Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
+  async function openAccount(name: string, key: string, bytes: Uint8Array<ArrayBuffer>): Promise<Account> {
+    const secret = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return {
+      name,
+      key,
+      manager: false,
+      aesKey: hex(bytes),
+      secret,
+      queue: [],
+      prefix: 'lx.sync.v2.' + endpoint + '.' + name.toLowerCase() + '.',
+    };
+  }
+  function restoreAccount(saved: unknown) {
+    if (!saved || typeof saved !== 'object') return null;
+    const { name, key, aesKey } = saved as Partial<Account>;
+    const validKey = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
+    if (typeof name !== 'string' || !validName(name) || !validKey(key) || !validKey(aesKey)) return null;
+    return openAccount(
+      name,
+      key,
+      Uint8Array.from(aesKey.match(/../g)!, (byte) => parseInt(byte, 16)),
+    );
+  }
   async function credential(name: string, pass: string): Promise<Account> {
     const enc = new TextEncoder();
     const k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
@@ -47,16 +71,7 @@ export function createAccountClient(
         512,
       ),
     );
-    const aesKey = hex(bits.slice(32));
-    const secret = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return {
-      name,
-      key: hex(bits.slice(0, 32)),
-      aesKey,
-      secret,
-      queue: [],
-      prefix: 'lx.sync.v2.' + endpoint + '.' + name.toLowerCase() + '.',
-    };
+    return openAccount(name, hex(bits.slice(0, 32)), bits.slice(32));
   }
   const nickname = (raw: string) =>
     raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
@@ -83,7 +98,10 @@ export function createAccountClient(
       const result = await res.json();
       if (!res.ok || result.error)
         throw Object.assign(new Error(result.error || '同步失败'), { status: res.status });
-      if ((action === 'register' || action === 'history') && result.name?.toLowerCase() !== u.name.toLowerCase())
+      if (
+        (action === 'register' || action === 'history') &&
+        result.name?.toLowerCase() !== u.name.toLowerCase()
+      )
         throw Error();
       return result;
     } catch (caught) {
@@ -166,5 +184,16 @@ export function createAccountClient(
       result(name, created);
     }
   }
-  return { credential, nickname, call, enterAccount, registerBatch, batchEntries, validName, random, hex };
+  return {
+    credential,
+    restoreAccount,
+    nickname,
+    call,
+    enterAccount,
+    registerBatch,
+    batchEntries,
+    validName,
+    random,
+    hex,
+  };
 }

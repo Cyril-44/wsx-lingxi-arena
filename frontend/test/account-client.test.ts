@@ -121,3 +121,12 @@ test('服务器拒绝管理权限时不提交注册，遇到限流停止，不�
     assert.deepEqual(calls, status === 403 ? ['manage'] : ['manage', 'register']);
   }
 });
+
+test('恢复会话与登录使用相同的账号队列，权限只能由后端确认', async () => {
+  const api = createAccountClient('https://arena.test/profile');
+  const fresh = await api.credential('测试账号','local-test');
+  const restored = await api.restoreAccount({ ...fresh, manager: true });
+  assert.equal(restored?.prefix, fresh.prefix);
+  assert.equal(restored?.manager, false);
+  assert.equal(await api.restoreAccount({ ...fresh, aesKey: 'invalid' }), null);
+});

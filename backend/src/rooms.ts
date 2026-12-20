@@ -1,3 +1,4 @@
+import { isMode } from '../../shared/modes.ts';
 import { randomBytes, randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -5,7 +6,7 @@ import { routes } from '../../shared/routes.ts';
 import { freightSide } from '../../shared/freight.ts';
 import { Battle, shoppingSeconds } from '../../shared/battle.ts';
 import { POWERS, LEVELS, CAST } from '../../shared/powers.ts';
-import { arenas } from '../../shared/maps.ts';
+import { arenas, supportsMap } from '../../shared/maps.ts';
 import { encodeWorld } from '../../shared/snapshot.ts';
 import {
   capacity,
@@ -25,13 +26,11 @@ const power = (p: number) => Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function valid(o: Options) {
   return (
     o &&
-    ['solo', 'bomb', 'tower', 'spy', 'freight'].includes(o.mode) &&
+    isMode(o.mode) &&
     (o.firstSide === undefined || [0, 1, 2].includes(o.firstSide)) &&
     Number.isInteger(o.level) &&
     !!LEVELS[o.level] &&
-    Number.isInteger(o.map) &&
-    !!arenas[o.map] &&
-    (!arenas[o.map].freightOnly || o.mode === 'freight') &&
+    supportsMap(o.mode, o.map) &&
     (o.mode === 'spy' ? [5, 6, 7, 8, 9, 10] : o.mode === 'freight' ? [5] : [3, 5]).includes(o.size)
   );
 }

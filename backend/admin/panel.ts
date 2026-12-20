@@ -1,14 +1,7 @@
 import type { listenRooms } from '../src/rooms';
-import type { Mode } from '../../shared/protocol';
+import { modeNames } from '../../shared/modes';
 type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & { accounts: number; uptime: number };
 type Player = { id: number; name: string; disabled: number; manager?: boolean };
-const modes: Record<Mode, string> = {
-  solo: '个人乱斗',
-  bomb: '爆破',
-  tower: '推塔',
-  spy: '卧底',
-  freight: '亡命快递',
-};
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const message = el('message');
@@ -73,7 +66,7 @@ async function overview() {
     for (const r of data.rooms)
       row(view, [
         r.code,
-        modes[r.mode] + (r.quick ? ' · 匹配' : ''),
+        modeNames[r.mode] + (r.quick ? ' · 匹配' : ''),
         r.map,
         r.status,
         r.online + ' / ' + r.capacity,

@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import type { Mode } from '../../shared/protocol';
-export const formats: Record<Mode, string> = { solo: '个人乱斗', bomb: '爆破', tower: '推塔', spy: '卧底', freight: '亡命快递' };
+import { modeNames, isMode } from '../../shared/modes';
 function load(key: string) {
   try {
     return localStorage.getItem('lx.' + key);
@@ -8,9 +8,9 @@ function load(key: string) {
     return null;
   }
 }
-const mode = load('format') as Mode;
+const mode = load('format');
 export const preferences = reactive({
-  mode: Object.hasOwn(formats, mode) ? mode : 'solo',
+  mode: isMode(mode) ? mode : 'solo',
   firstSide: [0, 1, 2].includes(Number(load('firstSide'))) ? Number(load('firstSide')) : 0,
   team: load('size') === '5' ? 5 : 3,
   spy: [5, 6, 7, 8, 9, 10].includes(Number(load('spySize'))) ? Number(load('spySize')) : 8,
@@ -21,7 +21,7 @@ export const preferences = reactive({
 });
 export function modeTitle(mode: Mode, n: number) {
   if (mode === 'freight') return '亡命快递 · 4/4/2';
-  return mode === 'spy' ? n + ' 人卧底' : mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode];
+  return mode === 'spy' ? n + ' 人卧底' : mode === 'solo' ? modeNames.solo : n + 'v' + n + ' ' + modeNames[mode];
 }
 
 export const navigation = reactive({

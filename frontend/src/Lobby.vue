@@ -3,7 +3,8 @@ const web = location.protocol !== 'file:';
 import { factions } from '../../shared/freight';
 import Horizon from './Horizon.vue';
 import './entry.css';
-import { navigation as nav, formats, preferences as prefs, modeTitle } from './lobby';
+import { modeNames } from '../../shared/modes';
+import { navigation as nav, preferences as prefs, modeTitle } from './lobby';
 const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺' };
 </script>
 <template>
@@ -46,7 +47,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <strong>{{ nav.multi ? '多人游戏' : '单人游戏' }}</strong>
       <div id="formats" role="group" aria-label="对战模式">
         <button
-          v-for="(label, id, i) in formats"
+          v-for="(label, id, i) in modeNames"
           :key="id"
           :data-format="id"
           @click="

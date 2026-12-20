@@ -1,10 +1,11 @@
+import { isMode } from '../../shared/modes';
 import { validCard } from '../../shared/cards.ts';
-import type { Action, Score } from '../../shared/accounts.ts';
+import type { Action, Score, InboxItem } from '../../shared/accounts.ts';
 import type { Database } from './database';
 import { POWERS } from '../../shared/powers.ts';
-import { arenas } from '../../shared/maps.ts';
+import { supportsMap } from '../../shared/maps.ts';
 type Player = { id: number; name: string; disabled: number; salt: string; verifier: string };
-export type Env = { DB: Database; ADMIN_PLAYER_NAME?: string; ADMIN_PLAYER_ID?: string };
+export type AccountContext = { db: Database; adminName?: string; adminId?: string };
 const json = (value: object, status = 200) => ({ value, status });
 const fail = (error: string, status = 400) => json({ error }, status);
 const encoder = new TextEncoder();
@@ -29,16 +30,16 @@ function equal(a: string, b: string) {
 const within = (n: unknown, max: number): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= max;
 const newCode = () => crypto.randomUUID().replaceAll('-', '').toUpperCase();
-function isManager(env: Env, player: Player) {
-  return String(player.id) === env.ADMIN_PLAYER_ID && player.name === env.ADMIN_PLAYER_NAME;
+function isManager(accounts: AccountContext, player: Player) {
+  return String(player.id) === accounts.adminId && player.name === accounts.adminName;
 }
-export async function manage(env: Env, body: Pick<Action, 'id'|'cursor'|'disabled'|'issue'>, search = '') {
-  const db = env.DB;
+export async function manage(accounts: AccountContext, body: Pick<Action, 'id'|'cursor'|'disabled'|'issue'>, search = '') {
+  const { db } = accounts;
   if (body.id !== undefined) {
     if (!within(body.id, Number.MAX_SAFE_INTEGER)) return fail('无效编号');
     const target = db.one<Player>('SELECT id,name,disabled FROM players WHERE id=?', body.id);
     if (!target) return fail('找不到账号', 404);
-    if (isManager(env, target)) return fail('管理员账号受保护', 403);
+    if (isManager(accounts, target)) return fail('管理员账号受保护', 403);
     if (body.issue === true) {
       if (target.disabled) return fail('请先恢复账号');
       const code = newCode(),
@@ -61,10 +62,10 @@ export async function manage(env: Env, body: Pick<Action, 'id'|'cursor'|'disable
     'SELECT id,name,disabled FROM players WHERE id>? AND instr(lower(name),lower(?))>0 ORDER BY id LIMIT 50',
     body.cursor, search,
   );
-  return json({ players: results.map((p) => (isManager(env, p) ? { ...p, manager: true } : p)) });
+  return json({ players: results.map((p) => (isManager(accounts, p) ? { ...p, manager: true } : p)) });
 }
-export async function profile(env: Env, body: Action, ip: string) {
-  const db = env.DB;
+export async function profile(accounts: AccountContext, body: Action, ip: string) {
+  const { db } = accounts;
   if (!body || typeof body !== 'object') return fail('无效请求');
   const { name, key, action, record: r, cursor = 0 } = body;
   if (
@@ -146,9 +147,8 @@ export async function profile(env: Env, body: Action, ip: string) {
       return fail('昵称或密码不正确，或账号已停用', 401);
   }
   const id = player.id,
-    manager = isManager(env, player);
+    manager = isManager(accounts, player);
   if (action === 'admit') return json({ playerId: id });
-  const cardEditor = manager;
   if (action === 'suggestion') {
     const s = body.suggestion;
     if (
@@ -156,25 +156,24 @@ export async function profile(env: Env, body: Action, ip: string) {
       !['玩法建议', '平衡性', 'Bug 反馈', '其他'].includes(s.category) ||
       typeof s.title !== 'string' || s.title.trim().length < 2 || s.title.trim().length > 60 ||
       typeof s.content !== 'string' || s.content.trim().length < 5 || s.content.trim().length > 1200 ||
-      !['solo', 'tower', 'bomb', 'spy', 'freight'].includes(s.mode) ||
-      !Number.isInteger(s.arena) || s.arena < 0 || s.arena >= arenas.length
+      !isMode(s.mode) ||
+      !supportsMap(s.mode, s.arena)
     ) return fail('请检查建议分类、标题和内容。');
-    db.run(
-      'INSERT INTO suggestions(player,category,title,content,mode,arena,created) VALUES(?,?,?,?,?,?,?)',
+    const saved = db.one<{ id: number }>(
+      'INSERT INTO suggestions(player,category,title,content,mode,arena,created) VALUES(?,?,?,?,?,?,?) RETURNING id',
       id, s.category, s.title.trim(), s.content.trim(), s.mode, s.arena, time,
     );
-    const saved = db.one<{ id: number }>('SELECT last_insert_rowid() AS id');
     return json({ ok: true, id: saved?.id ?? 0 });
   }
   if (action === 'suggestions') {
     if (!manager) return fail('需要管理员权限', 403);
-    const items = db.many<{ id: number; name: string; category: string; title: string; content: string; mode: string; arena: number; created: number; status: string }>(
+    const items = db.many<InboxItem>(
       'SELECT s.id,p.name,s.category,s.title,s.content,s.mode,s.arena,s.created,s.status FROM suggestions s JOIN players p ON p.id=s.player ORDER BY s.id DESC LIMIT 100',
     );
     return json({ suggestions: items });
   }
   if (action === 'publish') {
-    if (!cardEditor) return fail('没有角色发布权限', 403);
+    if (!manager) return fail('没有角色发布权限', 403);
     if (!validCard(body.card)) return fail('请检查头像和称呼');
     const { p, alias, ability, image, revision } = body.card;
     const saved = db.one<{ revision: number }>(
@@ -189,7 +188,7 @@ export async function profile(env: Env, body: Action, ip: string) {
     );
     return saved ? json(saved) : fail('资料已更新，请重新打开角色编辑器', 409);
   }
-  if (action === 'manage') return manager ? manage(env, body) : fail('需要管理员权限', 403);
+  if (action === 'manage') return manager ? manage(accounts, body) : fail('需要管理员权限', 403);
   if (action === 'recovery') {
     const code = newCode();
     const changed = db.one<Player>(
@@ -205,8 +204,8 @@ export async function profile(env: Env, body: Action, ip: string) {
       !r ||
       typeof r.uuid !== 'string' ||
       !/^[0-9a-f]{32}$/.test(r.uuid) ||
-      !['bomb', 'tower', 'solo', 'freight'].includes(r.mode) ||
-      !within(r.arena, 7) ||
+      !isMode(r.mode) || r.mode === 'spy' ||
+      !supportsMap(r.mode, r.arena) ||
       !within(r.power, POWERS.length - 1) ||
       !within(r.rank, 10) ||
       r.rank === 0 ||
@@ -253,7 +252,6 @@ export async function profile(env: Env, body: Action, ip: string) {
   return json({
     name: player.name,
     manager,
-    cardEditor,
     recovery,
     ...stats,
     more: results.length > 20,
