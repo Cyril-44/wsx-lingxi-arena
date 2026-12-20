@@ -18,6 +18,8 @@ import { paintPortrait } from './portraits.ts';
 import { windupSeconds, equipment } from '../../shared/tactics.ts';
 import { keyLabel, $, keyGroup } from './app.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
+import { paintFreight, freightHud } from './freight-ui.ts';
+import { route, market, garage } from '../../shared/freight.ts';
 import { paintCase, caseHud } from './case-ui.ts';
 // 预渲染静态街道。掩体、角色、技能与 HUD 每帧单独绘制。
 const LIME = '#dbff46',
@@ -353,6 +355,15 @@ function mapPreview(tile: HTMLCanvasElement, id: number, mode: Mode) {
   } else if (mode === 'tower') {
     for (const lane of lanes) path(c, routePoints(id, lane), null, WHITE, 38);
     for (const team of [0, 1]) circle(c, team ? WORLD - 160 : 160, HALF, 138, TEAM_COLORS[team]);
+  } else if (mode === 'freight') {
+    for (const lane of [0, 1]) {
+      const { from, to } = route(lane, id);
+      path(c, [from.x,from.y,to.x,to.y], null, WHITE, 27);
+      circle(c, from.x, from.y, 115, '#ffd878', INK, 20);
+      circle(c, to.x, to.y, 115, TEAM_COLORS[0], INK, 20);
+    }
+    circle(c, market.x, market.y, 130, TEAM_COLORS[1], INK, 20);
+    circle(c, garage.x, garage.y, 130, TEAM_COLORS[2], INK, 20);
   } else if (mode === 'spy') {
     for (const p of undercover.sites(id, stations, CENTER)) circle(c, p.x, p.y, 99, '#ffda74', INK, 28);
     circle(c, HALF, HALF, 155, '#d5aaff', INK, 30);
@@ -752,7 +763,7 @@ function effect(c: CanvasRenderingContext2D, e: Entity) {
 function timeText(n: number) {
   return [Math.floor(n / 60), Math.floor(n % 60)].map((k) => String(k).padStart(2, '0')).join(':');
 }
-const TEAM_COLORS = ['#57d8ff', '#ff7489'];
+const TEAM_COLORS = ['#57d8ff', '#ff7489', '#cf9bff'];
 const campColor = (u: Entity) => (u.buff === 'blue' ? '#5edcfe' : u.buff === 'red' ? '#ff795a' : '#ffd66c');
 function drawWilderness(c: CanvasRenderingContext2D, b: Battle, t: number) {
   for (const g of b.brush) {
@@ -1339,6 +1350,7 @@ class View {
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
     if (b.caseFile) paintCase(c, b);
+    else if (b.freight) paintFreight(c, b);
     else if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
       c.beginPath();
@@ -1421,6 +1433,8 @@ class View {
                 ' 安放或拆除'
             : b.mode === 'tower'
               ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : b.freight
+                ? '长按 ' + keyLabel('f') + ' 互动 · ' + keyGroup('12') + ' 阵营技能 · 按箭头行动'
               : b.caseFile
                 ? '金色取件 · 中央验货 · 青色签收　长按 ' + keyLabel('f') + ' 互动'
                 : '生存到最后  ·  ' + keyGroup('wasd') + ' 移动   鼠标左键攻击   ' + keyGroup('qer') + ' 技能',
@@ -1482,6 +1496,7 @@ class View {
     const live = b.fighters.filter((f) => !f.dead);
     const mid = small ? 332 : width / 2;
     if (b.caseFile) caseHud(c, b, small ? Math.min(mid, width / 2 + 60) : mid);
+    else if (b.freight) freightHud(c, b, width);
     else if (b.teamGame) {
       teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small);
       teamHints.call(this, c, b, width, height, ratio);
@@ -1610,7 +1625,7 @@ class View {
     const c = this.c,
       n = tiny ? 102 : 135,
       x = w - n - 18,
-      y = tiny ? (b.online && this.w <= 520 ? 176 : 85) : 69;
+      y = tiny ? (b.online && !b.freight && this.w <= 520 ? 176 : 85) : 69;
     c.save();
     c.translate(x, y);
     panel(c, 0, 0, n, n, '#0b0e20df', '#9197bb');
@@ -1668,13 +1683,15 @@ class View {
         rect(c, px - 1, py - 3, 2, 6, '#6affb7');
       }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
-    } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
+    } else if (b.freight) paintFreight(c, b, unit);
+    else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
     if (b.caseFile) paintCase(c, b, unit);
     for (let f of b.fighters)
       if (
         !f.dead &&
         b.visible(f, this.viewer) &&
-        (!b.caseFile || f === this.viewer || distance(f, this.viewer) < 540)
+        (!b.caseFile || f === this.viewer || distance(f, this.viewer) < 540) &&
+        (!b.freight || f.team === this.viewer.team || this.viewer.scan || distance(f, this.viewer) < 540)
       )
         circle(
           c,

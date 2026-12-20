@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | 大厅和玩法选择 | `frontend/src/main.ts`、`Lobby.vue`、`lobby.ts` | `app.ts` 管理输入、菜单、商店、音效、动画循环和结算 |
 | 战场显示 | `frontend/src/draw.ts` | `portraits.ts` 管理头像，`case-ui.ts` 显示卧底行动与会议 |
-| 能力、AI、地图 | `shared/battle.ts`、`shared/tactics.ts` | `powers.ts`、`maps.ts`、`undercover.ts` |
+| 能力、AI、地图 | `shared/battle.ts`、`shared/tactics.ts` | `powers.ts`、`maps.ts`、`undercover.ts`、`freight.ts` |
 | 匹配和实时对战 | `backend/src/rooms.ts` | `frontend/src/online.ts` 负责选人和应用快照，`prediction.ts` 预测移动，`network.ts` 管理连接 |
 | 新增战斗字段 | `shared/snapshot.ts` | 同时检查 `readWorld()`、渲染和卧底席位可见性 |
 | 账号和战绩 | `shared/accounts.ts`、两端的 `src/accounts.ts` | `frontend/src/account-client.ts`、`backend/src/database.ts` 和 `backend/migrations/` |
@@ -64,3 +64,11 @@
 | 卧底 | 600 | 395,752 | 177,632 | 55.1% |
 
 样例基础输入从 128 字节降至 8 字节。统计覆盖单个接收者的应用层负载，不包含 WebSocket、TLS 和网络层开销。旧版直连与新版集中式服务的总出口流量不能由这组数字直接推算。服务器仍为单进程，模拟和压缩共享事件循环，容量需要在实际部署机器上压测。
+
+## 亡命快递与卧底 AI
+
+亡命快递使用模式值 `freight`，容量固定 10，配置的 `size` 为 5，`firstSide` 取 0、1、2。每局由席位映射固定分配 4、4、2 人。互动沿用输入按住状态，动作表尾部追加 `deal1` 和 `deal2`。服务端检查持件人、距离、视线、目标和冷却。换人、换件或被打断会使互动进度失效。
+
+`state.freight` 随对局初始化和结束，包含两件货物的位置、所有者、采样与保险状态、各席位互动与技能冷却、运输车和公告。三个阵营共用公开快照。失窃后的位置提示由界面和 AI 按距离、侦察及上次信号过滤，不能防止修改客户端读取坐标。倒计时、送达与撤离由共享模拟裁决。
+
+卧底模式的调查记忆和怀疑值只保留在服务端或单机模拟中。AI 投票结合本人已调查的身份、遭受攻击的记录和公共证据。不会把调查记忆、持件人或送件人写到公开战报。卧底同伴身份沿用个人视图。

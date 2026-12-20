@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { factions } from '../../shared/freight';
 import { formats, preferences as prefs, modeTitle } from './lobby';
 </script>
 <template>
@@ -56,7 +57,7 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
           {{ label }}
         </button>
       </div>
-      <div id="sizes" role="group" aria-label="每队人数" :hidden="['solo', 'spy'].includes(prefs.mode)">
+      <div id="sizes" role="group" aria-label="每队人数" :hidden="['solo', 'spy', 'freight'].includes(prefs.mode)">
         <button
           v-for="n in [3, 5]"
           :key="n"
@@ -67,6 +68,9 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
           {{ n }}v{{ n }}
         </button>
       </div>
+      <select v-if="prefs.mode === 'freight'" id="freightTeam" v-model.number="prefs.firstSide" aria-label="单机或建房阵营" title="单机或建房时选择阵营，匹配自动分配">
+        <option v-for="(name,id) in factions" :key="id" :value="id">{{ name }}</option>
+      </select>
       <select id="spySize" v-model.number="prefs.spy" aria-label="卧底模式总人数" :hidden="prefs.mode !== 'spy'">
         <option v-for="n in [5, 6, 7, 8, 9, 10]" :key="n" :value="n">{{ n }} 人</option>
       </select>

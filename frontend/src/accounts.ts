@@ -8,7 +8,7 @@ import { arenas } from '../../shared/maps.ts';
 import { POWERS } from '../../shared/powers.ts';
 import { endpoints } from './config.ts';
 const gameProfiles = (() => {
-  const modes: Record<string, string> = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
+  const modes: Record<string, string> = { solo: '个人乱斗', bomb: '爆破', tower: '推塔', freight: '亡命快递' };
   const { credential, nickname, call, enterAccount, registerBatch, batchEntries, validName, random, hex } =
     createAccountClient(endpoints.profile);
   let user: Account | null = null,

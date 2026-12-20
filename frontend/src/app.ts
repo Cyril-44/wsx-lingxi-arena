@@ -31,6 +31,8 @@ import {
   gearLimit,
   gearPrice,
 } from '../../shared/tactics.ts';
+import { setupFreight, refreshFreight, freightSummary, freightStats } from './freight-ui.ts';
+import { factions } from '../../shared/freight.ts';
 import { setupCase, finishCase, refreshCase } from './case-ui.ts';
 import { gameProfiles } from './accounts.ts';
 import { presenceMenu, enablePresence, disablePresence } from './presence-ui.ts';
@@ -106,12 +108,12 @@ const keyActions: Record<string, string> = {
   e: '技能二',
   r: '大招',
   t: '觉醒',
-  f: '安放 / 拆除',
-  g: '丢下炸药包',
+  f: '互动 / 安放 / 拆除',
+  g: '交接 / 揽客 / 丢包',
   b: '装备商店',
-  1: '烟雾弹',
-  2: '闪光弹',
-  3: '燃烧弹',
+  1: '阵营技 / 烟雾弹',
+  2: '扫描 / 闪光弹',
+  3: '交易 / 燃烧弹',
 };
 const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3'];
 const defaultBindings = () => Object.fromEntries(keyOrder.map((k) => [k, k]));
@@ -215,7 +217,8 @@ function selectFormat() {
   $('#mapPick').textContent = mapLabel() + ' ▾';
   showHealth();
   save('format', format);
-  save(format === 'spy' ? 'spySize' : 'size', size);
+  if (format === 'freight') save('firstSide', preferences.firstSide);
+  else save(format === 'spy' ? 'spySize' : 'size', size);
 }
 selectFormat();
 let state = 'lobby',
@@ -456,6 +459,10 @@ function showBulletin(page?: number) {
       '<p>在大厅选择「卧底」，可单人练习或邀请好友。按住 ' +
       keyLabel('f') +
       ' 取件、验货和救援，到中央站开会投票。别忘了，倒地后只有 15 秒可以获救！</p></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 6</div><div class="betaTitle">亡命快递<br>双线争夺</div></div>' +
+      '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。大厅选择「亡命快递」即可挑选阵营练习。</strong></p>' +
+      '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
+      '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
   ];
   const last = pages.length - 1;
   page = Math.max(0, Math.min(last, page ?? last));
@@ -698,6 +705,7 @@ function moveGuide() {
 function mapMenu() {
   state = 'help';
   const rule = {
+    freight: '亡命快递 · 双线取件，北线和南线各有独立签收站，黑市与撤离点在中部。',
     spy: '绝密快递 · 金色取件，中央验货，青色签收',
     solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
     bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
@@ -729,6 +737,7 @@ function mapMenu() {
   const note = modal.querySelector('.mapGrid + p')!;
   if (format === 'spy')
     note.textContent = '每张地图都有六处收发点。中央监控区可验货或召开会议，卧底可调包、伪造线索或切断电力。';
+  if (format === 'freight') note.textContent = '快递员送件，盗贼从持件人身上偷货后销赃，灰色超市通过交易或采样启动撤离。';
   const guide = note.textContent;
   for (const btn of modal.querySelectorAll<HTMLButtonElement>('[data-map]')) {
     const map = arenas[Number(btn.dataset.map)];
@@ -743,6 +752,8 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
+      '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
+      keyGroup('12') + ' 使用阵营技能，' + keyLabel('g') + ' 交接或开摊。阵亡后 12 秒复活。</p>' +
       '<p><strong>卧底</strong>　12 分钟内真件达标或淘汰全部卧底，快递员获胜。假件达标、人数追平或超时，卧底获胜。真件和假件均匿名，目标分数见计分牌。单人卧底攻防增强，多人卧底共用调包冷却。按住 ' +
       keyLabel('f') +
       ' 取件、验货、交付、救援或开会。所有人都能互相攻击，倒地 15 秒内可以获救。票数相同无人出局。</p>' +
@@ -894,7 +905,7 @@ function storySummary(b: Battle) {
 }
 function refreshStory(reset = false) {
   if (!match) return;
-  if (match.caseFile) return;
+  if (match.caseFile || match.freight) return;
   const b = match,
     f = b.me,
     hud = $('#storyHud'),
@@ -956,7 +967,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
-  const opts = config ? { ...config, client: true } : { mode: format, size, map: resolveMap() };
+  const opts = config ? { ...config, client: true } : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
   match = new Battle(
     config ? config.seats[0]!.p! : selected,
     config ? config.level : difficulty,
@@ -969,6 +980,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
   setupCase();
+  setupFreight(match);
   refreshStory(true);
   resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
@@ -1051,7 +1063,7 @@ function finish() {
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   gameProfiles.record(won, gold === f, silver === f);
-  const medal = '<div id="medal"></div><p class="storyResult">' + storySummary(match) + '</p>';
+  const medal = '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
     for (const star of [gold, silver]) {
       if (!star) continue;
@@ -1082,7 +1094,7 @@ function finish() {
   if (match.teamGame || match.online) {
     const m = match;
     const result = m.teamGame ? (won ? '团队胜利' : '团队失利') : won ? '对战胜利' : '本局第 ' + m.rank + ' 名';
-    const summary =
+    const summary = m.freight ? m.reason + '　' + freightSummary(m) :
       m.mode === 'bomb'
         ? m.score[0] + ' ∶ ' + m.score[1] + '　' + m.reason
         : m.mode === 'tower'
@@ -1134,7 +1146,7 @@ function finish() {
         : '');
     document
       .querySelectorAll('.scoreRow b')
-      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + order[i].name));
+      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + order[i].name));
     return;
   }
   const k = (storyMode ? 'bestCast' : 'best') + difficulty,
@@ -1398,7 +1410,7 @@ function refreshBoard() {
     tower = b.mode === 'tower',
     bomb = b.mode === 'bomb';
   const kills = (team: number) => b.fighters.reduce((sum, f) => sum + (f.team === team ? f.kills : 0), 0);
-  $('#liveScore').textContent = b.teamGame
+  $('#liveScore').textContent = b.freight ? freightSummary(b) : b.teamGame
     ? (bomb ? '局分 ' : '击败 ') +
       '蓝 ' +
       (bomb ? b.score[0] : kills(0)) +
@@ -1408,7 +1420,7 @@ function refreshBoard() {
     : b.caseFile
       ? '真件 ' + b.score[0] + ' / 假件 ' + b.score[1]
       : '存活 ' + b.fighters.filter((f) => !f.dead).length + ' / ' + b.fighters.length;
-  $('#liveExtra').textContent = tower ? '攻城伤害' : bomb ? '目标分' : '状态';
+  $('#liveExtra').textContent = tower ? '攻城伤害' : bomb || b.freight ? '目标分' : '状态';
   const rows = $('#liveRows');
   rows.replaceChildren();
   const order = b.fighters.slice();
@@ -1420,12 +1432,12 @@ function refreshBoard() {
     if (mine) row.className = 'mine';
     if (b.teamGame) row.dataset.team = String(f.team);
     const name = b.caseFile ? 'P' + (f.id + 1) : f.name === '你' ? POWERS[f.p].name : f.name;
-    row.insertCell().textContent = (mine ? '你 · ' : '') + name;
+    row.insertCell().textContent = (mine ? '你 · ' : '') + (b.freight ? factions[f.team] + ' · ' : '') + name;
     row.insertCell().textContent = [f.kills, f.deaths, f.assists].join(' / ');
     row.insertCell().textContent = String(Math.round(f.total));
     row.insertCell().textContent = tower
       ? String(Math.round(f.siegeDamage))
-      : bomb
+      : bomb || b.freight
         ? String(f.objectives)
         : b.caseFile?.down[f.id]
           ? '倒地'
@@ -1502,7 +1514,9 @@ window.addEventListener('keydown', (e) => {
   }
   e.preventDefault();
   held.add(key);
-  if (utilityKeys.includes(key)) {
+  if (utilityKeys.includes(key) && match?.freight) {
+    if (!e.repeat && !clock) queue.push(key);
+  } else if (utilityKeys.includes(key)) {
     if (!e.repeat && prepareThrow(key)) previewKey = key;
   } else if (!clock && !e.repeat) {
     if (['q', 'e', 'r'].includes(key)) {
@@ -1692,6 +1706,7 @@ function frame(now: number) {
   refreshShop();
   refreshStory();
   if (match.caseFile) refreshCase();
+  if (match.freight) refreshFreight(match);
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();

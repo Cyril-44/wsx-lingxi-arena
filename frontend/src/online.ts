@@ -28,7 +28,8 @@ import {
   clock,
   aimPoint,
 } from './app.ts';
-import { modeTitle } from './lobby.ts';
+import { factions, freightSide, validFreight } from '../../shared/freight.ts';
+import { modeTitle, preferences } from './lobby.ts';
 import { WHITE, TEAM_COLORS } from './draw.ts';
 import { undercover } from '../../shared/undercover.ts';
 import { updateChannel } from './case-ui.ts';
@@ -146,6 +147,7 @@ function localTip(mode: Mode) {
     solo: '利用草丛避开交火，留好闪避，注意安全区。',
     bomb: '安放和拆除时站定并长按互动键，移动会中断。',
     tower: '跟着兵线拆塔，打穿一路后再进攻水晶。',
+    freight: '按住互动键取件、贴身偷盗或采样。拿到货后看方向箭头。超市集齐三份样本时注意运输车。',
     spy: '在中央站验货或开会。遇到倒地队友，先确认周围是否安全。',
   }[mode];
 }
@@ -157,7 +159,8 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
   const sender = document.createElement('b');
   sender.textContent = (secret ? '[密聊] ' : '') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
   if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
-  sender.style.color = ['solo', 'spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[slot % 2];
+  const team = r.config.mode === 'freight' ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide) : slot % 2;
+  sender.style.color = ['solo', 'spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
   row.append(sender, document.createTextNode(text));
   log.append(row);
   if (log.childElementCount > 40) log.firstChild?.remove();
@@ -288,7 +291,8 @@ function canLaunch(config: Config) {
 function connectRoom(code = '', minimum: number | null = null, saved: ReturnType<typeof readReturn> = null) {
   closeRoom();
   const quick = saved?.quick ?? minimum !== null;
-  const options = { mode: format, size, level: difficulty, map: resolveMap() };
+  const options: Options = { mode: format, size, level: difficulty, map: resolveMap() };
+  if (format === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
   show(quick ? '快速匹配' : '联机房间', '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'));
@@ -448,14 +452,15 @@ function showSeats() {
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;
-  const seatName = (i: number) => (solo ? '' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
+  const team = (i: number) => conf.mode === 'freight' ? freightSide(i, conf.firstSide) : i % 2;
+  const seatName = (i: number) => (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
   $('.seats').innerHTML = conf.seats
     .map(
       (s, i) =>
         '<div class="seat ' +
         (i === r.slot ? 'current' : '') +
         '"><span style="color:' +
-        (solo ? WHITE : TEAM_COLORS[i % 2]) +
+        (solo ? WHITE : TEAM_COLORS[team(i)]) +
         '">' +
         seatName(i) +
         '</span><b>' +
@@ -499,7 +504,7 @@ function showSeats() {
   const launch = $('[data-action=launch]');
   if (launch) launch.disabled = !canLaunch(conf);
   const swap = $('[data-action=switchTeam]');
-  if (swap) swap.disabled = !conf.seats.some((s, i) => !s && i % 2 !== r.slot % 2);
+  if (swap) swap.disabled = !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
 }
 function switchTeam() {
   if (room && room.slot !== 0 && !room.active) room.server.send({ type: 'swap' });
@@ -529,6 +534,7 @@ function readWorld(m: Frame) {
     !Array.isArray(m.state.score)
   )
     throw Error();
+  if (b.mode === 'freight' && (!validFreight(m.state.freight) || m.state.score.length !== 3)) throw Error();
   if (b.mode === 'bomb' && m.state.bomb?.owner != null && !b.fighters[m.state.bomb.owner]) throw Error();
   const now = performance.now(),
     gap = now - (room.motionAt ?? now);
@@ -570,6 +576,7 @@ function readWorld(m: Frame) {
       f.story = m.stories[i];
     });
   }
+  if (b.freight) b.storyEnabled = false;
   if (b.mode === 'spy') {
     if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds)) throw Error();
     b.caseFile = m.caseFile;

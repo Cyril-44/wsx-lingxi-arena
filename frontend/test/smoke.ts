@@ -54,7 +54,7 @@ try {
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   await profile.close();
   console.log('registration and restore ok');
-  for (const mode of ['solo', 'bomb', 'tower', 'spy']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
     let frames = 0,
@@ -93,7 +93,11 @@ try {
     await a.close();
     const start = frames;
     await b.keyboard.down('d');
-    if (mode === 'bomb' || mode === 'tower') await click(b, 'ready');
+    if (mode === 'freight') {
+      assert.match(await b.locator('#freightPanel').innerText(), /盗贼/);
+      await b.locator('#frAct').waitFor();
+    }
+    if (mode === 'bomb' || mode === 'tower' || mode === 'freight') await click(b, 'ready');
     const until = Date.now() + 7000;
     while (!(frames - start >= 5 && (latest?.state.time ?? 0) > 0.4) && Date.now() < until)
       await b.waitForTimeout(100);
