@@ -1486,7 +1486,7 @@ class View {
     }
     for (let e of b.fx) effect(c, e);
     if (preview >= 0 && countdown <= 0 && !b.pauseRound) previewSkill(c, b, preview, aim || b.autoAim(b.me));
-    else if (aim && !this.touch && !b.me.dead) {
+    else if (aim && !b.me.dead) {
       const dst = offset(b.me, angle(b.me, aim), Math.min(distance(aim, b.me), 435));
       c.setLineDash([4, 8]);
       path(c, [b.me.x, b.me.y, dst.x, dst.y], null, '#ffffff5e', 2);
@@ -1524,6 +1524,7 @@ class View {
       if (w > 660)
         label(
           c,
+          this.touch ? '左摇杆移动 · 推远冲刺 · 拖动普攻或技能瞄准' :
           b.mode === 'bomb'
             ? keyLabel('b') +
                 ' 购买装备  ·  ' +
@@ -1665,6 +1666,7 @@ class View {
           v = kit[j];
         const desc = !v[2] && unavailable(j) ? (j === 0 ? '分身已满' : '超距') : v[2] ? v[2].toFixed(1) : j === 4 && m.charge < 100 ? Math.floor(m.charge) + '%' : v[1];
         if (btns[i].textContent !== desc) btns[i].textContent = desc;
+        btns[i].classList.toggle('cooling', !!v[2]);
         btns[i].style.color = v[2] ? '#c1c1cf' : v[4];
       }
     } else {

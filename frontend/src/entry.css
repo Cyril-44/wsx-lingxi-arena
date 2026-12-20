@@ -177,9 +177,7 @@
     max-width: 7em;
     white-space: nowrap;
   }
-  .entryTools [data-action='full'] {
-    display: none;
-  }
+  .entryTools:has(#modeBtn:not([hidden])) [data-action='full'] { display:none; }
   #lobby .brand {
     font-size: 17px;
     gap: 3px;

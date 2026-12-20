@@ -1,3 +1,4 @@
+import { bindTouch, toggleScreen } from './mobile';
 import { advancedSettings } from './advanced';
 import { arenas } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
@@ -473,11 +474,9 @@ showSound();
 
 const held = new Set<string>();
 let casts: Input['casts'] = {},
-  previewKey = '',
-  fingerAim: (Point & { id: number; startX: number; startY: number }) | null = null;
+  previewKey = '';
 let queue: string[] = [],
   mouse: Point | null = null,
-  stick: Point & { id: number | null } = { x: 0, y: 0, id: null },
   shooting = false,
   clock = 0,
   lastTick = 0;
@@ -485,12 +484,10 @@ function clearInput() {
   $('#liveBoard').hidden = true;
   held.clear();
   previewKey = '';
-  fingerAim = null;
   casts = {};
   queue = [];
   shooting = false;
-  stick = { x: 0, y: 0, id: null };
-  $('#stick i').style.transform = '';
+  touch.reset();
 }
 const button = (action: string, txt: string, css = 'primary') =>
   '<button class="' + css + '" data-action="' + action + '">' + txt + '</button>';
@@ -574,7 +571,7 @@ function showTutorial(page = 0) {
       '<p>左侧是你当前选择的角色，右侧是游戏中的真实地图预览。进入实战后，中央是战场，右上角小地图帮助你判断自己、敌人和安全区的位置。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 02</div><div class="betaTitle">移动、瞄准<br>与普通攻击</div></div>' +
       '<p><strong>移动：</strong> ' + keyLabel('w') + ' 向上，' + keyLabel('a') + ' 向左，' + keyLabel('s') + ' 向下，' + keyLabel('d') + ' 向右。可以同时按两个方向键斜向移动。</p>' +
-      '<p><strong>瞄准：</strong>移动鼠标改变瞄准方向；手机玩家使用右侧瞄准区域。</p>' +
+      '<p><strong>瞄准：</strong>移动鼠标改变瞄准方向；手机玩家拖动右侧普攻或技能键。</p>' +
       '<p><strong>普通攻击：</strong>按住鼠标左键或 ' + keyLabel('j') + ' 连续攻击。练习时先移动，再对准目标持续攻击，熟悉边走边打。</p>' +
       '<div class="tutorialKeyRow"><kbd>' + keyGroup('wasd') + '</kbd><span>移动</span><kbd>鼠标</kbd><span>瞄准</span><kbd>' + keyLabel('j') + '</kbd><span>普攻</span></div></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 03</div><div class="betaTitle">技能要领<br>按住瞄准，松开施放</div></div>' +
@@ -601,7 +598,7 @@ function showTutorial(page = 0) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 07</div><div class="betaTitle">准备好<br>和朋友开黑了吗？</div></div>' +
       '<p><strong>联机：</strong>注册并登录游戏账号后，点击「联机房间」创建房间，把房间码或邀请链接发给朋友；也可以使用「快速匹配」。</p>' +
       '<p><strong>断线：</strong>临时断网时先保留游戏页面，游戏会尝试重连；席位保留期间 AI 会暂时接管。</p>' +
-      '<p><strong>手机：</strong>建议横屏。左侧摇杆移动，右侧按键攻击、闪避、觉醒和施法。轻点技能键自动选敌，按住并拖动瞄准，松手施放。</p>' +
+      '<p><strong>手机：</strong>点全屏后横握手机。左摇杆移动，推到圈外冲刺。按住普攻连续攻击，拖动调整方向。轻点技能自动选敌，拖动瞄准、松手施放，拖到「取消」松手撤回。</p>' +
       '<p>电脑玩家可以在大厅「键位」中自定义按键。本教程会跟随当前键位设置更新。随时可以回到大厅重新打开新手教程或顶部的「操作说明」。祝你玩得开心！</p>' +
       button('tutorialPracticeStart', '进入实地操作训练', 'primary') + '</div>',
   ];
@@ -1081,7 +1078,7 @@ function pause() {
       match.me.kills +
       '</p>' +
       moves(match.me.p) +
-      '<p>按住左键攻击。按住 ' +
+      (touchDevice ? '<p>左摇杆移动，推远冲刺。拖动普攻调整方向，拖动技能瞄准、松手施放，拖至取消区松手撤回。</p>' : '<p>按住左键攻击。按住 ' +
       keyGroup('qer') +
       ' 瞄准，松开施放。' +
       keyLabel('shift') +
@@ -1089,7 +1086,7 @@ function pause() {
       keyLabel(' ') +
       ' 闪避，' +
       keyLabel('t') +
-      ' 觉醒。</p>' +
+      ' 觉醒。</p>') +
       button('resume', '继续对战') +
       button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
   );
@@ -1447,13 +1444,8 @@ document.addEventListener('click', async (e) => {
       beep('pick');
       break;
     case 'full':
-      try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else await document.documentElement.requestFullscreen();
-      } catch {
-        state = 'help';
-        show('全屏提示', '<p>此浏览器未允许全屏。可以尝试按 F11 或将设备横屏。</p>' + button('back', '知道了'));
-      }
+      await toggleScreen();
+      break;
   }
 });
 document.addEventListener('click', () => {
@@ -1469,11 +1461,17 @@ modal.addEventListener('cancel', (e) => {
 });
 function aimPoint() {
   if (!match) return null;
+  const fingerAim = touch.aim;
   if (fingerAim) {
     const { x, y } = fingerAim;
     if (Math.hypot(x, y) < 6) return previewKey === '1' ? { x: match.me.x, y: match.me.y } : null;
-    const f = match.me;
-    return offset(f, Math.atan2(y, x), Math.min(730, Math.hypot(x, y) * 5));
+    // A thumb starting next to a screen edge must still be able to reach the maximum range.
+    const { startX, startY } = fingerAim;
+    const reachX = x < 0 ? startX : innerWidth - startX;
+    const reachY = y < 0 ? startY : innerHeight - startY;
+    const fraction = Math.max(Math.hypot(x, y) / 66,
+      Math.abs(x) / Math.max(18, reachX - 10), Math.abs(y) / Math.max(18, reachY - 10));
+    return offset(match.me, Math.atan2(y, x), 730 * Math.min(1, fraction));
   }
   return mouse ? renderer.position(mouse.x, mouse.y) : null;
 }
@@ -1516,7 +1514,7 @@ function releaseSkill(key: string) {
     }
   }
   previewKey = '';
-  fingerAim = null;
+  touch.resetCast();
 }
 const physicalKey = (e: KeyboardEvent) =>
   /^Key[A-Z]$/.test(e.code)
@@ -1631,7 +1629,7 @@ window.addEventListener('keydown', (e) => {
     }
     if (previewKey) {
       previewKey = '';
-      fingerAim = null;
+      touch.resetCast();
     } else pause();
     return;
   }
@@ -1691,60 +1689,18 @@ window.addEventListener('mouseup', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (e.pointerType !== 'touch' && e.button === 0) shooting = false;
 });
-function setStick(e: PointerEvent) {
-  const box = $('#stick').getBoundingClientRect();
-  let x = e.clientX - box.left - box.width / 2,
-    y = e.clientY - box.top - box.height / 2;
-  const mag = Math.max(37, Math.hypot(x, y));
-  stick.x = x / mag;
-  stick.y = y / mag;
-  $('#stick i').style.transform = 'translate(' + 37 * stick.x + 'px,' + 37 * stick.y + 'px)';
-}
-$('#stick').onpointerdown = (e) => {
-  stick.id = e.pointerId;
-  (e.currentTarget as HTMLElement).setPointerCapture(stick.id);
-  setStick(e);
-};
-$('#stick').onpointermove = (e) => {
-  if (e.pointerId === stick.id) setStick(e);
-};
-$('#stick').onlostpointercapture = () => {
-  stick = { x: 0, y: 0, id: null };
-  $('#stick i').style.transform = '';
-};
-for (const el of document.querySelectorAll<HTMLElement>('[data-input]')) {
-  const key = el.dataset.input!;
-  el.onpointerdown = (e) => {
-    if (!match || state !== 'battle' || e.button !== 0) return;
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    if (key === 'f') held.add('f');
-    else if (['q', 'e', 'r'].includes(key) || utilityKeys.includes(key)) {
-      if (utilityKeys.includes(key) ? prepareThrow(key, true) : !clock && !match.me.dead && !match.pauseRound) {
-        previewKey = key;
-        fingerAim = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0 };
-      }
-    } else if (key === 'attack') shooting = true;
-    else if (!clock) queue.push(key);
-  };
-  el.onpointermove = (e) => {
-    if (fingerAim?.id === e.pointerId) {
-      fingerAim.x = e.clientX - fingerAim.startX;
-      fingerAim.y = e.clientY - fingerAim.startY;
-    }
-  };
-  el.onpointerup = (e) => {
-    if (fingerAim?.id === e.pointerId) releaseSkill(key);
-  };
-  el.onlostpointercapture = (e) => {
-    if (fingerAim?.id === e.pointerId) {
-      previewKey = '';
-      fingerAim = null;
-    }
-    if (key === 'f') held.delete('f');
-    if (key === 'attack') shooting = false;
-  };
-}
+const touch = bindTouch({
+  playing: () => !!match && state === 'battle',
+  prepare(key) {
+    if (!match || previewKey) return false;
+    if (utilityKeys.includes(key) ? !prepareThrow(key, true) : clock || match.me.dead || match.pauseRound) return false;
+    previewKey = key;
+    return true;
+  },
+  release: releaseSkill,
+  cancel: () => { previewKey = ''; },
+  press: key => { if (!clock) queue.push(key); },
+});
 const diagnostics = new URLSearchParams(location.search).get('debug') === '1';
 const fpsNode = $('#fps'),
   pingNode = $('#ping');
@@ -1822,16 +1778,12 @@ function renderTutorialPractice() {
     '<button data-action="tutorialPracticeExit" aria-label="退出训练">×</button></div>' +
     '<h3>' + (done ? '训练完成！' : step.title) + '</h3>' +
     '<p>' + (done ? '这项操作已在真实对局中完成。点击下一项继续。' : step.task) + '</p>' +
-    '<small>' + (done ? '很好，继续保持。' : (tutorialPractice.step === 4 && touchDevice ? '手机上请使用右侧闪避按钮；当前触屏界面没有独立冲刺按钮。' : step.detail)) + '</small>' + movement +
+    '<small>' + (done ? '很好，继续保持。' : (tutorialPractice.step === 4 && touchDevice ? '把左摇杆推到圈外冲刺，再点右侧闪避。' : step.detail)) + '</small>' + movement +
     (tutorialPractice.step === 8 && renderer?.touch ? '<button data-action="tutorialPracticeDrop">触屏：丢下炸药包</button>' : '') +
-    (tutorialPractice.step === 4 && renderer?.touch ? '<button id="tutorialSprintHold" type="button">按住冲刺练习</button>' : '') +
     '<div class="tutorialCoachActions">' +
     '<button data-action="tutorialPracticeNext" ' + (done ? '' : 'disabled') + '>' +
     (tutorialPractice.step === tutorialPracticeSteps.length - 1 ? '完成训练' : '下一项') + '</button>' +
     '<button data-action="tutorialPracticeExit" class="secondary">退出训练</button></div>';
-  const sprint = panel.querySelector<HTMLButtonElement>('#tutorialSprintHold');
-  sprint?.addEventListener('pointerdown', (e) => { e.preventDefault(); held.add('shift'); });
-  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) sprint?.addEventListener(event, () => held.delete('shift'));
 }
 function prepareBombPractice(plant = false) {
   if (preferences.mode !== 'bomb') preferences.mode = 'bomb';
@@ -1928,7 +1880,6 @@ function tickTutorialPractice(input: Input, before: { x: number; y: number; atta
     if (f.cd[2] > before.cd[2] + 0.1) p.moved.add('r');
     if (p.moved.has('e') && p.moved.has('r')) p.complete = true;
   } else if (step === 4) {
-    if (renderer?.touch) p.moved.add('shift');
     if (input.sprint && f.sprint && Math.hypot(dx, dy) > 0.15) p.moved.add('shift');
     if (f.dash > before.dash + 0.1) p.moved.add('space');
     if (p.moved.has('shift') && p.moved.has('space')) p.complete = true;
@@ -1955,13 +1906,13 @@ function frame(now: number) {
   const practiceKeys = tutorialPractice ? [...queue] : [];
   if (clock > 0 || room) match.noticeTime -= dt;
   const input = {
-    mx: +held.has('d') - +held.has('a') + stick.x,
-    my: +held.has('s') - +held.has('w') + stick.y,
-    sprint: held.has('shift'),
+    mx: +held.has('d') - +held.has('a') + touch.move.x,
+    my: +held.has('s') - +held.has('w') + touch.move.y,
+    sprint: held.has('shift') || touch.move.sprint,
     keys: queue,
     casts,
-    interact: held.has('f'),
-    attack: shooting || held.has('j'),
+    interact: held.has('f') || touch.interacting,
+    attack: touch.attack() || shooting || held.has('j'),
     aim,
   };
   if (room?.rejoining) {
@@ -1997,7 +1948,7 @@ function frame(now: number) {
   if (practiceBefore && tutorialPractice) tickTutorialPractice(input, practiceBefore, practiceKeys);
   if (match.me.dead || match.pauseRound) {
     previewKey = '';
-    fingerAim = null;
+    touch.resetCast();
   }
   if (match.mode === 'bomb') {
     const task = match.bombAction(match.me);

@@ -649,56 +649,6 @@ dialog .secondary {
 @media (max-width: 520px) {
   #metrics.online { top: 185px; }
 }
-#touch {
-  display: none;
-}
-
-.touchScreen #touch {
-  display: block;
-}
-.touchScreen #stick,
-.touchScreen #pad {
-  position: absolute;
-  bottom: 20px;
-  opacity: 0.84;
-}
-.touchScreen #stick {
-  left: 22px;
-  bottom: 26px;
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  background: #13163688;
-  border: 2px solid #ffffff55;
-  display: grid;
-  place-items: center;
-}
-.touchScreen #stick i {
-  background: white;
-  width: 38%;
-  height: 38%;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.touchScreen #pad {
-  right: 14px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-}
-.touchScreen #pad button {
-  border-radius: 50%;
-  height: 49px;
-  width: 49px;
-  background: #121529cf;
-  border: 1px solid #fff9;
-  font-size: 14px;
-  font-weight: bold;
-}
-.touchScreen #pad button:last-child {
-  color: var(--lime);
-  border-color: var(--lime);
-}
 @media (max-width: 1050px) and (min-width: 801px) {
   #art {
     width: 62%;

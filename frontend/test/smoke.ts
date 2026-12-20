@@ -1,3 +1,4 @@
+import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
@@ -43,6 +44,8 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  await checkTouch(browser, url);
+  console.log('mobile touch controls ok');
   const offline = await open(html.href);
   await click(offline, 'multi');
   await click(offline, 'previous');
