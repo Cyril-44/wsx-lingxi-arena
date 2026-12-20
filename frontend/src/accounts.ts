@@ -668,6 +668,14 @@ const gameProfiles = (() => {
     menu,
     record,
     restore,
+    loggedIn: () => !!user,
+    async admission() {
+      if (!user) throw Error('请先注册并登录游戏账号。');
+      const current = user;
+      const { admission } = await call(current, 'admit');
+      if (current !== user || !admission) throw Error('请重新登录后再联机。');
+      return admission;
+    },
     canEdit: () => !!user && editor === user,
     publish(card: Card) {
       if (!user || editor !== user) throw Error('请先登录有发布权限的账号。');

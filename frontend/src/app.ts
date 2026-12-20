@@ -460,6 +460,11 @@ function showBulletin(page?: number) {
       '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。大厅选择「亡命快递」即可挑选阵营练习。</strong></p>' +
       '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　12 月 20 日公告</div><div class="betaTitle">联机服务<br>正在调试</div></div>' +
+      '<p>联机服务暂不稳定，匹配或加入房间可能失败。预计今晚修复，感谢大家的耐心等待！</p>' +
+      '<p><strong>联机对战现已要求注册并登录游戏账号。</strong>游客目前仍可单机练习，后续也将限制其他功能的使用，请务必尽快注册并保存好找回码。</p>' +
+      (gameProfiles.loggedIn() ? '' : '<div class="betaActions">' + button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录') + '</div>') +
+      '</div>',
   ];
   const last = pages.length - 1;
   page = Math.max(0, Math.min(last, page ?? last));
@@ -1080,6 +1085,9 @@ document.addEventListener('click', async (e) => {
     case 'copyGroup':
       copyGroup(el);
       break;
+    case 'signIn':
+      gameProfiles.menu(false);
+      break;
     case 'accounts':
     case 'register':
       gameProfiles.menu(action === 'register' ? true : undefined);
@@ -1592,7 +1600,7 @@ function boot() {
   window.setInterval(syncLobby, 15000);
   syncLobby();
   gameProfiles.update();
-  gameProfiles.restore().catch(() => {});
+  const restored = gameProfiles.restore().catch(() => false);
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
@@ -1602,10 +1610,13 @@ function boot() {
     try {
       history.replaceState(null, '', location.pathname + location.search);
     } catch {}
-  } else if (!offerReturn()) {
-    if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
-    else showBulletin();
-  }
+  } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
+    void restored.then(() => {
+      if (state !== 'lobby' || offerReturn()) return;
+      if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+      else showBulletin();
+    });
+  } else showBulletin();
   window.addEventListener('pagehide', () => room?.server.close(false));
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();

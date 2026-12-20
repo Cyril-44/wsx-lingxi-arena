@@ -70,7 +70,7 @@ export async function profile(env: Env, body: Action, ip: string) {
     !/^[一-鿿a-zA-Z0-9]{2,12}$/.test(name) ||
     typeof key !== 'string' ||
     !/^[a-f0-9]{64}$/.test(key) ||
-    !['register', 'history', 'save', 'manage', 'recovery', 'reset', 'change', 'publish'].includes(action) ||
+    !['register', 'history', 'save', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -142,6 +142,7 @@ export async function profile(env: Env, body: Action, ip: string) {
   }
   const id = player.id,
     manager = isManager(env, player);
+  if (action === 'admit') return json({ playerId: id });
   const cardEditor = manager && player.name === 'tpbl543';
   if (action === 'publish') {
     if (!cardEditor) return fail('没有角色发布权限', 403);

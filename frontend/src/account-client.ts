@@ -12,6 +12,7 @@ export function accountError(error: unknown): Error & { status?: number; tempora
   return error instanceof Error ? error : Error(String(error));
 }
 type Replies = {
+  admit: { admission: string };
   publish: { revision: number };
   register: HistoryPage;
   history: HistoryPage;

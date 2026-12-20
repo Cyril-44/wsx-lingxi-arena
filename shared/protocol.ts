@@ -16,7 +16,7 @@ export type Hello =
   | { type: 'resume'; code: string; ticket: string }
   | { type: 'presence' };
 export type Command =
-  | Hello
+  | (Hello & { admission?: string })
   | { type: 'pick'; p: number }
   | { type: 'swap' | 'launch' | 'leave' | 'resync' }
   | { type: 'ping'; stamp: number }

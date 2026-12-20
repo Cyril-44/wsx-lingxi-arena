@@ -38,6 +38,7 @@ import { arenas } from '../../shared/maps.ts';
 import { baseHealth, distance, clamp, angle } from '../../shared/battle.ts';
 import { worldFields, fighterFields } from '../../shared/snapshot.ts';
 import { equipment, gearLimit } from '../../shared/tactics.ts';
+import { gameProfiles } from './accounts.ts';
 import { Session, readReturn } from './network.ts';
 import { capacity as seatCount, chatText as cleanChat } from '../../shared/protocol.ts';
 import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.ts';
@@ -67,7 +68,17 @@ const validPower = (p: number | null) => p != null && Number.isInteger(p) && p >
 function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
   return Number.isInteger(n) && n >= 2 && n <= seatCount(config);
 }
+function requireLogin() {
+  if (gameProfiles.loggedIn()) return true;
+  setState('help');
+  show('联机对战需要登录', button('back', icon('cross'), 'close') +
+    '<p>请先注册并登录游戏账号，再创建房间、加入好友或快速匹配。游客仍可单机练习。</p>' +
+    button('register', '注册账号') + button('signIn', '已有账号，登录', 'secondary') +
+    button('back', '返回大厅', 'secondary'));
+  return false;
+}
 function quickMenu() {
+  if (!requireLogin()) return;
   const capacity = seatCount({ mode: format, size });
   const options = Array.from(
     { length: capacity - 1 },
@@ -220,6 +231,7 @@ function bindChat() {
 }
 
 function onlineMenu(invite = '') {
+  if (!requireLogin()) return;
   setState('room');
   const code = invite || (/^#room=[A-Z0-9]{8}$/.test(location.hash) ? location.hash.slice(6) : '');
   show(
@@ -288,6 +300,7 @@ function canLaunch(config: Config) {
 }
 
 function connectRoom(code = '', minimum: number | null = null, saved: ReturnType<typeof readReturn> = null) {
+  if (!requireLogin()) return;
   closeRoom();
   const quick = saved?.quick ?? minimum !== null;
   const options: Options = { mode: format, size, level: difficulty, map: resolveMap() };
@@ -296,6 +309,7 @@ function connectRoom(code = '', minimum: number | null = null, saved: ReturnType
   setState('room');
   show(quick ? '快速匹配' : '联机房间', '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'));
   const server = new Session({
+    admission: gameProfiles.admission,
     error: netFail,
     status(retrying) {
       r.rejoining = retrying;

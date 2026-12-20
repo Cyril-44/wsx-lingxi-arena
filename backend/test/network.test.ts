@@ -190,9 +190,20 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
     presence = await client();
   presence.send({ type: 'presence' });
   assert.equal((await presence.wait('count')).count, 1);
-  a.send({ type: 'create', options });
+  const guest = await client();
+  guest.send({ type: 'create', options });
+  assert.match((await guest.wait('error')).message, /登录/);
+  async function admit(name: string, create = true) {
+    const account = { name, key: 'c'.repeat(64) };
+    const post = (action: string) => app.inject({ method: 'POST', url: '/profile', headers: { origin }, payload: { ...account, action } });
+    if (create) assert.equal((await post('register')).statusCode, 200);
+    const admission = (await post('admit')).json().admission;
+    assert.ok(admission);
+    return admission;
+  }
+  a.send({ type: 'create', options, admission: await admit('甲甲') });
   const { code } = await a.wait('roster');
-  b.send({ type: 'join', code });
+  b.send({ type: 'join', code, admission: await admit('乙乙') });
   const { ticket } = await b.wait('roster');
   b.send({ type: 'pick', p: 1 });
   await b.wait('roster');
@@ -211,7 +222,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   b.ws.close();
   await once(b.ws, 'close');
   const c = await client();
-  c.send({ type: 'resume', code, ticket });
+  c.send({ type: 'resume', code, ticket, admission: await admit('乙乙', false) });
   assert.equal((await c.wait('begin')).slot, 1);
   assert.ok(dec.decode(await c.packet(FullID)));
 });

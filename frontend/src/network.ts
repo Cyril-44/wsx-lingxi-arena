@@ -20,6 +20,7 @@ export function readReturn(): Ticket | null {
   return null;
 }
 interface Events {
+  admission: () => Promise<string>;
   notice: (message: Notice) => void;
   world: (frame: Frame) => void;
   status: (retrying: boolean) => void;
@@ -57,7 +58,11 @@ export class Session {
     this.lastSent = this.probe = 0;
     this.lastSeen = performance.now();
     ws.onopen = () => {
-      if (this.ws === ws) this.send(hello);
+      void this.events.admission().then(admission => {
+        if (this.ws === ws) this.send({ ...hello, admission });
+      }).catch(() => {
+        if (this.ws === ws) this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
+      });
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;

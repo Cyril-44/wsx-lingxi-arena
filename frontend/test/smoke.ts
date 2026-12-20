@@ -60,6 +60,9 @@ try {
   await offline.locator('#game').waitFor();
   await offline.close();
   const profile = await open(url);
+  await click(profile, 'quick');
+  assert.match(await profile.locator('#modal').innerText(), /联机对战需要登录/);
+  await click(profile, 'back');
   await click(profile, 'accounts');
   await profile.fill('#gameName', '本地测试');
   await profile.fill('#gamePass', 'smoke-' + Date.now());
@@ -121,6 +124,14 @@ try {
         frames++;
       });
     });
+    for (const [i, page] of [a,b].entries()) {
+      await click(page, 'accounts');
+      await page.fill('#gameName', mode + i);
+      await page.fill('#gamePass', 'smoke-' + Date.now());
+      await page.click('#accountForm [type=submit]');
+      await page.locator('#recoveryCode').waitFor();
+      await page.locator('#modal [data-action=back]').last().click();
+    }
     await a.click('[data-format=' + mode + ']');
     await click(a, 'online');
     await click(a, 'create');

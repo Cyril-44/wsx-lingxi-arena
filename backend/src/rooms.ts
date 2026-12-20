@@ -42,6 +42,7 @@ function send(ws: WebSocket | undefined, msg: Notice) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 interface Seat {
+  playerId?: number;
   slot: number;
   ws?: WebSocket;
   ticket: string;
@@ -129,8 +130,8 @@ export class Room {
     s.encoder.reset();
     this.snapshot(s);
   }
-  resume(ws: WebSocket, ticket: string) {
-    const s = [...this.members.values()].find((s) => s.ticket === ticket);
+  resume(ws: WebSocket, ticket: string, playerId?: number) {
+    const s = [...this.members.values()].find((s) => s.ticket === ticket && s.playerId === playerId);
     if (!s || (!s.ws && s.expires <= performance.now())) throw Error('席位已过期');
     const old = s.ws;
     s.ws = ws;
@@ -281,7 +282,7 @@ export class Room {
   }
 }
 
-export function listenRooms(server: Server, origins: Set<string>) {
+export function listenRooms(server: Server, origins: Set<string>, consume: (token: string) => number | undefined) {
   const rooms = new Map<string, Room>(),
     presence = new Set<WebSocket>();
   const hub = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
@@ -356,10 +357,16 @@ export function listenRooms(server: Server, origins: Set<string>) {
           broadcast();
           return;
         }
+        const playerId = 'admission' in m && typeof m.admission === 'string' && consume(m.admission);
+        if (!playerId) {
+          send(ws, { type: 'error', message: '请先注册并登录游戏账号。' });
+          return ws.close(4000);
+        }
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
           if (!room || (room.quick && m.type === 'join')) throw Error('房间不存在或已关闭');
-          seat = m.type === 'resume' ? room.resume(ws, m.ticket) : room.join(ws);
+          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.join(ws);
+          seat.playerId = playerId;
           return;
         }
         if ((m.type !== 'create' && m.type !== 'queue') || !valid(m.options)) return ws.close(4000);
@@ -385,6 +392,7 @@ export function listenRooms(server: Server, origins: Set<string>) {
           rooms.set(key, room);
         }
         seat = m.type === 'queue' ? room.join(ws, m.minimum, m.p) : room.join(ws);
+        seat.playerId = playerId;
       } catch (e) {
         const message =
           e instanceof Error &&

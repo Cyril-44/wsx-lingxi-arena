@@ -6,7 +6,13 @@ export function createServer(options: { file: string; origins: string[]; adminId
   const app = Fastify({ bodyLimit: 4096 });
   const db = openDatabase(options.file);
   const allowed = new Set(options.origins.filter((origin) => origin && origin !== 'null'));
-  const stop = listenRooms(app.server, allowed);
+  const admissions = new Map<string, { playerId: number; expires: number }>();
+  const stop = listenRooms(app.server, allowed, token => {
+    const pass = admissions.get(token);
+    admissions.delete(token);
+    if (!pass || pass.expires <= Date.now()) return;
+    return db.one<{ id: number }>('SELECT id FROM players WHERE id=? AND disabled=0', pass.playerId)?.id;
+  });
   app.addHook('preClose', async () => stop());
   app.addHook('onClose', async () => db.raw.close());
   app.get('/healthz', async () => ({ ok: true }));
@@ -48,6 +54,14 @@ export function createServer(options: { file: string; origins: string[]; adminId
         body,
         req.ip,
       );
+      if (body?.action === 'admit' && r.status === 200 && 'playerId' in r.value && typeof r.value.playerId === 'number') {
+        const now = Date.now();
+        for (const [key, pass] of admissions) if (pass.expires <= now) admissions.delete(key);
+        if (admissions.size >= 2048) return reply.code(429).send({ error: '请稍后重试' });
+        const admission = crypto.randomUUID();
+        admissions.set(admission, { playerId: r.value.playerId, expires: now + 30000 });
+        return reply.send({ admission });
+      }
       return reply.code(r.status).send(r.value);
     });
   }
