@@ -25,7 +25,8 @@ export type Notice =
   | { type: 'roster'; code: string; ticket: string; slot: number; config: Config; remaining: number }
   | { type: 'begin'; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
-  | { type: 'error' | 'taken'; message: string }
+  | { type: 'error'; message: string }
+  | { type: 'taken'; message: string }
   | { type: 'pong'; stamp: number }
   | { type: 'count'; count: number };
 
