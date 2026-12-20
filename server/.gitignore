@@ -1,9 +1,0 @@
-dist/
-.wrangler/
-node_modules/
-.openai/hosting.json
-.env
-.env.*
-.dev.vars*
-*.db
-*.sqlite*

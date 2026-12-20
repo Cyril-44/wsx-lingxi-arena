@@ -1,0 +1,32 @@
+{
+  "name": "lingxi-arena",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run check && npm run build -w backend && npm run build -w frontend",
+    "check": "vue-tsc --noEmit",
+    "start": "npm start -w backend",
+    "test": "tsx --test frontend/test/*.test.ts backend/test/*.test.ts shared/test/*.test.ts",
+    "balance": "tsx shared/test/balance.ts",
+    "bench": "tsx backend/test/bench.ts",
+    "smoke": "tsx frontend/test/smoke.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "concurrently": "^9",
+    "esbuild": "^0.25.12",
+    "playwright-core": "^1.55.0",
+    "tsx": "^4",
+    "typescript": "~5.9.3"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2"
+  }
+}

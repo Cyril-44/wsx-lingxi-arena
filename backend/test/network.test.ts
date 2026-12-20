@@ -1,0 +1,235 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import WebSocket from 'ws';
+import { createServer } from '../src/server';
+import { Room } from '../src/rooms';
+import {
+  FrameEncoder,
+  FrameDecoder,
+  FullID,
+  DeltaID,
+  packInput,
+  unpackInput,
+  chatText,
+  path,
+  type Frame,
+  type Input,
+  type Mode,
+  type Notice,
+} from '../../shared/protocol.ts';
+import { encodeWorld, fighterFields } from '../../shared/snapshot.ts';
+const origin = 'http://localhost:5173';
+const options = { mode: 'solo' as const, size: 3, level: 1, map: 0 };
+const input: Input = {
+  mx: 1,
+  my: 0,
+  attack: false,
+  sprint: true,
+  interact: false,
+  aim: { x: 100, y: -20.25 },
+  keys: [],
+  casts: {},
+};
+
+test('基础输入占 8 字节，动作去重，单独携带瞄准点', () => {
+  const bytes = packInput(input);
+  assert.equal(bytes.length, 8);
+  assert.deepEqual(unpackInput(bytes), input);
+  const msg = unpackInput(packInput({ ...input, keys: ['q', 'q', 'buy999', 'trick5'], casts: { q: input.aim } }));
+  assert.deepEqual(msg.keys, ['q', 'trick5']);
+  assert.deepEqual(msg.casts.q, input.aim);
+});
+test('拒绝残缺输入、未定义操作码与超长消息', () => {
+  assert.throws(() => unpackInput(new Uint8Array(7)));
+  assert.throws(() => unpackInput(Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0)));
+  assert.equal(chatText('x'.repeat(81)), '');
+  assert.equal(chatText(' 一\n二 '), '一 二');
+});
+const frame = (n: number): Frame => ({ type: 'frame', people: [[0, n]], state: { time: n }, result: null });
+test('序号不匹配不应用补丁，重置后以全量帧恢复', () => {
+  const enc = new FrameEncoder(),
+    dec = new FrameDecoder();
+  const first = dec.decode(enc.encode(frame(0), 0))!;
+  first.people[0][0] = 200;
+  assert.deepEqual(dec.decode(enc.encode(frame(1), 4)), frame(1));
+  enc.encode(frame(2), 8);
+  assert.equal(dec.decode(enc.encode(frame(3), 12)), undefined);
+  enc.reset();
+  assert.deepEqual(dec.decode(enc.encode(frame(4), 16)), frame(4));
+  assert.equal(enc.encode(frame(5), 196)[0], FullID);
+  assert.equal(enc.encode({ ...frame(6), result: [1] }, 200)[0], FullID);
+});
+test('同一模拟步重连后，内容不同的基准不共用差量', () => {
+  const cache = new Map<Frame | null, Uint8Array>();
+  const a = new FrameEncoder(), b = new FrameEncoder(), client = new FrameDecoder();
+  a.encode(frame(0), 4);
+  client.decode(b.encode(frame(1), 4));
+  const next = frame(0);
+  a.encode(next, 8, cache);
+  assert.deepEqual(client.decode(b.encode(next, 8, cache)), next);
+});
+
+function fake() {
+  const sent: (Uint8Array | string)[] = [];
+  const socket = { readyState: 1, bufferedAmount: 0, send: (v: Uint8Array | string) => sent.push(v) };
+  return { sent, socket, ws: socket as unknown as WebSocket };
+}
+function game(mode: Mode) {
+  const r = new Room('ABCDEFGH', { ...options, mode, size: 5 }, false);
+  const a = fake(),
+    b = fake();
+  const first = r.join(a.ws),
+    second = r.join(b.ws);
+  r.command(first, { type: 'pick', p: 0 }, 0);
+  r.command(second, { type: 'pick', p: 1 }, 0);
+  r.launch();
+  return { r, a, b, first, second };
+}
+for (const mode of ['tower', 'bomb', 'solo', 'spy'] as const) {
+  test(mode + ' 双连接独立基准，拥塞期间跳帧，恢复后逐帧对照服务端', () => {
+    const { r, a, b } = game(mode);
+    const clients = [a, b].map(({ sent }, slot) => {
+      const dec = new FrameDecoder();
+      assert.deepEqual(dec.decode(sent.at(-1) as Uint8Array), JSON.parse(encodeWorld(r.game!, r.clock, slot)));
+      return dec;
+    });
+    r.clock = 0;
+    for (let i = 1; i <= 60; i++) {
+      a.sent.length = b.sent.length = 0;
+      b.socket.bufferedAmount = i % 4 ? 0 : 20000;
+      r.advance(r.next + 51);
+      for (const [slot, c] of [a, b].entries()) {
+        if (c.socket.bufferedAmount) {
+          assert.equal(c.sent.length, 0);
+          continue;
+        }
+        const packet = c.sent.at(-1) as Uint8Array;
+        assert.deepEqual(clients[slot].decode(packet), JSON.parse(encodeWorld(r.game!, r.clock, slot)));
+      }
+    }
+  });
+}
+test('快速匹配按最高最低人数倒计时，掉线暂停，返房后补齐冲突选择', () => {
+  const r = new Room('ABCDEFGH', options, true);
+  r.join(fake().ws, 2, 1);
+  const s = r.join(fake().ws, 3, 1);
+  assert.equal(r.deadline, 0);
+  r.join(fake().ws, 2, 2);
+  assert.ok(r.deadline > 0);
+  r.drop(s, false);
+  assert.equal(r.deadline, 0);
+  r.resume(fake().ws, s.ticket);
+  r.advance(r.deadline + 1);
+  assert.ok(r.game);
+  assert.equal(new Set(r.game.fighters.map((f) => f.p)).size, 8);
+});
+test('选人冲突、非房主开战、交换阵营和房主转移', () => {
+  const r = new Room('ABCDEFGH', { ...options, mode: 'tower' }, false);
+  const a = r.join(fake().ws),
+    b = r.join(fake().ws);
+  r.command(a, { type: 'pick', p: 1 }, 0);
+  r.command(b, { type: 'pick', p: 1 }, 0);
+  assert.equal(r.config.seats[1]?.p, null);
+  r.command(b, { type: 'pick', p: 2 }, 0);
+  r.command(b, { type: 'swap' }, 0);
+  assert.equal(b.slot, 2);
+  r.command(b, { type: 'launch' }, 0);
+  assert.ok(!r.game);
+  r.drop(a, true);
+  assert.equal(b.slot, 0);
+  assert.equal(r.config.seats[0]?.p, 2);
+});
+test('卧底密聊仅发送给存活卧底，按连接限频', () => {
+  const { r, a, b, first, second } = game('spy');
+  r.game!.secret!.spies = [0];
+  a.sent.length = b.sent.length = 0;
+  const m = { type: 'chat' as const, text: '仅卧底', secret: true };
+  r.command(first, m, 0);
+  r.command(first, m, 1);
+  r.command(second, m, 900);
+  r.game!.fighters[0].dead = true;
+  r.command(first, { ...m, secret: false }, 1200);
+  assert.equal(a.sent.length, 1);
+  assert.equal(b.sent.length, 0);
+});
+test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连和在线统计', { timeout: 8000 }, async (t) => {
+  const app = createServer({ file: ':memory:', origins: [origin] });
+  const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + path;
+  t.after(async () => {
+    await app.close();
+  });
+  async function client() {
+    const ws = new WebSocket(url, { origin });
+    const queue: (Notice | Buffer)[] = [];
+    ws.on('message', (v, binary) => queue.push(binary ? v : JSON.parse(v.toString())));
+    await once(ws, 'open');
+    async function next() {
+      if (!queue.length) await once(ws, 'message');
+      return queue.shift()!;
+    }
+    async function wait<T extends Notice['type']>(type: T) {
+      for (;;) {
+        const m = await next();
+        if (!Buffer.isBuffer(m) && m.type === type) return m as Extract<Notice, { type: T }>;
+      }
+    }
+    async function packet(op: number) {
+      for (;;) {
+        const m = await next();
+        if (Buffer.isBuffer(m) && m[0] === op) return m;
+      }
+    }
+    return { ws, wait, packet, send: (v: object) => ws.send(JSON.stringify(v)) };
+  }
+  const a = await client(),
+    b = await client(),
+    presence = await client();
+  presence.send({ type: 'presence' });
+  assert.equal((await presence.wait('count')).count, 1);
+  a.send({ type: 'create', options });
+  const { code } = await a.wait('roster');
+  b.send({ type: 'join', code });
+  const { ticket } = await b.wait('roster');
+  b.send({ type: 'pick', p: 1 });
+  await b.wait('roster');
+  a.send({ type: 'pick', p: 0 });
+  a.send({ type: 'launch' });
+  await b.wait('begin');
+  const dec = new FrameDecoder();
+  assert.ok(dec.decode(await b.packet(FullID)));
+  b.ws.send(packInput(input));
+  assert.ok(dec.decode(await b.packet(DeltaID)));
+  a.send({ type: 'leave' });
+  await once(a.ws, 'close');
+  b.send({ type: 'resync' });
+  const world = dec.decode(await b.packet(FullID))!;
+  assert.equal(world.people[0][fighterFields.indexOf('human')], false);
+  b.ws.close();
+  await once(b.ws, 'close');
+  const c = await client();
+  c.send({ type: 'resume', code, ticket });
+  assert.equal((await c.wait('begin')).slot, 1);
+  assert.ok(dec.decode(await c.packet(FullID)));
+});
+test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'lx-test-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  for (const action of ['register', 'history']) {
+    const app = createServer({ file: join(tmp, 'store.sqlite'), origins: [origin] });
+    try {
+      const payload = { name: '本地测试', action, key: 'a'.repeat(64) };
+      const req = { method: 'POST' as const, url: '/profile', payload };
+      assert.equal((await app.inject(req)).statusCode, 403);
+      const res = await app.inject({ ...req, headers: { origin } });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json().name, payload.name);
+      assert.equal(res.headers['access-control-allow-origin'], origin);
+    } finally {
+      await app.close();
+    }
+  }
+});
