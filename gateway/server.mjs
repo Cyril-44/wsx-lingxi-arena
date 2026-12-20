@@ -1,3 +1,4 @@
+import {relayRooms} from './rooms.mjs';
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 
@@ -28,7 +29,7 @@ export function gateway(send = fetch) {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Vary','Origin');
-    if (req.method === 'GET' && req.url === '/healthz') return reply(200,{ok:true});
+    if (req.method === 'GET' && req.url === '/healthz') return reply(200,{ok:true,rooms:1});
     if (req.url !== '/profile') return reply(404,{error:'路径无效'});
     if (req.headers.origin !== source) return reply(403,{error:'请从正式游戏访问'});
     res.setHeader('Access-Control-Allow-Origin',source);
@@ -66,6 +67,7 @@ export function gateway(send = fetch) {
       return reply(upstream.status,data);
     } catch { return reply(502,{error:'账号服务连接中断'}); }
   });
+  relayRooms(server, source);
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

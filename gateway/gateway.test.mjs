@@ -61,3 +61,40 @@ test('上游异常不泄露请求内容，不重放写操作，不绕过限流',
   assert.equal((await request()).status,429);
   assert.equal(attempts,2);
 });
+
+import WebSocket from './vendor/ws.cjs';
+test('好友中继绑定房主与每个访客，不能伪造他人消息，断线可恢复',async t=>{
+  const app=gateway(()=>assert.fail());
+  app.listen(0,'127.0.0.1');
+  await once(app,'listening');
+  const sockets=[];
+  t.after(()=>{for (const s of sockets) s.terminate(); app.close();});
+  async function connect(role, token, resume) {
+    const ws=new WebSocket('ws://127.0.0.1:'+app.address().port+'/rooms/v1',{origin});
+    sockets.push(ws);
+    await once(ws,'open');
+    ws.send(JSON.stringify({role,token,code:'ABCD2345',resume}));
+    return ws;
+  }
+  const receive=async ws=>String((await once(ws,'message'))[0]);
+  const host=await connect('host','A'.repeat(32));
+  assert.equal(await receive(host),'ready');
+  const duplicate=await connect('host','B'.repeat(32));
+  assert.equal((await once(duplicate,'close'))[0],4009);
+  const joined=receive(host);
+  const guest=await connect('join');
+  assert.equal(await receive(guest),'ready');
+  assert.equal(await joined,'1|+');
+  guest.send('{"type":"pick"}');
+  assert.equal(await receive(host),'1|{"type":"pick"}');
+  host.send('1|{"type":"roster"}');
+  assert.equal(await receive(guest),'{"type":"roster"}');
+  guest.send('2|+');
+  assert.equal(await receive(host),'1|-');
+  const resumed=receive(host);
+  const next=await connect('join',null,'C'.repeat(32));
+  assert.equal(await receive(next),'ready');
+  assert.equal(await resumed,'2|+'+'C'.repeat(32));
+  host.close();
+  assert.equal((await once(next,'close'))[0],4010);
+});
