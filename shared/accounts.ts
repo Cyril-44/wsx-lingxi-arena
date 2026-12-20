@@ -28,7 +28,6 @@ export type Action = {
   key: string;
   action: string;
   card?: import('./cards.ts').Card;
-  record?: Score;
   cursor?: number;
   id?: number;
   disabled?: number;
@@ -45,7 +44,7 @@ export type HistoryPage = {
   wins: number;
   mvp: number;
   silver: number;
-  history: (Omit<Score, 'uuid'> & { id: number })[];
+  history: (Omit<Score, 'uuid'> & { id: number; verified: number })[];
   more: boolean;
   recovery?: string;
 };

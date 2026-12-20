@@ -15,13 +15,31 @@ export function createServer(options: {
   const db = openDatabase(options.file);
   const allowed = new Set(options.origins.filter((origin) => origin && origin !== 'null'));
   const admissions = new Map<string, { playerId: number; expires: number }>();
-  const live = listenRooms(app.server, allowed, (token) => {
-    const pass = admissions.get(token);
-    admissions.delete(token);
-    if (!pass || pass.expires <= Date.now()) return;
-    return db.one<{ id: number }>('SELECT id FROM players WHERE id=? AND disabled=0', pass.playerId)?.id;
-  });
-  const accounts = { db, adminId: options.adminId, adminName: options.adminName };
+  const live = listenRooms(
+    app.server,
+    allowed,
+    db,
+    (id) => {
+      for (const [token, pass] of admissions) if (pass.playerId === id) admissions.delete(token);
+    },
+    (token) => {
+      const pass = admissions.get(token);
+      admissions.delete(token);
+      if (!pass || pass.expires <= Date.now()) return;
+      return db.one<{ id: number }>(
+        'SELECT id FROM players WHERE id=? AND disabled=0 AND banned_until<=?',
+        pass.playerId,
+        Date.now(),
+      )?.id;
+    },
+  );
+  const accounts = {
+    db,
+    kick: live.kick,
+    clear: live.clear,
+    adminId: options.adminId,
+    adminName: options.adminName,
+  };
   registerAdmin(app, accounts, live, allowed, options.adminToken);
   app.addHook('preClose', async () => live.stop());
   app.addHook('onClose', async () => db.raw.close());

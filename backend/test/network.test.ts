@@ -12,7 +12,7 @@ import {
   FrameDecoder,
   FullID,
   DeltaID,
-  packInput,
+  packInput, numberedInput, readInput,
   unpackInput,
   chatText,
   type Frame,
@@ -236,7 +236,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.ok(!overview.body.includes(ticket));
   const dec = new FrameDecoder();
   assert.ok(dec.decode(await b.packet(FullID)));
-  b.ws.send(packInput(input));
+  b.ws.send(numberedInput(packInput(input),1));
   assert.ok(dec.decode(await b.packet(DeltaID)));
   a.send({ type: 'leave' });
   await once(a.ws, 'close');
@@ -296,4 +296,12 @@ test('亡命快递房主可选超市，客人换阵营保留选择，开局后�
   assert.equal(r.game!.fighters[guest.slot].team, 2);
   r.command(guest, {type:'swap'}, 0);
   assert.equal(guest.slot, 5);
+});
+
+test('输入序号跨越变长边界且不能重复消费',()=>{
+  for(const n of [1,127,128,16384,1000000]){
+    const bytes=numberedInput(packInput(input),n);
+    assert.deepEqual(readInput(bytes,n),unpackInput(packInput(input)));
+    assert.equal(readInput(bytes,n+1),null);
+  }
 });

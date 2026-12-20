@@ -2,10 +2,9 @@ import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
 import { validName, type HistoryPage, type Suggestion } from '../../shared/accounts.ts';
-import type { Battle } from '../../shared/battle.ts';
 type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
-import { $, button, icon, show, state, setState, groupInvite, match, back } from './app.ts';
+import { $, button, icon, show, state, setState, groupInvite, back } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { cardLabel } from './portraits.ts';
@@ -18,47 +17,11 @@ const gameProfiles = (() => {
     user = u;
     window.dispatchEvent(new Event('card-access'));
   }
-  let user: Account | null = null,
-    saving = Promise.resolve(),
-    running: Battle | null = null;
-  // 只暂存未确认的比赛。使用单独的本地密钥加密，重试沿用原比赛编号。
-  async function recover(u: Account) {
-    try {
-      for (const id of Object.keys(localStorage).filter((k) => k.startsWith(u.prefix))) {
-        try {
-          const { iv, body } = JSON.parse(localStorage.getItem(id)!);
-          const plain = await crypto.subtle.decrypt(
-            { name: 'AES-GCM', iv: new Uint8Array(iv) },
-            u.secret,
-            new Uint8Array(body),
-          );
-          u.queue.push(JSON.parse(new TextDecoder().decode(plain)));
-        } catch {}
-      }
-    } catch {}
-  }
-  async function flush(u: Account) {
-    if (u.sync) return u.sync;
-    u.sync = (async () => {
-      while (u.queue.length) {
-        const record = u.queue[0];
-        await call(u, 'save', { record });
-        u.queue.shift();
-        try {
-          localStorage.removeItem(u.prefix + record.uuid);
-        } catch {}
-      }
-    })();
-    try {
-      await u.sync;
-    } finally {
-      u.sync = null;
-    }
-  }
+  let user: Account | null=null;
   const sessionKey = 'lx.account.v3.' + endpoints.profile;
   const knownAccount = 'hasAccount.' + endpoints.profile;
   function remember(u: Account) {
-    const session = JSON.stringify({ name: u.name, key: u.key, aesKey: u.aesKey });
+    const session = JSON.stringify({ name: u.name, key: u.key });
     try { localStorage.setItem(sessionKey, session); } catch {}
     try { sessionStorage.setItem(sessionKey, session); } catch {}
     save(knownAccount, '1');
@@ -80,7 +43,6 @@ const gameProfiles = (() => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const page = await call(u, 'history');
-        await recover(u);
         signedIn(u, page);
         update();
         return true;
@@ -114,7 +76,7 @@ const gameProfiles = (() => {
   }
   function update() {
     const btn = $('#accountBtn');
-    btn.textContent = user ? user.name + (user.queue.length ? ' ↑' : '') : '注册 / 登录';
+    btn.textContent = user ? user.name : '注册 / 登录';
     btn.title = user ? '个人比赛记录' : '注册或登录当前服务器账号';
   }
   function close() {
@@ -182,8 +144,6 @@ const gameProfiles = (() => {
       msg.textContent = '正在更新…';
       try {
         if (u) {
-          await saving;
-          await flush(u);
           const current = await credential(name, fields.current.value);
           if (current.key !== u.key) throw Error('当前密码不正确。');
         }
@@ -504,7 +464,6 @@ const gameProfiles = (() => {
         });
         if (!attached()) return;
         u.name = page.name;
-        await recover(u);
         if (!attached()) return;
         signedIn(u, page);
         remember(u);
@@ -517,7 +476,7 @@ const gameProfiles = (() => {
               '<p>登录成功。若未收到找回码，请进入个人战绩，点击「生成找回码」并妥善保存。</p>' +
               button('accounts', '进入个人战绩'),
           );
-        else historyPage(u, u.queue.length ? null : page);
+        else historyPage(u, page);
       } catch (caught) {
         const err = accountError(caught);
         if (!attached()) return;
@@ -574,7 +533,7 @@ const gameProfiles = (() => {
         '</b>金色 MVP</div><div><b>' +
         Number(data.silver || 0) +
         '</b>银色 MVP</div></section>';
-      status.textContent = data.games ? '云端已同步 · 仅本人可见' : '还没有比赛记录，完成一场对战后再来看看。';
+      status.textContent = '仅统计服务器结算的对局，卧底除外。';
       for (const r of data.history) {
         const row = document.createElement('article'),
           title = document.createElement('strong'),
@@ -588,7 +547,7 @@ const gameProfiles = (() => {
           ' · ' +
           arenas[r.arena].name;
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
-        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.online ? '联机' : '单机');
+        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.verified ? '正式对局' : '历史记录 · 不计入统计');
         row.append(
           title,
           document.createTextNode(
@@ -622,64 +581,16 @@ const gameProfiles = (() => {
       };
     }
     try {
-      await saving;
-      await flush(u);
       update();
       render(page || (await call(u, 'history')));
     } catch (caught) {
       const e = accountError(caught);
-      status.textContent = (u.queue.length ? '有 ' + u.queue.length + ' 场待同步。' : '') + e.message;
+      status.textContent = e.message;
     }
   }
-  function record(won: boolean, mvp: boolean, silver: boolean) {
-    const u = user,
-      m = match!,
-      f = m.me;
-    if (!u || running === m) return;
-    running = m;
-    const r = {
-      uuid: hex(random(16)),
-      played: Date.now(),
-      arena: m.map,
-      mode: m.mode,
-      power: f.p,
-      rank: m.rank!,
-      online: +m.online,
-      won: +won,
-      mvp: +mvp,
-      silver: +silver,
-      siege: Math.round(f.siegeDamage),
-      towers: f.towerTakes,
-      kills: f.kills,
-      deaths: f.deaths,
-      assists: f.assists,
-      damage: Math.round(f.total),
-    };
-    saving = saving
-      .then(async () => {
-        u.queue.push(r);
-        try {
-          const iv = random(12),
-            enc = new TextEncoder().encode(JSON.stringify(r));
-          const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, u.secret, enc));
-          localStorage.setItem(u.prefix + r.uuid, JSON.stringify({ iv: [...iv], body: [...body] }));
-        } catch {}
-        await flush(u);
-      })
-      .catch(() => {})
-      .finally(update);
-  }
-  window.addEventListener('online', () => {
-    if (user)
-      saving = saving
-        .then(() => (user ? flush(user) : undefined))
-        .catch(() => {})
-        .finally(update);
-  });
   return {
     update,
     menu,
-    record,
     restore,
     loggedIn: () => !!user,
     submitSuggestion(suggestion: Suggestion) {
@@ -701,7 +612,6 @@ const gameProfiles = (() => {
     logout() {
       user = null;
       window.dispatchEvent(new Event('card-access'));
-      running = null;
       try {
         sessionStorage.removeItem(sessionKey);
         localStorage.removeItem(sessionKey);

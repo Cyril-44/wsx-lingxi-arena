@@ -2,10 +2,9 @@ import { isMode } from '../../shared/modes';
 import { validCard } from '../../shared/cards.ts';
 import { validName, validKey, type Action, type Score, type InboxItem } from '../../shared/accounts.ts';
 import type { Database } from './database';
-import { POWERS } from '../../shared/powers.ts';
 import { supportsMap } from '../../shared/maps.ts';
 type Player = { id: number; name: string; disabled: number; salt: string; verifier: string };
-export type AccountContext = { db: Database; adminName?: string; adminId?: string };
+export type AccountContext = { db: Database; kick?:(id:number)=>void; clear?:(id:number)=>void; adminName?: string; adminId?: string };
 const json = (value: object, status = 200) => ({ value, status });
 const fail = (error: string, status = 400) => json({ error }, status);
 const encoder = new TextEncoder();
@@ -54,24 +53,26 @@ export async function manage(accounts: AccountContext, body: Pick<Action, 'id'|'
       return json({ code, until });
     }
     if (!within(body.disabled, 1)) return fail('无效请求');
-    db.run('UPDATE players SET disabled=?,reset_hash=NULL,reset_until=NULL WHERE id=?', body.disabled, target.id);
+    db.run('UPDATE players SET disabled=?,banned_until=0,reset_hash=NULL,reset_until=NULL WHERE id=?', body.disabled, target.id);
+    accounts.clear?.(target.id);
+    if(body.disabled)accounts.kick?.(target.id);
     return json({ ok: true });
   }
   if (!within(body.cursor, Number.MAX_SAFE_INTEGER)) return fail('无效请求');
-  const results = db.many<Player>(
-    'SELECT id,name,disabled FROM players WHERE id>? AND instr(lower(name),lower(?))>0 ORDER BY id LIMIT 50',
+  const results = db.many<Player & {banned_until:number}>(
+    'SELECT id,name,disabled,banned_until FROM players WHERE id>? AND instr(lower(name),lower(?))>0 ORDER BY id LIMIT 50',
     body.cursor, search,
   );
-  return json({ players: results.map((p) => (isManager(accounts, p) ? { ...p, manager: true } : p)) });
+  return json({ players: results.map(({banned_until,...p}) => ({...p,...(isManager(accounts,p)?{manager:true}:{}),...(banned_until>Date.now()?{until:banned_until}:{})})) });
 }
 export async function profile(accounts: AccountContext, body: Action, ip: string) {
   const { db } = accounts;
   if (!body || typeof body !== 'object') return fail('无效请求');
-  const { name, key, action, record: r, cursor = 0 } = body;
+  const { name, key, action, cursor = 0 } = body;
   if (
     !validName(name) ||
     !validKey(key) ||
-    !['register', 'history', 'save', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
+    !['register', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -146,7 +147,11 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   }
   const id = player.id,
     manager = isManager(accounts, player);
-  if (action === 'admit') return json({ playerId: id });
+  if (action === 'admit') {
+    const until=db.one<{banned_until:number}>('SELECT banned_until FROM players WHERE id=?',id)!.banned_until;
+    if(until>Date.now())return fail('暂时无法参赛，剩余 '+Math.ceil((until-Date.now())/60000)+' 分钟。',403);
+    return json({playerId:id});
+  }
   if (action === 'suggestion') {
     const s = body.suggestion;
     if (
@@ -197,52 +202,12 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     );
     return changed ? json({ recovery: code }) : fail('请重新登录', 401);
   }
-  if (action === 'save') {
-    if (
-      !r ||
-      typeof r.uuid !== 'string' ||
-      !/^[0-9a-f]{32}$/.test(r.uuid) ||
-      !isMode(r.mode) || r.mode === 'spy' ||
-      !supportsMap(r.mode, r.arena) ||
-      !within(r.power, POWERS.length - 1) ||
-      !within(r.rank, 10) ||
-      r.rank === 0 ||
-      !within(r.played, time + 86400000) ||
-      !(['kills', 'deaths', 'assists', 'damage'] as const).every((k) => within(r[k], 1e8)) ||
-      !within(r.silver ?? 0, 1) ||
-      !within(r.siege ?? 0, 100000) ||
-      !within(r.towers ?? 0, 6) ||
-      !(['online', 'won', 'mvp'] as const).every((k) => within(r[k], 1))
-    )
-      return fail('比赛数据无效');
-    db.run(
-      'INSERT INTO matches(player,uuid,played,mode,arena,power,online,won,mvp,kills,deaths,assists,damage,rank,silver,siege,towers) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(player,uuid) DO NOTHING',
-      id,
-      r.uuid,
-      r.played,
-      r.mode,
-      r.arena,
-      r.power,
-      r.online,
-      r.won,
-      r.mvp,
-      r.kills,
-      r.deaths,
-      r.assists,
-      r.damage,
-      r.rank,
-      +!!(r.silver && !r.won),
-      r.siege ?? 0,
-      r.towers ?? 0,
-    );
-    return json({ ok: true });
-  }
   const stats = db.one<Record<string, number>>(
-    'SELECT count(*) games,coalesce(sum(won),0) wins,coalesce(sum(won AND mvp),0) mvp, coalesce(sum(NOT won AND (mvp OR silver)),0) silver FROM matches WHERE player=?',
+    'SELECT count(*) games,coalesce(sum(won),0) wins,coalesce(sum(won AND mvp),0) mvp, coalesce(sum(NOT won AND (mvp OR silver)),0) silver FROM matches WHERE player=? AND verified=1',
     id,
   );
   const results = db.many<Omit<Score, 'uuid'> & { id: number }>(
-    'SELECT id,played,mode,arena,power,online,won,(won AND mvp) AS mvp,(NOT won AND (mvp OR silver)) AS silver,siege,towers,kills,deaths,assists,damage,rank FROM matches WHERE player=? AND (?=0 OR id<?) ORDER BY id DESC LIMIT 21',
+    'SELECT id,verified,played,mode,arena,power,online,won,(won AND mvp) AS mvp,(NOT won AND (mvp OR silver)) AS silver,siege,towers,kills,deaths,assists,damage,rank FROM matches WHERE player=? AND (?=0 OR id<?) ORDER BY id DESC LIMIT 21',
     id,
     cursor,
     cursor,

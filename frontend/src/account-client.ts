@@ -1,14 +1,9 @@
 import { routes } from '../../shared/routes';
-import { validKey, validName, type Action, type Score, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
+import { validKey, validName, type Action, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
 type Entry = { name: string; pass: string };
 export type Account = Credentials & {
   manager: boolean;
-  aesKey: string;
-  secret: CryptoKey;
-  queue: Score[];
-  prefix: string;
-  sync?: Promise<void> | null;
 };
 export function accountError(error: unknown): Error & { status?: number; temporary?: boolean } {
   return error instanceof Error ? error : Error(String(error));
@@ -19,7 +14,6 @@ type Replies = {
   register: HistoryPage;
   history: HistoryPage;
   manage: AdminReply;
-  save: object;
   recovery: { recovery: string };
   reset: HistoryPage & { recovery: string };
   change: HistoryPage & { recovery: string };
@@ -33,27 +27,10 @@ export function createAccountClient(
 ) {
   const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
   const hex = (bytes: Uint8Array) => Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
-  async function openAccount(name: string, key: string, bytes: Uint8Array<ArrayBuffer>): Promise<Account> {
-    const secret = await crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return {
-      name,
-      key,
-      manager: false,
-      aesKey: hex(bytes),
-      secret,
-      queue: [],
-      prefix: 'lx.sync.v2.' + endpoint + '.' + name.toLowerCase() + '.',
-    };
-  }
-  function restoreAccount(saved: unknown) {
+  function restoreAccount(saved: unknown): Account | null {
     if (!saved || typeof saved !== 'object') return null;
-    const { name, key, aesKey } = saved as Partial<Account>;
-    if (!validName(name) || !validKey(key) || !validKey(aesKey)) return null;
-    return openAccount(
-      name,
-      key,
-      Uint8Array.from(aesKey.match(/../g)!, (byte) => parseInt(byte, 16)),
-    );
+    const {name,key}=saved as Partial<Account>;
+    return validName(name)&&validKey(key) ? {name,key,manager:false} : null;
   }
   async function credential(name: string, pass: string): Promise<Account> {
     const enc = new TextEncoder();
@@ -67,10 +44,10 @@ export function createAccountClient(
           iterations: 600000,
         },
         k,
-        512,
+        256,
       ),
     );
-    return openAccount(name, hex(bits.slice(0, 32)), bits.slice(32));
+    return {name,key:hex(bits),manager:false};
   }
   const nickname = (raw: string) =>
     raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
@@ -90,7 +67,6 @@ export function createAccountClient(
         referrerPolicy: 'no-referrer',
         body: JSON.stringify({ action, name: u.name, key: u.key, ...data }),
         signal: controller.signal,
-        keepalive: action === 'save',
       });
       if (res.status === 429) throw Object.assign(Error('请求过于频繁，请稍后再试。'), { status: 429 });
       if (res.status >= 500 || res.status === 408) throw Error();

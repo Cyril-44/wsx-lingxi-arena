@@ -1,7 +1,7 @@
 import {
   FrameDecoder,
   holdMs,
-  packInput,
+  packInput, numberedInput,
   type Input,
   type Frame,
   type Notice,
@@ -34,6 +34,7 @@ export class Session {
   private ticket?: Ticket;
   private deadline = 0;
   private lastInput?: Uint8Array;
+  private serial=0;
   private lastSent = 0;
   private lastSeen = 0;
   private probe = 0;
@@ -55,15 +56,17 @@ export class Session {
     ws.binaryType = 'arraybuffer';
     let decoder = new FrameDecoder(),
       recovering = false;
+    this.serial=0;
     this.lastInput = undefined;
     this.lastSent = this.probe = 0;
     this.lastSeen = performance.now();
     // 申请入场票和连接并行。确认席位之前，禁止心跳和战斗输入抢先成为首包。
     this.admitted = false;
-    const admission = this.events.admission().catch(() => null);
+    const admission = this.events.admission().catch((e: unknown) => e instanceof Error ? e : null);
     ws.onopen = async () => {
       const token = await admission;
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
       ws.send(JSON.stringify({ ...hello, admission: token }));
     };
@@ -186,8 +189,9 @@ export class Session {
       return;
     this.lastInput = bytes;
     this.lastSent = now;
-    this.sent += bytes.length;
-    ws.send(bytes);
+    const packet=numberedInput(bytes,++this.serial);
+    this.sent += packet.length;
+    ws.send(packet);
   }
   ping(now: number) {
     return now - this.pingAt < 5000 ? this.rtt : null;

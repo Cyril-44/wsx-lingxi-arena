@@ -83,8 +83,17 @@ export function registerAdmin(
       });
       panel.post<{ Body: { id?: number; action?: string } }>('/api/players', async (req, reply) => {
         const { id, action } = req.body ?? {};
-        if (!Number.isSafeInteger(id) || !id || !['disable', 'enable', 'reset'].includes(action ?? ''))
+        if (!Number.isSafeInteger(id) || !id || !['kick','unban','disable', 'enable', 'reset'].includes(action ?? ''))
           return reply.code(400).send({ error: '请选择账号和操作' });
+        if(action==='unban'){
+          db.run('UPDATE players SET banned_until=0 WHERE id=?',id!);
+          accounts.clear?.(id!);
+          return {ok:true};
+        }
+        if(action==='kick'){
+          accounts.kick?.(id!);
+          return {ok:true};
+        }
         const result = await manage(
           accounts,
           action === 'reset' ? { id, issue: true } : { id, disabled: action === 'disable' ? 1 : 0 },

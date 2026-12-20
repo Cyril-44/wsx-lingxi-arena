@@ -44,6 +44,7 @@ import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.
 import { isWorldFrame } from '../../shared/snapshot.ts';
 import { predictWalk, type Motion } from './prediction.ts';
 type ClientRoom = Motion & {
+  direct?:boolean;
   quick: boolean;
   active: boolean;
   ready: boolean;

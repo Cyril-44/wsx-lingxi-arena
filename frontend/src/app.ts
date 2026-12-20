@@ -1,3 +1,4 @@
+import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
@@ -1088,7 +1089,7 @@ function finish() {
   if (match.caseFile) return finishCase(won);
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
-  gameProfiles.record(won, gold === f, silver === f);
+  if(!match.online || room?.direct)recordLocal(match,!!room?.direct);
   const medal = '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
     for (const star of [gold, silver]) {
@@ -1262,6 +1263,11 @@ document.addEventListener('click', async (e) => {
       break;
     case 'signIn':
       gameProfiles.menu(false);
+      break;
+    case 'localHistory':
+      setState('help');
+      show('本机战绩', '<div id="matchHistory"></div>'+button('back','返回大厅'));
+      localHistory($('#matchHistory'));
       break;
     case 'accounts':
     case 'register':

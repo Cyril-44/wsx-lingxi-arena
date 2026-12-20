@@ -3,10 +3,23 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, unpackInput, type Command, type Notice } from '../../shared/protocol.ts';
+import { capacity, readInput, type Command, type Notice } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type Seat } from '../../shared/room.ts';
 
-export class Room extends ArenaRoom {}
+import type { Database } from './database';
+import { settle } from './results';
+import { audit } from './security';
+
+export class Room extends ArenaRoom {
+  readonly players = new Map<number, number>();
+  readonly matchId = crypto.randomUUID();
+  override launch() {
+    if (this.game) return;
+    super.launch();
+    if (this.game)
+      for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
+  }
+}
 
 function code() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -15,7 +28,14 @@ function code() {
 function send(ws: WebSocket | undefined, msg: Notice) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
-export function listenRooms(server: Server, origins: Set<string>, consume: (token: string) => number | undefined) {
+export function listenRooms(
+  server: Server,
+  origins: Set<string>,
+  db: Database,
+  revoke: (id: number) => void,
+  consume: (token: string) => number | undefined,
+) {
+  const log = audit(db, kick);
   const rooms = new Map<string, Room>(),
     presence = new Set<WebSocket>();
   const hub = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
@@ -31,7 +51,10 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     const now = performance.now();
     for (const [key, r] of rooms) {
       try {
-        if (r.advance(now)) continue;
+        const ended = !!r.finished;
+        const keep = r.advance(now);
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId);
+        if (keep) continue;
       } catch (e) {
         console.error('Room simulation failed', e);
       }
@@ -43,6 +66,8 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     let room: Room | undefined,
       seat: Seat | undefined,
       last = performance.now(),
+      serial = 0,
+      faults = 0,
       count = 0,
       alive = true;
     // 允许入场接口的 15 秒超时先返回。
@@ -70,10 +95,33 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
           last = now;
           count = 0;
         }
-        if (++count > 100 || presence.has(ws)) return ws.close(4013);
+        if (++count > 100 || presence.has(ws)) {
+          log.report(seat?.playerId, '发包过频');
+          log.strike(seat?.playerId);
+          return ws.close(4013);
+        }
         if (binary) {
           if (!seat || seat.ws !== ws || !Buffer.isBuffer(raw)) return ws.close(4000);
-          return room!.control(seat, unpackInput(raw), now);
+          const input = readInput(raw, serial + 1);
+          if (!input) {
+            log.report(seat.playerId, '输入序号异常');
+            if (++faults >= 3) {
+              log.strike(seat.playerId);
+              ws.close(4000);
+            }
+            return;
+          }
+          serial++;
+          const game = room?.game;
+          if (!room || !game || room.finished) return;
+          input.keys = input.keys.filter((key) => {
+            if (room!.clock > 0) return game.teamGame && (key === 'ready' || key.startsWith('buy'));
+            if (key === 'ready' || key.startsWith('buy')) return false;
+            if (/^(vote|skipTalk|abstain|trick)/.test(key)) return game.mode === 'spy';
+            if (key.startsWith('deal')) return game.mode === 'freight';
+            return true;
+          });
+          return room.control(seat, input, now);
         }
         const m: Command = JSON.parse(raw.toString());
         if (seat && room) {
@@ -81,6 +129,17 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
           if (m.type === 'leave') {
             room.drop(seat, true);
             ws.close();
+            return;
+          }
+          if (
+            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap'].includes(m.type) ||
+            (m.type === 'launch' && seat.slot !== 0)
+          ) {
+            log.report(seat.playerId, '无效房间指令');
+            if (++faults >= 3) {
+              log.strike(seat.playerId);
+              ws.close(4000);
+            }
             return;
           }
           return room.command(seat, m, now);
@@ -94,6 +153,18 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
         const playerId = 'admission' in m && typeof m.admission === 'string' && consume(m.admission);
         if (!playerId) {
           send(ws, { type: 'error', message: '请先注册并登录游戏账号。' });
+          return ws.close(4000);
+        }
+        if (
+          m.type !== 'resume' &&
+          Array.from(rooms.values()).some(
+            (r) =>
+              !r.finished &&
+              (Array.from(r.players.values()).includes(playerId) ||
+                Array.from(r.members.values()).some((s) => s.playerId === playerId)),
+          )
+        ) {
+          send(ws, { type: 'error', message: '账号已有对局，请先返回原房间。' });
           return ws.close(4000);
         }
         if (m.type === 'join' || m.type === 'resume') {
@@ -128,6 +199,8 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
         seat = m.type === 'queue' ? room.join(ws, m.minimum, m.p) : room.join(ws);
         seat.playerId = playerId;
       } catch (e) {
+        log.report(seat?.playerId, '消息格式异常');
+        log.strike(seat?.playerId);
         const message =
           e instanceof Error &&
           ['房间已满', '房间不存在或已关闭', '席位已过期', '房间已满或已开局'].includes(e.message)
@@ -139,21 +212,46 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     });
   });
   function overview() {
-    const roomsView = Array.from(rooms.values(), r => {
-      const online = Array.from(r.members.values()).filter(s => s.ws?.readyState === WebSocket.OPEN).length;
+    const roomsView = Array.from(rooms.values(), (r) => {
+      const online = Array.from(r.members.values()).filter((s) => s.ws?.readyState === WebSocket.OPEN).length;
       return {
-        code:r.code, quick:r.quick, mode:r.config.mode, map:arenas[r.config.map].name,
-        status:r.finished?'已结束':r.game?(online?'对战中':'暂停'):r.deadline?'倒计时':'等待中',
-        seconds:Math.floor(r.game?.time ?? 0), online, away:r.members.size-online,
-        capacity:r.config.seats.length,
+        players: Array.from(r.members.values(), (s) => ({ slot: s.slot, id: s.playerId, online: !!s.ws })),
+        code: r.code,
+        quick: r.quick,
+        mode: r.config.mode,
+        map: arenas[r.config.map].name,
+        status: r.finished
+          ? '已结束'
+          : r.game
+            ? online
+              ? '对战中'
+              : '暂停'
+            : r.deadline
+              ? '倒计时'
+              : '等待中',
+        seconds: Math.floor(r.game?.time ?? 0),
+        online,
+        away: r.members.size - online,
+        capacity: r.config.seats.length,
       };
     });
-    return {rooms:roomsView, presence:presence.size};
+    return { incidents: log.recent(), rooms: roomsView, presence: presence.size };
+  }
+  function kick(id: number) {
+    revoke(id);
+    for (const r of rooms.values())
+      for (const s of r.members.values())
+        if (s.playerId === id) {
+          const link = s.ws;
+          r.drop(s, true);
+          link?.close(4000);
+        }
   }
   function stop() {
+    log.stop();
     clearInterval(loop);
     for (const ws of hub.clients) ws.terminate();
     hub.close();
   }
-  return { overview, stop };
+  return { overview, kick, clear: log.clear, stop };
 }
