@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "tsx scripts/panel.ts",
     "dev": "tsx watch src/main.ts",
     "build": "tsx scripts/build.ts",
     "start": "node dist/main.mjs",

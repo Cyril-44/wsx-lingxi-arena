@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createServer } from '../src/server';
+
+const adminToken = 'test'.repeat(10);
+const headers = { authorization: 'Bearer ' + adminToken };
+const origin = 'https://game.test';
+test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', async (t) => {
+  const app = createServer({ file: ':memory:', origins: [origin], adminToken });
+  t.after(() => app.close());
+  const page = await app.inject('/admin/');
+  assert.equal(page.statusCode, 200);
+  assert.ok(!page.body.includes(adminToken));
+  for (const route of ['overview', 'players', 'origins']) {
+    const res = await app.inject({
+      url: '/admin/api/' + route,
+      headers: { origin, authorization: 'Bearer wrong' },
+    });
+    assert.equal(res.statusCode, 401);
+    assert.equal(res.headers['access-control-allow-origin'], undefined);
+  }
+  const profile = (action: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/profile',
+      headers: { origin },
+      payload: { action, name: '管理测试', key: 'a'.repeat(64) },
+    });
+  assert.equal((await profile('register')).statusCode, 200);
+  const users = await app.inject({ url: '/admin/api/players?q=测试', headers });
+  assert.deepEqual(users.json().players, [{ id: 1, name: '管理测试', disabled: 0 }]);
+  const change = (action: string) =>
+    app.inject({ method: 'POST', url: '/admin/api/players', headers, payload: { id: 1, action } });
+  assert.equal((await change('disable')).statusCode, 200);
+  assert.equal((await profile('history')).statusCode, 401);
+  await change('enable');
+  assert.equal((await profile('history')).statusCode, 200);
+  assert.match((await change('reset')).json().code, /^[0-9A-F]{32}$/);
+});
+test('来源变更即时生效，拒绝错误来源，可重启和恢复', async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'lx-admin-'));
+  const open = () => createServer({ file: join(tmp, 'db.sqlite'), origins: [origin], adminToken });
+  let app = open();
+  t.after(async () => {
+    await app.close();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+  const policy = (payload: object) =>
+    app.inject({ method: 'PUT', headers, url: '/admin/api/origins', payload });
+  const check = async (origin: string) =>
+    (await app.inject({ method: 'OPTIONS', headers: { origin }, url: '/profile' })).statusCode;
+  assert.equal((await policy({ origins: ['*'] })).statusCode, 400);
+  assert.equal(await check(origin), 204);
+  assert.equal((await policy({ origins: ['https://new.test/'] })).statusCode, 200);
+  assert.equal(await check(origin), 403);
+  assert.equal(await check('https://new.test'), 204);
+  await app.close();
+  app = open();
+  assert.equal(await check('https://new.test'), 204);
+  await policy({ reset: true });
+  assert.equal(await check(origin), 204);
+  assert.equal(await check('https://new.test'), 403);
+});

@@ -157,7 +157,8 @@ test('卧底密聊仅发送给存活卧底，按连接限频', () => {
   assert.equal(b.sent.length, 0);
 });
 test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连和在线统计', { timeout: 8000 }, async (t) => {
-  const app = createServer({ file: ':memory:', origins: [origin] });
+  const adminToken='test'.repeat(10);
+  const app = createServer({ file: ':memory:', origins: [origin],adminToken });
   const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + path;
   t.after(async () => {
     await app.close();
@@ -210,6 +211,10 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   a.send({ type: 'pick', p: 0 });
   a.send({ type: 'launch' });
   await b.wait('begin');
+  const overview=await app.inject({url:'/admin/api/overview',headers:{authorization:'Bearer '+adminToken}});
+  assert.equal(overview.json().rooms[0].online,2);
+  assert.equal(overview.json().rooms[0].code,code);
+  assert.ok(!overview.body.includes(ticket));
   const dec = new FrameDecoder();
   assert.ok(dec.decode(await b.packet(FullID)));
   b.ws.send(packInput(input));

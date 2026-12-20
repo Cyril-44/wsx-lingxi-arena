@@ -1,3 +1,4 @@
+import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
 import { chromium, type Page } from 'playwright-core';
@@ -21,7 +22,8 @@ const browser = await chromium.launch({
 web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const app = createServer({ file: ':memory:', origins: [url], adminName: '本地管理', adminId: '2' });
+const adminToken=crypto.randomUUID();
+const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
 const alternative = createServer({ file: ':memory:', origins: [url] });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
@@ -103,6 +105,8 @@ try {
   assert.equal(requests.at(-1), backend + '/profile');
   console.log('backend override, account isolation and reset ok');
   await profile.close();
+  await checkPanel(browser,backend,adminToken);
+  console.log('admin panel ok');
   const owner = await open(url);
   await click(owner, 'accounts');
   await owner.fill('#gameName', '本地管理');

@@ -406,9 +406,22 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
       }
     });
   });
-  return () => {
+  function overview() {
+    const roomsView = Array.from(rooms.values(), r => {
+      const online = Array.from(r.members.values()).filter(s => s.ws?.readyState === WebSocket.OPEN).length;
+      return {
+        code:r.code, quick:r.quick, mode:r.config.mode, map:arenas[r.config.map].name,
+        status:r.finished?'已结束':r.game?(online?'对战中':'暂停'):r.deadline?'倒计时':'等待中',
+        seconds:Math.floor(r.game?.time ?? 0), online, away:r.members.size-online,
+        capacity:r.config.seats.length,
+      };
+    });
+    return {rooms:roomsView, presence:presence.size};
+  }
+  function stop() {
     clearInterval(loop);
     for (const ws of hub.clients) ws.terminate();
     hub.close();
-  };
+  }
+  return { overview, stop };
 }

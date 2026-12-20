@@ -4,7 +4,7 @@ import type { Database } from './database';
 import { POWERS } from '../../shared/powers.ts';
 import { arenas } from '../../shared/maps.ts';
 type Player = { id: number; name: string; disabled: number; salt: string; verifier: string };
-type Env = { DB: Database; ADMIN_PLAYER_NAME?: string; ADMIN_PLAYER_ID?: string };
+export type Env = { DB: Database; ADMIN_PLAYER_NAME?: string; ADMIN_PLAYER_ID?: string };
 const json = (value: object, status = 200) => ({ value, status });
 const fail = (error: string, status = 400) => json({ error }, status);
 const encoder = new TextEncoder();
@@ -32,7 +32,7 @@ const newCode = () => crypto.randomUUID().replaceAll('-', '').toUpperCase();
 function isManager(env: Env, player: Player) {
   return String(player.id) === env.ADMIN_PLAYER_ID && player.name === env.ADMIN_PLAYER_NAME;
 }
-async function manage(env: Env, body: Action) {
+export async function manage(env: Env, body: Pick<Action, 'id'|'cursor'|'disabled'|'issue'>, search = '') {
   const db = env.DB;
   if (body.id !== undefined) {
     if (!within(body.id, Number.MAX_SAFE_INTEGER)) return fail('无效编号');
@@ -43,12 +43,13 @@ async function manage(env: Env, body: Action) {
       if (target.disabled) return fail('请先恢复账号');
       const code = newCode(),
         until = Date.now() + 15 * 60000;
-      db.run(
+      const changed = db.run(
         'UPDATE players SET reset_hash=?,reset_until=? WHERE id=? AND disabled=0',
         await digest(code),
         until,
         target.id,
       );
+      if (!changed.changes) return fail('账号状态已变更，请刷新后重试',409);
       return json({ code, until });
     }
     if (!within(body.disabled, 1)) return fail('无效请求');
@@ -57,8 +58,8 @@ async function manage(env: Env, body: Action) {
   }
   if (!within(body.cursor, Number.MAX_SAFE_INTEGER)) return fail('无效请求');
   const results = db.many<Player>(
-    'SELECT id,name,disabled FROM players WHERE id>? ORDER BY id LIMIT 50',
-    body.cursor,
+    'SELECT id,name,disabled FROM players WHERE id>? AND instr(lower(name),lower(?))>0 ORDER BY id LIMIT 50',
+    body.cursor, search,
   );
   return json({ players: results.map((p) => (isManager(env, p) ? { ...p, manager: true } : p)) });
 }
