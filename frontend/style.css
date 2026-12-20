@@ -2907,3 +2907,11 @@ html.monochrome dialog[open]{position:fixed;z-index:60;}
 /* Ensure fallback dialogs remain above the optional workspace shell. */
 html.monochrome .menuOpen #monoShell{pointer-events:none}
 html.monochrome .menuOpen dialog[open]{z-index:100;position:fixed}
+
+#backendForm { display:grid; gap:14px; text-align:left; }
+#backendForm p { margin:0; overflow-wrap:anywhere; }
+#backendForm label { font-weight:700; color:var(--lime); }
+#backendAddress { width:100%; min-width:0; padding:12px; font:inherit; color:inherit; background:#101327; border:1px solid #7983aa; border-radius:8px; }
+#backendError { color:#ff9e9e; }
+#backendError:empty { display:none; }
+#backendReset:disabled { opacity:.5; }

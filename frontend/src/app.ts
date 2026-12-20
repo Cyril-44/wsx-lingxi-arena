@@ -1,3 +1,4 @@
+import { advancedSettings } from './advanced';
 import { arenas } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
@@ -536,7 +537,7 @@ function showBulletin(page?: number) {
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　12 月 20 日公告</div><div class="betaTitle">联机服务<br>正在调试</div></div>' +
       '<p>联机服务暂不稳定，匹配或加入房间可能失败。预计今晚修复，感谢大家的耐心等待！</p>' +
-      '<p><strong>联机对战现已要求注册并登录游戏账号。</strong>游客目前仍可单机练习，后续也将限制其他功能的使用，请务必尽快注册并保存好找回码。</p>' +
+      '<p><strong>联机对战现已要求注册并登录游戏账号。</strong>游客可以单机练习。和好友联机前，请在「高级设置」中选择同一服务器。</p>' +
       (gameProfiles.loggedIn() ? '' : '<div class="betaActions">' + button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录') + '</div>') +
       '</div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　网络方案说明</div><div class="betaTitle">服务器与<br>直连切换</div></div>' +
@@ -1348,6 +1349,12 @@ document.addEventListener('click', async (e) => {
       break;
     case 'chat':
       toggleChat($('#chat').hidden);
+      break;
+    case 'advanced':
+      if (!room && !match) {
+        setState('help');
+        advancedSettings(show);
+      }
       break;
     case 'bindings':
       bindingsMenu();

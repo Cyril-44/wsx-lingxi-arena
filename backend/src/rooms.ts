@@ -313,7 +313,8 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
       last = performance.now(),
       count = 0,
       alive = true;
-    const timer = setTimeout(() => ws.terminate(), 8000);
+    // 允许入场接口的 15 秒超时先返回。
+    const timer = setTimeout(() => ws.terminate(), 18000);
     const heartbeat = setInterval(() => {
       if (!alive) return ws.terminate();
       alive = false;

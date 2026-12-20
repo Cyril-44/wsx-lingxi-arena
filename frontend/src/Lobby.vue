@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const web = location.protocol !== 'file:';
 import { factions } from '../../shared/freight';
 import { formats, preferences as prefs, modeTitle } from './lobby';
 </script>
@@ -19,6 +20,7 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
       <button data-action="help" aria-label="操作说明">
         <svg><use href="#help" /></svg>操作说明
       </button>
+      <button v-if="web" data-action="advanced" aria-label="高级设置" title="高级设置">⚙</button>
       <button data-action="sound" aria-label="音效">
         <svg><use href="#sound" /></svg>
       </button>
@@ -82,7 +84,7 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
       对战难度
       <button id="accountBtn" data-action="accounts">注册 / 登录</button>
       <button id="mapPick" data-action="maps" title="选择地图">随机地图</button>
-      <button id="presence" data-action="presence" title="全站在线人数设置">在线人数</button>
+      <button id="presence" data-action="presence" title="本服在线人数设置">在线人数</button>
     </h2>
     <div id="levels"></div>
     <div class="launch">

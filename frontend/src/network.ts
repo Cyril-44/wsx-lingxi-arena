@@ -28,6 +28,7 @@ interface Events {
 }
 export class Session {
   private ws?: WebSocket;
+  private admitted = false;
   private timer?: number;
   private retry?: number;
   private ticket?: Ticket;
@@ -45,7 +46,7 @@ export class Session {
   averagePing?: number;
   constructor(private events: Events) {}
   get open() {
-    return this.ws?.readyState === WebSocket.OPEN;
+    return this.admitted && this.ws?.readyState === WebSocket.OPEN;
   }
   connect(hello: Hello) {
     if (!endpoints.rooms) return this.events.error('离线文件仅支持练习，请通过网页打开游戏。');
@@ -57,12 +58,14 @@ export class Session {
     this.lastInput = undefined;
     this.lastSent = this.probe = 0;
     this.lastSeen = performance.now();
-    ws.onopen = () => {
-      void this.events.admission().then(admission => {
-        if (this.ws === ws) this.send({ ...hello, admission });
-      }).catch(() => {
-        if (this.ws === ws) this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
-      });
+    // 申请入场票和连接并行。确认席位之前，禁止心跳和战斗输入抢先成为首包。
+    this.admitted = false;
+    const admission = this.events.admission().catch(() => null);
+    ws.onopen = async () => {
+      const token = await admission;
+      if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
+      ws.send(JSON.stringify({ ...hello, admission: token }));
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;
@@ -82,7 +85,14 @@ export class Session {
         }
         return;
       }
-      const m: Notice = JSON.parse(data);
+      let m: Notice;
+      try {
+        m = JSON.parse(data);
+        if (!m || typeof m.type !== 'string' ||
+            (m.type === 'roster' && !/^[A-Z2-9]{8}$/.test(m.code))) throw Error();
+      } catch {
+        return this.events.error('服务器响应异常，请检查高级设置中的地址。');
+      }
       if (m.type === 'error') return this.events.error(m.message);
       if (m.type === 'pong') {
         if (m.stamp === this.probe && this.probe) {
@@ -96,6 +106,7 @@ export class Session {
         return;
       }
       if (m.type === 'roster' || m.type === 'begin') {
+        this.admitted = true;
         this.deadline = 0;
         if (m.type === 'roster')
           this.ticket = {
@@ -114,7 +125,7 @@ export class Session {
     };
     this.timer = window.setInterval(() => {
       const now = performance.now();
-      if (now - this.lastSeen > 12000) {
+      if (now - this.lastSeen > (this.admitted ? 12000 : 18000)) {
         ws.close();
         this.disconnected(0);
         return;

@@ -1,6 +1,7 @@
 import { $, setState, show, button } from './app.ts';
 import { joinPresence } from './presence.ts';
-const presenceId = 'lx-presence-v2';
+import { endpoints } from './config';
+const presenceId = 'lx-presence-v2.' + endpoints.rooms;
 let leavePresence: (() => void) | null = null;
 function renderPresence(count: number | false | null | '13+') {
   const el = $('#presence');
@@ -59,7 +60,7 @@ function disablePresence() {
 function presenceMenu() {
   setState('help');
   show(
-    '全站在线人数',
+    '本服在线人数',
     '<p>仅统计已开启在线状态的玩家，含正在对战的玩家。网络变动时人数可能有延迟。</p>' +
       '<p>统计不传输头像、名称或聊天记录。关闭此页面后自动退出统计。</p>' +
       (leavePresence ? button('offline', '关闭在线状态') : button('presenceOn', '开启在线状态')) +

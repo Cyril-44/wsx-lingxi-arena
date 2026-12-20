@@ -21,7 +21,8 @@ const browser = await chromium.launch({
 web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const app = createServer({ file: ':memory:', origins: [url], adminName: 'tpbl543', adminId: '2' });
+const app = createServer({ file: ':memory:', origins: [url], adminName: '本地管理', adminId: '2' });
+const alternative = createServer({ file: ':memory:', origins: [url] });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -71,10 +72,40 @@ try {
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
+  const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
+  const requests: string[] = [];
+  profile.on('request', request => {
+    if (request.url().endsWith('/profile')) requests.push(request.url());
+  });
+  await click(profile, 'back');
+  await click(profile, 'advanced');
+  assert.equal(await profile.inputValue('#backendAddress'), backend);
+  await profile.fill('#backendAddress', 'https://invalid.test/path');
+  await profile.click('#backendForm [type=submit]');
+  await profile.locator('#backendError').waitFor();
+  await profile.fill('#backendAddress', other);
+  await Promise.all([profile.waitForEvent('load'), profile.click('#backendForm [type=submit]')]);
+  await click(profile, 'back');
+  await click(profile, 'advanced');
+  assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
+  assert.deepEqual(requests, []);
+  await click(profile, 'back');
+  await click(profile, 'accounts');
+  await profile.fill('#gameName', '本地测试');
+  await profile.fill('#gamePass', 'another-test-' + Date.now());
+  await profile.click('#accountForm [type=submit]');
+  await profile.locator('#recoveryCode').waitFor();
+  assert.deepEqual(requests, [other + '/profile']);
+  await click(profile, 'back');
+  await click(profile, 'advanced');
+  await Promise.all([profile.waitForEvent('load'), profile.click('#backendReset')]);
+  await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
+  assert.equal(requests.at(-1), backend + '/profile');
+  console.log('backend override, account isolation and reset ok');
   await profile.close();
   const owner = await open(url);
   await click(owner, 'accounts');
-  await owner.fill('#gameName', 'tpbl543');
+  await owner.fill('#gameName', '本地管理');
   await owner.fill('#gamePass', 'smoke-' + Date.now());
   await owner.click('#accountForm [type=submit]');
   await owner.locator('#recoveryCode').waitFor();
@@ -132,6 +163,15 @@ try {
       await page.locator('#recoveryCode').waitFor();
       await page.locator('#modal [data-action=back]').last().click();
     }
+    if (mode === 'solo') {
+      // 延迟超过心跳间隔，验证首包始终带入场票，刷新返房同样适用。
+      for (const page of [a, b]) {
+        await page.route('**/profile', async route => {
+          if (route.request().postDataJSON()?.action === 'admit') await page.waitForTimeout(1250);
+          await route.continue();
+        });
+      }
+    }
     await a.click('[data-format=' + mode + ']');
     await click(a, 'online');
     await click(a, 'create');
@@ -181,5 +221,6 @@ try {
 } finally {
   await browser.close();
   web.close();
+  await alternative.close();
   await app.close();
 }

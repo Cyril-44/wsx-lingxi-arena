@@ -55,8 +55,16 @@ const gameProfiles = (() => {
       u.sync = null;
     }
   }
-  const sessionKey = 'lx.account.v2.' + endpoints.profile;
+  const sessionKey = 'lx.account.v3.' + endpoints.profile;
+  const knownAccount = 'hasAccount.' + endpoints.profile;
+  function remember(u: Account) {
+    const session = JSON.stringify({ name: u.name, key: u.key, aesKey: u.aesKey });
+    try { localStorage.setItem(sessionKey, session); } catch {}
+    try { sessionStorage.setItem(sessionKey, session); } catch {}
+    save(knownAccount, '1');
+  }
   async function restore() {
+    if (!endpoints.profile) return false;
     let saved;
     try {
       saved = JSON.parse(localStorage.getItem(sessionKey) || sessionStorage.getItem(sessionKey) || 'null');
@@ -86,7 +94,7 @@ const gameProfiles = (() => {
       aesKey: saved.aesKey,
       secret,
       queue: [],
-      prefix: 'lx.sync.' + endpoints.profile + '.' + saved.name.toLowerCase() + '.',
+      prefix: 'lx.sync.v2.' + endpoints.profile + '.' + saved.name.toLowerCase() + '.',
     };
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -129,7 +137,7 @@ const gameProfiles = (() => {
   function update() {
     const btn = $('#accountBtn');
     btn.textContent = user ? user.name + (user.queue.length ? ' ↑' : '') : '注册 / 登录';
-    btn.title = user ? '个人比赛记录' : '注册或登录全站账号';
+    btn.title = user ? '个人比赛记录' : '注册或登录当前服务器账号';
   }
   function close() {
     return button('back', icon('cross') + '<span class="sr">返回</span>', 'close');
@@ -209,7 +217,7 @@ const gameProfiles = (() => {
         if (!form.isConnected || state !== 'help') return;
         next.name = page.name;
         signedIn(next, page);
-        save('hasAccount', '1');
+        remember(next);
         update();
         showCode(page.recovery);
       } catch (caught) {
@@ -413,12 +421,13 @@ const gameProfiles = (() => {
   function menu(signup?: boolean | 'activate') {
     setState('help');
     if (user) return historyPage(user);
-    if (signup == null) signup = !pref('hasAccount', '');
+    if (signup == null) signup = !pref(knownAccount, '');
     if (!endpoints.profile || !window.crypto?.subtle) {
       show(
         '游戏账号',
         close() +
-          '<p>账号暂时不可用。请从游戏网页重新打开，或返回大厅以游客身份练习。</p>' +
+          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回大厅以游客身份练习。</p>' :
+            '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
           button('back', '返回大厅', 'secondary'),
       );
       return;
@@ -459,7 +468,7 @@ const gameProfiles = (() => {
       $('#forgotPass').hidden = signup;
       $('#betaSignup').hidden = !signup;
       $('#accountNote').textContent = signup
-        ? '昵称全站唯一。注册后请保存找回码，换设备也能登录。'
+        ? '昵称在当前服务器内唯一。注册后请保存找回码，换设备也能登录。'
         : '用注册时的昵称和密码登录。';
     }
     toggle(signup);
@@ -522,12 +531,7 @@ const gameProfiles = (() => {
         await recover(u);
         if (!attached()) return;
         signedIn(u, page);
-        try {
-          const session = JSON.stringify({ name: u.name, key: u.key, aesKey: u.aesKey });
-          localStorage.setItem(sessionKey, session);
-          sessionStorage.setItem(sessionKey, session);
-        } catch {}
-        save('hasAccount', '1');
+        remember(u);
         update();
         if (page.recovery) showCode(page.recovery, undefined, !!signup);
         else if (signup)
