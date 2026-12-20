@@ -29,8 +29,8 @@ test('原地按住冲刺不消耗体力，移动冲刺每秒消耗 10 点且保�
   assert.ok(Math.abs(me.energy - 90) < 1e-6);
   assert.ok(Math.abs(me.vx - speed * 1.42) < 1e-6);
 });
-test('22 种能力的 66 个技能均可释放，扣除体力并进入冷却', () => {
-  assert.equal(POWERS.length, 22);
+test('23 种能力的 69 个技能均可释放，扣除体力并进入冷却', () => {
+  assert.equal(POWERS.length, 23);
   for (const [i, p] of POWERS.entries()) {
     assert.equal(p.skills.length, 3);
     for (const [j, s] of p.skills.entries()) {
@@ -143,7 +143,7 @@ test('玩家胜利和失败都会结算', () => {
   assert.equal(b.rank, 2);
 });
 const { CAST } = require('./powers.js');
-test('角色模式固定九组搭配，五档难度各自覆盖八名选手', () => {
+test('角色模式固定十组搭配，五档难度各自覆盖八名选手', () => {
   for (const { p } of CAST) {
     for (const level of LEVELS.keys()) {
       const match = new Battle(p, level, () => {}, CAST);
@@ -384,7 +384,7 @@ test('房间内人人自选，抢选失败保留原选择，改选和离开释�
   assert.equal(claimPower(c, 1, 6), false);
   assert.equal(c.seats[1].p, 4);
   assert.equal(claimPower(c, 3, 1), false);
-  assert.equal(claimPower(c, 2, 22), false);
+  assert.equal(claimPower(c, 2, POWERS.length), false);
   assert.equal(canLaunch(c), false);
   assert.ok(claimPower(c, 0, 0));
   assert.ok(claimPower(c, 2, 6));
@@ -526,7 +526,7 @@ test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同'
 function networkContext(extra = {}) {
   const vm = require('node:vm');
   const context = vm.createContext({ POWERS, LEVELS, arenas, equipment: require('./tactics.js').equipment, timers: [], ...extra });
-  for (const file of ['./online.js', './recovery.js'])
+  for (const file of ['./relay.js', './online.js', './recovery.js'])
     vm.runInContext(require('node:fs').readFileSync(require.resolve(file), 'utf8'), context);
   return context;
 }
@@ -1292,11 +1292,13 @@ test('3v3 和 5v5 开战 30 秒出首波，后续固定 45 秒，中路小兵每
     assert.ok(Math.abs(unit.x-x-105)<1e-6);
   }
 });
-test('金银 MVP 分队评选，攻城伤害与参与拆塔能超过单纯击败',()=>{
+test('金银 MVP 分队评选，助攻与拆塔贡献可共同超过单纯击败',()=>{
   const b=teamBattle('tower');
   const [killer,loser,pusher]=b.fighters;
   killer.kills=3;loser.kills=20;
   pusher.siegeDamage=520;pusher.towerTakes=1;
+  assert.ok(b.performance(pusher)<b.performance(killer));
+  pusher.assists=2;
   b.endRound(0,'摧毁核心');
   assert.equal(b.bestPlayer(),pusher);
   assert.equal(b.bestPlayer(false,true),loser);
@@ -1332,7 +1334,7 @@ function accountTest(request) {
       const {status=200,...reply}=request(body.action,body);
       return {ok:status===200,status,json:async()=>reply};
     } };
-  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, logout()', 'return {enterAccount, nickname, registerBatch, batchEntries, credential, update, menu, record, logout()') +
+  return require('node:vm').runInNewContext(source.replace('return {update, menu, record, restore, logout()', 'return {enterAccount, nickname, registerBatch, batchEntries, credential, update, menu, record, logout()') +
     '\n gameProfiles',context);
 }
 test('注册回包丢失先验证原账号，已创建时直接登录，不重复提交', async()=>{
@@ -1486,7 +1488,7 @@ test('主线路不可达时只在备用线路提交凭据，直连正常时不�
       }};
     const api=require('node:vm').runInNewContext(
       source.replace(/const backupEndpoint = '[^']*';/,"const backupEndpoint = '"+alternate+"';")
-        .replace('return {update, menu, record, logout()', 'return {call, update, menu, record, logout()')+'\n gameProfiles',context);
+        .replace('return {update, menu, record, restore, logout()', 'return {call, update, menu, record, logout()')+'\n gameProfiles',context);
     await api.call({name:'新玩家',key:'fake'},'history');
     await api.call({name:'新玩家',key:'fake'},'history');
     assert.deepEqual(seen,[['OPTIONS',false],['POST',!direct],['POST',!direct]]);
@@ -1526,4 +1528,25 @@ test('入门档不改变旧难度编号，三种模式都使用基础战术和�
     assert.equal(b.ai.damage, 0.45);
     assert.equal(b.ai.lead, 0);
   }
+});
+
+test('服务器返房先绑定原连接，恢复期间不会被当成旧连接关闭', () => {
+  const room={ready:true,rejoining:8000,host:false,server:null};
+  const net=networkContext({room,performance:{now:()=>100}});
+  const ws={close(){assert.fail('提前关闭了返房连接');}};
+  const link=net.relayLink(ws,room,0);
+  assert.equal(room.server,link);
+  assert.ok(room.viaServer && link.open);
+});
+test('中继房主按访客连接识别输入，不能指定其他玩家席位', () => {
+  const room={host:true,ready:true,links:new Map(),holds:new Map(),config:{seats:[{p:0},null,null]},
+    inputs:{},recoveryId:'resume-test'};
+  const net=networkContext({room,window:{},clamp:(v,a,b)=>Math.min(b,Math.max(a,v)),performance:{now:()=>12}});
+  net.reportSeats=()=>{};
+  net.crypto=require('node:crypto').webcrypto;
+  const link=net.relayLink({},room,'8');
+  room.active=true;
+  link.receive(JSON.stringify({type:'input',slot:2,mx:1,keys:['q']}));
+  assert.equal(room.inputs[1].mx,1);
+  assert.equal(room.inputs[2],undefined);
 });

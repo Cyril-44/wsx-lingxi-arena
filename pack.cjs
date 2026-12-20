@@ -7,7 +7,7 @@ const uri = (name, type) =>
   'data:' + type + ';base64,' + fs.readFileSync(path.join(__dirname, name)).toString('base64');
 // 根目录按文件内容更新资源地址，避免发布后新页面仍执行旧脚本。
 function versionAssets(html) {
-  return html.replace(/(src|href)="(\w+\.(?:js|css))(?:\?v=\w+)?"/g, (_, attr, name) => {
+  return html.replace(/(src|href)="(\w+\.(?:js|css))(?:\?v=[\w-]+)?"/g, (_, attr, name) => {
     const version = createHash('sha256').update(read(name)).digest('hex').slice(0, 12);
     return attr + '="' + name + '?v=' + version + '"';
   });
@@ -20,7 +20,7 @@ function buildHtml() {
   return read('index.html')
     .replace('<a href="./gh-pages/">打开单文件版</a>', '<a href="">重新载入</a>')
     .replace(/<link rel="stylesheet".*?>/, () => '<style>' + style + '</style>')
-    .replace(/<script src="(\w+\.js)(?:\?v=\w+)?"><\/script>/g, (_, name) => '<script>' + read(name) + '</script>')
+    .replace(/<script src="(\w+\.js)(?:\?v=[\w-]+)?"><\/script>/g, (_, name) => '<script>' + read(name) + '</script>')
     .replace(
       '</body>',
       () =>

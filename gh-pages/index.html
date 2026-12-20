@@ -2913,6 +2913,18 @@ const POWERS = [
       ['贴山靠', '自动锁定近距离可见敌人并快速贴身撞击；没有合适目标时仍可按准星方向发动震击。', 36, 10],
     ],
   },
+  {
+    name: '夏天',
+    title: '百步穿杨',
+    health: { solo: 175, bomb: 175, tower: 175 },
+    color: '#f4b85e',
+    type: '强化系',
+    skills: [
+      ['鹰眼锁定', '锁定范围内最近的可见敌人并校准射击，随后发射高速箭；没有目标时按准星射击，箭矢仍受掩体阻挡。', 20, 4],
+      ['追踪弹', '发射一枚有限转向的追踪弹，持续追踪目标一段时间；转向能力有限，目标躲入掩体或脱离范围会丢失锁定。', 27, 7],
+      ['贯日箭', '蓄力后射出可穿透英雄的贯日箭，穿过每名敌人后后续伤害递减；蓄力期间受到控制会被打断。', 42, 13],
+    ],
+  },
 ];
 // 所有角色和复制技能共用这一份基础冷却，界面与模拟精确到十分之一秒。
 for (const power of POWERS) for (const skill of power.skills) skill[3] = Math.round(skill[3] * 11.5) / 10;
@@ -2946,6 +2958,7 @@ const skillNotes = [
   ["用丝线命中可见目标，将其拉向自己，并减速 0.9 秒。", "向落点飞跃最多 242，沿途造成伤害，随后短暂无敌并加速。", "在半径 176 内布网 3.4 秒，持续伤害并反复禁锢，封住撤退路线。"],
   ["震击半径 164 的区域，击退敌人并破坏近处掩体。", "同时获得 2.5 秒格挡和 2.7 秒加速，适合接近远程敌人。", "强化攻防 5 秒，伤害提高 30%，受伤降低 28%，前 1.8 秒获得急速普攻，开启时震击附近敌人。"],
   ['朝准星冲出最多 205，沿途出拳。突进时仍会受伤。', '扫击半径 152 内的所有敌人。', '蓄力后重击前方 210 内的 120° 扇区。对生命不高于 40% 的英雄额外造成约 51% 伤害。'],
+  ['锁定 560 范围内最近的可见敌人，立即校准并射出一发高速箭；没有目标时按准星射击。锁定不会穿透掩体。', '发射一枚追踪弹，最多转向 1.4 秒，转向速度有限；目标躲进掩体或超出范围后会失去追踪。', '蓄力 0.55 秒后射出贯日箭，穿透路径上的英雄；每穿过一名敌人，后续伤害降低 30%。蓄力可被控制打断。'],
 ];
 const CAST = [
   {
@@ -3005,6 +3018,7 @@ const CAST = [
     color: '#ff736a',
   },
   { p: 21, alias: '', ability: '八极拳', role: '近战爆发', color: '#ffce43' },
+  { p: 22, alias: '', ability: '百步穿杨', role: '精准追击', color: '#f4b85e' },
 ];
 const LEVELS = [
   {
@@ -4075,17 +4089,28 @@ class Battle extends combat.tacticalRules({
     return this.mode === 'bomb' && this.score.every((n) => n >= bombRules.wins - 1);
   }
   performance(f) {
-    return f.kills * 90 + f.assists * 45 + f.total * 0.32 + f.objectives * 95 +
-      f.siegeDamage * 0.35 + f.towerTakes * 100 - f.deaths * 32;
+    // MVP 重视直接击败与团队贡献，伤害只作辅助，避免刷伤害压过关键贡献。
+    return f.kills * 125 + f.assists * 75 + f.total * 0.16 +
+      f.objectives * 145 + f.siegeDamage * 0.22 + f.towerTakes * 180 -
+      f.deaths * 55;
   }
   bestPlayer(round = false, silver = false) {
     const winner = round ? this.roundWinner : this.winner;
     const score = f => this.performance(f) - (round ? this.roundBase[f.id] : 0);
-    let best = null;
+    let best = null, bestScore = -Infinity;
     for (const f of this.fighters) {
+      // 金牌只在胜方中评选，银牌只在败方中评选。
       const won = this.teamGame ? f.team === winner : f.rank === 1;
       if (won === silver) continue;
-      if (!best || score(f) > score(best)) best = f;
+      const value = score(f);
+      if (value > bestScore ||
+          (value === bestScore && best &&
+            (f.kills > best.kills ||
+              (f.kills === best.kills && f.assists > best.assists) ||
+              (f.kills === best.kills && f.assists === best.assists && f.deaths < best.deaths)))) {
+        best = f;
+        bestScore = value;
+      }
     }
     return best;
   }
@@ -5435,6 +5460,30 @@ class Battle extends combat.tacticalRules({
       case 65:
         this.martialStrike(f, a, 210, 74, 'shoulder');
         break;
+      case 66: {
+        const locked = closest(f, this.targets(f).filter((v) => this.clearLine(f, v)), 560);
+        const dest = locked || aim;
+        this.shoot(f, angle(f, dest), 25, 900, 'aim', c);
+        this.effect('line', f, c, 4, 0.2, { to: dest });
+        break;
+      }
+      case 67: {
+        const locked = closest(f, this.targets(f).filter((v) => this.clearLine(f, v)), 520);
+        if (!locked) {
+          if (f === this.me) this.hint('没有可锁定的目标');
+          return false;
+        }
+        this.shoot(f, angle(f, locked), 22, 620, 'homing', c);
+        this.shots[this.shots.length - 1].target = locked;
+        this.shots[this.shots.length - 1].turn = 3.8;
+        this.shots[this.shots.length - 1].homingLife = 1.4;
+        break;
+      }
+      case 68:
+        this.shoot(f, a, 48, 1050, 'pierce', c);
+        this.shots[this.shots.length - 1].pierce = 2;
+        this.shots[this.shots.length - 1].hitTargets = [];
+        break;
       case 53:
         this.zone(f, point, 158, 3, 'shadow', 6);
         break;
@@ -5475,6 +5524,17 @@ class Battle extends combat.tacticalRules({
         b.life += dt;
         continue;
       }
+      if (b.type === 'homing' && b.homingLife > 0 && b.target && !b.target.dead &&
+          b.target.team !== b.f.team && this.clearLine(b, b.target)) {
+        const speed = Math.hypot(b.vx, b.vy);
+        const desired = angle(b, b.target);
+        const current = Math.atan2(b.vy, b.vx);
+        const delta = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
+        const next = current + clamp(delta, -b.turn * dt, b.turn * dt);
+        const vel = polar(next, speed);
+        b.vx = vel.x; b.vy = vel.y;
+        b.homingLife -= dt;
+      } else if (b.type === 'homing') b.homingLife = 0;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       const catcher = this.fighters.find(
@@ -5499,9 +5559,17 @@ class Battle extends combat.tacticalRules({
       const wall = this.blocks.find((o) => touchRect(b, o, b.r));
       const victim =
         !wall &&
-        this.fighters.find((o) => !o.dead && b.f.team !== o.team && distance(o, b) < 19 + b.r && !o.ghost);
+        this.fighters.find((o) => !o.dead && b.f.team !== o.team && distance(o, b) < 19 + b.r && !o.ghost && !(b.hitTargets || []).includes(o));
       const unit = !wall && !victim && this.units(b.f).find((u) => distance(u, b) < u.r + b.r);
       if (!wall && !victim && !unit && b.x > 0 && b.x < WORLD && b.y > 0 && b.y < WORLD) continue;
+      if (b.pierce > 0 && victim && !b.hitTargets.includes(victim)) {
+        b.hitTargets.push(victim);
+        this.hit(victim, b.f, b.damage);
+        b.damage *= 0.7;
+        b.pierce--;
+        this.effect('burst', b, b.color, 25, 0.19);
+        continue;
+      }
       b.life = 0;
       this.effect('burst', b, b.color, 25, 0.19);
       if (b.type === 'nova') {
@@ -5727,6 +5795,7 @@ class Battle extends combat.tacticalRules({
         [420, 330, 425],
         [163, 335, 210],
         [243, 150, 205],
+        [480, 470, 475],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
@@ -5980,6 +6049,12 @@ const inkLayers = [
     'M120 125L205 93 311 97 340 119 210 114 142 151ZM134 134L1 44 33 96 1 91 153 164 9 180 53 198 20 223 158 163Z',
     '<path fill="K" d="M144 149L262 112 201 163 212 135 174 193 155 181ZM181 178L241 193 232 197ZM276 188L319 164 310 181Z"/><path fill="P" d="M211 251L278 241 261 281 247 288Z"/><path fill="K" d="M213 250L275 238 270 247Z M264 471L313 341 295 281 378 241 383 320 453 401 443 480Z"/><path d="M298 301L350 273 378 284 360 311 323 310 367 321 350 336 305 329ZM241 373H300V382H241ZM223 413H280V421H223Z"/><path fill="P" stroke="#111321" stroke-width="7" d="M330 315L313 267 318 211 344 196 366 201 389 192 435 230 425 286 390 338Z"/><path fill="K" d="M315 249L363 231 401 247 371 247 380 268 363 245ZM361 201L350 234 348 203ZM389 196L380 236 373 225ZM409 216L400 239 395 227ZM324 277L400 297 328 287ZM339 300L403 305 394 313Z"/>',
     'M116 278L219 320 269 351 243 358 145 327ZM272 346L318 315 283 361 246 480 235 480Z',
+  ],
+  [
+    'M125 250L86 172 118 143 102 78 174 111 211 42 242 102 311 62 300 121 372 103 335 178 354 235 286 268Z',
+    'M128 114L190 149 170 139ZM222 91L254 58 276 113 242 132ZM300 129L356 91 319 157Z',
+    '<path d="M132 173L215 150 259 171 321 142 347 179 291 222 216 238 151 211Z" fill="P" stroke="K" stroke-width="7"/><path d="M162 184L215 169 239 187 199 202ZM270 183L318 163 300 197Z"/><path d="M205 235L251 223 276 239 241 269Z" fill="P"/><path d="M345 183L402 146 389 194 350 220Z" fill="K"/>',
+    'M78 340L190 294 242 354 200 397 125 369ZM266 337L355 287 405 330 323 400Z',
   ],
 ];
 function printPortrait(index, color) {
@@ -7726,6 +7801,96 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
     isUnifiedPlanSupported:${this.isUnifiedPlanSupported()}`}constructor(){this.isIOS="undefined"!=typeof navigator&&["iPad","iPhone","iPod"].includes(navigator.platform),this.supportedBrowsers=["firefox","chrome","safari"],this.minFirefoxVersion=59,this.minChromeVersion=72,this.minSafariVersion=605}},el=e=>!e||/^[A-Za-z0-9]+(?:[ _-][A-Za-z0-9]+)*$/.test(e),eh=()=>Math.random().toString(36).slice(2),eu={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:["turn:eu-0.turn.peerjs.com:3478","turn:us-0.turn.peerjs.com:3478"],username:"peerjs",credential:"peerjsp"}],sdpSemantics:"unified-plan"},ef=new class extends n{noop(){}blobToArrayBuffer(e,t){let n=new FileReader;return n.onload=function(e){e.target&&t(e.target.result)},n.readAsArrayBuffer(e),n}binaryStringToArrayBuffer(e){let t=new Uint8Array(e.length);for(let n=0;n<e.length;n++)t[n]=255&e.charCodeAt(n);return t.buffer}isSecure(){return"https:"===location.protocol}constructor(...e){super(...e),this.CLOUD_HOST="0.peerjs.com",this.CLOUD_PORT=443,this.chunkedBrowsers={Chrome:1,chrome:1},this.defaultConfig=eu,this.browser=ed.getBrowser(),this.browserVersion=ed.getVersion(),this.pack=s,this.unpack=i,this.supports=function(){let e,t={browser:ed.isBrowserSupported(),webRTC:ed.isWebRTCSupported(),audioVideo:!1,data:!1,binaryBlob:!1,reliable:!1};if(!t.webRTC)return t;try{let n;e=new RTCPeerConnection(eu),t.audioVideo=!0;try{n=e.createDataChannel("_PEERJSTEST",{ordered:!0}),t.data=!0,t.reliable=!!n.ordered;try{n.binaryType="blob",t.binaryBlob=!ed.isIOS}catch(e){}}catch(e){}finally{n&&n.close()}}catch(e){}finally{e&&e.close()}return t}(),this.validateId=el,this.randomToken=eh}};"use strict";var em=new class{get logLevel(){return this._logLevel}set logLevel(e){this._logLevel=e}log(...e){this._logLevel>=3&&this._print(3,...e)}warn(...e){this._logLevel>=2&&this._print(2,...e)}error(...e){this._logLevel>=1&&this._print(1,...e)}setLogFunction(e){this._print=e}_print(e,...t){let n=["PeerJS: ",...t];for(let e in n)n[e]instanceof Error&&(n[e]="("+n[e].name+") "+n[e].message);e>=3?console.log(...n):e>=2?console.warn("WARNING",...n):e>=1&&console.error("ERROR",...n)}constructor(){this._logLevel=0}},e_={},eg=Object.prototype.hasOwnProperty,ey="~";function eC(){}function ev(e,t,n){this.fn=e,this.context=t,this.once=n||!1}function eb(e,t,n,r,i){if("function"!=typeof n)throw TypeError("The listener must be a function");var s=new ev(n,r||e,i),o=ey?ey+t:t;return e._events[o]?e._events[o].fn?e._events[o]=[e._events[o],s]:e._events[o].push(s):(e._events[o]=s,e._eventsCount++),e}function eT(e,t){0==--e._eventsCount?e._events=new eC:delete e._events[t]}function eS(){this._events=new eC,this._eventsCount=0}Object.create&&(eC.prototype=Object.create(null),new eC().__proto__||(ey=!1)),eS.prototype.eventNames=function(){var e,t,n=[];if(0===this._eventsCount)return n;for(t in e=this._events)eg.call(e,t)&&n.push(ey?t.slice(1):t);return Object.getOwnPropertySymbols?n.concat(Object.getOwnPropertySymbols(e)):n},eS.prototype.listeners=function(e){var t=ey?ey+e:e,n=this._events[t];if(!n)return[];if(n.fn)return[n.fn];for(var r=0,i=n.length,s=Array(i);r<i;r++)s[r]=n[r].fn;return s},eS.prototype.listenerCount=function(e){var t=ey?ey+e:e,n=this._events[t];return n?n.fn?1:n.length:0},eS.prototype.emit=function(e,t,n,r,i,s){var o=ey?ey+e:e;if(!this._events[o])return!1;var a,c,p=this._events[o],d=arguments.length;if(p.fn){switch(p.once&&this.removeListener(e,p.fn,void 0,!0),d){case 1:return p.fn.call(p.context),!0;case 2:return p.fn.call(p.context,t),!0;case 3:return p.fn.call(p.context,t,n),!0;case 4:return p.fn.call(p.context,t,n,r),!0;case 5:return p.fn.call(p.context,t,n,r,i),!0;case 6:return p.fn.call(p.context,t,n,r,i,s),!0}for(c=1,a=Array(d-1);c<d;c++)a[c-1]=arguments[c];p.fn.apply(p.context,a)}else{var l,h=p.length;for(c=0;c<h;c++)switch(p[c].once&&this.removeListener(e,p[c].fn,void 0,!0),d){case 1:p[c].fn.call(p[c].context);break;case 2:p[c].fn.call(p[c].context,t);break;case 3:p[c].fn.call(p[c].context,t,n);break;case 4:p[c].fn.call(p[c].context,t,n,r);break;default:if(!a)for(l=1,a=Array(d-1);l<d;l++)a[l-1]=arguments[l];p[c].fn.apply(p[c].context,a)}}return!0},eS.prototype.on=function(e,t,n){return eb(this,e,t,n,!1)},eS.prototype.once=function(e,t,n){return eb(this,e,t,n,!0)},eS.prototype.removeListener=function(e,t,n,r){var i=ey?ey+e:e;if(!this._events[i])return this;if(!t)return eT(this,i),this;var s=this._events[i];if(s.fn)s.fn!==t||r&&!s.once||n&&s.context!==n||eT(this,i);else{for(var o=0,a=[],c=s.length;o<c;o++)(s[o].fn!==t||r&&!s[o].once||n&&s[o].context!==n)&&a.push(s[o]);a.length?this._events[i]=1===a.length?a[0]:a:eT(this,i)}return this},eS.prototype.removeAllListeners=function(e){var t;return e?(t=ey?ey+e:e,this._events[t]&&eT(this,t)):(this._events=new eC,this._eventsCount=0),this},eS.prototype.off=eS.prototype.removeListener,eS.prototype.addListener=eS.prototype.on,eS.prefixed=ey,eS.EventEmitter=eS,e_=eS;var ek=function(e){return e.Data="data",e.Media="media",e}({}),eR=function(e){return e.BrowserIncompatible="browser-incompatible",e.Disconnected="disconnected",e.InvalidID="invalid-id",e.InvalidKey="invalid-key",e.Network="network",e.PeerUnavailable="peer-unavailable",e.SslUnavailable="ssl-unavailable",e.ServerError="server-error",e.SocketError="socket-error",e.SocketClosed="socket-closed",e.UnavailableID="unavailable-id",e.WebRTC="webrtc",e}({}),eP=function(e){return e.NegotiationFailed="negotiation-failed",e.ConnectionClosed="connection-closed",e}({}),ew=function(e){return e.NotOpenYet="not-open-yet",e.MessageToBig="message-too-big",e}({}),eE=function(e){return e.Binary="binary",e.BinaryUTF8="binary-utf8",e.JSON="json",e.None="raw",e}({}),ex=function(e){return e.Message="message",e.Disconnected="disconnected",e.Error="error",e.Close="close",e}({}),eD=function(e){return e.Heartbeat="HEARTBEAT",e.Candidate="CANDIDATE",e.Offer="OFFER",e.Answer="ANSWER",e.Open="OPEN",e.Error="ERROR",e.IdTaken="ID-TAKEN",e.InvalidKey="INVALID-KEY",e.Leave="LEAVE",e.Expire="EXPIRE",e}({});let eI="1.5.5";class eM extends e_.EventEmitter{start(e,t){this._id=e;let n=`${this._baseUrl}&id=${e}&token=${t}`;!this._socket&&this._disconnected&&(this._socket=new WebSocket(n+"&version="+eI),this._disconnected=!1,this._socket.onmessage=e=>{let t;try{t=JSON.parse(e.data),em.log("Server message received:",t)}catch(t){em.log("Invalid server message",e.data);return}this.emit(ex.Message,t)},this._socket.onclose=e=>{this._disconnected||(em.log("Socket closed.",e),this._cleanup(),this._disconnected=!0,this.emit(ex.Disconnected))},this._socket.onopen=()=>{this._disconnected||(this._sendQueuedMessages(),em.log("Socket open"),this._scheduleHeartbeat())})}_scheduleHeartbeat(){this._wsPingTimer=setTimeout(()=>{this._sendHeartbeat()},this.pingInterval)}_sendHeartbeat(){if(!this._wsOpen())return void em.log("Cannot send heartbeat, because socket closed");let e=JSON.stringify({type:eD.Heartbeat});this._socket.send(e),this._scheduleHeartbeat()}_wsOpen(){return!!this._socket&&1===this._socket.readyState}_sendQueuedMessages(){let e=[...this._messagesQueue];for(let t of(this._messagesQueue=[],e))this.send(t)}send(e){if(this._disconnected)return;if(!this._id)return void this._messagesQueue.push(e);if(!e.type)return void this.emit(ex.Error,"Invalid message");if(!this._wsOpen())return;let t=JSON.stringify(e);this._socket.send(t)}close(){this._disconnected||(this._cleanup(),this._disconnected=!0)}_cleanup(){this._socket&&(this._socket.onopen=this._socket.onmessage=this._socket.onclose=null,this._socket.close(),this._socket=void 0),clearTimeout(this._wsPingTimer)}constructor(e,t,n,r,i,s=5e3){super(),this.pingInterval=s,this._disconnected=!0,this._messagesQueue=[],this._baseUrl=(e?"wss://":"ws://")+t+":"+n+r+"peerjs?key="+i}}class eO{startConnection(e){let t=this._startPeerConnection();if(this.connection.peerConnection=t,this.connection.type===ek.Media&&e._stream&&this._addTracksToConnection(e._stream,t),e.originator){let n=this.connection,r={ordered:!!e.reliable},i=t.createDataChannel(n.label,r);n._initializeDataChannel(i),this._makeOffer()}else this.handleSDP("OFFER",e.sdp)}_startPeerConnection(){em.log("Creating RTCPeerConnection.");let e=new RTCPeerConnection(this.connection.provider.options.config);return this._setupListeners(e),e}_setupListeners(e){let t=this.connection.peer,n=this.connection.connectionId,r=this.connection.type,i=this.connection.provider;em.log("Listening for ICE candidates."),e.onicecandidate=e=>{e.candidate&&e.candidate.candidate&&(em.log(`Received ICE candidates for ${t}:`,e.candidate),i.socket.send({type:eD.Candidate,payload:{candidate:e.candidate,type:r,connectionId:n},dst:t}))},e.oniceconnectionstatechange=()=>{switch(e.iceConnectionState){case"failed":em.log("iceConnectionState is failed, closing connections to "+t),this.connection.emitError(eP.NegotiationFailed,"Negotiation of connection to "+t+" failed."),this.connection.close();break;case"closed":em.log("iceConnectionState is closed, closing connections to "+t),this.connection.emitError(eP.ConnectionClosed,"Connection to "+t+" closed."),this.connection.close();break;case"disconnected":em.log("iceConnectionState changed to disconnected on the connection with "+t);break;case"completed":e.onicecandidate=()=>{}}this.connection.emit("iceStateChanged",e.iceConnectionState)},em.log("Listening for data channel"),e.ondatachannel=e=>{em.log("Received data channel");let r=e.channel;i.getConnection(t,n)._initializeDataChannel(r)},em.log("Listening for remote stream"),e.ontrack=e=>{em.log("Received remote stream");let r=e.streams[0],s=i.getConnection(t,n);s.type===ek.Media&&this._addStreamToMediaConnection(r,s)}}cleanup(){em.log("Cleaning up PeerConnection to "+this.connection.peer);let e=this.connection.peerConnection;if(!e)return;this.connection.peerConnection=null,e.onicecandidate=e.oniceconnectionstatechange=e.ondatachannel=e.ontrack=()=>{};let t="closed"!==e.signalingState,n=!1,r=this.connection.dataChannel;r&&(n=!!r.readyState&&"closed"!==r.readyState),(t||n)&&e.close()}async _makeOffer(){let e=this.connection.peerConnection,t=this.connection.provider;try{let n=await e.createOffer(this.connection.options.constraints);em.log("Created offer."),this.connection.options.sdpTransform&&"function"==typeof this.connection.options.sdpTransform&&(n.sdp=this.connection.options.sdpTransform(n.sdp)||n.sdp);try{await e.setLocalDescription(n),em.log("Set localDescription:",n,`for:${this.connection.peer}`);let r={sdp:n,type:this.connection.type,connectionId:this.connection.connectionId,metadata:this.connection.metadata};if(this.connection.type===ek.Data){let e=this.connection;r={...r,label:e.label,reliable:e.reliable,serialization:e.serialization}}t.socket.send({type:eD.Offer,payload:r,dst:this.connection.peer})}catch(e){"OperationError: Failed to set local offer sdp: Called in wrong state: kHaveRemoteOffer"!=e&&(t.emitError(eR.WebRTC,e),em.log("Failed to setLocalDescription, ",e))}}catch(e){t.emitError(eR.WebRTC,e),em.log("Failed to createOffer, ",e)}}async _makeAnswer(){let e=this.connection.peerConnection,t=this.connection.provider;try{let n=await e.createAnswer();em.log("Created answer."),this.connection.options.sdpTransform&&"function"==typeof this.connection.options.sdpTransform&&(n.sdp=this.connection.options.sdpTransform(n.sdp)||n.sdp);try{await e.setLocalDescription(n),em.log("Set localDescription:",n,`for:${this.connection.peer}`),t.socket.send({type:eD.Answer,payload:{sdp:n,type:this.connection.type,connectionId:this.connection.connectionId},dst:this.connection.peer})}catch(e){t.emitError(eR.WebRTC,e),em.log("Failed to setLocalDescription, ",e)}}catch(e){t.emitError(eR.WebRTC,e),em.log("Failed to create answer, ",e)}}async handleSDP(e,t){t=new RTCSessionDescription(t);let n=this.connection.peerConnection,r=this.connection.provider;em.log("Setting remote description",t);try{await n.setRemoteDescription(t),em.log(`Set remoteDescription:${e} for:${this.connection.peer}`),"OFFER"===e&&await this._makeAnswer()}catch(e){r.emitError(eR.WebRTC,e),em.log("Failed to setRemoteDescription, ",e)}}async handleCandidate(e){em.log("handleCandidate:",e);try{await this.connection.peerConnection.addIceCandidate(e),em.log(`Added ICE candidate for:${this.connection.peer}`)}catch(e){this.connection.provider.emitError(eR.WebRTC,e),em.log("Failed to handleCandidate, ",e)}}_addTracksToConnection(e,t){if(em.log(`add tracks from stream ${e.id} to peer connection`),!t.addTrack)return em.error("Your browser does't support RTCPeerConnection#addTrack. Ignored.");e.getTracks().forEach(n=>{t.addTrack(n,e)})}_addStreamToMediaConnection(e,t){em.log(`add stream ${e.id} to media connection ${t.connectionId}`),t.addStream(e)}constructor(e){this.connection=e}}class eL extends e_.EventEmitter{emitError(e,t){em.error("Error:",t),this.emit("error",new eA(`${e}`,t))}}class eA extends Error{constructor(e,t){"string"==typeof t?super(t):(super(),Object.assign(this,t)),this.type=e}}class ej extends eL{get open(){return this._open}constructor(e,t,n){super(),this.peer=e,this.provider=t,this.options=n,this._open=!1,this.metadata=n.metadata}}class eB extends ej{get type(){return ek.Media}get localStream(){return this._localStream}get remoteStream(){return this._remoteStream}_initializeDataChannel(e){this.dataChannel=e,this.dataChannel.onopen=()=>{em.log(`DC#${this.connectionId} dc connection success`),this.emit("willCloseOnRemote")},this.dataChannel.onclose=()=>{em.log(`DC#${this.connectionId} dc closed for:`,this.peer),this.close()}}addStream(e){em.log("Receiving stream",e),this._remoteStream=e,super.emit("stream",e)}handleMessage(e){let t=e.type,n=e.payload;switch(e.type){case eD.Answer:this._negotiator.handleSDP(t,n.sdp),this._open=!0;break;case eD.Candidate:this._negotiator.handleCandidate(n.candidate);break;default:em.warn(`Unrecognized message type:${t} from peer:${this.peer}`)}}answer(e,t={}){if(this._localStream)return void em.warn("Local stream already exists on this MediaConnection. Are you answering a call twice?");for(let n of(this._localStream=e,t&&t.sdpTransform&&(this.options.sdpTransform=t.sdpTransform),this._negotiator.startConnection({...this.options._payload,_stream:e}),this.provider._getMessages(this.connectionId)))this.handleMessage(n);this._open=!0}close(){this._negotiator&&(this._negotiator.cleanup(),this._negotiator=null),this._localStream=null,this._remoteStream=null,this.provider&&(this.provider._removeConnection(this),this.provider=null),this.options&&this.options._stream&&(this.options._stream=null),this.open&&(this._open=!1,super.emit("close"))}constructor(e,t,n){super(e,t,n),this._localStream=this.options._stream,this.connectionId=this.options.connectionId||eB.ID_PREFIX+ef.randomToken(),this._negotiator=new eO(this),this._localStream&&this._negotiator.startConnection({_stream:this._localStream,originator:!0})}}eB.ID_PREFIX="mc_";class eU{_buildRequest(e){let t=this._options.secure?"https":"http",{host:n,port:r,path:i,key:s}=this._options,o=new URL(`${t}://${n}:${r}${i}${s}/${e}`);return o.searchParams.set("ts",`${Date.now()}${Math.random()}`),o.searchParams.set("version",eI),fetch(o.href,{referrerPolicy:this._options.referrerPolicy})}async retrieveId(){try{let e=await this._buildRequest("id");if(200!==e.status)throw Error(`Error. Status:${e.status}`);return e.text()}catch(t){em.error("Error retrieving ID",t);let e="";throw"/"===this._options.path&&this._options.host!==ef.CLOUD_HOST&&(e=" If you passed in a `path` to your self-hosted PeerServer, you'll also need to pass in that same path when creating a new Peer."),Error("Could not get an ID from the server."+e)}}async listAllPeers(){try{let e=await this._buildRequest("peers");if(200!==e.status){if(401===e.status){let e="";throw e=this._options.host===ef.CLOUD_HOST?"It looks like you're using the cloud server. You can email team@peerjs.com to enable peer listing for your API key.":"You need to enable `allow_discovery` on your self-hosted PeerServer to use this feature.",Error("It doesn't look like you have permission to list peers IDs. "+e)}throw Error(`Error. Status:${e.status}`)}return e.json()}catch(e){throw em.error("Error retrieving list peers",e),Error("Could not get list peers from the server."+e)}}constructor(e){this._options=e}}class eF extends ej{get type(){return ek.Data}_initializeDataChannel(e){this.dataChannel=e,this.dataChannel.onopen=()=>{em.log(`DC#${this.connectionId} dc connection success`),this._open=!0,this.emit("open")},this.dataChannel.onmessage=e=>{em.log(`DC#${this.connectionId} dc onmessage:`,e.data)},this.dataChannel.onclose=()=>{em.log(`DC#${this.connectionId} dc closed for:`,this.peer),this.close()}}close(e){if(e?.flush)return void this.send({__peerData:{type:"close"}});this._negotiator&&(this._negotiator.cleanup(),this._negotiator=null),this.provider&&(this.provider._removeConnection(this),this.provider=null),this.dataChannel&&(this.dataChannel.onopen=null,this.dataChannel.onmessage=null,this.dataChannel.onclose=null,this.dataChannel=null),this.open&&(this._open=!1,super.emit("close"))}send(e,t=!1){return this.open?this._send(e,t):void this.emitError(ew.NotOpenYet,"Connection is not open. You should listen for the `open` event before sending messages.")}async handleMessage(e){let t=e.payload;switch(e.type){case eD.Answer:await this._negotiator.handleSDP(e.type,t.sdp);break;case eD.Candidate:await this._negotiator.handleCandidate(t.candidate);break;default:em.warn("Unrecognized message type:",e.type,"from peer:",this.peer)}}constructor(e,t,n){super(e,t,n),this.connectionId=this.options.connectionId||eF.ID_PREFIX+eh(),this.label=this.options.label||this.connectionId,this.reliable=!!this.options.reliable,this._negotiator=new eO(this),this._negotiator.startConnection(this.options._payload||{originator:!0,reliable:this.reliable})}}eF.ID_PREFIX="dc_",eF.MAX_BUFFERED_AMOUNT=8388608;class eN extends eF{get bufferSize(){return this._bufferSize}_initializeDataChannel(e){super._initializeDataChannel(e),this.dataChannel.binaryType="arraybuffer",this.dataChannel.addEventListener("message",e=>this._handleDataMessage(e))}_bufferedSend(e){(this._buffering||!this._trySend(e))&&(this._buffer.push(e),this._bufferSize=this._buffer.length)}_trySend(e){if(!this.open)return!1;if(this.dataChannel.bufferedAmount>eF.MAX_BUFFERED_AMOUNT)return this._buffering=!0,setTimeout(()=>{this._buffering=!1,this._tryBuffer()},50),!1;try{this.dataChannel.send(e)}catch(e){return em.error(`DC#:${this.connectionId} Error when sending:`,e),this._buffering=!0,this.close(),!1}return!0}_tryBuffer(){if(!this.open||0===this._buffer.length)return;let e=this._buffer[0];this._trySend(e)&&(this._buffer.shift(),this._bufferSize=this._buffer.length,this._tryBuffer())}close(e){if(e?.flush)return void this.send({__peerData:{type:"close"}});this._buffer=[],this._bufferSize=0,super.close()}constructor(...e){super(...e),this._buffer=[],this._bufferSize=0,this._buffering=!1}}class ez extends eN{close(e){super.close(e),this._chunkedData={}}_handleDataMessage({data:e}){let t=i(e),n=t.__peerData;if(n)return"close"===n.type?void this.close():void this._handleChunk(t);this.emit("data",t)}_handleChunk(e){let t=e.__peerData,n=this._chunkedData[t]||{data:[],count:0,total:e.total};if(n.data[e.n]=new Uint8Array(e.data),n.count++,this._chunkedData[t]=n,n.total===n.count){delete this._chunkedData[t];let e=function(e){let t=0;for(let n of e)t+=n.byteLength;let n=new Uint8Array(t),r=0;for(let t of e)n.set(t,r),r+=t.byteLength;return n}(n.data);this._handleDataMessage({data:e})}}_send(e,t){let n=s(e);return n instanceof Promise?this._send_blob(n):!t&&n.byteLength>this.chunker.chunkedMTU?void this._sendChunks(n):void this._bufferedSend(n)}async _send_blob(e){let t=await e;if(t.byteLength>this.chunker.chunkedMTU)return void this._sendChunks(t);this._bufferedSend(t)}_sendChunks(e){let t=this.chunker.chunk(e);for(let e of(em.log(`DC#${this.connectionId} Try to send ${t.length} chunks...`),t))this.send(e,!0)}constructor(e,t,r){super(e,t,r),this.chunker=new n,this.serialization=eE.Binary,this._chunkedData={}}}class e$ extends eN{_handleDataMessage({data:e}){super.emit("data",e)}_send(e,t){this._bufferedSend(e)}constructor(...e){super(...e),this.serialization=eE.None}}class eV extends eN{_handleDataMessage({data:e}){let t=this.parse(this.decoder.decode(e)),n=t.__peerData;if(n&&"close"===n.type)return void this.close();this.emit("data",t)}_send(e,t){let n=this.encoder.encode(this.stringify(e));if(n.byteLength>=ef.chunkedMTU)return void this.emitError(ew.MessageToBig,"Message too big for JSON channel");this._bufferedSend(n)}constructor(...e){super(...e),this.serialization=eE.JSON,this.encoder=new TextEncoder,this.decoder=new TextDecoder,this.stringify=JSON.stringify,this.parse=JSON.parse}}class eG extends eL{get id(){return this._id}get options(){return this._options}get open(){return this._open}get socket(){return this._socket}get connections(){let e=Object.create(null);for(let[t,n]of this._connections)e[t]=n;return e}get destroyed(){return this._destroyed}get disconnected(){return this._disconnected}_createServerConnection(){let e=new eM(this._options.secure,this._options.host,this._options.port,this._options.path,this._options.key,this._options.pingInterval);return e.on(ex.Message,e=>{this._handleMessage(e)}),e.on(ex.Error,e=>{this._abort(eR.SocketError,e)}),e.on(ex.Disconnected,()=>{this.disconnected||(this.emitError(eR.Network,"Lost connection to server."),this.disconnect())}),e.on(ex.Close,()=>{this.disconnected||this._abort(eR.SocketClosed,"Underlying socket is already closed.")}),e}_initialize(e){this._id=e,this.socket.start(e,this._options.token)}_handleMessage(e){let t=e.type,n=e.payload,r=e.src;switch(t){case eD.Open:this._lastServerId=this.id,this._open=!0,this.emit("open",this.id);break;case eD.Error:this._abort(eR.ServerError,n.msg);break;case eD.IdTaken:this._abort(eR.UnavailableID,`ID "${this.id}" is taken`);break;case eD.InvalidKey:this._abort(eR.InvalidKey,`API KEY "${this._options.key}" is invalid`);break;case eD.Leave:em.log(`Received leave message from ${r}`),this._cleanupPeer(r),this._connections.delete(r);break;case eD.Expire:this.emitError(eR.PeerUnavailable,`Could not connect to peer ${r}`);break;case eD.Offer:{let e=n.connectionId,t=this.getConnection(r,e);if(t&&(t.close(),em.warn(`Offer received for existing Connection ID:${e}`)),n.type===ek.Media){let i=new eB(r,this,{connectionId:e,_payload:n,metadata:n.metadata});t=i,this._addConnection(r,t),this.emit("call",i)}else{if(n.type!==ek.Data)return void em.warn(`Received malformed connection type:${n.type}`);let i=new this._serializers[n.serialization](r,this,{connectionId:e,_payload:n,metadata:n.metadata,label:n.label,serialization:n.serialization,reliable:n.reliable});t=i,this._addConnection(r,t),this.emit("connection",i)}for(let n of this._getMessages(e))t.handleMessage(n);break}default:{if(!n)return void em.warn(`You received a malformed message from ${r} of type ${t}`);let i=n.connectionId,s=this.getConnection(r,i);s&&s.peerConnection?s.handleMessage(e):i?this._storeMessage(i,e):em.warn("You received an unrecognized message:",e)}}}_storeMessage(e,t){this._lostMessages.has(e)||this._lostMessages.set(e,[]),this._lostMessages.get(e).push(t)}_getMessages(e){let t=this._lostMessages.get(e);return t?(this._lostMessages.delete(e),t):[]}connect(e,t={}){if(t={serialization:"default",...t},this.disconnected){em.warn("You cannot connect to a new Peer because you called .disconnect() on this Peer and ended your connection with the server. You can create a new Peer to reconnect, or call reconnect on this peer if you believe its ID to still be available."),this.emitError(eR.Disconnected,"Cannot connect to new Peer after disconnecting from server.");return}let n=new this._serializers[t.serialization](e,this,t);return this._addConnection(e,n),n}call(e,t,n={}){if(this.disconnected){em.warn("You cannot connect to a new Peer because you called .disconnect() on this Peer and ended your connection with the server. You can create a new Peer to reconnect."),this.emitError(eR.Disconnected,"Cannot connect to new Peer after disconnecting from server.");return}if(!t)return void em.error("To call a peer, you must provide a stream from your browser's `getUserMedia`.");let r=new eB(e,this,{...n,_stream:t});return this._addConnection(e,r),r}_addConnection(e,t){em.log(`add connection ${t.type}:${t.connectionId} to peerId:${e}`),this._connections.has(e)||this._connections.set(e,[]),this._connections.get(e).push(t)}_removeConnection(e){let t=this._connections.get(e.peer);if(t){let n=t.indexOf(e);-1!==n&&t.splice(n,1)}this._lostMessages.delete(e.connectionId)}getConnection(e,t){let n=this._connections.get(e);if(!n)return null;for(let e of n)if(e.connectionId===t)return e;return null}_delayedAbort(e,t){setTimeout(()=>{this._abort(e,t)},0)}_abort(e,t){em.error("Aborting!"),this.emitError(e,t),this._lastServerId?this.disconnect():this.destroy()}destroy(){this.destroyed||(em.log(`Destroy peer with ID:${this.id}`),this.disconnect(),this._cleanup(),this._destroyed=!0,this.emit("close"))}_cleanup(){for(let e of this._connections.keys())this._cleanupPeer(e),this._connections.delete(e);this.socket.removeAllListeners()}_cleanupPeer(e){let t=this._connections.get(e);if(t)for(let e of t)e.close()}disconnect(){if(this.disconnected)return;let e=this.id;em.log(`Disconnect peer with ID:${e}`),this._disconnected=!0,this._open=!1,this.socket.close(),this._lastServerId=e,this._id=null,this.emit("disconnected",e)}reconnect(){if(this.disconnected&&!this.destroyed)em.log(`Attempting reconnection to server with ID ${this._lastServerId}`),this._disconnected=!1,this._initialize(this._lastServerId);else if(this.destroyed)throw Error("This peer cannot reconnect to the server. It has already been destroyed.");else if(this.disconnected||this.open)throw Error(`Peer ${this.id} cannot reconnect because it is not disconnected from the server!`);else em.error("In a hurry? We're still trying to make the initial connection!")}listAllPeers(e=e=>{}){this._api.listAllPeers().then(t=>e(t)).catch(e=>this._abort(eR.ServerError,e))}constructor(e,t){let n;if(super(),this._serializers={raw:e$,json:eV,binary:ez,"binary-utf8":ez,default:ez},this._id=null,this._lastServerId=null,this._destroyed=!1,this._disconnected=!1,this._open=!1,this._connections=new Map,this._lostMessages=new Map,e&&e.constructor==Object?t=e:e&&(n=e.toString()),t={debug:0,host:ef.CLOUD_HOST,port:ef.CLOUD_PORT,path:"/",key:eG.DEFAULT_KEY,token:ef.randomToken(),config:ef.defaultConfig,referrerPolicy:"strict-origin-when-cross-origin",serializers:{},...t},this._options=t,this._serializers={...this._serializers,...this.options.serializers},"/"===this._options.host&&(this._options.host=window.location.hostname),this._options.path&&("/"!==this._options.path[0]&&(this._options.path="/"+this._options.path),"/"!==this._options.path[this._options.path.length-1]&&(this._options.path+="/")),void 0===this._options.secure&&this._options.host!==ef.CLOUD_HOST?this._options.secure=ef.isSecure():this._options.host==ef.CLOUD_HOST&&(this._options.secure=!0),this._options.logFunction&&em.setLogFunction(this._options.logFunction),em.logLevel=this._options.debug||0,this._api=new eU(t),this._socket=this._createServerConnection(),!ef.supports.audioVideo&&!ef.supports.data)return void this._delayedAbort(eR.BrowserIncompatible,"The current browser does not support WebRTC");if(n&&!ef.validateId(n))return void this._delayedAbort(eR.InvalidID,`ID "${n}" is invalid`);n?this._initialize(n):this._api.retrieveId().then(e=>this._initialize(e)).catch(e=>this._abort(eR.ServerError,e))}}eG.DEFAULT_KEY="peerjs",window.peerjs={Peer:eG,util:ef},window.Peer=eG})();
 </script>
     <script>'use strict';
+// 数据通道适配器。PeerJS 与服务器线路共用选人、席位、输入和快照逻辑。
+const roomGateway = 'wss://lingxi-account-gateway.onrender.com/rooms/v1';
+function relayLink(ws, r, id, resume) {
+  const handlers = {};
+  const link = {
+    open:true, relay:true, metadata:{resume}, dataChannel:ws,
+    on(type, callback) { handlers[type]=callback; },
+    send(data) { ws.send(id ? id+'|'+data : data); },
+    close() {
+      if (!link.open) return;
+      if (!id) ws.close();
+      else if (ws.readyState===1) ws.send(id+'|-');
+      link.closed();
+    },
+    closed() {
+      if (!link.open) return;
+      link.open=false;
+      handlers.close();
+    },
+    receive(data) { if (link.open) handlers.data(data); },
+  };
+  if (!id) r.server=link;
+  attach(link,r);
+  handlers.open();
+  return link;
+}
+function updateRoute(r) {
+  if (room!==r || r.quick || r.active) return;
+  const el=$('#roomRoute');
+  if (el) el.textContent = r.host
+    ? (r.relayOpen ? '服务器线路已就绪' : r.peer?.open ? '直连已就绪 · 等待服务器线路' : '正在恢复房间线路…')
+    : (r.server?.relay ? '已通过服务器加入' : '已通过 WebRTC 加入');
+}
+function hostRelay(r) {
+  if (room!==r || r.quick || !r.host || !window.WebSocket) return;
+  r.relayToken ||= randomCode()+randomCode()+randomCode()+randomCode();
+  const clients=new Map();
+  let ws;
+  const retry=()=>{
+    if (room!==r) return;
+    r.relayOpen=false;
+    updateRoute(r);
+    r.relayTimer=setTimeout(()=>hostRelay(r),Math.min(20000,2000*(r.relayRetries=(r.relayRetries||0)+1)));
+  };
+  try { ws=r.relaySocket=new WebSocket(roomGateway); } catch { return retry(); }
+  ws.onopen=()=>ws.send(JSON.stringify({role:'host',code:r.code,token:r.relayToken}));
+  ws.onmessage=({data})=>{
+    if (room!==r || ws!==r.relaySocket || typeof data!=='string') return;
+    if (data==='ready') {
+      r.relayOpen=true;
+      r.relayRetries=0;
+      if (!r.ready) {
+        r.ready=true;
+        clearTimeout(r.timer);
+        reportSeats();
+      }
+      updateRoute(r);
+      return;
+    }
+    const pos=data.indexOf('|'), id=data.slice(0,pos), msg=data.slice(pos+1);
+    if (!r.relayOpen || !/^[1-9]\d*$/.test(id)) return;
+    if (msg.startsWith('+')) clients.set(id,relayLink(ws,r,id,msg.slice(1)));
+    else if (msg==='-') {
+      clients.get(id)?.closed();
+      clients.delete(id);
+    } else clients.get(id)?.receive(msg);
+  };
+  ws.onclose=()=>{
+    if (room!==r || ws!==r.relaySocket) return;
+    for (const link of clients.values()) link.closed();
+    retry();
+  };
+}
+function guestRelay(r, failed) {
+  let ws, link;
+  try { ws=r.relaySocket=new WebSocket(roomGateway); } catch { return failed(); }
+  ws.onopen=()=>ws.send(JSON.stringify({role:'join',code:r.code,resume:r.ticket}));
+  ws.onmessage=({data})=>{
+    if (room!==r || ws!==r.relaySocket || typeof data!=='string') return;
+    if (link) link.receive(data);
+    else if (data==='ready') link=relayLink(ws,r,0);
+  };
+  ws.onclose=event=>{
+    if (room!==r || ws!==r.relaySocket) return;
+    if (link) link.closed();
+    if (!link || r.rejoining) failed(event.code);
+  };
+}
+</script>
+    <script>'use strict';
 // 房主运行模拟。自定头像和角色名仅在本机使用。
 const protocolPrefix = 'lxarena-v8-';
 const randomCode = () =>
@@ -7893,7 +8058,8 @@ function onlineMenu(invite = '') {
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      '<p>把房间码发给好友，至少两人即可开局。进房后自由选人，开战时由 AI 补齐空位。</p><p>仅与信任的朋友分享。直连时对方可能看到你的网络地址，房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
+      button('joinRelay', '通过服务器加入', 'secondary') +
+      '<p>加入失败会自动换线。跨网络或校园网可点「通过服务器加入」，无需开启在线状态。</p><p>仅与信任的朋友分享。直连可能暴露网络地址，服务器线路会转发对局和聊天。房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onpaste = (e) => {
@@ -7906,13 +8072,13 @@ function onlineMenu(invite = '') {
     if (e.key === 'Enter' && !e.isComposing) joinRoom();
   };
 }
-function joinRoom() {
+function joinRoom(viaServer = false) {
   const code = $('#roomCode').value.toUpperCase().trim();
   if (!/^[A-Z0-9]{8}$/.test(code)) {
     $('#netStatus').textContent = '请输入 8 位房间码';
     return;
   }
-  connectRoom(code);
+  connectRoom(code, viaServer ? 1 : 0);
 }
 function closeRoom(finished = false) {
   if (!room) return;
@@ -7923,6 +8089,7 @@ function closeRoom(finished = false) {
   clearTimeout(r.reconnect);
   clearTimeout(r.nextTry);
   clearTimeout(r.restoreTimer);
+  clearTimeout(r.relayTimer);
   if (!finished && r.ready) {
     if (r.host) for (const [c] of r.links) transmit(c, { type: 'ended' });
     else transmit(r.server, { type: 'leave' });
@@ -7936,7 +8103,7 @@ function closeRoom(finished = false) {
   $('#chatLog').textContent = '';
   $('#muteChat').setAttribute('aria-pressed', false);
   $('#muteChat').textContent = '屏蔽消息';
-  const destroy = () => { r.peer?.destroy(); r.recovery?.destroy(); };
+  const destroy = () => { r.relaySocket?.close(); r.peer?.destroy(); r.recovery?.destroy(); };
   if (r.ready) setTimeout(destroy, finished ? 750 : 120);
   else destroy();
 }
@@ -8014,7 +8181,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     host,
     quick,
     minimum,
-    relayOnly: attempt > 0,
+    relayOnly: quick ? attempt === 1 : attempt === 2,
     waitSince: performance.now(),
     slot: 0,
     config,
@@ -8035,8 +8202,8 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       '</p>' +
       button('back', '取消', 'secondary'),
   );
-  if (!window.Peer || !window.RTCPeerConnection)
-    return netFail('浏览器未开启 WebRTC，请尝试新版 Chrome、Edge 或 Firefox。');
+  const rtc = !!(window.Peer && window.RTCPeerConnection);
+  if (!rtc && quick) return netFail('快速匹配需要 WebRTC，可改用好友房间。');
   const retry = (delay = 850) => {
     if (room !== r) return;
     if ((quick || !r.ready) && attempt < 3) {
@@ -8051,21 +8218,50 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     } else if (!r.active) netFail('无法连接房间服务。请检查网络后重试。');
   };
   r.retry = retry;
+  r.watch = setInterval(() => watchRoom(r), 2000);
+  if (!quick && host) hostRelay(r);
+  if (!quick && !host && (attempt===1 || !rtc)) {
+    $('#netProgress').textContent = '正在通过服务器加入房间…';
+    let retries=0;
+    const failed = status => {
+      if (room!==r || r.ready) return;
+      if ((status===1006 || status===4004) && retries++<2) {
+        $('#netProgress').textContent=status===4004 ? '等待房主连接服务器…' : '正在重新连接房间服务器…';
+        r.relayTimer=setTimeout(()=>{ if(room===r && !r.ready) guestRelay(r,failed); },1000*retries);
+        return;
+      }
+      if (rtc && attempt<3) return retry(150);
+      netFail(status===4004 ? '服务器没有找到这个房间，请核对房间码并让房主保持在线。' :
+        '未能连接房间服务器，请确认房主的服务器线路已就绪。');
+    };
+    r.timer = setTimeout(failed,rtc ? 16000 : 60000);
+    return guestRelay(r,failed);
+  }
+  if (host && !quick) {
+    r.timer=setTimeout(()=>{if (room===r && !r.ready) netFail('无法连接房间服务，请检查网络。');},60000);
+    if (!rtc) return;
+  }
   let peer;
   try {
-    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()), attempt > 0);
+    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()), r.relayOnly);
   } catch {
+    if (!quick) return host ? undefined : retry(100);
     return netFail('当前浏览器无法建立联机连接。');
   }
-  r.timer = setTimeout(() => {
-    if (room !== r) return;
-    if (attempt < 2) return retry();
+  if (!host || quick) r.timer = setTimeout(() => {
+    if (room !== r || r.ready) return;
+    if (attempt < 3) return retry();
     netFail(peer.open
       ? '已连接房间服务，但无法建立玩家间的 WebRTC 通道。请双方刷新到同一版本，或切换网络后重试。'
       : '连接房间服务超时，请检查网络后重试。');
-  }, attempt === 0 ? 9000 : 13000);
+  }, !quick && !attempt ? 5500 : attempt === 0 ? 9000 : 13000);
   peer.on('error', (e) => {
     if (room !== r || peer !== r.peer || r.active || r.ready) return;
+    if (!quick && host) {
+      $('#netProgress').textContent='正在唤醒房间服务器…';
+      return;
+    }
+    if (!quick && !host && !attempt) return retry(100);
     if (quick && host && !r.ready && e.type === 'unavailable-id')
       return connectRoom(r.code, attempt, minimum);
     if (e.type === 'peer-unavailable' && (quick || !attempt)) return retry();
@@ -8102,7 +8298,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   });
   peer.on('disconnected', () => {
     if (room !== r || peer !== r.peer || r.active || r.rejoining) return;
-    if (!r.ready) return retry();
+    if (!r.ready) return host && !quick ? undefined : retry();
     if (!host) return;
     $('#netStatus').textContent = '正在恢复房间服务…';
     r.reconnect = setTimeout(() => {
@@ -8110,12 +8306,11 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       try { peer.reconnect(); } catch {}
     }, Math.min(5000, 1000 * ++r.reconnects));
   });
-  r.watch = setInterval(() => watchRoom(r), 2000);
 }
 // 公开队列开战后立即让给下一组。断线的老玩家只连本房私有入口，凭各自的随机票据恢复。
 const holdMs = 180000;
 function openRecovery(r) {
-  if (r !== room || !r.host || !r.recoveryId || r.recovery) return;
+  if (r !== room || !r.host || !r.recoveryId || r.recovery || !window.Peer || !window.RTCPeerConnection) return;
   let peer;
   const retry = () => {
     if (room !== r || peer !== r.recovery) return;
@@ -8147,6 +8342,7 @@ function openRecovery(r) {
 function reconnectSeat(r, ttl = holdMs) {
   if (r !== room || r.host || !r.ticket || r.rejoining) return;
   r.rejoining = performance.now() + ttl;
+  r.viaServer = !!r.server?.relay || r.viaServer;
   r.server = null;
   r.previous = null;
   clearInput();
@@ -8154,6 +8350,7 @@ function reconnectSeat(r, ttl = holdMs) {
     r.deadline = 0;
     $('#netStatus').textContent = '正在寻找原房间，若房主掉线请等房主回来…';
   }
+  let tries=0;
   const tryAgain = () => {
     if (room !== r || !r.rejoining) return;
     if (performance.now() >= r.rejoining) return netFail('重连超时，原席位已释放。');
@@ -8161,8 +8358,18 @@ function reconnectSeat(r, ttl = holdMs) {
     r.peer = null;
     r.server = null;
     old?.destroy();
+    const socket=r.relaySocket;
+    r.relaySocket=null;
+    socket?.close();
     r.nextTry = setTimeout(tryAgain, 8500);
     if (navigator.onLine === false) return;
+    if (!r.quick && (!window.Peer || !window.RTCPeerConnection || (tries++ % 2 === 0) === !!r.viaServer)) {
+      return guestRelay(r,()=>{
+        if (room!==r || !r.rejoining) return;
+        clearTimeout(r.nextTry);
+        r.nextTry=setTimeout(tryAgain,1400);
+      });
+    }
     try {
       const peer = r.peer = createPeer(protocolPrefix + 'guest-' + randomCode() + randomCode());
       const retry = () => {
@@ -8297,6 +8504,7 @@ function attach(c, r) {
     c.lastSeen = performance.now();
     if (!r.host) {
       r.server = c;
+      r.viaServer=!!c.relay;
       if (!r.ready) $('#netProgress').textContent = '已连接房主，正在同步选人名单…';
       return;
     }
@@ -8498,7 +8706,7 @@ function buildPicker(r) {
       '<div class="roomPanel">' +
       (r.quick
         ? '<strong id="queueStatus"></strong>'
-        : '<div class="invite"><strong>' + r.code + '</strong><button data-action="copy">复制邀请</button></div>') +
+        : '<div class="invite"><strong>' + r.code + '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
       '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
       '<h3>其他超能力</h3><div id="extraPicks"></div></section>' +
       '<section class="teamList"><h3>' +
@@ -8546,6 +8754,7 @@ function showSeats() {
     conf = r.config,
     solo = conf.mode === 'solo';
   if (!$('#castPicks')) buildPicker(r);
+  updateRoute(r);
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot].p;
@@ -8606,9 +8815,10 @@ function switchTeam() {
   if (room && !room.host && !room.active) transmit(room.server, { type: 'swap' });
 }
 async function copyRoom() {
-  const text = location.protocol.startsWith('http')
-    ? location.href.split('#')[0] + '#room=' + room.code
-    : room.code;
+  const invite = new URL(location.href);
+  invite.searchParams.set('v','rooms1');
+  invite.hash = 'room=' + room.code;
+  const text = location.protocol.startsWith('http') ? invite.href : room.code;
   const status = $('#netStatus');
   try {
     await navigator.clipboard.writeText(text);
@@ -8922,6 +9132,7 @@ function saveReturn(r,force=false) {
     const key = returnPrefix + r.recoveryId + '.' + r.slot;
     const record = {
       host:r.host, slot:r.slot, quick:r.quick, minimum:r.minimum, code:r.code, active:r.active,
+      relayToken:r.relayToken, viaServer:r.viaServer,
       recoveryId:r.recoveryId, ticket:r.ticket, expires:now + holdMs, config:r.config,
     };
     if (r.host) {
@@ -9022,11 +9233,12 @@ function resumeGame(saved=readReturn()) {
       r.config.seats[slot].away=true;
       r.holds.set(ticket,{slot,minimum,until:performance.now()+guest.expires-Date.now()});
     }
+    if (!r.quick) hostRelay(r);
     openRecovery(r);
     if (r.active) match.hint('战局已恢复 · 等待队友重连',3);
     else {
       showSeats();
-      reopenLobby(r);
+      if (window.Peer && window.RTCPeerConnection) reopenLobby(r);
     }
     saveReturn(r,true);
   } catch {
@@ -9306,7 +9518,7 @@ const gameProfiles = (() => {
   const sessionKey = 'lx.account.session.v1';
   async function restore() {
     let saved;
-    try { saved = JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch {}
+    try { saved = JSON.parse(localStorage.getItem(sessionKey) || sessionStorage.getItem(sessionKey) || 'null'); } catch {}
     if (!saved || typeof saved.name !== 'string' || !/^[0-9a-f]{64}$/.test(saved.key || '') ||
         !/^[0-9a-f]{64}$/.test(saved.aesKey || '')) return false;
     const btn = $('#accountBtn');
@@ -9328,7 +9540,7 @@ const gameProfiles = (() => {
       } catch (e) {
         lastError = e;
         if (e.status === 401 || e.status === 403 || /账号校验失败/.test(e.message)) {
-          try { sessionStorage.removeItem(sessionKey); } catch {}
+          try { sessionStorage.removeItem(sessionKey); localStorage.removeItem(sessionKey); } catch {}
           break;
         }
         if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1500 * (attempt + 1)));
@@ -9563,7 +9775,7 @@ const gameProfiles = (() => {
     show('游戏账号', close() +
       '<div id="accountTabs" role="group" aria-label="账号操作">' +
       '<button data-action="register">注册新账号</button><button data-action="login">登录</button></div>' +
-      '<div id="betaSignup">' + groupInvite() + '<p>注册遇到问题时，可加入 QQ 群联系群主。</p></div>' +
+      '<div id="betaSignup">' + groupInvite() + '<p>无法注册时，可加群联系群主申请账号。</p></div>' +
       '<form id="accountForm" novalidate><div class="accountLine"><label for="gameName">游戏昵称</label>' +
       '<button id="suggestName" type="button">随机昵称</button></div>' +
       '<input id="gameName" name="nickname" required placeholder="2–12 个汉字、字母或数字" autocomplete="username" autocapitalize="none" spellcheck="false">' +
@@ -9636,7 +9848,11 @@ const gameProfiles = (() => {
         await recover(u);
         if (!attached()) return;
         user = u;
-        try { sessionStorage.setItem(sessionKey,JSON.stringify({name:u.name,key:u.key,aesKey:u.aesKey})); } catch {}
+        try {
+          const session = JSON.stringify({name:u.name,key:u.key,aesKey:u.aesKey});
+          localStorage.setItem(sessionKey,session);
+          sessionStorage.setItem(sessionKey,session);
+        } catch {}
         save('hasAccount','1');
         update();
         if (page.recovery) showCode(page.recovery, null, signup);
@@ -9720,7 +9936,7 @@ const gameProfiles = (() => {
     }).catch(()=>{}).finally(update);
   }
   window.addEventListener('online', () => { nextCheck=0; if(user) saving=saving.then(()=>user && flush(user)).catch(()=>{}).finally(update); });
-  return {update, menu, record, restore, logout(){user=null;running=null;try{sessionStorage.removeItem(sessionKey);}catch{}update();back();}};
+  return {update, menu, record, restore, logout(){user=null;running=null;try{sessionStorage.removeItem(sessionKey);localStorage.removeItem(sessionKey);}catch{}update();back();}};
 })();
 </script>
     <script>'use strict';
@@ -10746,8 +10962,9 @@ document.addEventListener('click', async (e) => {
     case 'create':
       connectRoom();
       break;
+    case 'joinRelay':
     case 'join':
-      joinRoom();
+      joinRoom(action === 'joinRelay');
       break;
     case 'launch':
       launchRoom();
@@ -11135,6 +11352,7 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
     try { if (r.record) sessionStorage.setItem(returnMarker + '.returning',r.record); } catch {}
     // 页面卸载不同于主动离开，不发送解散或让出席位的消息。
     room = null;
+    r.relaySocket?.close();
     r.peer?.destroy();
     r.recovery?.destroy();
   });

@@ -2040,6 +2040,7 @@ class Battle extends combat.tacticalRules({
         [420, 330, 425],
         [163, 335, 210],
         [243, 150, 205],
+        [480, 470, 475],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)

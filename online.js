@@ -166,7 +166,8 @@ function onlineMenu(invite = '') {
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      '<p>把房间码发给好友，至少两人即可开局。进房后自由选人，开战时由 AI 补齐空位。</p><p>仅与信任的朋友分享。直连时对方可能看到你的网络地址，房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
+      button('joinRelay', '通过服务器加入', 'secondary') +
+      '<p>加入失败会自动换线。跨网络或校园网可点「通过服务器加入」，无需开启在线状态。</p><p>仅与信任的朋友分享。直连可能暴露网络地址，服务器线路会转发对局和聊天。房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onpaste = (e) => {
@@ -179,13 +180,13 @@ function onlineMenu(invite = '') {
     if (e.key === 'Enter' && !e.isComposing) joinRoom();
   };
 }
-function joinRoom() {
+function joinRoom(viaServer = false) {
   const code = $('#roomCode').value.toUpperCase().trim();
   if (!/^[A-Z0-9]{8}$/.test(code)) {
     $('#netStatus').textContent = '请输入 8 位房间码';
     return;
   }
-  connectRoom(code);
+  connectRoom(code, viaServer ? 1 : 0);
 }
 function closeRoom(finished = false) {
   if (!room) return;
@@ -196,6 +197,7 @@ function closeRoom(finished = false) {
   clearTimeout(r.reconnect);
   clearTimeout(r.nextTry);
   clearTimeout(r.restoreTimer);
+  clearTimeout(r.relayTimer);
   if (!finished && r.ready) {
     if (r.host) for (const [c] of r.links) transmit(c, { type: 'ended' });
     else transmit(r.server, { type: 'leave' });
@@ -209,7 +211,7 @@ function closeRoom(finished = false) {
   $('#chatLog').textContent = '';
   $('#muteChat').setAttribute('aria-pressed', false);
   $('#muteChat').textContent = '屏蔽消息';
-  const destroy = () => { r.peer?.destroy(); r.recovery?.destroy(); };
+  const destroy = () => { r.relaySocket?.close(); r.peer?.destroy(); r.recovery?.destroy(); };
   if (r.ready) setTimeout(destroy, finished ? 750 : 120);
   else destroy();
 }
@@ -287,7 +289,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     host,
     quick,
     minimum,
-    relayOnly: attempt > 0,
+    relayOnly: quick ? attempt === 1 : attempt === 2,
     waitSince: performance.now(),
     slot: 0,
     config,
@@ -308,8 +310,8 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       '</p>' +
       button('back', '取消', 'secondary'),
   );
-  if (!window.Peer || !window.RTCPeerConnection)
-    return netFail('浏览器未开启 WebRTC，请尝试新版 Chrome、Edge 或 Firefox。');
+  const rtc = !!(window.Peer && window.RTCPeerConnection);
+  if (!rtc && quick) return netFail('快速匹配需要 WebRTC，可改用好友房间。');
   const retry = (delay = 850) => {
     if (room !== r) return;
     if ((quick || !r.ready) && attempt < 3) {
@@ -324,21 +326,50 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     } else if (!r.active) netFail('无法连接房间服务。请检查网络后重试。');
   };
   r.retry = retry;
+  r.watch = setInterval(() => watchRoom(r), 2000);
+  if (!quick && host) hostRelay(r);
+  if (!quick && !host && (attempt===1 || !rtc)) {
+    $('#netProgress').textContent = '正在通过服务器加入房间…';
+    let retries=0;
+    const failed = status => {
+      if (room!==r || r.ready) return;
+      if ((status===1006 || status===4004) && retries++<2) {
+        $('#netProgress').textContent=status===4004 ? '等待房主连接服务器…' : '正在重新连接房间服务器…';
+        r.relayTimer=setTimeout(()=>{ if(room===r && !r.ready) guestRelay(r,failed); },1000*retries);
+        return;
+      }
+      if (rtc && attempt<3) return retry(150);
+      netFail(status===4004 ? '服务器没有找到这个房间，请核对房间码并让房主保持在线。' :
+        '未能连接房间服务器，请确认房主的服务器线路已就绪。');
+    };
+    r.timer = setTimeout(failed,rtc ? 16000 : 60000);
+    return guestRelay(r,failed);
+  }
+  if (host && !quick) {
+    r.timer=setTimeout(()=>{if (room===r && !r.ready) netFail('无法连接房间服务，请检查网络。');},60000);
+    if (!rtc) return;
+  }
   let peer;
   try {
-    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()), attempt > 0);
+    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()), r.relayOnly);
   } catch {
+    if (!quick) return host ? undefined : retry(100);
     return netFail('当前浏览器无法建立联机连接。');
   }
-  r.timer = setTimeout(() => {
-    if (room !== r) return;
-    if (attempt < 2) return retry();
+  if (!host || quick) r.timer = setTimeout(() => {
+    if (room !== r || r.ready) return;
+    if (attempt < 3) return retry();
     netFail(peer.open
       ? '已连接房间服务，但无法建立玩家间的 WebRTC 通道。请双方刷新到同一版本，或切换网络后重试。'
       : '连接房间服务超时，请检查网络后重试。');
-  }, attempt === 0 ? 9000 : 13000);
+  }, !quick && !attempt ? 5500 : attempt === 0 ? 9000 : 13000);
   peer.on('error', (e) => {
     if (room !== r || peer !== r.peer || r.active || r.ready) return;
+    if (!quick && host) {
+      $('#netProgress').textContent='正在唤醒房间服务器…';
+      return;
+    }
+    if (!quick && !host && !attempt) return retry(100);
     if (quick && host && !r.ready && e.type === 'unavailable-id')
       return connectRoom(r.code, attempt, minimum);
     if (e.type === 'peer-unavailable' && (quick || !attempt)) return retry();
@@ -375,7 +406,7 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
   });
   peer.on('disconnected', () => {
     if (room !== r || peer !== r.peer || r.active || r.rejoining) return;
-    if (!r.ready) return retry();
+    if (!r.ready) return host && !quick ? undefined : retry();
     if (!host) return;
     $('#netStatus').textContent = '正在恢复房间服务…';
     r.reconnect = setTimeout(() => {
@@ -383,12 +414,11 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       try { peer.reconnect(); } catch {}
     }, Math.min(5000, 1000 * ++r.reconnects));
   });
-  r.watch = setInterval(() => watchRoom(r), 2000);
 }
 // 公开队列开战后立即让给下一组。断线的老玩家只连本房私有入口，凭各自的随机票据恢复。
 const holdMs = 180000;
 function openRecovery(r) {
-  if (r !== room || !r.host || !r.recoveryId || r.recovery) return;
+  if (r !== room || !r.host || !r.recoveryId || r.recovery || !window.Peer || !window.RTCPeerConnection) return;
   let peer;
   const retry = () => {
     if (room !== r || peer !== r.recovery) return;
@@ -420,6 +450,7 @@ function openRecovery(r) {
 function reconnectSeat(r, ttl = holdMs) {
   if (r !== room || r.host || !r.ticket || r.rejoining) return;
   r.rejoining = performance.now() + ttl;
+  r.viaServer = !!r.server?.relay || r.viaServer;
   r.server = null;
   r.previous = null;
   clearInput();
@@ -427,6 +458,7 @@ function reconnectSeat(r, ttl = holdMs) {
     r.deadline = 0;
     $('#netStatus').textContent = '正在寻找原房间，若房主掉线请等房主回来…';
   }
+  let tries=0;
   const tryAgain = () => {
     if (room !== r || !r.rejoining) return;
     if (performance.now() >= r.rejoining) return netFail('重连超时，原席位已释放。');
@@ -434,8 +466,18 @@ function reconnectSeat(r, ttl = holdMs) {
     r.peer = null;
     r.server = null;
     old?.destroy();
+    const socket=r.relaySocket;
+    r.relaySocket=null;
+    socket?.close();
     r.nextTry = setTimeout(tryAgain, 8500);
     if (navigator.onLine === false) return;
+    if (!r.quick && (!window.Peer || !window.RTCPeerConnection || (tries++ % 2 === 0) === !!r.viaServer)) {
+      return guestRelay(r,()=>{
+        if (room!==r || !r.rejoining) return;
+        clearTimeout(r.nextTry);
+        r.nextTry=setTimeout(tryAgain,1400);
+      });
+    }
     try {
       const peer = r.peer = createPeer(protocolPrefix + 'guest-' + randomCode() + randomCode());
       const retry = () => {
@@ -570,6 +612,7 @@ function attach(c, r) {
     c.lastSeen = performance.now();
     if (!r.host) {
       r.server = c;
+      r.viaServer=!!c.relay;
       if (!r.ready) $('#netProgress').textContent = '已连接房主，正在同步选人名单…';
       return;
     }
@@ -771,7 +814,7 @@ function buildPicker(r) {
       '<div class="roomPanel">' +
       (r.quick
         ? '<strong id="queueStatus"></strong>'
-        : '<div class="invite"><strong>' + r.code + '</strong><button data-action="copy">复制邀请</button></div>') +
+        : '<div class="invite"><strong>' + r.code + '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
       '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
       '<h3>其他超能力</h3><div id="extraPicks"></div></section>' +
       '<section class="teamList"><h3>' +
@@ -819,6 +862,7 @@ function showSeats() {
     conf = r.config,
     solo = conf.mode === 'solo';
   if (!$('#castPicks')) buildPicker(r);
+  updateRoute(r);
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot].p;
@@ -879,9 +923,10 @@ function switchTeam() {
   if (room && !room.host && !room.active) transmit(room.server, { type: 'swap' });
 }
 async function copyRoom() {
-  const text = location.protocol.startsWith('http')
-    ? location.href.split('#')[0] + '#room=' + room.code
-    : room.code;
+  const invite = new URL(location.href);
+  invite.searchParams.set('v','rooms1');
+  invite.hash = 'room=' + room.code;
+  const text = location.protocol.startsWith('http') ? invite.href : room.code;
   const status = $('#netStatus');
   try {
     await navigator.clipboard.writeText(text);

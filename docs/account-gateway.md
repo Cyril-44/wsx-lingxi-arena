@@ -1,12 +1,12 @@
 # 账号服务备用线路
 
-游戏仍使用同一套账号、找回码和战绩库。备用服务只接收游戏的账号请求，转发到原来的 `/profile`。它不运行游戏房间，不替代 PeerJS，也不会解决 GitHub Pages 本身无法打开的问题。
+游戏仍使用同一套账号、找回码和战绩库。备用服务只接收游戏的账号请求，转发到原来的 `/profile`。同一服务另有独立的好友房 WebSocket 转发接口，详见[联机架构](development.md#联机架构)。战斗仍由房主运行。
 
 ## 服务部署
 
 仓库提供了 `render.yaml`，预设 Render 新加坡免费实例。该地域可以作为候选线路，不能据此保证中国大陆各运营商都可访问。也可以使用由项目所有人控制、可访问原账号服务的其他 Node.js 主机。免费实例休眠后首次访问可能需要等待。
 
-1. 在所有人控制的工作区，从本仓库的 `main` 部署 `gateway/`。使用 Node.js 24，无第三方依赖。构建命令为 `node --test gateway.test.mjs`，启动命令为 `node server.mjs`。服务读取平台提供的 `PORT`。
+1. 在所有人控制的工作区，从本仓库的 `main` 部署 `gateway/`。使用 Node.js 24，仓库内已包含中继依赖。构建命令为 `node --test gateway.test.mjs`，启动命令为 `node server.mjs`。服务读取平台提供的 `PORT`。
 2. 由平台提供有效的公网 HTTPS 地址。检查 `/healthz` 返回 200。该检查仅说明进程正在运行，不能代替从实际玩家网络发起的端到端测试。
 3. 核实域名归属及 TLS 证书后，将 `accounts.js` 中的 `backupEndpoint` 设为该域名下完整的 HTTPS `/profile` 地址。地址为空时只使用原服务，页面链接和本地缓存都不能指定其他服务器。
 4. 执行 `node pack.cjs` 和 `node --test test.cjs gateway/gateway.test.mjs`，发布源文件和 `gh-pages/index.html`。从玩家网络分别检查正常直连、直连失败后的登录、重复昵称、注册、激活、战绩读取及写入。测试时使用专用测试账号，勿收集玩家密码。

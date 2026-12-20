@@ -52,6 +52,7 @@ function saveReturn(r,force=false) {
     const key = returnPrefix + r.recoveryId + '.' + r.slot;
     const record = {
       host:r.host, slot:r.slot, quick:r.quick, minimum:r.minimum, code:r.code, active:r.active,
+      relayToken:r.relayToken, viaServer:r.viaServer,
       recoveryId:r.recoveryId, ticket:r.ticket, expires:now + holdMs, config:r.config,
     };
     if (r.host) {
@@ -152,11 +153,12 @@ function resumeGame(saved=readReturn()) {
       r.config.seats[slot].away=true;
       r.holds.set(ticket,{slot,minimum,until:performance.now()+guest.expires-Date.now()});
     }
+    if (!r.quick) hostRelay(r);
     openRecovery(r);
     if (r.active) match.hint('战局已恢复 · 等待队友重连',3);
     else {
       showSeats();
-      reopenLobby(r);
+      if (window.Peer && window.RTCPeerConnection) reopenLobby(r);
     }
     saveReturn(r,true);
   } catch {

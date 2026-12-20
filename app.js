@@ -1021,8 +1021,9 @@ document.addEventListener('click', async (e) => {
     case 'create':
       connectRoom();
       break;
+    case 'joinRelay':
     case 'join':
-      joinRoom();
+      joinRoom(action === 'joinRelay');
       break;
     case 'launch':
       launchRoom();
@@ -1410,6 +1411,7 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
     try { if (r.record) sessionStorage.setItem(returnMarker + '.returning',r.record); } catch {}
     // 页面卸载不同于主动离开，不发送解散或让出席位的消息。
     room = null;
+    r.relaySocket?.close();
     r.peer?.destroy();
     r.recovery?.destroy();
   });
