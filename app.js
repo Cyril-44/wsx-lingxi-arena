@@ -1407,7 +1407,7 @@ function frame(now) {
     sendControls(input, now);
     queue = [];
     casts = {};
-    smoothGuests(now);
+    smoothGuests(now, input);
   } else if (clock > 0) {
     const prev = Math.ceil(clock);
     clock = match.teamGame

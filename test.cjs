@@ -1719,3 +1719,24 @@ test('卧底密聊不广播给快递员，出局玩家不能发言',()=>{
   net.relayChat(room,{},1,'出局发言');
   assert.deepEqual(received,[1,2]);
 });
+
+test('客端走位先响应方向并受阻挡，停步不漂移，眩晕重置预测，快照坐标不变', () => {
+  const me = {x:100,y:100,to:{x:100,y:100}};
+  const room = {server:{averagePing:450},motionAt:0};
+  const match = {me,walkSpeed:()=>200,free(p){p.x=Math.min(110,p.x);}};
+  const net=networkContext({room,match,clock:0,clamp:(n,a,b)=>Math.min(b,Math.max(n,a))});
+  const move={mx:1,my:0}, stop={mx:0,my:0};
+  net.predictWalk(0,move);
+  net.predictWalk(25,move);
+  assert.equal(me.x,105);
+  net.predictWalk(60,stop);
+  assert.equal(me.x,110);
+  room.motionAt=100;
+  me.to={x:100,y:100};
+  net.predictWalk(100,stop);
+  assert.equal(me.x,110);
+  assert.equal(me.to.x,100);
+  me.stun=1;
+  net.predictWalk(125,move);
+  assert.equal(room.prediction,null);
+});

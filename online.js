@@ -373,6 +373,7 @@ function reconnectSeat(r, ttl = holdMs) {
   if (r !== room || r.host || !r.ticket || r.rejoining) return;
   r.rejoining = performance.now() + ttl;
   r.motionAt = null;
+  r.prediction = null;
   r.lastInput = null;
   r.server = null;
   r.previous = null;
@@ -504,6 +505,7 @@ function recordProbe(c, ms) {
     c.jitter = c.jitter == null ? diff : 0.75 * c.jitter + 0.25 * diff;
   }
   c.rtt = ms;
+  c.averagePing = c.averagePing == null ? ms : c.averagePing * 0.8 + ms * 0.2;
 }
 function debugNetwork(r, now) {
   const lines = [];
@@ -1106,6 +1108,7 @@ function readWorld(m) {
     f.color = f.profile?.color || POWERS[f.p].color;
     f.name = (f.human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
     f.aim = { x: f.x, y: f.y };
+    if (f === b.me && (!moving || !alive || f.dead || !last || distance(last, f) >= 100)) room.prediction = null;
     f.from = moving && alive && !f.dead && last && distance(prev, f) < 100 ? prev : null;
     // 只按实际位移短暂推算，撞墙、停步或瞬移不继续向前滑。
     f.drift = f.from && distance(last, f) <= step * 0.48
@@ -1145,12 +1148,63 @@ function readWorld(m) {
     for (const f of b.fighters) f.rank = m.result[f.id];
   }
 }
-function smoothGuests(now) {
+// 只推算本机走位。快照到达后从房主坐标重放最近一次往返内的移动，
+// 逐步消除偏差。绝不回放技能、拾取或伤害，也不改动增量快照的基准。
+function predictWalk(now, input) {
+  const f = match.me, ping = room.server?.averagePing, age = now - room.motionAt;
+  if (!f.to || !input || ping == null || clock || match.rank || match.pauseRound || match.caseFile ||
+      f.dead || f.root || f.stun || age > 250) {
+    room.prediction = null;
+    return;
+  }
+  const p = room.prediction ||= { x:f.x, y:f.y, last:now, moves:[] };
+  const dt = clamp(now - p.last, 0, 50);
+  p.last = now;
+  const moves = p.moves;
+  const last = moves[moves.length - 1];
+  const {mx,my,sprint} = input;
+  if (!last || last.mx !== mx || last.my !== my || last.sprint !== sprint)
+    moves.push({mx,my,sprint,at:now});
+  const speed = match.walkSpeed(f);
+  const advance = (point, move, ms) => {
+    if (!move || (!move.mx && !move.my) || ms <= 0) return;
+    const rate = speed * (move.sprint && f.energy > 2 && !f.over ? 1.42 : 1) /
+      Math.max(1, Math.hypot(move.mx, move.my)) / 1000;
+    while (ms > 0) {
+      const step = Math.min(25, ms);
+      point.x += move.mx * rate * step;
+      point.y += move.my * rate * step;
+      match.free(point);
+      ms -= step;
+    }
+  };
+  advance(p, last, dt);
+  if (p.snapshot !== f.to) {
+    p.snapshot = f.to;
+    const start = room.motionAt - Math.min(500, ping);
+    while (moves.length > 1 && moves[1].at <= start) moves.shift();
+    const target = {...f.to};
+    for (let i = 0; i < moves.length; i++)
+      advance(target, moves[i], (moves[i+1]?.at ?? now) - Math.max(start, moves[i].at));
+    p.dx = target.x - p.x;
+    p.dy = target.y - p.y;
+  }
+  const blend = Math.hypot(p.dx,p.dy) > 90 ? 1 : 1 - Math.exp(-dt / 75);
+  p.x += p.dx * blend;
+  p.y += p.dy * blend;
+  p.dx *= 1 - blend;
+  p.dy *= 1 - blend;
+  match.free(p);
+  f.x = p.x;
+  f.y = p.y;
+}
+function smoothGuests(now, input) {
   const elapsed = now - room.motionAt;
   const t = clamp(elapsed / room.motionMs, 0, 1);
   const extra = clamp(elapsed - room.motionMs, 0, 50);
   for (const f of match.fighters)
     if (f.from) for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
+  predictWalk(now, input);
   match.me.aim = aimPoint() || match.autoAim(match.me);
   match.me.angle = angle(match.me, match.me.aim);
 }

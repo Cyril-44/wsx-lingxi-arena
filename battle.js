@@ -2123,6 +2123,14 @@ class Battle extends combat.tacticalRules({
     this.fire(f, f.angle);
     f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (1 + 0.2 * combat.gearPower(f, 9));
   }
+  walkSpeed(f) {
+    let speed =
+      198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+    if (f.windup) speed *= 0.55;
+    if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
+    if (f.root || f.stun) speed = 0;
+    return speed;
+  }
   walk(f, dt) {
     if (f.p === 16 || f.p === 7) {
       const last = f.history[f.history.length - 1];
@@ -2156,11 +2164,7 @@ class Battle extends combat.tacticalRules({
         f.cut = 0.15;
       } else f.combo = 0;
     }
-    let speed =
-      198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
-    if (f.windup) speed *= 0.55;
-    if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
-    if (f.root || f.stun) speed = 0;
+    let speed = this.walkSpeed(f);
     if (f.sprint && f.energy > 2 && !f.over && speed && (f.mx || f.my)) {
       f.energy -= dt * 10;
       speed *= 1.42;
