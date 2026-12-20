@@ -269,16 +269,17 @@ function tacticalRules({
     }
     tickEconomy(this: Battle, dt: number) {
       if (this.mode === 'bomb') this.tickGrenades(dt);
-      else this.tickCamps(dt);
+      else if (this.mode === 'tower') this.tickCamps(dt);
       if (this.time < this.nextIncome) return;
       this.nextIncome = this.time + 1;
       for (const f of this.fighters) {
-        if (this.mode === 'tower') this.reward(f, 7, 4);
+        if (this.mode === 'tower' || this.freight) this.reward(f, 7, 4);
         if (!f.dead && f.gear[20] && this.time - (f.lastHurt ?? -10) >= 4) this.heal(f, 2 * gearPower(f, 20));
         if (f.human || f.dead) continue;
         const priorities =
           this.mode === 'bomb'
             ? [4 + (f.id % 3), ...(f.id % 3 === 1 ? [1, 10, 0] : [0, 9, 1]), 2, 3, 13, 12, 11, 14, 10, 9, 4, 5, 6]
+            : this.freight ? [2, 1, 10, 3, 11, 9, 0, 12]
             : f.id % 3 === 0
               ? [15, 2, 8, 9, 0, 1, 7, 3, 10, 16, 11, 12]
               : [0, 1, 10, 7, 2, 9, 8, 3, 16, 12, 11, 15];

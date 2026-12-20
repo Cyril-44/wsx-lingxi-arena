@@ -67,6 +67,7 @@ type MatchOptions = Partial<Omit<Config, 'online'>> & {
 
 import { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } from './maps.ts';
 import { POWERS, LEVELS, UPGRADES } from './powers.ts';
+import { initFreight, freightSide, travelScale, freightBot, tickFreight, freightKey, dropFreight, rules as parcelRules, type Freight } from './freight.ts';
 import { undercover as covert } from './undercover.ts';
 import * as combat from './tactics.ts';
 
@@ -139,7 +140,7 @@ const timers = [
 ];
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
-const baseHealth = (p: number, mode: Mode) => POWERS[p].health?.[mode === 'spy' ? 'solo' : mode] ?? 180;
+const baseHealth = (p: number, mode: Mode) => POWERS[p].health?.[mode === 'spy' ? 'solo' : mode === 'freight' ? 'tower' : mode] ?? 180;
 function fighter(id: number, p: number, pos: Point, mode: Mode) {
   const f: Fighter = {
     team: id,
@@ -261,6 +262,7 @@ class Battle extends combat.tacticalRules({
   silverId?: number | null;
   personal?: DynamicEntity;
   storyEnabled?: boolean;
+  freight?: Freight;
   caseFile?: DynamicEntity;
   secret?: DynamicEntity & { spies: number[] };
   topology!: number;
@@ -307,7 +309,8 @@ class Battle extends combat.tacticalRules({
     this.mode = config.mode || 'solo';
     this.size = config.size === 5 ? 5 : 3;
     this.online = !!config.online;
-    this.teamGame = this.mode === 'bomb' || this.mode === 'tower';
+    this.teamGame = this.mode === 'bomb' || this.mode === 'tower' || this.mode === 'freight';
+    if (this.mode === 'freight') this.size = 5;
     if (this.mode === 'spy') this.size = covert.sizes.includes(config.size ?? 0) ? config.size! : 8;
     this.score = [0, 0];
     this.winner = null;
@@ -330,7 +333,7 @@ class Battle extends combat.tacticalRules({
           ability = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
         }
         const p = fighter(i, ability, pos, this.mode);
-        p.team = this.teamGame ? i % 2 : i;
+        p.team = this.mode === 'freight' ? freightSide(i, config.firstSide) : this.teamGame ? i % 2 : i;
         p.human = !i || !!choice;
         p.deaths = 0;
         if (cast?.some((entry) => entry.p === ability)) {
@@ -393,6 +396,7 @@ class Battle extends combat.tacticalRules({
     this.special = null;
     for (let f of this.fighters) this.revive(f, true);
     this.loadMap();
+    if (this.mode === 'freight') return initFreight(this);
     if (this.mode === 'bomb') {
       this.timer = bombRules.round;
       const carrier = this.fighters[this.bomb.owner];
@@ -634,6 +638,10 @@ class Battle extends combat.tacticalRules({
     return clamp(1 + Math.round((f.y - HALF) / arenas[this.map].gap), 0, 2);
   }
   units(f: Fighter): Entity[] {
+    if (this.freight) {
+      const truck = this.freight.truck;
+      return truck && truck.hp && f.team !== 2 ? [truck] : [];
+    }
     if (this.caseFile) return this.caseFile.monsters.filter((u: Entity) => u.hp > 0);
     return this.mode === 'tower'
       ? [...this.minions, ...this.towers, ...this.camps].filter((u) => u.team !== f.team && u.hp > 0)
@@ -680,6 +688,12 @@ class Battle extends combat.tacticalRules({
   }
   damageUnit(u: Entity, amount: number, source: Entity) {
     if (!u.hp || u.team === source.team) return;
+    if (this.freight && u === this.freight.truck) {
+      const hit = Math.min(u.hp, amount * (source.dmg || 1) * (source.fury ? 1.3 : 1));
+      u.hp -= hit;
+      if (source.id != null) source.siegeDamage += hit;
+      return;
+    }
     if (!u.minion && !u.neutral && this.locked(u)) return;
     if (u.neutral) {
       u.mark = source.id;
@@ -1433,6 +1447,8 @@ class Battle extends combat.tacticalRules({
       if (f.red) amount *= 1.15;
       if (v.hp < v.max * 0.35) amount *= 1 + 0.15 * combat.gearPower(f, 17);
       amount *= Math.max(0.35, defense * armor);
+      // 盗贼可以牵制和打断，不能用攻击收割英雄，也不能靠地上未失窃的包裹得分。
+      if (this.freight && f.team === 1) amount = Math.min(amount * 0.65, Math.max(0, v.hp - 1));
       if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
       if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
       f.total += Math.min(amount, v.hp);
@@ -1466,7 +1482,8 @@ class Battle extends combat.tacticalRules({
       const ally = this.fighters[+id];
       if (ally && ally !== f && this.time - Number(when) <= 8) ally.assists++;
     }
-    v.respawn = 6;
+    if (this.freight) dropFreight(this, v);
+    v.respawn = this.freight ? parcelRules.revive : 6;
     v.action = 0;
     v.rank = this.fighters.filter((o) => !o.dead).length + 1;
     this.effect('burst', v, v.color, 95, 0.5);
@@ -2439,6 +2456,7 @@ class Battle extends combat.tacticalRules({
   }
   walkSpeed(f: Fighter) {
     let speed = 198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+    if (this.freight) speed *= travelScale(this, f);
     if (f.windup) speed *= 0.55;
     if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
     if (f.root || f.stun) speed = 0;
@@ -2539,6 +2557,7 @@ class Battle extends combat.tacticalRules({
     for (const key of keys) {
       if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
+      if (this.freight) freightKey(this, f, key);
       if (key === 'g') this.dropBomb(f);
       if (key === 'storySupply' && !this.caseFile) this.buyStorySupply(f);
       if (combat.utilityKeys.includes(key))
@@ -2590,6 +2609,7 @@ class Battle extends combat.tacticalRules({
       if (!f.wait) f.energy = Math.min(100, f.energy + dt * (f.blue ? 16 : 10) * f.regen);
       if (!f.awake) f.charge = Math.min(100, f.charge + dt * 0.95);
       if (f.human) this.control(f, f.id ? remote[f.id] || {} : input);
+      else if (this.freight) freightBot(this, f, dt);
       else if (this.caseFile) covert.bot(this, f);
       else {
         this.decide(f, dt);
@@ -2601,6 +2621,7 @@ class Battle extends combat.tacticalRules({
     this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
+    if (this.freight) return tickFreight(this, dt);
     if (this.caseFile) return covert.tick(this, dt, input, remote);
     for (const f of this.fighters) this.tickStory(f, dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);

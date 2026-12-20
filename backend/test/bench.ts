@@ -17,7 +17,7 @@ const input = {
   casts: {},
 };
 console.log('input bytes', JSON.stringify({ type: 'input', ...input }).length, '->', packInput(input).length);
-for (const mode of ['solo', 'bomb', 'tower', 'spy'] as const) {
+for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight'] as const) {
   let random = seed;
   Math.random = () => (random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 4294967296;
   const b = new Battle(0, 1, () => {}, CAST, { mode, size: 5, online: true, map: 1, seats: [{ p: 0 }, { p: 1 }] });

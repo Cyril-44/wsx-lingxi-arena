@@ -89,7 +89,7 @@ function game(mode: Mode) {
   r.launch();
   return { r, a, b, first, second };
 }
-for (const mode of ['tower', 'bomb', 'solo', 'spy'] as const) {
+for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight'] as const) {
   test(mode + ' 双连接独立基准，拥塞期间跳帧，恢复后逐帧对照服务端', () => {
     const { r, a, b } = game(mode);
     const clients = [a, b].map(({ sent }, slot) => {
@@ -232,4 +232,18 @@ test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
       await app.close();
     }
   }
+});
+test('亡命快递房主可选超市，客人换阵营保留选择，开局后阵营固定', () => {
+  const r = new Room('ABCDEFGH', { ...options, mode: 'freight', size: 5, firstSide: 2 }, false);
+  const host = r.join(fake().ws), guest = r.join(fake().ws);
+  r.command(host, {type:'pick', p:0}, 0);
+  r.command(guest, {type:'pick', p:1}, 0);
+  r.command(guest, {type:'swap'}, 0);
+  assert.equal(guest.slot, 5);
+  assert.equal(r.config.seats[5]?.p, 1);
+  r.launch();
+  assert.equal(r.game!.fighters[0].team, 2);
+  assert.equal(r.game!.fighters[guest.slot].team, 2);
+  r.command(guest, {type:'swap'}, 0);
+  assert.equal(guest.slot, 5);
 });

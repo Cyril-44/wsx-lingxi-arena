@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
+import { freightSide } from '../../shared/freight.ts';
 import { Battle, shoppingSeconds } from '../../shared/battle.ts';
 import { POWERS, LEVELS, CAST } from '../../shared/powers.ts';
 import { arenas } from '../../shared/maps.ts';
@@ -24,12 +25,13 @@ const power = (p: number) => Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function valid(o: Options) {
   return (
     o &&
-    ['solo', 'bomb', 'tower', 'spy'].includes(o.mode) &&
+    ['solo', 'bomb', 'tower', 'spy', 'freight'].includes(o.mode) &&
+    (o.firstSide === undefined || [0, 1, 2].includes(o.firstSide)) &&
     Number.isInteger(o.level) &&
     !!LEVELS[o.level] &&
     Number.isInteger(o.map) &&
     !!arenas[o.map] &&
-    (o.mode === 'spy' ? [5, 6, 7, 8, 9, 10] : [3, 5]).includes(o.size)
+    (o.mode === 'spy' ? [5, 6, 7, 8, 9, 10] : o.mode === 'freight' ? [5] : [3, 5]).includes(o.size)
   );
 }
 function code() {
@@ -68,6 +70,7 @@ export class Room {
   ) {
     const { mode, size, map, level } = o;
     this.config = { mode, size, map, level, online: true, minimum: 2, seats: Array(capacity(o)).fill(null) };
+    if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : o.firstSide ?? 0;
   }
   join(ws: WebSocket, minimum = 2, p?: number) {
     const slot = this.config.seats.indexOf(null);
@@ -208,6 +211,16 @@ export class Room {
       if (this.taken(m.p)) return send(s.ws, { type: 'taken', message: '该能力已被选择，请另选一个。' });
       this.config.seats[s.slot]!.p = m.p;
       this.roster();
+    }
+    if (m.type === 'swap' && !this.quick && s.slot !== 0 && this.config.mode === 'freight') {
+      const current = freightSide(s.slot, this.config.firstSide);
+      for (const team of [(current + 1) % 3, (current + 2) % 3]) {
+        const dest = this.config.seats.findIndex((v, i) => !v && freightSide(i, this.config.firstSide) === team);
+        if (dest < 0) continue;
+        this.move(s, dest);
+        this.roster();
+        return;
+      }
     }
     if (m.type === 'swap' && !this.quick && s.slot !== 0 && ['tower', 'bomb'].includes(this.config.mode)) {
       const dest = this.config.seats.findIndex((v, i) => !v && i % 2 !== s.slot % 2);

@@ -2,8 +2,8 @@ import { deflateSync, inflateSync } from 'fflate';
 import { changes, applyChanges } from './snapshot.ts';
 import { equipment } from './tactics.ts';
 
-export type Mode = 'solo' | 'tower' | 'bomb' | 'spy';
-export type Options = { mode: Mode; size: number; map: number; level: number };
+export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight';
+export type Options = { firstSide?: number; mode: Mode; size: number; map: number; level: number };
 export type Config = Options & {
   online: true;
   seats: ({ p: number | null; away?: boolean } | null)[];
@@ -30,7 +30,7 @@ export type Notice =
   | { type: 'count'; count: number };
 
 export const capacity = ({ mode, size }: Pick<Options, 'mode' | 'size'>) =>
-  mode === 'solo' ? 8 : mode === 'spy' ? size : 2 * size;
+  mode === 'freight' ? 10 : mode === 'solo' ? 8 : mode === 'spy' ? size : 2 * size;
 export const chatText = (s: unknown) =>
   typeof s === 'string' && s.length <= 80
     ? s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
@@ -68,6 +68,8 @@ const actions = [
   ...Array.from({ length: 10 }, (_, i) => 'vote' + i),
   ...Array.from({ length: 6 }, (_, i) => 'trick' + i),
   ...equipment.map((_, i) => 'buy' + i),
+  'deal1',
+  'deal2',
 ];
 const axis = (v: number) => Math.round(Math.min(1, Math.max(-1, v || 0)) * 127);
 function putPoint(view: DataView, offset: number, point?: Point | null) {

@@ -157,7 +157,7 @@ export async function profile(env: Env, body: Action, ip: string) {
       !r ||
       typeof r.uuid !== 'string' ||
       !/^[0-9a-f]{32}$/.test(r.uuid) ||
-      !['bomb', 'tower', 'solo'].includes(r.mode) ||
+      !['bomb', 'tower', 'solo', 'freight'].includes(r.mode) ||
       !within(r.arena, 7) ||
       !within(r.power, POWERS.length - 1) ||
       !within(r.rank, 10) ||
