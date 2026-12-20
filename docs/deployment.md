@@ -1,35 +1,41 @@
-# 分开部署静态前端和常驻后端
+# GitHub Pages 与本地常驻后端
 
-## 后端
+## 部署关系
 
-在仓库根目录执行 `npm ci` 和 `npm run build`。参考 `backend/.env.example` 新建 `backend/.env`，也可直接设置环境变量。以下示例假设前端托管在 `https://play.example.com`，后端通过 `https://api.example.com` 对外提供服务。
+`https://tpbl543.github.io` 提供静态网页。前端从发布目录的 `config.json` 读取推荐服务器。浏览器通过花生壳映射的公网地址直连本机 Node.js 服务。账号、联机、在线人数、角色资料和建议统一使用该服务。无需额外的账号网关或网页托管服务。
+
+## 本机后端
+
+在仓库根目录执行 `npm ci`、`npm run build`、`npm start`。仅运行后端时可单独执行 `npm run build -w backend` 后再运行 `npm start`。配置可通过环境变量或 `backend/.env` 提供，后者参考 `backend/.env.example`。仅供正式使用时可收窄允许来源。
 
 ```dotenv
 HOST=127.0.0.1
 PORT=8080
-FRONTEND_ORIGINS=https://play.example.com
+FRONTEND_ORIGINS=https://tpbl543.github.io
 DATABASE_PATH=data/arena.sqlite
 ```
 
-运行 `npm start`，访问本机 `http://127.0.0.1:8080/healthz` 应得到 `{"ok":true}`。用进程管理器保持后端常驻。反向代理需转发 `POST /profile`、`OPTIONS /profile` 以及 `/rooms/v2` 的 WebSocket 升级请求，保留浏览器 Origin。默认监听回环地址，若代理在另一台机器上需按网络布局调整监听地址。
+- 默认也允许本地 Vite 开发来源。来源包含协议、域名及非默认端口，不带路径或末尾斜线。多项用逗号分隔。更改后重启后端生效，重启会中断对局。
+- 花生壳客户端与后端运行在同一网络环境时，将 `https://13xd40rk12307.vicp.fun` 映射到 `http://127.0.0.1:8080`。跨主机、虚拟机或 WSL 使用时，先确认运行花生壳的环境能访问本地目标。公网入口需支持 HTTPS 和 WSS，保留浏览器 Origin、请求体和 WebSocket 升级头。
+- 转发整个服务，包括 `GET /healthz`、`POST /profile`、`GET/POST /cards`、预检 OPTIONS 和 `/rooms/v2` 的 WebSocket 连接。无需发布数据库、源码目录或后端静态文件。
+- 先确认本机 `http://127.0.0.1:8080/healthz` 返回 `{"ok":true}`。接通映射后再从外网检查 `https://13xd40rk12307.vicp.fun/healthz`，从正式网页验证登录、两个账号进房和断线重连。健康检查只验证 HTTP 路由。
 
-`FRONTEND_ORIGINS` 支持逗号分隔的多个完整来源，包含协议和必要的端口，不含路径或末尾斜线。若页面位于 `https://example.github.io/project/gh-pages/`，填 `https://example.github.io`。添加前端地址后重启服务，注意活跃对局会中断。
+## 静态前端
 
-## 前端
-
-把 `gh-pages/` 中的文件部署到任何静态站点。在发布目录的 `config.json` 中写入后端来源。
+把 `gh-pages/index.html` 和 `gh-pages/config.json` 一起发布到实际使用的 Pages 目录。仓库推送与目标站点发布是独立步骤。工作流只能部署所在仓库获授权的 Pages 站点。脚本、字体、许可和样式均随单文件打包。
 
 ```json
-{"backend":"https://api.example.com"}
+{"backend":"https://13xd40rk12307.vicp.fun"}
 ```
 
-客户端据此连接 `https://api.example.com/profile` 和 `wss://api.example.com/rooms/v2`。可以在部署时单独替换配置，无需重新编译。若要让配置随每次构建保留，修改 `frontend/public/config.json`。默认空字符串表示同源，适合本地开发或已设置同源反代的站点。纯静态托管需要另配后端。不要在公开配置里写入凭据。
+配置源为 `frontend/public/config.json`。仅填服务来源，不含路径、查询参数、凭据或密钥。开发模式默认通过 Vite 代理访问本机后端。直接打开 HTML 文件只能单机练习。网页配置读取失败时仍允许单机和手动选服。
+
+大厅的「高级设置」可覆盖推荐地址或恢复推荐。自定义选择保存在当前浏览器的站点目录下。切换时刷新页面，重新初始化 HTTP、WebSocket 和角色资料。会话、返房票据、待同步记录和在线统计按服务器隔离。凭据派生包含服务器来源，同一数据库应使用稳定的公网域名注册和登录。变更域名后需通过找回码重设密码。此次不迁移旧账号。
 
 ## 数据和运维
 
-- 后端相对路径以 `backend/` 为工作目录。默认 SQLite 文件在 `backend/data/arena.sqlite`，启动时按编号应用 `backend/migrations/` 中尚未执行的 SQL。数据目录要持久化，使用 SQLite 在线备份或停止服务后备份完整数据目录。
-- 账号注册、登录、找回、游戏内管理和战绩查询统一走 `/profile`。若需要管理员，先注册账号，再设置匹配同一用户的 `ADMIN_PLAYER_ID` 和 `ADMIN_PLAYER_NAME`。未配置时没有游戏管理员。原站点管理页面已移除。
-- 只运行一个后端实例。房间、聊天转发、重连票据和进行中的战局依赖进程内存，数据库只保存账号、战绩、限流数据和迁移记录。
-- 正式 Pages 通过 config.json 的 accountOrigins 按页面来源连接原账号服务，保留既有账号和战绩。房间地址仍由 backend 决定。自托管反向代理还需转发 /cards 的 GET、POST 和 OPTIONS。自托管编辑权限要求已配置的管理员为游戏账号 tpbl543。
+- 默认 SQLite 文件为 `backend/data/arena.sqlite`。启动时按编号应用 `backend/migrations/`。数据目录需要持久化，使用 SQLite 在线备份或停服后备份整个数据目录。
+- 账号、战绩、角色资料、建议、限流和迁移记录直接读写 SQL。内存保留活动房间、进行中的战局、重连状态和 30 秒一次性入场票。当前只运行一个后端实例。
+- 需要管理员时，先注册游戏账号，再设置匹配该账号的 `ADMIN_PLAYER_ID` 和 `ADMIN_PLAYER_NAME`。两项同时匹配才允许管理账号、查看建议和发布角色资料。
 
 [开发与打包](development.md) · [返回文档库](README.md)
