@@ -1,0 +1,207 @@
+import {
+  FrameDecoder,
+  holdMs,
+  packInput,
+  type Input,
+  type Frame,
+  type Notice,
+  type Command,
+  type Hello,
+} from '../../shared/protocol';
+import { endpoints } from './config';
+
+type Ticket = { code: string; ticket: string; expires: number; quick: boolean };
+const key = () => 'lx.v2.' + endpoints.rooms;
+export function readReturn(): Ticket | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key()) || 'null');
+    if (saved && saved.expires > Date.now() && typeof saved.ticket === 'string') return saved;
+  } catch {}
+  return null;
+}
+interface Events {
+  notice: (message: Notice) => void;
+  world: (frame: Frame) => void;
+  status: (retrying: boolean) => void;
+  error: (message: string) => void;
+}
+export class Session {
+  private ws?: WebSocket;
+  private timer?: number;
+  private retry?: number;
+  private ticket?: Ticket;
+  private deadline = 0;
+  private lastInput?: Uint8Array;
+  private lastSent = 0;
+  private lastSeen = 0;
+  private probe = 0;
+  private sent = 0;
+  private received = 0;
+  private pingAt = 0;
+  private rtt?: number;
+  private jitter = 0;
+  private probes: boolean[] = [];
+  averagePing?: number;
+  constructor(private events: Events) {}
+  get open() {
+    return this.ws?.readyState === WebSocket.OPEN;
+  }
+  connect(hello: Hello) {
+    if (!endpoints.rooms) return this.events.error('离线文件仅支持练习，请通过网页打开游戏。');
+    if (hello.type === 'resume') this.ticket = readReturn() ?? this.ticket;
+    const ws = (this.ws = new WebSocket(endpoints.rooms));
+    ws.binaryType = 'arraybuffer';
+    let decoder = new FrameDecoder(),
+      recovering = false;
+    this.lastInput = undefined;
+    this.lastSent = this.probe = 0;
+    this.lastSeen = performance.now();
+    ws.onopen = () => {
+      if (this.ws === ws) this.send(hello);
+    };
+    ws.onmessage = ({ data }) => {
+      if (this.ws !== ws) return;
+      this.lastSeen = performance.now();
+      if (data instanceof ArrayBuffer) {
+        this.received += data.byteLength;
+        try {
+          const frame = decoder.decode(new Uint8Array(data));
+          if (!frame) throw Error('missing baseline');
+          this.events.world(frame);
+          recovering = false;
+        } catch {
+          if (recovering) return;
+          recovering = true;
+          decoder = new FrameDecoder();
+          this.send({ type: 'resync' });
+        }
+        return;
+      }
+      const m: Notice = JSON.parse(data);
+      if (m.type === 'error') return this.events.error(m.message);
+      if (m.type === 'pong') {
+        if (m.stamp === this.probe && this.probe) {
+          const ms = Math.round(performance.now() - this.probe);
+          if (this.rtt != null) this.jitter = this.jitter * 0.75 + Math.abs(ms - this.rtt) * 0.25;
+          this.rtt = ms;
+          this.averagePing = this.averagePing == null ? ms : this.averagePing * 0.8 + ms * 0.2;
+          this.pingAt = performance.now();
+          this.record(true);
+        }
+        return;
+      }
+      if (m.type === 'roster' || m.type === 'begin') {
+        this.deadline = 0;
+        if (m.type === 'roster')
+          this.ticket = {
+            code: m.code,
+            ticket: m.ticket,
+            expires: 0,
+            quick: hello.type === 'queue' || !!this.ticket?.quick,
+          };
+        this.save();
+        this.events.status(false);
+      }
+      this.events.notice(m);
+    };
+    ws.onclose = (e) => {
+      if (ws === this.ws) this.disconnected(e.code);
+    };
+    this.timer = window.setInterval(() => {
+      const now = performance.now();
+      if (now - this.lastSeen > 12000) {
+        ws.close();
+        this.disconnected(0);
+        return;
+      }
+      if (!this.open) return;
+      if (!this.deadline) this.save();
+      if (this.probe && now - this.probe >= 3000) this.record(false);
+      if (!this.probe && ws.bufferedAmount < 8192) {
+        this.probe = now;
+        this.send({ type: 'ping', stamp: now });
+      }
+    }, 1000);
+  }
+  private record(ok: boolean) {
+    this.probes.push(ok);
+    if (this.probes.length > 30) this.probes.shift();
+    this.probe = 0;
+  }
+  private save() {
+    if (!this.ticket) return;
+    this.ticket.expires = Date.now() + holdMs;
+    try {
+      sessionStorage.setItem(key(), JSON.stringify(this.ticket));
+    } catch {}
+  }
+  private disconnected(code: number) {
+    clearInterval(this.timer);
+    this.ws = undefined;
+    const t = this.ticket;
+    if (!t || code === 4001 || code === 4000 || Date.now() > t.expires)
+      return this.events.error(code === 4001 ? '该席位已在其他页面恢复。' : '连接已关闭，请检查网络后重新进房。');
+    this.deadline = t.expires;
+    this.events.status(true);
+    this.retry = window.setTimeout(
+      () => this.connect({ type: 'resume', ticket: t.ticket, code: t.code }),
+      800 + Math.random() * 500,
+    );
+  }
+  send(m: Command) {
+    if (this.open) this.ws!.send(JSON.stringify(m));
+  }
+  input(input: Input, now: number) {
+    if (!this.open) return;
+    const ws = this.ws!;
+    if (ws.bufferedAmount > 65536) {
+      ws.close();
+      return;
+    }
+    const dt = now - this.lastSent;
+    if (!input.keys.length && (dt < 32 || ws.bufferedAmount > 2048)) return;
+    const bytes = packInput(input);
+    if (
+      !input.keys.length &&
+      dt < 150 &&
+      bytes.length === this.lastInput?.length &&
+      bytes.every((b, i) => b === this.lastInput![i])
+    )
+      return;
+    this.lastInput = bytes;
+    this.lastSent = now;
+    this.sent += bytes.length;
+    ws.send(bytes);
+  }
+  ping(now: number) {
+    return now - this.pingAt < 5000 ? this.rtt : null;
+  }
+  debug() {
+    return (
+      'WebSocket · 抖动 ' +
+      Math.round(this.jitter) +
+      ' ms\n最近 ' +
+      this.probes.length +
+      ' 次探测超时 ' +
+      this.probes.filter((ok) => !ok).length +
+      ' 次\n战斗收 / 发 ' +
+      Math.round(this.received / 1024) +
+      ' / ' +
+      Math.round(this.sent / 1024) +
+      ' KiB'
+    );
+  }
+  close(leave = true) {
+    clearInterval(this.timer);
+    clearTimeout(this.retry);
+    if (leave) {
+      this.send({ type: 'leave' });
+      try {
+        sessionStorage.removeItem(key());
+      } catch {}
+    } else if (!this.deadline) this.save();
+    const ws = this.ws;
+    this.ws = undefined;
+    ws?.close();
+  }
+}

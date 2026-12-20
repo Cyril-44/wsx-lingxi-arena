@@ -1,0 +1,14 @@
+import { createServer } from './server';
+import { existsSync } from 'node:fs';
+
+if (existsSync('.env')) process.loadEnvFile('.env');
+const app = createServer({
+  file: process.env.DATABASE_PATH || 'data/arena.sqlite',
+  origins: (process.env.FRONTEND_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+    .split(',')
+    .map((s) => s.trim()),
+  adminId: process.env.ADMIN_PLAYER_ID,
+  adminName: process.env.ADMIN_PLAYER_NAME,
+});
+console.log(await app.listen({ host: process.env.HOST || '127.0.0.1', port: Number(process.env.PORT || 8080) }));
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => app.close());

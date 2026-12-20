@@ -1,0 +1,684 @@
+import { CAST, POWERS, LEVELS } from '../../shared/powers.ts';
+import { players, fillCanvas } from './portraits.ts';
+import {
+  format,
+  setState,
+  show,
+  button,
+  icon,
+  size,
+  selected,
+  pref,
+  $,
+  save,
+  match,
+  state,
+  showShop,
+  clearInput,
+  mapLabel,
+  clearMatch,
+  difficulty,
+  resolveMap,
+  start,
+  back,
+  keyLabel,
+  modal,
+  setClock,
+  beep,
+  clock,
+  aimPoint,
+} from './app.ts';
+import { modeTitle } from './lobby.ts';
+import { WHITE, TEAM_COLORS } from './draw.ts';
+import { undercover } from '../../shared/undercover.ts';
+import { updateChannel } from './case-ui.ts';
+import { arenas } from '../../shared/maps.ts';
+import { baseHealth, distance, clamp, angle } from '../../shared/battle.ts';
+import { worldFields, fighterFields } from '../../shared/snapshot.ts';
+import { equipment, gearLimit } from '../../shared/tactics.ts';
+import { Session, readReturn } from './network.ts';
+import { capacity as seatCount, chatText as cleanChat } from '../../shared/protocol.ts';
+import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.ts';
+import { isWorldFrame } from '../../shared/snapshot.ts';
+import { predictWalk, type Motion } from './prediction.ts';
+type ClientRoom = Motion & {
+  quick: boolean;
+  active: boolean;
+  ready: boolean;
+  waitSince: number;
+  slot: number;
+  server: Session;
+  config?: Config;
+  code?: string;
+  deadline?: number;
+  countdown?: number;
+  motionMs: number;
+  rejoining?: boolean;
+  secretChat?: boolean;
+  muted?: boolean;
+  local?: false;
+  lastSent?: number;
+};
+type LocalChat = { local: true; slot: number; config: { mode: Mode }; muted?: boolean; lastSent?: number };
+let room: ClientRoom | null = null;
+const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
+const abilityLabel = (p: number) => CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
+const validPower = (p: number | null) => p != null && Number.isInteger(p) && p >= 0 && p < POWERS.length;
+function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
+  return Number.isInteger(n) && n >= 2 && n <= seatCount(config);
+}
+function quickMenu() {
+  const capacity = seatCount({ mode: format, size });
+  const options = Array.from(
+    { length: capacity - 1 },
+    (_, i) =>
+      '<option value="' + (i + 2) + '">' + (i + 2) + ' 人' + (i + 2 === capacity ? ' · 全真人' : '') + '</option>',
+  ).join('');
+  setState('room');
+  show(
+    '快速匹配',
+    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
+      '<p><strong>' +
+      modeTitle(format, size) +
+      '</strong>　·　优先选择' +
+      abilityLabel(selected) +
+      '</p>' +
+      '<label class="minimum">开局最低真人数<select id="minimum">' +
+      options +
+      '</select></label>' +
+      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
+      '<p>掉线后 AI 暂时接管，3 分钟内可返回对局。</p>' +
+      button('match', '开始匹配') +
+      button('back', '返回大厅', 'secondary'),
+  );
+  const key = queueKey(format, size);
+  const saved = Number(pref(key, 2));
+  $('#minimum').value = String(validMinimum(saved, { mode: format, size }) ? saved : 2);
+  $('#minimum').onchange = (e) => save(key, (e.target as HTMLSelectElement).value);
+}
+// 匹配偏好按玩法与规模保存，服务器房间采用 8 位码。
+function queueKey(mode: Mode, size: number) {
+  return 'queue-' + mode + (mode === 'solo' ? '' : '-' + size);
+}
+function updateQueue(r: ClientRoom) {
+  if (r !== room || r.active || !r.ready || !r.config) return;
+  const now = performance.now();
+  const status = $('#queueStatus');
+  if (r.rejoining || r.config.seats.some((s) => s?.away)) {
+    status.textContent = '等待断线玩家重连 · 最多 3 分钟';
+    return;
+  }
+  if (!r.deadline) {
+    const needed = r.config.minimum - r.config.seats.filter((s) => s !== null).length;
+    status.textContent = '还差 ' + needed + ' 人 · ' + Math.floor((now - r.waitSince) / 1000) + ' 秒';
+    return;
+  }
+  const left = Math.ceil((r.deadline - now) / 1000);
+  status.textContent = left > 0 ? left + ' 秒后自动开战' : '准备开战…';
+}
+
+const chatInterval = 800;
+// 单机记录独立于网络房间，不会进入匹配、存档或联机传输。
+let localChat: LocalChat | null = null;
+function resetChat() {
+  localChat = null;
+  $('#game').append($('#chat'));
+  $('#chat').hidden = $('#chatToggle').hidden = true;
+  $('#chatToggle').classList.remove('unread');
+  $('#chatToggle').setAttribute('aria-expanded', 'false');
+  $('#chatInput').value = '';
+  $('#chatLog').textContent = '';
+  $('#muteChat').setAttribute('aria-pressed', String(false));
+  $('#muteChat').textContent = '屏蔽消息';
+}
+function startBattleChat(online: boolean) {
+  if (!match) return;
+  if (!online) {
+    resetChat();
+    localChat = { slot: 0, local: true, config: { mode: match.mode } };
+  }
+  $('#game').append($('#chat'));
+  $('#chatToggle').hidden = false;
+  toggleChat(false);
+}
+function localTip(mode: Mode) {
+  return {
+    solo: '利用草丛避开交火，留好闪避，注意安全区。',
+    bomb: '安放和拆除时站定并长按互动键，移动会中断。',
+    tower: '跟着兵线拆塔，打穿一路后再进攻水晶。',
+    spy: '在中央站验货或开会。遇到倒地队友，先确认周围是否安全。',
+  }[mode];
+}
+function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secret = false) {
+  if (!r.config) return;
+  if (r.muted && slot !== r.slot) return;
+  const log = $('#chatLog');
+  const row = document.createElement('div');
+  const sender = document.createElement('b');
+  sender.textContent = (secret ? '[密聊] ' : '') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
+  if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
+  sender.style.color = ['solo', 'spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[slot % 2];
+  row.append(sender, document.createTextNode(text));
+  log.append(row);
+  if (log.childElementCount > 40) log.firstChild?.remove();
+  log.scrollTop = log.scrollHeight;
+  if ($('#chat').hidden) $('#chatToggle').classList.add('unread');
+}
+function toggleChat(open: boolean) {
+  if (open && state === 'battle' && !$('#store').hidden) showShop(false);
+  clearInput();
+  $('#chat').hidden = !open;
+  $('#chatToggle').setAttribute('aria-expanded', String(open));
+  if (open) {
+    $('#chatToggle').classList.remove('unread');
+    $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
+    $('#chatInput').focus();
+  } else if ($('#game').contains(document.activeElement)) (document.activeElement as HTMLElement)?.blur();
+}
+function bindChat() {
+  $('#spyChannel').onclick = () => {
+    if (room?.active && match?.caseFile && !match.me.dead && undercover.brief(match, room.slot)?.agent) {
+      room.secretChat = !room.secretChat;
+      updateChannel();
+    }
+  };
+  $('#muteChat').onclick = () => {
+    if (!room) return;
+    room.muted = !room.muted;
+    $('#muteChat').setAttribute('aria-pressed', String(room.muted));
+    $('#muteChat').textContent = room.muted ? '恢复消息' : '屏蔽消息';
+    if (room.muted) $('#chatLog').textContent = '';
+  };
+  $('#chatForm').onsubmit = (event) => {
+    event.preventDefault();
+    const input = $('#chatInput');
+    const text = cleanChat(input.value);
+    const r = room || localChat;
+    if (!r || input.disabled || !text) return;
+    if (!r.local && (!r.ready || r.rejoining || !r.server?.open)) {
+      input.setCustomValidity('等待重连，消息尚未发送');
+      input.reportValidity();
+      input.setCustomValidity('');
+      return;
+    }
+    if (!r.local && performance.now() - (r.lastSent ?? -Infinity) < chatInterval) {
+      input.setCustomValidity('发送太快，请稍后再试');
+      input.reportValidity();
+      input.setCustomValidity('');
+      return;
+    }
+    r.lastSent = performance.now();
+    if (r.local) {
+      displayChat(r, 0, text);
+      if (/^(提示|帮助|怎么打|[?？])$/.test(text)) displayChat(r, 1, localTip(r.config.mode));
+    } else r.server.send({ type: 'chat', text, secret: !!r.secretChat });
+    input.value = '';
+    input.focus();
+  };
+}
+
+function onlineMenu(invite = '') {
+  setState('room');
+  const code = invite || (/^#room=[A-Z0-9]{8}$/.test(location.hash) ? location.hash.slice(6) : '');
+  show(
+    '联机房间',
+    button('back', icon('cross'), 'close') +
+      '<p>创建房间　·　' +
+      modeTitle(format, size) +
+      ' · ' +
+      mapLabel() +
+      '</p>' +
+      button('create', '创建房间') +
+      '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
+      '<p>仅与信任的朋友分享房间码。</p><p id="netStatus" role="status"></p>',
+  );
+  $('#roomCode').value = code;
+  $('#roomCode').onpaste = (e) => {
+    const pasted = e.clipboardData
+      ?.getData('text')
+      .trim()
+      .match(/(?:^|#room=)([a-z0-9]{8})$/i);
+    if (!pasted) return;
+    e.preventDefault();
+    $('#roomCode').value = pasted[1].toUpperCase();
+  };
+  $('#roomCode').onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing) joinRoom();
+  };
+}
+function joinRoom() {
+  const code = $('#roomCode').value.toUpperCase().trim();
+  if (!/^[A-Z2-9]{8}$/.test(code)) {
+    $('#netStatus').textContent = '请输入 8 位房间码';
+    return;
+  }
+  connectRoom(code);
+}
+function closeRoom() {
+  if (room) {
+    clearInterval(room.countdown);
+    room.server.close();
+    room = null;
+  }
+  resetChat();
+  updateChannel();
+}
+function netFail(msg: string) {
+  const quick = room?.quick;
+  closeRoom();
+  clearInput();
+  setState('room');
+  clearMatch();
+  $('#game').hidden = true;
+  $('#lobby').hidden = false;
+  show(
+    '联机提示',
+    '<p id="netProblem" role="alert"></p>' +
+      button('start', '先和 AI 对战') +
+      (quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
+      button('back', '返回大厅', 'secondary'),
+  );
+  $('#netProblem').textContent = msg;
+}
+function canLaunch(config: Config) {
+  const people = config.seats.filter((s) => s !== null);
+  return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
+}
+
+function connectRoom(code = '', minimum: number | null = null, saved: ReturnType<typeof readReturn> = null) {
+  closeRoom();
+  const quick = saved?.quick ?? minimum !== null;
+  const options = { mode: format, size, level: difficulty, map: resolveMap() };
+  if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
+  setState('room');
+  show(quick ? '快速匹配' : '联机房间', '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'));
+  const server = new Session({
+    error: netFail,
+    status(retrying) {
+      r.rejoining = retrying;
+      if (retrying) {
+        r.prediction = null;
+        r.motionAt = null;
+        clearInput();
+        if ($('#netStatus')) $('#netStatus').textContent = '连接中断，正在重连…';
+      }
+    },
+    world(frame) {
+      if (r === room && r.active) readWorld(frame);
+    },
+    notice(m) {
+      if (r !== room) return;
+      switch (m.type) {
+        case 'roster': {
+          const changedLeader = r.slot !== m.slot && (m.slot === 0 || r.slot === 0);
+          Object.assign(r, {
+            ready: true,
+            config: m.config,
+            code: m.code,
+            slot: m.slot,
+            deadline: m.remaining < 0 ? 0 : performance.now() + m.remaining,
+          });
+          if (changedLeader && $('#castPicks')) {
+            $('#game').append($('#chat'));
+            clearInterval(r.countdown);
+            buildPicker(r);
+          }
+          showSeats();
+          break;
+        }
+        case 'begin':
+          Object.assign(r, { ready: true, config: m.config, slot: m.slot });
+          if (!r.active) {
+            r.active = true;
+            start({ ...m.config, openingCarrier: m.openingCarrier });
+          }
+          break;
+        case 'taken':
+          $('#netStatus').textContent = m.message;
+          break;
+        case 'chat':
+          displayChat(r, m.slot, m.text, m.secret);
+          break;
+      }
+    },
+  });
+  const r: ClientRoom = {
+    quick,
+    active: false,
+    ready: false,
+    waitSince: performance.now(),
+    slot: -1,
+    server,
+    motionAt: null,
+    motionMs: 67,
+  };
+  room = r;
+  r.server.connect(
+    saved
+      ? { type: 'resume', code: saved.code, ticket: saved.ticket }
+      : minimum !== null
+        ? { type: 'queue', options, minimum, p: selected }
+        : code
+          ? { type: 'join', code }
+          : { type: 'create', options },
+  );
+}
+function resumeGame() {
+  const t = readReturn();
+  if (t) connectRoom(t.code, null, t);
+  else back();
+}
+function offerReturn() {
+  const t = readReturn();
+  $('#returnGame').hidden = !t;
+  if (!t || location.hash.startsWith('#room=')) return false;
+  resumeGame();
+  return true;
+}
+function pickInRoom(p: number) {
+  if (room?.ready && !room.active) room.server.send({ type: 'pick', p });
+}
+function launchRoom() {
+  if (room?.slot === 0 && !room.active) room.server.send({ type: 'launch' });
+}
+function buildPicker(r: ClientRoom) {
+  if (!r.config) return;
+  const conf = r.config;
+  show(
+    r.quick ? '快速匹配' : '联机房间',
+    button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
+      '<div class="roomPanel">' +
+      (r.quick
+        ? '<strong id="queueStatus"></strong>'
+        : '<div class="invite"><strong>' +
+          r.code +
+          '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
+      '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
+      '<h3>其他超能力</h3><div id="extraPicks"></div></section>' +
+      '<section class="teamList"><h3>' +
+      modeTitle(conf.mode, conf.size) +
+      ' · ' +
+      LEVELS[conf.level].name +
+      ' · ' +
+      arenas[conf.map].name +
+      '</h3><div class="seats"></div><p id="roomCount"></p></section></div>' +
+      '<div class="roomFooter"><div><strong id="myPick"></strong><div id="netStatus" role="status"></div></div>' +
+      (r.quick
+        ? button('back', '取消匹配', 'secondary')
+        : r.slot === 0
+          ? button('launch', '全员开战')
+          : ['solo', 'spy'].includes(conf.mode)
+            ? ''
+            : button('switchTeam', '切换阵营', 'secondary')) +
+      '</div></div>',
+  );
+  $('.teamList').append($('#chat'));
+  updateChannel();
+  $('#chat').hidden = false;
+  if (r.quick) r.countdown = window.setInterval(() => updateQueue(r), 250);
+  const cards = onlineCards();
+  const add = (p: number, card?: (typeof cards)[number]) => {
+    const btn = document.createElement('button');
+    btn.dataset.pick = String(p);
+    btn.style.setProperty('--tint', card?.color || POWERS[p].color);
+    btn.title = POWERS[p].skills.map(([n, d], i) => keyLabel('qer'[i]) + ' ' + n + ' · ' + d).join('\n');
+    if (card) {
+      const img = document.createElement('canvas');
+      img.width = 256;
+      img.height = 190;
+      fillCanvas(img, card, true);
+      btn.append(img);
+    } else btn.innerHTML = icon('p' + p);
+    btn.append(abilityLabel(p), document.createElement('small'));
+    btn.onclick = () => pickInRoom(p);
+    $(card ? '#castPicks' : '#extraPicks').append(btn);
+  };
+  for (const card of cards) add(card.p, card);
+  POWERS.forEach((_, p) => {
+    if (!cards.some((c) => c.p === p)) add(p);
+  });
+}
+function showSeats() {
+  const r = room;
+  if (!r?.config) return;
+  const conf = r.config,
+    solo = ['solo', 'spy'].includes(conf.mode);
+  if (!$('#castPicks')) buildPicker(r);
+  if (!r.quick) $('#roomRoute').textContent = '掉线后保留席位 3 分钟';
+  const count = conf.seats.filter((s) => s && !s.away).length;
+  const waiting = conf.seats.filter((s) => s?.p === null).length;
+  const mine = conf.seats[r.slot]!.p;
+  const seatName = (i: number) => (solo ? '' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
+  $('.seats').innerHTML = conf.seats
+    .map(
+      (s, i) =>
+        '<div class="seat ' +
+        (i === r.slot ? 'current' : '') +
+        '"><span style="color:' +
+        (solo ? WHITE : TEAM_COLORS[i % 2]) +
+        '">' +
+        seatName(i) +
+        '</span><b>' +
+        (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
+        '</b><small>' +
+        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : 'AI 补位') +
+        '</small></div>',
+    )
+    .join('');
+  for (const btn of modal.querySelectorAll<HTMLButtonElement>('[data-pick]')) {
+    const owner = conf.seats.findIndex((s) => s?.p === Number(btn.dataset.pick));
+    btn.disabled = owner >= 0 && owner !== r.slot;
+    btn.setAttribute('aria-pressed', String(owner === r.slot));
+    btn.querySelector('small')!.textContent = owner < 0 ? '' : owner === r.slot ? '你' : 'P' + (owner + 1);
+  }
+  $('#roomCount').textContent =
+    count + ' / ' + conf.seats.length + ' 真人　·　' + (waiting ? waiting + ' 人选人中' : '已选好');
+  $('#myPick').textContent =
+    seatName(r.slot) +
+    '　' +
+    (mine === null ? '请选择角色或能力' : abilityLabel(mine) + ' · ' + baseHealth(mine, conf.mode) + ' HP');
+  if (r.quick) {
+    $('#netStatus').textContent = !r.deadline
+      ? '匹配中 · 至少 ' + conf.minimum + ' 名真人开战'
+      : mine === null
+        ? '首选已被占用，请改选。超时将随机分配。'
+        : '可改选，空位由 AI 补齐。';
+    updateQueue(r);
+    return;
+  }
+  $('#netStatus').textContent =
+    mine === null
+      ? '点击可用的选项，开战前可改选。'
+      : count < 2
+        ? '复制邀请，等好友加入。'
+        : waiting
+          ? '等待其他玩家选好。'
+          : r.slot === 0
+            ? '全员就位，可以开战。'
+            : '全员就位，等待房主开始。';
+  const launch = $('[data-action=launch]');
+  if (launch) launch.disabled = !canLaunch(conf);
+  const swap = $('[data-action=switchTeam]');
+  if (swap) swap.disabled = !conf.seats.some((s, i) => !s && i % 2 !== r.slot % 2);
+}
+function switchTeam() {
+  if (room && room.slot !== 0 && !room.active) room.server.send({ type: 'swap' });
+}
+async function copyRoom() {
+  if (!room?.code) return;
+  const invite = new URL(location.href);
+
+  invite.hash = 'room=' + room.code;
+  const text = location.protocol.startsWith('http') ? invite.href : room.code;
+  const status = $('#netStatus');
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = '已复制，发给好友即可。';
+  } catch {
+    status.textContent = text;
+  }
+}
+function readWorld(m: Frame) {
+  if (!isWorldFrame(m) || !match || !room) throw Error();
+  const currentRoom = room;
+  const b = match;
+  if (
+    !Array.isArray(m.people) ||
+    m.people.length !== b.fighters.length ||
+    !Number.isFinite(m.state?.time) ||
+    !Array.isArray(m.state.score)
+  )
+    throw Error();
+  if (b.mode === 'bomb' && m.state.bomb?.owner != null && !b.fighters[m.state.bomb.owner]) throw Error();
+  const now = performance.now(),
+    gap = now - (room.motionAt ?? now);
+  const step = (m.state.time - b.time) * 1000;
+  const moving =
+    room.motionAt != null &&
+    gap < 350 &&
+    step > 0 &&
+    step < 300 &&
+    b.round === m.state.round &&
+    !m.state.pauseRound &&
+    !m.clock &&
+    !m.result;
+  room.motionMs = moving ? Math.max(45, Math.min(135, room.motionMs * 0.75 + step * 0.25)) : 67;
+  room.motionAt = now;
+  for (const k of worldFields) Reflect.set(b, k, m.state[k]);
+  if (b.teamGame && Array.isArray(m.state.readySeats)) {
+    b.readySeats = m.state.readySeats.filter((i) => Number.isInteger(i) && i >= 0 && i < b.fighters.length);
+  }
+  b.storyEnabled = Array.isArray(m.stories) && m.stories.length === b.fighters.length;
+  if (b.storyEnabled) {
+    if (
+      !m.stories.every(
+        (q) =>
+          q &&
+          [0, 1].includes(q.visited) &&
+          Number.isFinite(q.safe) &&
+          q.safe >= 0 &&
+          q.safe <= 35 &&
+          Number.isSafeInteger(q.actions) &&
+          q.actions >= 0 &&
+          Number.isInteger(q.done) &&
+          q.done >= 0 &&
+          q.done <= 7,
+      )
+    )
+      throw Error();
+    b.fighters.forEach((f, i) => {
+      f.story = m.stories[i];
+    });
+  }
+  if (b.mode === 'spy') {
+    if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds)) throw Error();
+    b.caseFile = m.caseFile;
+    b.personal = m.personal;
+    b.storyEnabled = false;
+  }
+  setClock(m.clock);
+  const cards = onlineCards();
+  const oldUlt = b.me.ultTime,
+    oldHP = b.me.hp,
+    oldAttack = b.me.attack;
+  m.people.forEach((values, id) => {
+    const f = b.fighters[id],
+      n = fighterFields.length;
+    const prev = { x: f.x, y: f.y },
+      last = f.to,
+      alive = !f.dead;
+    fighterFields.forEach((k, i) => (f[k] = values[i]));
+    if (
+      !validPower(f.p) ||
+      !Number.isFinite(f.gold) ||
+      !Number.isFinite(f.xp) ||
+      !Array.isArray(f.gear) ||
+      f.gear.length !== equipment.length ||
+      !f.gear.every((n, i) => Number.isInteger(n) && n >= 0 && n <= gearLimit(i)) ||
+      !Number.isSafeInteger(f.kills) ||
+      !Number.isSafeInteger(f.deaths) ||
+      !Number.isFinite(f.total)
+    )
+      throw Error();
+    f.cd = values.slice(n, n + 3).map(Number);
+    f.history = values[n + 3] == null ? [] : [{ x: values[n + 3], y: values[n + 4] }];
+    f.profile = cards.find((c) => c.p === f.p);
+    f.color = f.profile?.color || POWERS[f.p].color;
+    f.name = (f.human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
+    f.aim = { x: f.x, y: f.y };
+    if (f === b.me && (!moving || !alive || f.dead || !last || distance(last, f) >= 100))
+      currentRoom.prediction = null;
+    f.from = moving && alive && !f.dead && last && distance(prev, f) < 100 ? prev : null;
+    // 只按实际位移短暂推算，撞墙、停步或瞬移不继续向前滑。
+    f.drift =
+      f.from && distance(last, f) <= step * 0.48 ? { x: (f.x - last.x) / step, y: (f.y - last.y) / step } : null;
+    f.to = { x: f.x, y: f.y };
+  });
+  b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
+  b.blocks = m.blocks.map(([x, y, w, h, type, hp, max, style, flash]) => ({
+    x,
+    y,
+    w,
+    h,
+    type,
+    hp,
+    max,
+    style,
+    flash,
+  }));
+  for (const k of ['fx', 'fields', 'items', 'news', 'towers', 'minions'] as const) Reflect.set(b, k, m[k]);
+  if (b.me.ultTime != null && oldUlt !== b.me.ultTime && b.me.profile)
+    b.special = { profile: b.me.profile, title: b.me.profile.ability, time: b.time };
+  if (b.me.hp < oldHP) beep('hit');
+  else if (b.me.attack > oldAttack) beep('shot');
+  if (m.result) {
+    if (
+      !Array.isArray(m.result) ||
+      m.result.length !== b.fighters.length ||
+      m.result.some((n) => !Number.isInteger(n) || n < 1 || n > b.fighters.length)
+    )
+      throw Error();
+    b.mvpId = m.mvp;
+    b.silverId = m.silver;
+    const takes = m.towerTakes;
+    if (Array.isArray(takes))
+      b.fighters.forEach((f, i) => {
+        if (Number.isInteger(takes[i]) && takes[i] >= 0 && takes[i] <= 6) f.towerTakes = takes[i];
+      });
+    b.rank = m.result[room.slot];
+    for (const f of b.fighters) f.rank = m.result[f.id];
+  }
+}
+function smoothGuests(now: number, input: Input) {
+  if (!room || !match) return;
+  const elapsed = now - (room.motionAt ?? now);
+  const t = clamp(elapsed / room.motionMs, 0, 1);
+  const extra = clamp(elapsed - room.motionMs, 0, 50);
+  for (const f of match.fighters)
+    if (f.from)
+      for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
+  predictWalk(room, match, clock, now, input);
+  match.me.aim = aimPoint() || match.autoAim(match.me);
+  match.me.angle = angle(match.me, match.me.aim);
+}
+
+export {
+  toggleChat,
+  room,
+  onlineCards,
+  startBattleChat,
+  abilityLabel,
+  closeRoom,
+  quickMenu,
+  connectRoom,
+  resumeGame,
+  onlineMenu,
+  joinRoom,
+  launchRoom,
+  copyRoom,
+  switchTeam,
+  smoothGuests,
+  bindChat,
+  offerReturn,
+  localChat,
+};
