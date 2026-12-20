@@ -1,0 +1,42 @@
+name: Pages Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gh-pages/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Keep existing /gh-pages/ game links working
+        run: |
+          test -s gh-pages/index.html
+          test -s gh-pages/config.json
+          mkdir -p gh-pages/gh-pages
+          cp gh-pages/index.html gh-pages/config.json gh-pages/gh-pages/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./gh-pages
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
