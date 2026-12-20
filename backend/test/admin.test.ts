@@ -64,3 +64,35 @@ test('来源变更即时生效，拒绝错误来源，可重启和恢复', async
   assert.equal(await check(origin), 204);
   assert.equal(await check('https://new.test'), 403);
 });
+
+test('禁赛阻止新入场但允许查历史，管理台可提前解除禁赛', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'lx-ban-')),
+    file = join(dir, 'test.sqlite');
+  const app = createServer({ file, origins: [origin], adminToken });
+  t.after(async () => {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const profile = (action: string) =>
+    app.inject({
+      method: 'POST',
+      url: '/profile',
+      headers: { origin },
+      payload: { action, name: '测试玩家', key: 'a'.repeat(64) },
+    });
+  assert.equal((await profile('register')).statusCode, 200);
+  const { openDatabase } = await import('../src/database');
+  const db = openDatabase(file);
+  db.run('UPDATE players SET banned_until=?', Date.now() + 900000);
+  db.raw.close();
+  assert.equal((await profile('admit')).statusCode, 403);
+  assert.equal((await profile('history')).statusCode, 200);
+  const unban = await app.inject({
+    method: 'POST',
+    url: '/admin/api/players',
+    headers,
+    payload: { id: 1, action: 'unban' },
+  });
+  assert.equal(unban.statusCode, 200);
+  assert.equal((await profile('admit')).statusCode, 200);
+});

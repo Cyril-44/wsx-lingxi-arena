@@ -1,6 +1,10 @@
+import { configReady } from './config';
+import { recordLocal, localHistory } from './practice';
+import { pref, save } from './preferences';
+import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
 import { advancedSettings } from './advanced';
-import { arenas } from '../../shared/maps.ts';
+import { arenas, supportsMap } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
@@ -8,7 +12,7 @@ import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
 import {
-  toggleChat,
+  toggleChat,directMenu,inviteFriend,
   room,
   startBattleChat,
   abilityLabel,
@@ -83,18 +87,6 @@ function $(s: string) {
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const modal = $('#modal'),
   canvas = $('#field');
-const pref = <T extends string | number>(k: string, d: T): string | T => {
-  try {
-    return localStorage.getItem('lx.' + k) ?? d;
-  } catch {
-    return d;
-  }
-};
-const save = (k: string, v: string | number | boolean) => {
-  try {
-    localStorage.setItem('lx.' + k, String(v));
-  } catch {}
-};
 let selected = +pref('power', 0) || 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
@@ -189,16 +181,13 @@ function recordKey(e: KeyboardEvent) {
 
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
-const mapLabel = () =>
-  chosenMap < 0 || (format !== 'freight' && arenas[chosenMap]?.freightOnly)
-    ? '随机地图'
-    : arenas[chosenMap]?.name || '随机地图';
-const resolveMap = () => {
-  const choices = arenas.map((_, i) => i).filter((i) => format === 'freight' || !arenas[i].freightOnly);
-  return chosenMap < 0 || !choices.includes(chosenMap)
-    ? choices[Math.floor(Math.random() * choices.length)]
-    : chosenMap;
-};
+const mapLabel = () => supportsMap(format, chosenMap) ? arenas[chosenMap].name : '随机地图';
+const mapChoices = () => arenas.map((_, id) => id).filter((id) => supportsMap(format, id));
+function resolveMap() {
+  if (supportsMap(format, chosenMap)) return chosenMap;
+  const choices = mapChoices();
+  return choices[Math.floor(Math.random() * choices.length)];
+}
 let format = preferences.mode,
   size = preferences.size;
 function setClock(value: number) {
@@ -275,31 +264,8 @@ function playTone(kind: string) {
   osc.stop(now + duration);
 }
 let monochrome = false;
-function ensureMonoWorkspace() {
-  const lobby = $('#lobby'), game = $('#game'), body = document.body;
-  if (!lobby || !game) return;
-  let shell = $('#monoShell');
-  if (!shell) {
-    shell = document.createElement('div');
-    shell.id = 'monoShell';
-    shell.innerHTML =
-      '<header id="monoTopbar"><strong>灵犀宇宙 / 工作台主题</strong><span id="monoMode">大厅</span><span class="monoTag">GAME WORKSPACE</span></header>' +
-      '<aside id="monoLeft"><div class="monoPanelTitle">工作区</div><div class="monoSection"><small>当前项目</small><b>灵犀竞技场</b><span>实时对局工作区</span></div><div class="monoSection"><small>当前模式</small><b id="monoModeSide">大厅</b></div><div class="monoSection"><small>当前地图</small><b id="monoMap">随机地图</b></div><div class="monoSection"><small>当前角色</small><b id="monoRole">未选择</b></div><div class="monoNote">当前窗口展示灵犀竞技场的真实游戏界面。</div></aside>' +
-      '<section id="monoEditor"><div id="monoEditorTabs"><span class="active">battle.view</span><span>map.layout</span><span>runtime.log</span><b>● LIVE</b></div><div id="monoEditorBody"><aside id="monoGutter">001<br>002<br>003<br>004<br>005<br>006<br>007<br>008<br>009<br>010<br>011<br>012<br>013<br>014<br>015<br>016</aside><div id="monoCanvasSlot"></div></div><div id="monoEditorStatus"><span>VIEWPORT</span><span>原生游戏界面 · 灰阶显示</span><span>实时</span></div></section>' +
-      '<aside id="monoRight"><div class="monoPanelTitle">运行状态</div><div class="monoStat"><small>生命值</small><b id="monoHp">—</b></div><div class="monoStat"><small>能量</small><b id="monoEnergy">—</b></div><div class="monoStat"><small>击败</small><b id="monoKills">—</b></div><div class="monoStat"><small>存活时间</small><b id="monoTime">—</b></div><div class="monoNote">数据来自当前对局；大厅中显示待开始状态。</div></aside>' +
-      '<footer id="monoFooter"><span>灵犀工作台</span><span id="monoStatus">本地界面主题 · 就绪</span><span>ESC / 暂停菜单</span></footer>';
-    body.insertBefore(shell, lobby);
-    const editorSlot = shell.querySelector<HTMLElement>('#monoCanvasSlot')!;
-    editorSlot.append(lobby, game);
-  } else {
-    const editorSlot = shell.querySelector<HTMLElement>('#monoCanvasSlot');
-    if (editorSlot && lobby.parentElement !== editorSlot) editorSlot.append(lobby, game);
-  }
-}
 function refreshMonoWorkspace() {
   if (!monochrome) return;
-  ensureMonoWorkspace();
-  const modeNames: Record<string, string> = { solo: '个人乱斗', tower: '推塔', bomb: '爆破', spy: '卧底', freight: '亡命快递' };
   const mode = match?.mode || format;
   const modeText = modeNames[mode] || '大厅';
   const mapText = match ? arenas[match.map]?.name || '未知地图' : chosenMap >= 0 ? arenas[chosenMap]?.name || '随机地图' : '随机地图';
@@ -315,28 +281,25 @@ function refreshMonoWorkspace() {
   set('monoTime', match ? timeText(match.me.eliminatedAt ?? match.time) : '—');
   set('monoStatus', match ? (state === 'paused' ? '对局已暂停' : match.me.dead ? '已淘汰' : '对局运行中') : '本地界面主题 · 就绪');
 }
-function applyMonochrome() {
+function toggleWorkspace() {
+  monochrome = !monochrome;
   document.documentElement.classList.toggle('monochrome', monochrome);
   document.querySelectorAll<HTMLElement>('[data-action=monochrome]').forEach((button) => {
     button.textContent = monochrome ? '工作台：开' : '工作台主题';
     button.title = monochrome ? '关闭工作台主题' : '开启工作台主题';
     button.setAttribute('aria-pressed', String(monochrome));
   });
+  const lobby = $('#lobby');
+  const game = $('#game');
   if (monochrome) {
-    ensureMonoWorkspace();
-    requestAnimationFrame(() => refreshMonoWorkspace());
+    const template = document.querySelector<HTMLTemplateElement>('#workspace')!;
+    lobby.before(template.content.cloneNode(true));
+    $('#monoCanvasSlot').append(lobby, game);
+    refreshMonoWorkspace();
   } else {
-    const shell = $('#monoShell'), lobby = $('#lobby'), game = $('#game'), modal = $('#modal');
-    if (shell && lobby && game) {
-      const canvasSlot = $('#monoCanvasSlot');
-      if (canvasSlot) canvasSlot.append();
-      document.body.insertBefore(lobby, shell);
-      document.body.insertBefore(game, modal || null);
-      shell.remove();
-    }
+    $('#monoShell').replaceWith(lobby, game);
   }
 }
-
 
 function showSound() {
   document.querySelectorAll<HTMLElement>('[data-action=sound]').forEach((b) => {
@@ -516,7 +479,7 @@ function showBulletin(page?: number) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 3</div><div class="betaTitle">查看<br>在线人数</div></div>' +
       '<p><strong>在大厅点「在线人数」可开启或关闭在线状态。</strong></p>' +
       '<p>开启后可以看到有多少玩家也开启了在线状态。其他玩家看不到你的昵称。</p>' +
-      '<p>邀请好友不需要开启在线状态。创建联机房间后，点「复制邀请」把链接发给好友即可。</p>' +
+      '<p>邀请好友不需要开启在线状态。创建服务器房间后，点「复制邀请」把链接发给好友即可。</p>' +
       '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 4</div><div class="betaTitle">主线任务<br>探索八张地图</div></div>' +
       '<p><strong>个人乱斗、爆破、推塔都新增了主线任务！</strong></p>' +
@@ -532,15 +495,10 @@ function showBulletin(page?: number) {
       '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。大厅选择「亡命快递」即可挑选阵营练习。</strong></p>' +
       '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　12 月 20 日公告</div><div class="betaTitle">联机服务<br>正在调试</div></div>' +
-      '<p>联机服务暂不稳定，匹配或加入房间可能失败。预计今晚修复，感谢大家的耐心等待！</p>' +
-      '<p><strong>联机对战现已要求注册并登录游戏账号。</strong>游客可以单机练习。和好友联机前，请在「高级设置」中选择同一服务器。</p>' +
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 7</div><div class="betaTitle">和好友<br>联机对战</div></div>' +
+      '<p><strong>服务器对战需要注册并登录游戏账号。</strong>游客也可以单机练习或使用好友直连。和好友联机前，如果选择服务器房间，请在「高级设置」中选择同一服务器。</p>' +
       (gameProfiles.loggedIn() ? '' : '<div class="betaActions">' + button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录') + '</div>') +
       '</div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　网络方案说明</div><div class="betaTitle">服务器与<br>直连切换</div></div>' +
-      '<p>我们正在准备的联机方案将依赖一台服务器来协调玩家连接。若服务器关机或暂时不可用，游戏会自动尝试切换为玩家直连模式。</p>' +
-      '<p>切换期间或直连游玩时，可能出现连接不稳定、匹配失败、同步延迟或部分玩法体验下降等情况。给大家带来的不便，敬请谅解。</p>' +
-      '<p>我们会在后续持续改善切换机制与联机稳定性，尽量减少服务器异常对游戏的影响。</p></div>',
   ];
   const last = pages.length - 1;
   page = Math.max(0, Math.min(last, page ?? last));
@@ -596,8 +554,8 @@ function showTutorial(page = 0) {
       '<div class="tutorialMapGrid">' + maps + '</div>' +
       '<p>个人乱斗：活到最后。爆破：进攻方安放装置，防守方拆除。推塔：配合兵线摧毁防御塔和水晶。卧底：辨别真假包裹并完成目标。亡命快递：不同阵营争夺货物与撤离。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 07</div><div class="betaTitle">准备好<br>和朋友开黑了吗？</div></div>' +
-      '<p><strong>联机：</strong>注册并登录游戏账号后，点击「联机房间」创建房间，把房间码或邀请链接发给朋友；也可以使用「快速匹配」。</p>' +
-      '<p><strong>断线：</strong>临时断网时先保留游戏页面，游戏会尝试重连；席位保留期间 AI 会暂时接管。</p>' +
+      '<p><strong>联机：</strong>登录后可使用「服务器房间」或「快速匹配」。不登录也能选「好友直连」，房主发邀请，好友返回回执。</p>' +
+      '<p><strong>断线：</strong>服务器对局断线时保留页面等待重连。好友直连断开后，请房主从暂停菜单重新邀请你。</p>' +
       '<p><strong>手机：</strong>点全屏后横握手机。左摇杆移动，推到圈外冲刺。按住普攻连续攻击，拖动调整方向。轻点技能自动选敌，拖动瞄准、松手施放，拖到「取消」松手撤回。</p>' +
       '<p>电脑玩家可以在大厅「键位」中自定义按键。本教程会跟随当前键位设置更新。随时可以回到大厅重新打开新手教程或顶部的「操作说明」。祝你玩得开心！</p>' +
       button('tutorialPracticeStart', '进入实地操作训练', 'primary') + '</div>',
@@ -722,9 +680,6 @@ function suggestionMenu() {
     );
     return;
   }
-  const modeNames: Record<string, string> = {
-    solo: '个人乱斗', tower: '推塔', bomb: '爆破', spy: '卧底', freight: '亡命快递',
-  };
   const mode = match?.mode || format;
   const map = match ? arenas[match.map] : arenas[resolveMap()];
   const context = modeNames[mode] + ' · ' + map.name + (match?.online ? ' · 联机' : '');
@@ -777,7 +732,7 @@ function mapMenu() {
     bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
     tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
   };
-  const available = arenas.map((a, id) => ({ ...a, id })).filter((a) => format === 'freight' || !a.freightOnly);
+  const available = mapChoices().map((id) => ({ ...arenas[id], id }));
   const cards = [{ name: '随机地图', detail: '每场随机抽取', id: -1 }, ...available].map(
     (a) =>
       '<button data-action="pickMap" data-map="' +
@@ -1039,13 +994,19 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   if (!renderer) renderer = new View(canvas);
   touchDevice = renderer.touch;
   const opts = config ? { ...config, client: true } : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
-  match = new Battle(
+  const hosted = room?.direct?.host?.game;
+  match = hosted ?? new Battle(
     config ? config.seats[0]!.p! : selected,
     config ? config.level : difficulty,
     beep,
     config || storyMode ? players : null,
     opts,
   );
+  if (hosted) {
+    hosted.play = beep;
+    hosted.castList = players;
+    for (const f of hosted.fighters) f.profile = players.find((c) => c.p === f.p);
+  }
   if (config) match.me = match.fighters[room!.slot];
   startBattleChat(!!config);
   clock = match.teamGame ? shoppingSeconds : 3;
@@ -1089,6 +1050,7 @@ function pause() {
       ' 闪避，' +
       keyLabel('t') +
       ' 觉醒。</p>') +
+      (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
       button('resume', '继续对战') +
       button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
   );
@@ -1132,10 +1094,10 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
+  if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
   if (match.caseFile) return finishCase(won);
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
-  gameProfiles.record(won, gold === f, silver === f);
   const medal = '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
     for (const star of [gold, silver]) {
@@ -1277,6 +1239,11 @@ document.addEventListener('click', async (e) => {
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
+  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence'].includes(action)) {
+    const before = state;
+    await configReady;
+    if (state !== before) return;
+  }
   switch (action) {
     case 'tutorialPracticeStart':
       beginTutorialPractice();
@@ -1309,6 +1276,11 @@ document.addEventListener('click', async (e) => {
       break;
     case 'signIn':
       gameProfiles.menu(false);
+      break;
+    case 'localHistory':
+      setState('help');
+      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回大厅'));
+      localHistory($('#matchHistory'));
       break;
     case 'accounts':
     case 'register':
@@ -1377,6 +1349,18 @@ document.addEventListener('click', async (e) => {
     case 'returnGame':
       resumeGame();
       break;
+    case 'direct':
+      directMenu();
+      break;
+    case 'rtcHost':
+      connectRoom('', null, null, 'host');
+      break;
+    case 'rtcJoin':
+      connectRoom('', null, null, 'guest');
+      break;
+    case 'rtcInvite':
+      inviteFriend();
+      break;
     case 'online':
       onlineMenu(el.dataset.invite);
       break;
@@ -1435,9 +1419,7 @@ document.addEventListener('click', async (e) => {
       resume();
       break;
     case 'monochrome':
-      monochrome = !monochrome;
-      save('monochrome', +monochrome);
-      applyMonochrome();
+      toggleWorkspace();
       break;
     case 'sound':
       sound = !sound;
@@ -1925,7 +1907,8 @@ function frame(now: number) {
     room.server.input(input, now);
     queue = [];
     casts = {};
-    smoothGuests(now, input);
+    if (room.direct?.host) clock = room.direct.host.clock;
+    else smoothGuests(now, input);
   } else if (clock > 0) {
     const prev = Math.ceil(clock);
     clock = match.teamGame ? match.shoppingStep(clock, elapsed, input, {}) : Math.max(0, clock - dt);
@@ -1974,22 +1957,35 @@ function boot() {
   document.addEventListener('visibilitychange', syncLobby);
   window.addEventListener('online', syncLobby);
   window.setInterval(syncLobby, 15000);
-  syncLobby();
+
   gameProfiles.update();
-  const restored = gameProfiles.restore().catch(() => false);
+
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if (['#register', '#login', '#activate'].includes(location.hash)) {
-    gameProfiles.menu(location.hash === '#activate' ? 'activate' : location.hash === '#register');
+  if (location.hash.startsWith('#rtc=')) {
+    const offer = location.hash;
     try {
       history.replaceState(null, '', location.pathname + location.search);
     } catch {}
-  } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
-    void restored.then(() => {
-      if (state !== 'lobby' || offerReturn()) return;
-      if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+    directMenu(offer);
+  } else {
+    void configReady.then(() => {
+      if (state !== 'lobby') return;
+      syncLobby();
+      const restored = gameProfiles.restore().catch(() => false);
+      if (location.hash === '#register' || location.hash === '#login') {
+        gameProfiles.menu(location.hash === '#register');
+        try {
+          history.replaceState(null, '', location.pathname + location.search);
+        } catch {}
+      } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
+        void restored.then(() => {
+          if (state !== 'lobby' || offerReturn()) return;
+          if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+        });
+      }
     });
   }
   window.addEventListener('pagehide', () => room?.server.close(false));
@@ -2005,9 +2001,7 @@ export {
   icon,
   show,
   state,
-  save,
   setState,
-  pref,
   groupInvite,
   match,
   back,

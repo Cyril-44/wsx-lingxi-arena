@@ -1,10 +1,16 @@
+import { visibleFrame } from '../src/visibility';
 import assert from 'node:assert/strict';
 import { Battle } from '../../shared/battle.ts';
 import { CAST } from '../../shared/powers.ts';
-import { changes, encodeWorld } from '../../shared/snapshot.ts';
-import { FrameEncoder, FrameDecoder, packInput, type Frame } from '../../shared/protocol';
+import { encodeWorld } from '../../shared/snapshot.ts';
+import { FrameEncoder, FrameDecoder, packInput, numberedInput, type Frame } from '../../shared/protocol';
 
-// Measure application payloads, before WebSocket/TLS framing. Replay the same world in both codecs.
+let count = 0,
+  totalBytes = 0,
+  commonBytes = 0,
+  encodeMs = 0,
+  decodeMs = 0,
+  viewMs = 0;
 const seed = 2527;
 const input = {
   mx: 1,
@@ -16,34 +22,76 @@ const input = {
   keys: [],
   casts: {},
 };
-console.log('input bytes', JSON.stringify({ type: 'input', ...input }).length, '->', packInput(input).length);
+console.log('application bytes per input (RTC / WebSocket at sequence 500)');
+for (const [name, sample] of Object.entries({
+  walk: { ...input, aim: null },
+  aim: input,
+  stick: { ...input, mx: 0.32, my: 0.77, aim: null },
+  stickAim: { ...input, mx: 0.32, my: 0.77 },
+  dash: { ...input, aim: null, keys: [' '] },
+  cast: { ...input, keys: ['q'], casts: { q: input.aim } },
+}))
+  console.log(name, packInput(sample).length, numberedInput(packInput(sample), 500).length);
+console.log('application bytes per receiving player');
 for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight'] as const) {
   let random = seed;
   Math.random = () => (random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 4294967296;
-  const b = new Battle(0, 1, () => {}, CAST, { mode, size: 5, online: true, map: 1, seats: [{ p: 0 }, { p: 1 }] });
-  const enc = new FrameEncoder(),
+  const b = new Battle(0, 1, () => {}, CAST, {
+    mode,
+    size: 5,
+    online: true,
+    map: 1,
+    seats: [{ p: 0 }, { p: 1 }],
+  });
+  const common = new FrameEncoder(),
+    enc = new FrameEncoder(),
     dec = new FrameDecoder();
-  let prev: Frame | undefined,
-    old = 0,
-    bytes = 0,
-    total = 0,
-    fullAt = 0;
+  let bytes = 0,
+    frames = 0,
+    rawBytes = 0,
+    unfiltered = 0;
   for (let i = 0; i < 600 && !b.rank; i++) {
-    for (let step = 0; step < 4; step++) b.step(1 / 60, { ...input, attack: true, mx: i % 120 < 60 ? 1 : -1 }, {});
+    for (let step = 0; step < 4; step++)
+      b.step(1 / 60, { ...input, attack: true, mx: i % 120 < 60 ? 1 : -1 }, {});
     const full = encodeWorld(b, 0, 1);
-    const frame: Frame = JSON.parse(full);
-    const diff =
-      prev && !b.rank && i - fullAt < 45
-        ? JSON.stringify({ type: 'delta', patch: changes(prev, frame) ?? [] })
-        : full;
-    const text = diff.length < full.length ? diff : full;
-    if (text === full) fullAt = i;
+    unfiltered += common.encode(JSON.parse(full), i * 4).length;
+    const crop = performance.now();
+    const frame: Frame = visibleFrame(b, 0, 1, full);
+    viewMs += performance.now() - crop;
+    rawBytes += Buffer.byteLength(full);
+    const start = performance.now();
     const binary = enc.encode(frame, i * 4);
-    assert.deepEqual(dec.decode(binary), frame);
-    old += Buffer.byteLength(text);
+    encodeMs += performance.now() - start;
+    const receive = performance.now();
+    const decoded = dec.decode(binary);
+    decodeMs += performance.now() - receive;
+    assert.deepEqual(decoded, frame);
     bytes += binary.length;
-    total++;
-    prev = frame;
+    frames++;
   }
-  console.log(mode, total, 'frames', old, '->', bytes, 'bytes', ((1 - bytes / old) * 100).toFixed(1) + '% saved');
+  assert.ok(bytes < rawBytes, mode + ' packet size exceeds uncompressed snapshots');
+  commonBytes += unfiltered;
+  totalBytes += bytes;
+  count += frames;
+  console.log(
+    mode,
+    frames,
+    'frames',
+    bytes,
+    'bytes',
+    (bytes / frames).toFixed(1),
+    'bytes/frame',
+    'full visibility',
+    unfiltered,
+  );
 }
+console.log('total', count, 'frames', totalBytes, 'bytes');
+console.log('mean encode time (ms/frame)', (encodeMs / count).toFixed(3));
+
+console.log(
+  'whole world',
+  commonBytes,
+  'bytes, reduced',
+  ((1 - totalBytes / commonBytes) * 100).toFixed(1) + '%',
+);
+console.log('mean filter / decode ms per frame', (viewMs / count).toFixed(3), (decodeMs / count).toFixed(3));

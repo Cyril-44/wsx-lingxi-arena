@@ -1,3 +1,4 @@
+import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
@@ -44,9 +45,18 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  await checkRuleSlider(browser, url);
+  console.log('lobby rule slider ok');
   await checkTouch(browser, url);
   console.log('mobile touch controls ok');
   const offline = await open(html.href);
+  await click(offline, 'monochrome');
+  await offline.waitForSelector('#monoCanvasSlot #lobby');
+  await click(offline, 'monochrome');
+  assert.equal(await offline.locator('#monoShell').count(), 0);
+  await click(offline, 'notice');
+  assert.match(await offline.locator('#modal').innerText(), /和好友联机前/);
+  await offline.locator('#modal .close').click();
   await click(offline, 'multi');
   await click(offline, 'previous');
   await click(offline, 'single');
@@ -64,14 +74,20 @@ try {
   await click(offline, 'mode');
   assert.equal(await offline.locator('#changePage').isVisible(), false);
   await click(offline, 'accounts');
-  assert.match(await offline.locator('#modal').innerText(), /以游客身份练习/);
-  assert.doesNotMatch(await offline.locator('#modal').innerText(), /HTTPS|服务器|后端|config.json/);
+  const offlineHelp = await offline.locator('#modal').innerText();
+  assert.match(offlineHelp, /单人游戏/);
+  assert.match(offlineHelp, /好友直连/);
+  assert.doesNotMatch(offlineHelp, /HTTPS|服务器|后端|config\.json/);
   await offline.locator('#modal [data-action=back]').last().click();
   await offline.click('[data-power="23"]');
   assert.equal(await offline.locator('#callSign').innerText(), '乌冬');
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
+  await click(offline, 'monochrome');
+  await offline.waitForSelector('#monoCanvasSlot #field');
+  await click(offline, 'monochrome');
+  await offline.waitForSelector('body > #game #field');
   await offline.keyboard.down('Tab');
   await offline.waitForSelector('#liveBoard');
   assert.ok(await offline.locator('#liveBoard header').evaluate((header) =>
@@ -245,7 +261,7 @@ try {
       await b.waitForTimeout(100);
     assert.ok(latest && latest.state.time > 0.4, 'Server clock must advance through countdown');
     assert.ok(frames - start >= 5);
-    assert.equal(latest.people[0][fighterFields.indexOf('human')], false);
+    assert.equal(latest.people[0][latest.people[0][0]===null?2:fighterFields.indexOf('human')], false);
     assert.equal(latest.people[1][fighterFields.indexOf('human')], true);
     assert.ok(await b.locator('#game').isVisible());
     await b.keyboard.up('d');

@@ -1,40 +1,51 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { freightSide } from '../../shared/freight.ts';
-import { Battle, shoppingSeconds } from '../../shared/battle.ts';
-import { POWERS, LEVELS, CAST } from '../../shared/powers.ts';
+import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { encodeWorld } from '../../shared/snapshot.ts';
-import {
-  capacity,
-  chatText,
-  FrameEncoder,
-  holdMs,
-  path,
-  unpackInput,
-  type Frame,
-  type Command,
-  type Notice,
-  type Options,
-  type Config,
-  type Input,
-} from '../../shared/protocol';
+import { capacity, readInput, type Command, type Frame, type Notice } from '../../shared/protocol.ts';
+import { ArenaRoom, valid, power, type Seat } from '../../shared/room.ts';
 
-const power = (p: number) => Number.isInteger(p) && p >= 0 && p < POWERS.length;
-function valid(o: Options) {
-  return (
-    o &&
-    ['solo', 'bomb', 'tower', 'spy', 'freight'].includes(o.mode) &&
-    (o.firstSide === undefined || [0, 1, 2].includes(o.firstSide)) &&
-    Number.isInteger(o.level) &&
-    !!LEVELS[o.level] &&
-    Number.isInteger(o.map) &&
-    !!arenas[o.map] &&
-    (!arenas[o.map].freightOnly || o.mode === 'freight') &&
-    (o.mode === 'spy' ? [5, 6, 7, 8, 9, 10] : o.mode === 'freight' ? [5] : [3, 5]).includes(o.size)
-  );
+import type { Database } from './database';
+import { settle } from './results';
+import type { Battle } from '../../shared/battle';
+import { encodeWorld } from '../../shared/snapshot';
+import { visibleFrame } from './visibility';
+import { audit } from './security';
+
+export class Room extends ArenaRoom {
+  readonly players = new Map<number, number>();
+  readonly matchId = crypto.randomUUID();
+  override carrier(s: Seat) {
+    const b = this.game!;
+    return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
+  }
+  override snapshot(s: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
+    super.snapshot(s, frame ?? visibleFrame(this.game!, this.clock, s.slot), cache);
+  }
+  override publish(b: Battle) {
+    // Serialize once per tick. The private case file is always generated for its recipient.
+    const common = b.mode === 'spy' ? undefined : encodeWorld(b, this.clock);
+    const groups = new Map<number, { frame: Frame; cache: Map<Frame | null, Uint8Array> }>();
+    for (const seat of this.members.values()) {
+      if (!seat.ws) continue;
+      const team = b.fighters[seat.slot].team;
+      let group = groups.get(team);
+      if (!group) {
+        group = { frame: visibleFrame(b, this.clock, seat.slot, common), cache: new Map() };
+        groups.set(team, group);
+      }
+      this.snapshot(seat, group.frame, group.cache);
+    }
+  }
+  override launch() {
+    if (this.game) return;
+    super.launch();
+    if (this.game)
+      for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
+  }
 }
+
 function code() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return Array.from({ length: 8 }, () => letters[randomInt(32)]).join('');
@@ -42,253 +53,19 @@ function code() {
 function send(ws: WebSocket | undefined, msg: Notice) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
-interface Seat {
-  playerId?: number;
-  slot: number;
-  ws?: WebSocket;
-  ticket: string;
-  expires: number;
-  minimum: number;
-  encoder: FrameEncoder;
-  input?: Input;
-  stamp: number;
-  chatAt: number;
-  resyncAt: number;
-}
-
-export class Room {
-  readonly config: Config;
-  readonly members = new Map<number, Seat>();
-  game?: Battle;
-  deadline = 0;
-  clock = 0;
-  tick = 0;
-  next = 0;
-  finished = 0;
-  constructor(
-    readonly code: string,
-    o: Options,
-    readonly quick: boolean,
-  ) {
-    const { mode, size, map, level } = o;
-    this.config = { mode, size, map, level, online: true, minimum: 2, seats: Array(capacity(o)).fill(null) };
-    if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : o.firstSide ?? 0;
-  }
-  join(ws: WebSocket, minimum = 2, p?: number) {
-    const slot = this.config.seats.indexOf(null);
-    if (slot < 0 || this.game) throw Error('房间已满或已开局');
-    const seat: Seat = {
-      ws,
-      slot,
-      minimum,
-      expires: 0,
-      encoder: new FrameEncoder(),
-      ticket: randomBytes(24).toString('hex'),
-      stamp: 0,
-      chatAt: -Infinity,
-      resyncAt: -Infinity,
-    };
-    this.members.set(slot, seat);
-    this.config.seats[slot] = { p: p != null && !this.taken(p) ? p : null };
-    this.roster();
-    return seat;
-  }
-  taken(p: number) {
-    return this.config.seats.some((s) => s?.p === p);
-  }
-  roster() {
-    const now = performance.now(),
-      seats = [...this.members.values()];
-    this.config.minimum = Math.max(2, ...seats.map((s) => s.minimum));
-    if (this.quick && seats.length >= this.config.minimum && seats.every((s) => s.ws))
-      this.deadline ||= now + 15000;
-    else this.deadline = 0;
-    for (const s of seats)
-      send(s.ws, {
-        type: 'roster',
-        slot: s.slot,
-        code: this.code,
-        ticket: s.ticket,
-        config: this.config,
-        remaining: this.deadline ? Math.max(0, this.deadline - now) : -1,
-      });
-  }
-  launch() {
-    if (this.game || this.members.size < this.config.minimum) return;
-    const free = POWERS.map((_, i) => i).filter((i) => !this.taken(i));
-    for (const seat of this.members.values()) {
-      const s = this.config.seats[seat.slot]!;
-      if (!seat.ws || (!this.quick && s.p === null)) return;
-      if (s.p === null) s.p = free.splice(randomInt(free.length), 1)[0];
-    }
-    this.game = new Battle(this.config.seats[0]!.p!, this.config.level, () => {}, CAST, this.config);
-    this.clock = this.game.teamGame ? shoppingSeconds : 3;
-    this.next = performance.now();
-    for (const seat of this.members.values()) this.begin(seat);
-  }
-  begin(s: Seat) {
-    send(s.ws, { type: 'begin', config: this.config, slot: s.slot, openingCarrier: this.game?.bomb?.owner });
-    s.encoder.reset();
-    this.snapshot(s);
-  }
-  resume(ws: WebSocket, ticket: string, playerId?: number) {
-    const s = [...this.members.values()].find((s) => s.ticket === ticket && s.playerId === playerId);
-    if (!s || (!s.ws && s.expires <= performance.now())) throw Error('席位已过期');
-    const old = s.ws;
-    s.ws = ws;
-    old?.close(4001);
-    delete this.config.seats[s.slot]!.away;
-    s.input = undefined;
-    if (this.game) {
-      this.game.fighters[s.slot].human = true;
-      this.begin(s);
-    } else this.roster();
-    return s;
-  }
-  drop(s: Seat, leave: boolean) {
-    s.ws = undefined;
-    s.input = undefined;
-    s.expires = performance.now() + (leave ? 0 : holdMs);
-    if (this.game) this.game.fighters[s.slot].human = false;
-    this.config.seats[s.slot]!.away = true;
-    if (leave) this.remove(s);
-    else if (!this.game) this.roster();
-  }
-  remove(s: Seat) {
-    this.members.delete(s.slot);
-    if (this.game) return;
-    this.config.seats[s.slot] = null;
-    if (s.slot === 0 && this.members.size) {
-      // Promote a connected player before publishing a new roster.
-      const other = [...this.members.values()].find((x) => x.ws) ?? this.members.values().next().value!;
-      this.move(other, 0);
-    }
-    this.roster();
-  }
-  move(s: Seat, slot: number) {
-    this.members.delete(s.slot);
-    this.config.seats[slot] = this.config.seats[s.slot];
-    this.config.seats[s.slot] = null;
-    s.slot = slot;
-    this.members.set(slot, s);
-  }
-  control(s: Seat, input: Input, now: number) {
-    if (!this.game || this.finished) return;
-    // Merge one-shot actions arriving before the next simulation step.
-    if (s.input && now - s.stamp < 350) {
-      input.keys = [...new Set([...s.input.keys, ...input.keys])];
-      input.casts = { ...s.input.casts, ...input.casts };
-    }
-    s.input = input;
-    s.stamp = now;
-  }
-  command(s: Seat, m: Command, now: number) {
-    if (m.type === 'ping' && Number.isFinite(m.stamp)) send(s.ws, { type: 'pong', stamp: m.stamp });
-    if (m.type === 'chat') {
-      const text = chatText(m.text),
-        secret = m.secret === true;
-      const spies = this.game?.secret?.spies;
-      const allowed = (slot: number) => spies?.includes(slot) && !this.game!.fighters[slot].dead;
-      if (
-        !text ||
-        now - s.chatAt < 800 ||
-        (spies && this.game!.fighters[s.slot].dead) ||
-        (secret && !allowed(s.slot))
-      )
-        return;
-      s.chatAt = now;
-      for (const peer of this.members.values())
-        if (!secret || allowed(peer.slot)) send(peer.ws, { type: 'chat', text, secret, slot: s.slot });
-    }
-    if (this.game) {
-      if (m.type === 'resync' && now - s.resyncAt > 500) {
-        s.resyncAt = now;
-        s.encoder.reset();
-        this.snapshot(s);
-      }
-      return;
-    }
-    if (m.type === 'launch' && !this.quick && s.slot === 0) this.launch();
-    if (m.type === 'pick' && power(m.p)) {
-      if (this.taken(m.p)) return send(s.ws, { type: 'taken', message: '该能力已被选择，请另选一个。' });
-      this.config.seats[s.slot]!.p = m.p;
-      this.roster();
-    }
-    if (m.type === 'swap' && !this.quick && s.slot !== 0 && this.config.mode === 'freight') {
-      const current = freightSide(s.slot, this.config.firstSide);
-      for (const team of [(current + 1) % 3, (current + 2) % 3]) {
-        const dest = this.config.seats.findIndex((v, i) => !v && freightSide(i, this.config.firstSide) === team);
-        if (dest < 0) continue;
-        this.move(s, dest);
-        this.roster();
-        return;
-      }
-    }
-    if (m.type === 'swap' && !this.quick && s.slot !== 0 && ['tower', 'bomb'].includes(this.config.mode)) {
-      const dest = this.config.seats.findIndex((v, i) => !v && i % 2 !== s.slot % 2);
-      if (dest >= 0) {
-        this.move(s, dest);
-        this.roster();
-      }
-    }
-  }
-  snapshot(s: Seat, shared?: Frame, cache?: Map<Frame | null, Uint8Array>) {
-    const ws = s.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    if (ws.bufferedAmount > 512000) return ws.terminate();
-    if (ws.bufferedAmount > 16384 && !this.game!.rank) return;
-    const frame = shared ?? JSON.parse(encodeWorld(this.game!, this.clock, s.slot));
-    ws.send(s.encoder.encode(frame, this.tick, cache));
-  }
-  advance(now: number) {
-    for (const s of this.members.values()) if (!s.ws && s.expires <= now) this.remove(s);
-    if (!this.members.size || (this.finished && now - this.finished > 30000)) return false;
-    if (!this.game && this.deadline && this.deadline <= now) this.launch();
-    const game = this.game;
-    if (!game || this.finished) return true;
-    if (![...this.members.values()].some((s) => s.ws)) {
-      this.next = now;
-      return true;
-    }
-    // Bound catch-up after event-loop stalls. Only send the latest display state.
-    const dt = 1 / 60;
-    this.next = Math.max(this.next, now - 5 * 1000 * dt);
-    let publish = false;
-    while (this.next <= now && !game.rank) {
-      const inputs: Record<number, Input> = {};
-      for (const s of this.members.values()) {
-        if (!s.input || now - s.stamp >= 350) continue;
-        inputs[s.slot] = s.input;
-        s.input = { ...s.input, keys: [], casts: {} };
-      }
-      if (this.clock > 0)
-        this.clock = game.teamGame
-          ? game.shoppingStep(this.clock, dt, inputs[0] ?? {}, inputs)
-          : Math.max(0, this.clock - dt);
-      else {
-        const round = game.round;
-        game.step(dt, inputs[0] ?? {}, inputs);
-        if (game.mode === 'bomb' && round !== game.round) this.clock = shoppingSeconds;
-      }
-      this.next += 1000 * dt;
-      publish = ++this.tick % 4 === 0 || publish;
-    }
-    if (game.rank) this.finished = now;
-    if (publish || game.rank) {
-      const common = game.mode === 'spy' ? undefined : JSON.parse(encodeWorld(game, this.clock, undefined));
-      const cache = common ? new Map<Frame | null, Uint8Array>() : undefined;
-      for (const s of this.members.values()) this.snapshot(s, common, cache);
-    }
-    return true;
-  }
-}
-
-export function listenRooms(server: Server, origins: Set<string>, consume: (token: string) => number | undefined) {
+export function listenRooms(
+  server: Server,
+  origins: Set<string>,
+  db: Database,
+  revoke: (id: number) => void,
+  consume: (token: string) => number | undefined,
+) {
+  const log = audit(db, kick);
   const rooms = new Map<string, Room>(),
     presence = new Set<WebSocket>();
   const hub = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== path || !origins.has(req.headers.origin ?? '') || hub.clients.size >= 360)
+    if (req.url !== routes.rooms || !origins.has(req.headers.origin ?? '') || hub.clients.size >= 360)
       return socket.destroy();
     hub.handleUpgrade(req, socket, head, (ws) => hub.emit('connection', ws));
   });
@@ -299,7 +76,10 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     const now = performance.now();
     for (const [key, r] of rooms) {
       try {
-        if (r.advance(now)) continue;
+        const ended = !!r.finished;
+        const keep = r.advance(now);
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId);
+        if (keep) continue;
       } catch (e) {
         console.error('Room simulation failed', e);
       }
@@ -311,6 +91,8 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     let room: Room | undefined,
       seat: Seat | undefined,
       last = performance.now(),
+      serial = 0,
+      faults = 0,
       count = 0,
       alive = true;
     // 允许入场接口的 15 秒超时先返回。
@@ -338,10 +120,33 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
           last = now;
           count = 0;
         }
-        if (++count > 100 || presence.has(ws)) return ws.close(4013);
+        if (++count > 100 || presence.has(ws)) {
+          log.report(seat?.playerId, '发包过频');
+          log.strike(seat?.playerId);
+          return ws.close(4013);
+        }
         if (binary) {
           if (!seat || seat.ws !== ws || !Buffer.isBuffer(raw)) return ws.close(4000);
-          return room!.control(seat, unpackInput(raw), now);
+          const input = readInput(raw, serial + 1);
+          if (!input) {
+            log.report(seat.playerId, '输入序号异常');
+            if (++faults >= 3) {
+              log.strike(seat.playerId);
+              ws.close(4000);
+            }
+            return;
+          }
+          serial++;
+          const game = room?.game;
+          if (!room || !game || room.finished) return;
+          input.keys = input.keys.filter((key) => {
+            if (room!.clock > 0) return game.teamGame && (key === 'ready' || key.startsWith('buy'));
+            if (key === 'ready' || key.startsWith('buy')) return false;
+            if (/^(vote|skipTalk|abstain|trick)/.test(key)) return game.mode === 'spy';
+            if (key.startsWith('deal')) return game.mode === 'freight';
+            return true;
+          });
+          return room.control(seat, input, now);
         }
         const m: Command = JSON.parse(raw.toString());
         if (seat && room) {
@@ -349,6 +154,17 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
           if (m.type === 'leave') {
             room.drop(seat, true);
             ws.close();
+            return;
+          }
+          if (
+            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap'].includes(m.type) ||
+            (m.type === 'launch' && seat.slot !== 0)
+          ) {
+            log.report(seat.playerId, '无效房间指令');
+            if (++faults >= 3) {
+              log.strike(seat.playerId);
+              ws.close(4000);
+            }
             return;
           }
           return room.command(seat, m, now);
@@ -362,6 +178,18 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
         const playerId = 'admission' in m && typeof m.admission === 'string' && consume(m.admission);
         if (!playerId) {
           send(ws, { type: 'error', message: '请先注册并登录游戏账号。' });
+          return ws.close(4000);
+        }
+        if (
+          m.type !== 'resume' &&
+          Array.from(rooms.values()).some(
+            (r) =>
+              !r.finished &&
+              (Array.from(r.players.values()).includes(playerId) ||
+                Array.from(r.members.values()).some((s) => s.playerId === playerId)),
+          )
+        ) {
+          send(ws, { type: 'error', message: '账号已有对局，请先返回原房间。' });
           return ws.close(4000);
         }
         if (m.type === 'join' || m.type === 'resume') {
@@ -396,6 +224,8 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
         seat = m.type === 'queue' ? room.join(ws, m.minimum, m.p) : room.join(ws);
         seat.playerId = playerId;
       } catch (e) {
+        log.report(seat?.playerId, '消息格式异常');
+        log.strike(seat?.playerId);
         const message =
           e instanceof Error &&
           ['房间已满', '房间不存在或已关闭', '席位已过期', '房间已满或已开局'].includes(e.message)
@@ -407,21 +237,46 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     });
   });
   function overview() {
-    const roomsView = Array.from(rooms.values(), r => {
-      const online = Array.from(r.members.values()).filter(s => s.ws?.readyState === WebSocket.OPEN).length;
+    const roomsView = Array.from(rooms.values(), (r) => {
+      const online = Array.from(r.members.values()).filter((s) => s.ws?.readyState === WebSocket.OPEN).length;
       return {
-        code:r.code, quick:r.quick, mode:r.config.mode, map:arenas[r.config.map].name,
-        status:r.finished?'已结束':r.game?(online?'对战中':'暂停'):r.deadline?'倒计时':'等待中',
-        seconds:Math.floor(r.game?.time ?? 0), online, away:r.members.size-online,
-        capacity:r.config.seats.length,
+        players: Array.from(r.members.values(), (s) => ({ slot: s.slot, id: s.playerId, online: !!s.ws })),
+        code: r.code,
+        quick: r.quick,
+        mode: r.config.mode,
+        map: arenas[r.config.map].name,
+        status: r.finished
+          ? '已结束'
+          : r.game
+            ? online
+              ? '对战中'
+              : '暂停'
+            : r.deadline
+              ? '倒计时'
+              : '等待中',
+        seconds: Math.floor(r.game?.time ?? 0),
+        online,
+        away: r.members.size - online,
+        capacity: r.config.seats.length,
       };
     });
-    return {rooms:roomsView, presence:presence.size};
+    return { incidents: log.recent(), rooms: roomsView, presence: presence.size };
+  }
+  function kick(id: number) {
+    revoke(id);
+    for (const r of rooms.values())
+      for (const s of r.members.values())
+        if (s.playerId === id) {
+          const link = s.ws;
+          r.drop(s, true);
+          link?.close(4000);
+        }
   }
   function stop() {
+    log.stop();
     clearInterval(loop);
     for (const ws of hub.clients) ws.terminate();
     hub.close();
   }
-  return { overview, stop };
+  return { overview, kick, clear: log.clear, stop };
 }

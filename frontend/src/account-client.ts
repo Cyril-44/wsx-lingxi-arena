@@ -1,12 +1,9 @@
-import type { Action, Score, HistoryPage, AdminReply } from '../../shared/accounts.ts';
+import { routes } from '../../shared/routes';
+import { validKey, validName, type Action, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
 type Entry = { name: string; pass: string };
 export type Account = Credentials & {
-  aesKey: string;
-  secret: CryptoKey;
-  queue: Score[];
-  prefix: string;
-  sync?: Promise<void> | null;
+  manager: boolean;
 };
 export function accountError(error: unknown): Error & { status?: number; temporary?: boolean } {
   return error instanceof Error ? error : Error(String(error));
@@ -17,12 +14,11 @@ type Replies = {
   register: HistoryPage;
   history: HistoryPage;
   manage: AdminReply;
-  save: object;
   recovery: { recovery: string };
-  reset: { name: string; recovery: string; cardEditor?: boolean };
-  change: { name: string; recovery: string; cardEditor?: boolean };
+  reset: HistoryPage & { recovery: string };
+  change: HistoryPage & { recovery: string };
   suggestion: { ok: true; id: number };
-  suggestions: { suggestions: { id: number; name: string; category: string; title: string; content: string; mode: string; arena: number; created: number; status: string }[] };
+  suggestions: { suggestions: InboxItem[] };
 };
 export function createAccountClient(
   endpoint: string,
@@ -31,6 +27,11 @@ export function createAccountClient(
 ) {
   const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
   const hex = (bytes: Uint8Array) => Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
+  function restoreAccount(saved: unknown): Account | null {
+    if (!saved || typeof saved !== 'object') return null;
+    const {name,key}=saved as Partial<Account>;
+    return validName(name)&&validKey(key) ? {name,key,manager:false} : null;
+  }
   async function credential(name: string, pass: string): Promise<Account> {
     const enc = new TextEncoder();
     const k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
@@ -43,19 +44,10 @@ export function createAccountClient(
           iterations: 600000,
         },
         k,
-        512,
+        256,
       ),
     );
-    const aesKey = hex(bits.slice(32));
-    const secret = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return {
-      name,
-      key: hex(bits.slice(0, 32)),
-      aesKey,
-      secret,
-      queue: [],
-      prefix: 'lx.sync.v2.' + endpoint + '.' + name.toLowerCase() + '.',
-    };
+    return {name,key:hex(bits),manager:false};
   }
   const nickname = (raw: string) =>
     raw.trim().replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
@@ -64,7 +56,7 @@ export function createAccountClient(
     action: K,
     data: Omit<Action, 'name' | 'key' | 'action'> = {},
   ): Promise<Replies[K]> {
-    const target = action === 'publish' ? new URL('/cards', endpoint).href : endpoint;
+    const target = action === 'publish' ? new URL(routes.cards, endpoint).href : endpoint;
     const controller = new AbortController(),
       timer = setTimeout(() => controller.abort(), 15000);
     try {
@@ -75,14 +67,16 @@ export function createAccountClient(
         referrerPolicy: 'no-referrer',
         body: JSON.stringify({ action, name: u.name, key: u.key, ...data }),
         signal: controller.signal,
-        keepalive: action === 'save',
       });
       if (res.status === 429) throw Object.assign(Error('请求过于频繁，请稍后再试。'), { status: 429 });
       if (res.status >= 500 || res.status === 408) throw Error();
       const result = await res.json();
       if (!res.ok || result.error)
         throw Object.assign(new Error(result.error || '同步失败'), { status: res.status });
-      if ((action === 'register' || action === 'history') && result.name?.toLowerCase() !== u.name.toLowerCase())
+      if (
+        (action === 'register' || action === 'history') &&
+        result.name?.toLowerCase() !== u.name.toLowerCase()
+      )
         throw Error();
       return result;
     } catch (caught) {
@@ -127,7 +121,6 @@ export function createAccountClient(
       return call(u, action);
     }
   }
-  const validName = (name: string) => /^[一-鿿a-zA-Z0-9]{2,12}$/.test(name);
   function batchEntries(rows: Entry[]) {
     const seen = new Set();
     return rows.map(({ name: raw, pass }, i) => {
@@ -165,5 +158,15 @@ export function createAccountClient(
       result(name, created);
     }
   }
-  return { credential, nickname, call, enterAccount, registerBatch, batchEntries, validName, random, hex };
+  return {
+    credential,
+    restoreAccount,
+    nickname,
+    call,
+    enterAccount,
+    registerBatch,
+    batchEntries,
+    random,
+    hex,
+  };
 }

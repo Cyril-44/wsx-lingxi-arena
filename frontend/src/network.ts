@@ -2,6 +2,7 @@ import {
   FrameDecoder,
   holdMs,
   packInput,
+  numberedInput,
   type Input,
   type Frame,
   type Notice,
@@ -11,20 +12,40 @@ import {
 import { endpoints } from './config';
 
 type Ticket = { code: string; ticket: string; expires: number; quick: boolean };
-const key = () => 'lx.v2.' + endpoints.rooms;
+const ticketKey = () => 'lx.room.' + endpoints.rooms;
 export function readReturn(): Ticket | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key()) || 'null');
+    const saved = JSON.parse(sessionStorage.getItem(ticketKey()) || 'null');
     if (saved && saved.expires > Date.now() && typeof saved.ticket === 'string') return saved;
   } catch {}
   return null;
 }
-interface Events {
+export interface Events {
   admission: () => Promise<string>;
   notice: (message: Notice) => void;
   world: (frame: Frame) => void;
   status: (retrying: boolean) => void;
   error: (message: string) => void;
+}
+// Keep discrete actions, coalesce continuous motion, refresh held input before host timeout.
+export class InputStream {
+  private lastInput?: Uint8Array;
+  private lastSent = 0;
+  next(input: Input, now: number, buffered: number) {
+    const dt = now - this.lastSent;
+    if (!input.keys.length && (dt < 32 || buffered > 2048)) return;
+    const bytes = packInput(input);
+    if (
+      !input.keys.length &&
+      dt < 150 &&
+      bytes.length === this.lastInput?.length &&
+      bytes.every((b, i) => b === this.lastInput![i])
+    )
+      return;
+    this.lastInput = bytes;
+    this.lastSent = now;
+    return bytes;
+  }
 }
 export class Session {
   private ws?: WebSocket;
@@ -33,8 +54,8 @@ export class Session {
   private retry?: number;
   private ticket?: Ticket;
   private deadline = 0;
-  private lastInput?: Uint8Array;
-  private lastSent = 0;
+  private stream = new InputStream();
+  private serial = 0;
   private lastSeen = 0;
   private probe = 0;
   private sent = 0;
@@ -49,21 +70,23 @@ export class Session {
     return this.admitted && this.ws?.readyState === WebSocket.OPEN;
   }
   connect(hello: Hello) {
-    if (!endpoints.rooms) return this.events.error('离线文件仅支持练习，请通过网页打开游戏。');
+    if (!endpoints.rooms) return this.events.error('请通过网页进入服务器房间，或选择好友直连。');
     if (hello.type === 'resume') this.ticket = readReturn() ?? this.ticket;
     const ws = (this.ws = new WebSocket(endpoints.rooms));
     ws.binaryType = 'arraybuffer';
     let decoder = new FrameDecoder(),
       recovering = false;
-    this.lastInput = undefined;
-    this.lastSent = this.probe = 0;
+    this.serial = 0;
+    this.stream = new InputStream();
+    this.probe = 0;
     this.lastSeen = performance.now();
     // 申请入场票和连接并行。确认席位之前，禁止心跳和战斗输入抢先成为首包。
     this.admitted = false;
-    const admission = this.events.admission().catch(() => null);
+    const admission = this.events.admission().catch((e: unknown) => (e instanceof Error ? e : null));
     ws.onopen = async () => {
       const token = await admission;
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+      if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
       ws.send(JSON.stringify({ ...hello, admission: token }));
     };
@@ -88,8 +111,8 @@ export class Session {
       let m: Notice;
       try {
         m = JSON.parse(data);
-        if (!m || typeof m.type !== 'string' ||
-            (m.type === 'roster' && !/^[A-Z2-9]{8}$/.test(m.code))) throw Error();
+        if (!m || typeof m.type !== 'string' || (m.type === 'roster' && !/^[A-Z2-9]{8}$/.test(m.code)))
+          throw Error();
       } catch {
         return this.events.error('服务器响应异常，请检查高级设置中的地址。');
       }
@@ -148,7 +171,7 @@ export class Session {
     if (!this.ticket) return;
     this.ticket.expires = Date.now() + holdMs;
     try {
-      sessionStorage.setItem(key(), JSON.stringify(this.ticket));
+      sessionStorage.setItem(ticketKey(), JSON.stringify(this.ticket));
     } catch {}
   }
   private disconnected(code: number) {
@@ -156,7 +179,9 @@ export class Session {
     this.ws = undefined;
     const t = this.ticket;
     if (!t || code === 4001 || code === 4000 || Date.now() > t.expires)
-      return this.events.error(code === 4001 ? '该席位已在其他页面恢复。' : '连接已关闭，请检查网络后重新进房。');
+      return this.events.error(
+        code === 4001 ? '该席位已在其他页面恢复。' : '连接已关闭，请检查网络后重新进房。',
+      );
     this.deadline = t.expires;
     this.events.status(true);
     this.retry = window.setTimeout(
@@ -174,20 +199,11 @@ export class Session {
       ws.close();
       return;
     }
-    const dt = now - this.lastSent;
-    if (!input.keys.length && (dt < 32 || ws.bufferedAmount > 2048)) return;
-    const bytes = packInput(input);
-    if (
-      !input.keys.length &&
-      dt < 150 &&
-      bytes.length === this.lastInput?.length &&
-      bytes.every((b, i) => b === this.lastInput![i])
-    )
-      return;
-    this.lastInput = bytes;
-    this.lastSent = now;
-    this.sent += bytes.length;
-    ws.send(bytes);
+    const bytes = this.stream.next(input, now, ws.bufferedAmount);
+    if (!bytes) return;
+    const packet = numberedInput(bytes, ++this.serial);
+    this.sent += packet.length;
+    ws.send(packet);
   }
   ping(now: number) {
     return now - this.pingAt < 5000 ? this.rtt : null;
@@ -213,7 +229,7 @@ export class Session {
     if (leave) {
       this.send({ type: 'leave' });
       try {
-        sessionStorage.removeItem(key());
+        sessionStorage.removeItem(ticketKey());
       } catch {}
     } else if (!this.deadline) this.save();
     const ws = this.ws;

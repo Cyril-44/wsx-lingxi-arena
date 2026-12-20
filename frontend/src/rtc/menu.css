@@ -1,0 +1,73 @@
+.rtcText {
+  width: 100%;
+  display: block;
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #ffffff36;
+  color: white;
+  background: #10142b9c;
+  font-size: 14px;
+  resize: vertical;
+}
+.rtcChoice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+#useStun {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--lime);
+}
+#exchange {
+  width: min(490px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+#rtcStatus {
+  font-size: 14px;
+  color: var(--lime);
+}
+#rtcSlot {
+  color: var(--ink);
+  padding: 6px;
+}
+.launch:has([data-action='direct']:not([hidden])) {
+  flex-wrap: wrap;
+}
+.launch [data-action='direct'] {
+  color: var(--lime);
+}
+
+.rtcActions {
+  display: flex;
+  gap: 10px;
+}
+#modal .rtcActions button {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(14px, 2.4vw, 19px);
+}
+@media (max-height: 480px) {
+  #modal:has(#rtcOffer),
+  #exchange {
+    padding: 12px 18px;
+    max-height: 95dvh;
+  }
+  #modal:has(#rtcOffer) p,
+  #exchange p {
+    margin: 6px 0;
+    font-size: 13px;
+  }
+  .rtcText {
+    height: 48px;
+    margin: 8px 0;
+  }
+  #exchange button {
+    margin: 3px 0;
+    height: 36px;
+    font-size: 14px;
+  }
+}

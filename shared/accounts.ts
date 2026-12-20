@@ -1,6 +1,19 @@
+import type { Mode } from './protocol.ts';
+
+export function validName(value: unknown): value is string {
+  return typeof value === 'string' && /^[一-鿿a-zA-Z0-9]{2,12}$/.test(value);
+}
+
+export function validKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+}
+
+export type Suggestion = { category: string; title: string; content: string; mode: Mode; arena: number };
+export type InboxItem = Suggestion & { id: number; name: string; created: number; status: string };
+
 type Stat = 'kills' | 'deaths' | 'assists' | 'damage' | 'online' | 'won' | 'mvp';
 export type Score = Record<Stat, number> & {
-  mode: string;
+  mode: Mode;
   uuid: string;
   arena: number;
   power: number;
@@ -15,25 +28,23 @@ export type Action = {
   key: string;
   action: string;
   card?: import('./cards.ts').Card;
-  record?: Score;
   cursor?: number;
   id?: number;
   disabled?: number;
   issue?: boolean;
   nextKey?: string;
   code?: string;
-  suggestion?: { category: string; title: string; content: string; mode: string; arena: number };
+  suggestion?: Suggestion;
 };
 
 export type HistoryPage = {
   name: string;
   manager: boolean;
-  cardEditor?: boolean;
   games: number;
   wins: number;
   mvp: number;
   silver: number;
-  history: (Omit<Score, 'uuid'> & { id: number })[];
+  history: (Omit<Score, 'uuid'> & { id: number; verified: number })[];
   more: boolean;
   recovery?: string;
 };

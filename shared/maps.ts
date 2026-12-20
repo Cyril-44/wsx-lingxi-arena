@@ -1,3 +1,4 @@
+export const viewWidth=1340,viewHeight=940;
 import type { Mode } from './protocol.ts';
 import type { Point, Entity } from './battle.ts';
 // 同一套几何数据用于地图预览、碰撞、AI 路线和小地图。联机只需约定地图编号。
@@ -606,3 +607,7 @@ const arenaData = (() => {
   return { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout };
 })();
 export const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } = arenaData;
+
+export function supportsMap(mode: Mode, id: number) {
+  return Number.isInteger(id) && !!arenas[id] && (mode === 'freight' || !arenas[id].freightOnly);
+}

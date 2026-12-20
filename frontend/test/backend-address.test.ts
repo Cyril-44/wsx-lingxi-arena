@@ -12,10 +12,8 @@ test('服务器仅接受有效来源，禁止混合内容和嵌入凭据', () =>
   assert.throws(() => backendOrigin('http://example.org', false));
 });
 
-test('不同后端的登录凭据和待同步队列相互隔离', async () => {
+test('不同后端的登录凭据相互隔离', async () => {
   const [a,b] = await Promise.all(['https://a.test','https://b.test'].map(host =>
     createAccountClient(host+'/profile').credential('测试账号','test-password')));
   assert.notEqual(a.key,b.key);
-  assert.notEqual(a.aesKey,b.aesKey);
-  assert.notEqual(a.prefix,b.prefix);
 });

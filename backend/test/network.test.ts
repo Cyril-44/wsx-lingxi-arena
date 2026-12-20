@@ -12,16 +12,16 @@ import {
   FrameDecoder,
   FullID,
   DeltaID,
-  packInput,
+  packInput, numberedInput, readInput,
   unpackInput,
   chatText,
-  path,
   type Frame,
   type Input,
   type Mode,
   type Notice,
 } from '../../shared/protocol.ts';
-import { encodeWorld, fighterFields } from '../../shared/snapshot.ts';
+import { visibleFrame } from '../src/visibility';
+import { fighterFields } from '../../shared/snapshot.ts';
 const origin = 'http://localhost:5173';
 const options = { mode: 'solo' as const, size: 3, level: 1, map: 0 };
 const input: Input = {
@@ -35,16 +35,33 @@ const input: Input = {
   casts: {},
 };
 
-test('基础输入占 8 字节，动作去重，单独携带瞄准点', () => {
+test('键盘移动带瞄准占 5 字节，动作去重，单独携带瞄准点', () => {
   const bytes = packInput(input);
-  assert.equal(bytes.length, 8);
+  assert.equal(bytes.length, 5);
   assert.deepEqual(unpackInput(bytes), input);
   const msg = unpackInput(packInput({ ...input, keys: ['q', 'q', 'buy999', 'trick5'], casts: { q: input.aim } }));
   assert.deepEqual(msg.keys, ['q', 'trick5']);
   assert.deepEqual(msg.casts.q, input.aim);
 });
+test('九种键盘方向和触屏摇杆按需携带坐标与动作', () => {
+  for (const mx of [-1, 0, 1]) for (const my of [-1, 0, 1]) {
+    const value = { ...input, mx, my, aim: null, attack: true, interact: true };
+    const bytes = packInput(value);
+    assert.equal(bytes.length, 1);
+    assert.deepEqual(unpackInput(bytes), value);
+  }
+  const stick = { ...input, mx: -45/127, my: 31/127 };
+  assert.equal(packInput(stick).length, 7);
+  assert.equal(packInput({ ...stick, aim:null }).length, 3);
+  const mixed = { ...stick, keys: [' ', 'e', 'ready'], casts: { ' ': null, e: { x: -4400, y: 0 }, ready: null } };
+  const data = packInput(mixed);
+  assert.equal(data.length, 14);
+  assert.deepEqual(unpackInput(Buffer.concat([Buffer.of(0), data]).subarray(1)), mixed);
+});
 test('拒绝残缺输入、未定义操作码与超长消息', () => {
-  assert.throws(() => unpackInput(new Uint8Array(7)));
+  for (const packet of [[], [0xf0], [0x90, 128, 1], [0x90, 1], [8, 0, 0], [0, 128, 1], [0, 127], [0, 0, 0], [8, 127, 255, 0, 0]]) {
+    assert.throws(() => unpackInput(Uint8Array.from(packet)));
+  }
   assert.throws(() => unpackInput(Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0)));
   assert.equal(chatText('x'.repeat(81)), '');
   assert.equal(chatText(' 一\n二 '), '一 二');
@@ -94,7 +111,7 @@ for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight'] as const) {
     const { r, a, b } = game(mode);
     const clients = [a, b].map(({ sent }, slot) => {
       const dec = new FrameDecoder();
-      assert.deepEqual(dec.decode(sent.at(-1) as Uint8Array), JSON.parse(encodeWorld(r.game!, r.clock, slot)));
+      assert.deepEqual(dec.decode(sent.at(-1) as Uint8Array), visibleFrame(r.game!, r.clock, slot));
       return dec;
     });
     r.clock = 0;
@@ -108,7 +125,7 @@ for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight'] as const) {
           continue;
         }
         const packet = c.sent.at(-1) as Uint8Array;
-        assert.deepEqual(clients[slot].decode(packet), JSON.parse(encodeWorld(r.game!, r.clock, slot)));
+        assert.deepEqual(clients[slot].decode(packet), visibleFrame(r.game!, r.clock, slot));
       }
     }
   });
@@ -159,10 +176,13 @@ test('卧底密聊仅发送给存活卧底，按连接限频', () => {
 test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连和在线统计', { timeout: 8000 }, async (t) => {
   const adminToken='test'.repeat(10);
   const app = createServer({ file: ':memory:', origins: [origin],adminToken });
-  const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + path;
+  const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + '/rooms';
   t.after(async () => {
     await app.close();
   });
+  const invalid = new WebSocket(url + '/extra', { origin });
+  await once(invalid, 'error');
+  assert.notEqual(invalid.readyState, WebSocket.OPEN);
   async function client() {
     const ws = new WebSocket(url, { origin });
     const queue: (Notice | Buffer)[] = [];
@@ -217,13 +237,13 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.ok(!overview.body.includes(ticket));
   const dec = new FrameDecoder();
   assert.ok(dec.decode(await b.packet(FullID)));
-  b.ws.send(packInput(input));
+  b.ws.send(numberedInput(packInput(input),1));
   assert.ok(dec.decode(await b.packet(DeltaID)));
   a.send({ type: 'leave' });
   await once(a.ws, 'close');
   b.send({ type: 'resync' });
   const world = dec.decode(await b.packet(FullID))!;
-  assert.equal(world.people[0][fighterFields.indexOf('human')], false);
+  assert.equal(world.people[0][world.people[0][0]===null?2:fighterFields.indexOf('human')], false);
   b.ws.close();
   await once(b.ws, 'close');
   const c = await client();
@@ -243,7 +263,7 @@ test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
       const res = await app.inject({ ...req, headers: { origin } });
       assert.equal(res.statusCode, 200);
       assert.equal(res.json().name, payload.name);
-      assert.equal(res.json().cardEditor, true);
+      assert.equal(res.json().manager, true);
       const send = (action: string, data: object = {}) => app.inject({
         method: 'POST', headers: { origin }, url: action === 'publish' ? '/cards' : '/profile',
         payload: { ...payload, action, ...data },
@@ -277,4 +297,12 @@ test('亡命快递房主可选超市，客人换阵营保留选择，开局后�
   assert.equal(r.game!.fighters[guest.slot].team, 2);
   r.command(guest, {type:'swap'}, 0);
   assert.equal(guest.slot, 5);
+});
+
+test('输入序号跨越变长边界且不能重复消费',()=>{
+  for(const n of [1,127,128,16384,1000000]){
+    const bytes=numberedInput(packInput(input),n);
+    assert.deepEqual(readInput(bytes,n),unpackInput(packInput(input)));
+    assert.equal(readInput(bytes,n+1),null);
+  }
 });

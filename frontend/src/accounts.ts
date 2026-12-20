@@ -1,64 +1,27 @@
+import { pref, save } from './preferences';
+import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
-import type { HistoryPage } from '../../shared/accounts.ts';
-import type { Battle } from '../../shared/battle.ts';
+import { validName, type HistoryPage, type Suggestion } from '../../shared/accounts.ts';
 type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
-import { $, button, icon, show, state, save, setState, pref, groupInvite, match, back } from './app.ts';
+import { $, button, icon, show, state, setState, groupInvite, back } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { cardLabel } from './portraits.ts';
-import { endpoints } from './config.ts';
-const gameProfiles = (() => {
-  const modes: Record<string, string> = { solo: '个人乱斗', bomb: '爆破', tower: '推塔', freight: '亡命快递' };
-  const { credential, nickname, call, enterAccount, registerBatch, batchEntries, validName, random, hex } =
+import { endpoints,configReady } from './config.ts';
+function profiles() {
+  const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile);
-  let editor: Account | null = null;
-  function signedIn(u: Account, page: { name: string; cardEditor?: boolean }) {
+  function signedIn(u: Account, page: HistoryPage) {
+    u.manager = page.manager === true;
     user = u;
-    editor = page.cardEditor === true ? u : null;
     window.dispatchEvent(new Event('card-access'));
   }
-  let user: Account | null = null,
-    saving = Promise.resolve(),
-    running: Battle | null = null;
-  // 只暂存未确认的比赛。使用单独的本地密钥加密，重试沿用原比赛编号。
-  async function recover(u: Account) {
-    try {
-      for (const id of Object.keys(localStorage).filter((k) => k.startsWith(u.prefix))) {
-        try {
-          const { iv, body } = JSON.parse(localStorage.getItem(id)!);
-          const plain = await crypto.subtle.decrypt(
-            { name: 'AES-GCM', iv: new Uint8Array(iv) },
-            u.secret,
-            new Uint8Array(body),
-          );
-          u.queue.push(JSON.parse(new TextDecoder().decode(plain)));
-        } catch {}
-      }
-    } catch {}
-  }
-  async function flush(u: Account) {
-    if (u.sync) return u.sync;
-    u.sync = (async () => {
-      while (u.queue.length) {
-        const record = u.queue[0];
-        await call(u, 'save', { record });
-        u.queue.shift();
-        try {
-          localStorage.removeItem(u.prefix + record.uuid);
-        } catch {}
-      }
-    })();
-    try {
-      await u.sync;
-    } finally {
-      u.sync = null;
-    }
-  }
+  let user: Account | null=null;
   const sessionKey = 'lx.account.v3.' + endpoints.profile;
   const knownAccount = 'hasAccount.' + endpoints.profile;
   function remember(u: Account) {
-    const session = JSON.stringify({ name: u.name, key: u.key, aesKey: u.aesKey });
+    const session = JSON.stringify({ name: u.name, key: u.key });
     try { localStorage.setItem(sessionKey, session); } catch {}
     try { sessionStorage.setItem(sessionKey, session); } catch {}
     save(knownAccount, '1');
@@ -69,47 +32,28 @@ const gameProfiles = (() => {
     try {
       saved = JSON.parse(localStorage.getItem(sessionKey) || sessionStorage.getItem(sessionKey) || 'null');
     } catch {}
-    if (
-      !saved ||
-      typeof saved.name !== 'string' ||
-      !/^[0-9a-f]{64}$/.test(saved.key || '') ||
-      !/^[0-9a-f]{64}$/.test(saved.aesKey || '')
-    )
-      return false;
+    const u = await restoreAccount(saved);
+    if (!u) return false;
     const btn = $('#accountBtn');
     if (btn) {
       btn.textContent = '正在恢复登录…';
       btn.title = '正在验证账号会话';
     }
-    const secret = await crypto.subtle.importKey(
-      'raw',
-      Uint8Array.from(saved.aesKey.match(/../g), (x: string) => parseInt(x, 16)),
-      'AES-GCM',
-      false,
-      ['encrypt', 'decrypt'],
-    );
-    const u = {
-      name: saved.name,
-      key: saved.key,
-      aesKey: saved.aesKey,
-      secret,
-      queue: [],
-      prefix: 'lx.sync.v2.' + endpoints.profile + '.' + saved.name.toLowerCase() + '.',
-    };
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt && state !== 'lobby') {
+        update();
+        return false;
+      }
       try {
         const page = await call(u, 'history');
-        if (page.name?.toLowerCase() !== u.name.toLowerCase())
-          throw Object.assign(Error('账号校验失败'), { status: 401 });
-        await recover(u);
         signedIn(u, page);
         update();
         return true;
       } catch (caught) {
         const e = accountError(caught);
         lastError = e;
-        if (e.status === 401 || e.status === 403 || /账号校验失败/.test(e.message)) {
+        if (e.status === 401 || e.status === 403) {
           try {
             sessionStorage.removeItem(sessionKey);
             localStorage.removeItem(sessionKey);
@@ -136,7 +80,7 @@ const gameProfiles = (() => {
   }
   function update() {
     const btn = $('#accountBtn');
-    btn.textContent = user ? user.name + (user.queue.length ? ' ↑' : '') : '注册 / 登录';
+    btn.textContent = user ? user.name : '注册 / 登录';
     btn.title = user ? '个人比赛记录' : '注册或登录当前服务器账号';
   }
   function close() {
@@ -175,7 +119,7 @@ const gameProfiles = (() => {
         (u
           ? '修改密码后将生成新的找回码。'
           : '输入个人找回码或管理员提供的临时重置码。没有找回码时请联系管理员。') +
-        ' 已同步的比赛记录会保留。</p><form id="accountForm">' +
+        ' 已有比赛记录会保留。</p><form id="accountForm">' +
         '<label>游戏昵称<input name="nickname" required minlength="2" maxlength="12" autocomplete="username"></label>' +
         (u
           ? '<label>当前密码<input name="current" required type="password" autocomplete="current-password"></label>'
@@ -204,8 +148,6 @@ const gameProfiles = (() => {
       msg.textContent = '正在更新…';
       try {
         if (u) {
-          await saving;
-          await flush(u);
           const current = await credential(name, fields.current.value);
           if (current.key !== u.key) throw Error('当前密码不正确。');
         }
@@ -315,7 +257,6 @@ const gameProfiles = (() => {
         const meta = document.createElement('small');
         const body = document.createElement('p');
         heading.textContent = '#' + item.id + ' · ' + item.category + ' · ' + item.title;
-        const modeNames: Record<string, string> = { solo: '个人乱斗', tower: '推塔', bomb: '爆破', spy: '卧底', freight: '亡命快递' };
         meta.textContent = item.name + ' · ' + modeNames[item.mode] + ' · ' + (arenas[item.arena]?.name || '未知地图') + ' · ' + new Date(item.created).toLocaleString('zh-CN') + ' · ' + item.status;
         body.textContent = item.content;
         card.append(heading, meta, body);
@@ -330,7 +271,7 @@ const gameProfiles = (() => {
     show(
       '账号管理',
       close() +
-        '<p>核对本人身份后再重置。停用会暂停登录和同步，已同步战绩保留。</p>' +
+        '<p>核对本人身份后再重置。停用会断开对局并暂停登录，已有战绩保留。</p>' +
         '<button id="batchCreate" class="primary" hidden>创建账号</button>' +
         '<button id="suggestionInboxButton" class="secondary">查看玩家建议</button>' +
         '<div id="playerAdmin"></div><p id="adminMsg" role="status"></p><button id="adminMore" class="secondary">加载更多</button>' +
@@ -418,7 +359,7 @@ const gameProfiles = (() => {
     more.onclick = loadPlayers;
     await loadPlayers();
   }
-  function menu(signup?: boolean | 'activate') {
+  function menu(signup?: boolean) {
     setState('help');
     if (user) return historyPage(user);
     if (signup == null) signup = !pref(knownAccount, '');
@@ -426,13 +367,12 @@ const gameProfiles = (() => {
       show(
         '游戏账号',
         close() +
-          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回大厅以游客身份练习。</p>' :
+          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回大厅选择单人游戏或好友直连。</p>' :
             '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
           button('back', '返回大厅', 'secondary'),
       );
       return;
     }
-    if (signup === 'activate') return resetPage(null);
     show(
       '游戏账号',
       close() +
@@ -528,7 +468,6 @@ const gameProfiles = (() => {
         });
         if (!attached()) return;
         u.name = page.name;
-        await recover(u);
         if (!attached()) return;
         signedIn(u, page);
         remember(u);
@@ -541,7 +480,7 @@ const gameProfiles = (() => {
               '<p>登录成功。若未收到找回码，请进入个人战绩，点击「生成找回码」并妥善保存。</p>' +
               button('accounts', '进入个人战绩'),
           );
-        else historyPage(u, u.queue.length ? null : page);
+        else historyPage(u, page);
       } catch (caught) {
         const err = accountError(caught);
         if (!attached()) return;
@@ -598,7 +537,7 @@ const gameProfiles = (() => {
         '</b>金色 MVP</div><div><b>' +
         Number(data.silver || 0) +
         '</b>银色 MVP</div></section>';
-      status.textContent = data.games ? '云端已同步 · 仅本人可见' : '还没有比赛记录，完成一场对战后再来看看。';
+      status.textContent = '仅统计服务器结算的对局，卧底除外。';
       for (const r of data.history) {
         const row = document.createElement('article'),
           title = document.createElement('strong'),
@@ -608,11 +547,11 @@ const gameProfiles = (() => {
           result +
           (r.mvp ? ' · 金色 MVP' : r.silver ? ' · 银色 MVP' : '') +
           '　' +
-          modes[r.mode] +
+          modeNames[r.mode] +
           ' · ' +
           arenas[r.arena].name;
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
-        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.online ? '联机' : '单机');
+        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.verified ? '正式对局' : '历史记录 · 不计入统计');
         row.append(
           title,
           document.createTextNode(
@@ -646,73 +585,21 @@ const gameProfiles = (() => {
       };
     }
     try {
-      await saving;
-      await flush(u);
       update();
       render(page || (await call(u, 'history')));
     } catch (caught) {
       const e = accountError(caught);
-      status.textContent = (u.queue.length ? '有 ' + u.queue.length + ' 场待同步。' : '') + e.message;
+      status.textContent = e.message;
     }
   }
-  function record(won: boolean, mvp: boolean, silver: boolean) {
-    const u = user,
-      m = match!,
-      f = m.me;
-    if (!u || running === m) return;
-    running = m;
-    const r = {
-      uuid: hex(random(16)),
-      played: Date.now(),
-      arena: m.map,
-      mode: m.mode,
-      power: f.p,
-      rank: m.rank!,
-      online: +m.online,
-      won: +won,
-      mvp: +mvp,
-      silver: +silver,
-      siege: Math.round(f.siegeDamage),
-      towers: f.towerTakes,
-      kills: f.kills,
-      deaths: f.deaths,
-      assists: f.assists,
-      damage: Math.round(f.total),
-    };
-    saving = saving
-      .then(async () => {
-        u.queue.push(r);
-        try {
-          const iv = random(12),
-            enc = new TextEncoder().encode(JSON.stringify(r));
-          const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, u.secret, enc));
-          localStorage.setItem(u.prefix + r.uuid, JSON.stringify({ iv: [...iv], body: [...body] }));
-        } catch {}
-        await flush(u);
-      })
-      .catch(() => {})
-      .finally(update);
-  }
-  window.addEventListener('online', () => {
-    if (user)
-      saving = saving
-        .then(() => (user ? flush(user) : undefined))
-        .catch(() => {})
-        .finally(update);
-  });
   return {
     update,
     menu,
-    record,
     restore,
     loggedIn: () => !!user,
-    submitSuggestion(suggestion: { category: string; title: string; content: string; mode: string; arena: number }) {
+    submitSuggestion(suggestion: Suggestion) {
       if (!user) throw Error('请先登录游戏账号。');
       return call(user, 'suggestion', { suggestion });
-    },
-    async suggestions() {
-      if (!user) throw Error('请先登录管理员账号。');
-      return call(user, 'suggestions');
     },
     async admission() {
       if (!user) throw Error('请先注册并登录游戏账号。');
@@ -721,15 +608,14 @@ const gameProfiles = (() => {
       if (current !== user || !admission) throw Error('请重新登录后再联机。');
       return admission;
     },
-    canEdit: () => !!user && editor === user,
+    canEdit: () => !!user?.manager,
     publish(card: Card) {
-      if (!user || editor !== user) throw Error('请先登录有发布权限的账号。');
+      if (!user?.manager) throw Error('请先登录有发布权限的账号。');
       return call(user, 'publish', { card });
     },
     logout() {
-      editor = user = null;
+      user = null;
       window.dispatchEvent(new Event('card-access'));
-      running = null;
       try {
         sessionStorage.removeItem(sessionKey);
         localStorage.removeItem(sessionKey);
@@ -738,6 +624,7 @@ const gameProfiles = (() => {
       back();
     },
   };
-})();
-
+}
+let gameProfiles=profiles();
+void configReady.then(()=>{gameProfiles=profiles()});
 export { gameProfiles };

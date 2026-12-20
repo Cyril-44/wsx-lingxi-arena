@@ -231,7 +231,7 @@ export function job(b: Battle, f: Fighter): Job | null {
       if (f.team === 1 && q.stolen) return { kind: '取件', duration: 0.55, q };
       if (f.team === 2 && b.time < rules.seconds + 60 && q.dropped && !q.sampled && !s.truck)
         return { kind: '采样', duration: rules.scan, q };
-    } else if (f.team === 1 && !q.stolen && b.time >= q.lock && near(b.fighters[q.owner], rules.reach)) {
+    } else if (q.owner>=0 && f.team === 1 && !q.stolen && b.time >= q.lock && near(b.fighters[q.owner], rules.reach)) {
       const v = b.fighters[q.owner];
       const behind = (f.x - v.x) * Math.cos(v.angle) + (f.y - v.y) * Math.sin(v.angle) < -0.4 * dist(v, f);
       return { kind: '偷盗', duration: rules.steal * (behind ? 0.75 : 1), q };
@@ -282,6 +282,7 @@ export function threatened(b: Battle, f: Fighter) {
 }
 // 失窃包裹仅在近处、侦察时或定时信号中可定位。AI 和雷达共用这条规则。
 export function beacon(b: Battle, viewer: Fighter, q: Parcel): Point | null {
+  if(q.owner===-1)return q.lastPing;
   if (
     !q.stolen ||
     q.owner == null ||
@@ -575,7 +576,7 @@ export function validFreight(s: Freight | undefined) {
         point(q.from) &&
         point(q.to) &&
         q.lane === i &&
-        (q.owner === null || (Number.isInteger(q.owner) && q.owner >= 0 && q.owner < 10)) &&
+        (q.owner === null || (Number.isInteger(q.owner) && q.owner >= -1 && q.owner < 10)) &&
         (!q.lastPing || point(q.lastPing)) &&
         Number.isFinite(q.ready),
     ) &&

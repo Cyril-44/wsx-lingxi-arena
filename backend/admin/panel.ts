@@ -1,14 +1,7 @@
 import type { listenRooms } from '../src/rooms';
-import type { Mode } from '../../shared/protocol';
+import { modeNames } from '../../shared/modes';
 type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & { accounts: number; uptime: number };
-type Player = { id: number; name: string; disabled: number; manager?: boolean };
-const modes: Record<Mode, string> = {
-  solo: '个人乱斗',
-  bomb: '爆破',
-  tower: '推塔',
-  spy: '卧底',
-  freight: '亡命快递',
-};
+type Player = { id: number; name: string; disabled: number; until?: number; manager?: boolean };
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const message = el('message');
@@ -73,7 +66,7 @@ async function overview() {
     for (const r of data.rooms)
       row(view, [
         r.code,
-        modes[r.mode] + (r.quick ? ' · 匹配' : ''),
+        modeNames[r.mode] + (r.quick ? ' · 匹配' : ''),
         r.map,
         r.status,
         r.online + ' / ' + r.capacity,
@@ -81,6 +74,27 @@ async function overview() {
         duration(r.seconds),
       ]);
     empty(view, '暂无在线对局', 7);
+    const seats = el('participants'),
+      incidents = el('incidents');
+    seats.replaceChildren();
+    incidents.replaceChildren();
+    for (const r of data.rooms)
+      for (const p of r.players) {
+        const cell = row(seats, [r.code, p.slot + 1, p.id ?? '—', p.online ? '在线' : '暂离']).insertCell();
+        const kick = document.createElement('button');
+        kick.textContent = '踢出';
+        kick.onclick = () =>
+          run(async () => {
+            if (!confirm('将账号 ' + p.id + ' 踢出对局？')) return;
+            await request('players', { action: 'kick', id: p.id });
+            await overview();
+          });
+        cell.append(kick);
+      }
+    for (const e of data.incidents)
+      row(incidents, [new Date(e.minute * 60000).toLocaleString(), e.name + ' #' + e.player, e.reason, e.hits]);
+    empty(seats, '暂无玩家', 5);
+    empty(incidents, '暂无异常', 4);
     el('total').textContent = String(data.rooms.length);
     el('connected').textContent = String(data.rooms.reduce((n, r) => n + r.online, 0));
     el('accounts').textContent = String(data.accounts);
@@ -108,8 +122,15 @@ async function players(append = false) {
     const actions = row(list, [
       p.id,
       p.name,
-      p.manager ? '管理员' : p.disabled ? '已停用' : '正常',
+      p.manager
+        ? '管理员'
+        : p.disabled
+          ? '已停用'
+          : p.until
+            ? '禁赛至 ' + new Date(p.until).toLocaleTimeString()
+            : '正常',
     ]).insertCell();
+    if (p.until) add('解除禁赛', 'unban');
     if (p.manager) continue;
     function add(text: string, action: string) {
       const b = document.createElement('button');

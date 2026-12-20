@@ -1,0 +1,222 @@
+import { ArenaRoom, valid, type Seat, type RoomLink } from '../../../shared/room';
+import {
+  FrameDecoder,
+  unpackInput,
+  type Command,
+  type Input,
+  type Notice,
+  type Options,
+  type Frame,
+} from '../../../shared/protocol';
+import { createPeer, describe, parseSignal } from './signaling';
+import { InputStream, type Events } from '../network';
+
+// The host renders its own simulation directly. Only guests need serialized frames.
+class Host extends ArenaRoom {
+  override snapshot(seat: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
+    if (seat.slot !== 0) super.snapshot(seat, frame, cache);
+  }
+}
+export class DirectSession {
+  host?: Host;
+  private peers = new Set<RTCPeerConnection>();
+  private channel?: RTCDataChannel;
+  private pending?: { peer: RTCPeerConnection; id: string };
+  private timer?: number;
+  private probe?: number;
+  private latency: number | null = null;
+  private stream = new InputStream();
+  private closed = false;
+  dismiss = () => {};
+  leaveGuest() {
+    this.events.error('已取消直连。');
+  }
+  progress = (text: string) => {
+    void text;
+  };
+  constructor(private events: Events) {}
+  create(o: Options) {
+    this.host = new Host('DIRECT', o, false);
+    this.host.join({
+      readyState: 1,
+      bufferedAmount: 0,
+      send: (data) => {
+        if (typeof data === 'string') this.events.notice(JSON.parse(data));
+      },
+      close: () => {},
+      terminate: () => {},
+    });
+  }
+  private peer() {
+    const pc = createPeer();
+    this.peers.add(pc);
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'failed') this.drop(pc);
+    };
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      if (pc.connectionState !== 'connected') {
+        this.drop(pc);
+        this.progress('邀请已过期，请重新生成。');
+      }
+    }, 300000);
+    return pc;
+  }
+  private drop(pc: RTCPeerConnection) {
+    if (!this.peers.delete(pc)) return;
+    pc.close();
+    if (this.pending?.peer === pc) {
+      this.pending = undefined;
+      if (!this.closed) this.progress('未能建立直连，请重新邀请或切换网络。');
+    }
+    if (!this.host && !this.closed) this.events.error('与房主的直连已中断，请联系房主重新邀请。');
+  }
+  cancelPending() {
+    if (this.pending) this.drop(this.pending.peer);
+    this.pending = undefined;
+  }
+  async invite(restore?: number) {
+    const host = this.host!;
+    this.cancelPending();
+    if (host.game && restore == null) throw Error('暂时没有需要返房的好友。');
+    if (!host.game && !host.config.seats.includes(null)) throw Error('房间已满。');
+    const seat = restore == null ? undefined : host.members.get(restore);
+    if (restore != null && (!seat || seat.ws)) throw Error('该位置无法返房。');
+    const id = crypto.randomUUID(),
+      peer = this.peer();
+    this.pending = { peer, id };
+    this.attach(peer, peer.createDataChannel('arena'), seat);
+    return describe(peer, id);
+  }
+  async accept(raw: string) {
+    const { id, sdp, type } = parseSignal(raw, 'answer');
+    const p = this.pending;
+    if (!p || p.id !== id) throw Error('回执与当前邀请不匹配，请核对后重试。');
+    await p.peer.setRemoteDescription({ type, sdp });
+  }
+  async join(raw: string) {
+    const { id, type, sdp } = parseSignal(raw, 'offer');
+    const peer = this.peer();
+    peer.ondatachannel = (e) => this.attach(peer, e.channel);
+    await peer.setRemoteDescription({ type, sdp });
+    return describe(peer, id);
+  }
+  private attach(peer: RTCPeerConnection, ch: RTCDataChannel, restore?: Seat) {
+    const h = this.host;
+    let seat: Seat | undefined;
+    let decoder = new FrameDecoder();
+    const link: RoomLink = {
+      get readyState() {
+        return ch.readyState === 'open' ? 1 : 3;
+      },
+      get bufferedAmount() {
+        return ch.bufferedAmount;
+      },
+      send(data) {
+        try {
+          if (typeof data === 'string') ch.send(data);
+          else ch.send(data as Uint8Array<ArrayBuffer>);
+        } catch {
+          ch.close();
+        }
+      },
+      close: () => ch.close(),
+      terminate: () => ch.close(),
+    };
+    ch.binaryType = 'arraybuffer';
+    ch.onopen = () => {
+      if (this.closed || !this.peers.has(peer)) return ch.close();
+      clearTimeout(this.timer);
+      if (h) {
+        if (peer !== this.pending?.peer) return ch.close();
+        this.pending = undefined;
+        try {
+          seat = restore ? h.resume(link, restore.ticket) : h.join(link);
+          this.progress('好友已连接');
+        } catch {
+          ch.close();
+        }
+      } else {
+        this.channel = ch;
+        this.dismiss();
+        this.probe = window.setInterval(() => this.send({ type: 'ping', stamp: performance.now() }), 1500);
+      }
+    };
+    ch.onclose = () => {
+      if (h && seat?.ws === link) h.drop(seat, !h.game);
+      this.drop(peer);
+    };
+    ch.onmessage = ({ data }) => {
+      try {
+        if (this.closed || !this.peers.has(peer)) return;
+        if (h) {
+          if (!seat || seat.ws !== link) return;
+          const now = performance.now();
+          if (data instanceof ArrayBuffer) return h.control(seat, unpackInput(new Uint8Array(data)), now);
+          if (typeof data !== 'string' || data.length > 4096) throw Error();
+          const m: Command = JSON.parse(data);
+          if (m.type === 'leave') return ch.close();
+          return h.command(seat, m, now);
+        }
+        if (data instanceof ArrayBuffer) {
+          const frame = decoder.decode(new Uint8Array(data));
+          if (!frame) {
+            decoder = new FrameDecoder();
+            return this.send({ type: 'resync' });
+          }
+          return this.events.world(frame);
+        }
+        const m: Notice = JSON.parse(data);
+        if (m.type === 'pong') {
+          this.latency = Math.round(performance.now() - m.stamp);
+          return;
+        }
+        if ((m.type === 'roster' || m.type === 'begin') && (!valid(m.config) || !m.config.seats[m.slot]))
+          throw Error();
+        this.events.notice(m);
+      } catch {
+        ch.close();
+      }
+    };
+  }
+  send(m: Command) {
+    if (this.host) this.host.command(this.host.members.get(0)!, m, performance.now());
+    else if (this.channel?.readyState === 'open') this.channel.send(JSON.stringify(m));
+  }
+  input(input: Input, now: number) {
+    if (this.host) {
+      this.host.control(
+        this.host.members.get(0)!,
+        { ...input, keys: [...input.keys], casts: { ...input.casts } },
+        now,
+      );
+      this.host.advance(now);
+      return;
+    }
+    const ch = this.channel;
+    if (!ch || ch.readyState !== 'open') return;
+    if (ch.bufferedAmount > 65536) return ch.close();
+    const data = this.stream.next(input, now, ch.bufferedAmount);
+    if (data) ch.send(data);
+  }
+  get open() {
+    return !!this.host || this.channel?.readyState === 'open';
+  }
+  ping() {
+    return this.host ? 0 : this.latency;
+  }
+  debug() {
+    return this.host ? '好友直连 · 房主' : '好友直连';
+  }
+  close() {
+    this.closed = true;
+    this.dismiss();
+    clearTimeout(this.timer);
+    clearInterval(this.probe);
+    const disconnect = () => {
+      for (const pc of this.peers) this.drop(pc);
+    };
+    if (this.host?.finished) window.setTimeout(disconnect, 1000);
+    else disconnect();
+  }
+}

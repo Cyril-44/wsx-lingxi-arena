@@ -230,6 +230,7 @@ class Battle extends combat.tacticalRules({
   upgrade: boolean;
   mode: Mode;
   size: number;
+  screened=false;
   online: boolean;
   teamGame: boolean;
   map: number;
@@ -1373,6 +1374,7 @@ class Battle extends combat.tacticalRules({
     this.items.push(obj);
   }
   visible(v: Entity, f: Fighter) {
+    if(this.screened)return !v.hidden;
     if (this.caseFile && v !== f && this.caseFile.black > this.time && distance(v, f) > 200) return false;
     return v.team === f.team || (!this.concealed(v, f) && (!v.invis || f.scan || distance(v, f) < 83));
   }
