@@ -36,8 +36,8 @@ test('原地按住冲刺不消耗体力，移动冲刺每秒消耗 10 点且保�
   assert.ok(Math.abs(me.energy - 90) < 1e-6);
   assert.ok(Math.abs(me.vx - speed * 1.42) < 1e-6);
 });
-test('23 种能力的 69 个技能均可释放，扣除体力并进入冷却', () => {
-  assert.equal(POWERS.length, 23);
+test('24 种能力的 72 个技能均可释放，扣除体力并进入冷却', () => {
+  assert.equal(POWERS.length, 24);
   for (const [i, p] of POWERS.entries()) {
     assert.equal(p.skills.length, 3);
     for (const [j, s] of p.skills.entries()) {
@@ -150,13 +150,13 @@ test('玩家胜利和失败都会结算', () => {
   advance(b, 1);
   assert.equal(b.rank, 2);
 });
-test('角色模式固定十组搭配，五档难度各自覆盖八名选手', () => {
+test('角色模式固定十一组搭配，五档难度各自覆盖八名选手', () => {
   for (const { p } of CAST) {
     for (const level of LEVELS.keys()) {
       const match = new Battle(p, level, () => {}, CAST);
       assert.equal(match.me.p, p);
       assert.equal(new Set(match.fighters.map((f) => f.name)).size, 8);
-      assert.ok(match.fighters.every((f) => f.p === f.profile.p && f.profile.ability === f.name));
+      assert.ok(match.fighters.every((f) => f.p === f.profile.p && (f.profile.alias || f.profile.ability) === f.name));
       advance(match, 200, { attack: true });
       assert.ok(match.fighters.every((f) => Number.isFinite(f.x + f.y + f.hp)));
     }
@@ -187,14 +187,14 @@ test('心灵引擎牵引补给、定住弹幕，千丝万缕拉人，魔高万�
 });
 test('无自定名时按能力识别，有自定名时保留该选手的设置', () => {
   const cards = CAST.map((entry) => ({ ...entry }));
-  assert.ok(cards.every((entry) => !entry.alias));
+  assert.deepEqual(cards.filter(entry => entry.alias).map(entry => entry.alias), ['乌冬']);
   const defaults = new Battle(0, 1, () => {}, cards);
   assert.equal(defaults.me.name, '翻天覆地');
   assert.equal(new Battle(6, 1, () => {}, cards).me.name, '吞噬天地');
   cards[0].alias = '自定名称';
   const custom = new Battle(0, 1, () => {}, cards);
   assert.equal(custom.me.name, '自定名称');
-  assert.ok(custom.enemies(custom.me).every((f) => f.name === f.profile.ability));
+  assert.ok(custom.enemies(custom.me).every((f) => f.name === (f.profile.alias || f.profile.ability)));
 });
 
 function teamBattle(mode: 'tower' | 'bomb', size = 3) {

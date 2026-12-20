@@ -1,4 +1,5 @@
 import type { Battle, Point, Fighter, Entity } from './battle.ts';
+import { dismiss, UDON } from './doubles.ts';
 import type { Input } from './protocol.ts';
 // 服务端维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
 const undercover = (() => {
@@ -177,6 +178,7 @@ const undercover = (() => {
   }
   function down(b: Battle, v: Fighter, f: Fighter | null) {
     const c = b.caseFile!;
+    dismiss(b, v);
     v.dead = true;
     v.interact = false;
     v.windup = null;
@@ -198,6 +200,7 @@ const undercover = (() => {
   function eliminate(b: Battle, f: Fighter, vote = false) {
     const c = b.caseFile!;
     delete c.down[f.id];
+    dismiss(b, f);
     f.dead = true;
     f.hp = 0;
     f.deaths++;
@@ -211,7 +214,7 @@ const undercover = (() => {
   function task(b: Battle, f: Fighter): [string, number, number?] | null {
     const c = b.caseFile!,
       q = c.pack;
-    if (!q || f.dead || c.poll) return null;
+    if (!q || f.owner != null || f.dead || c.poll) return null;
     const near = (p: Point, r = 105) => dist(f, p) < r && b.clearLine(f, p);
     for (const [id, p] of Object.entries<Point & { until: number }>(c.down))
       if (near(p)) return ['救援 ' + tag(+id), 2, +id];
@@ -424,11 +427,14 @@ const undercover = (() => {
       const k = Math.min(0.65, 490 / dist(q, c.to));
       goal = { x: q.x + (c.to.x - q.x) * k, y: q.y + (c.to.y - q.y) * k };
     }
+    // 证据属于席位，瞄准时只认视野中同名的角色，不能根据内部编号锁定真身。
+    const visible = b.targets(f);
+    const seat = (v: Fighter): Fighter => b.fighters[v.owner ?? v.id];
     const danger = s.anger[id];
-    let target: Entity | null = danger?.until > t ? b.fighters[danger.id] : null;
-    if (target?.dead || (agent && target && spy(b, target.id))) target = null;
+    let target: Entity | null = danger?.until > t ? nearest(visible.filter(o => seat(o).id === danger.id)) : null;
+    if (target?.dead || (agent && target && spy(b, target.owner ?? target.id))) target = null;
     if (!agent && !target)
-      target = nearest(alive(b).filter((o) => o !== f && evidence(b, f, o) >= 3 && dist(f, o) < 440 && b.visible(o, f)));
+      target = nearest(visible.filter((o) => evidence(b, f, seat(o)) >= 3 && dist(f, o) < 440));
     if (
       agent &&
       !holding &&
@@ -437,9 +443,9 @@ const undercover = (() => {
       (c.black > t || q.checked || (s.fake === false && dist(f, q) > 500))
     ) {
       target = nearest(
-        alive(b).filter(
+        visible.filter(
           (o) =>
-            !spy(b, o.id) &&
+            !spy(b, seat(o).id) &&
             dist(f, o) < 380 &&
             b.visible(o, f) && b.clearLine(f, o) &&
             (c.black > t || live.filter((v) => dist(o, v) < 430).length < 3),
@@ -502,6 +508,8 @@ const undercover = (() => {
       f.mx = f.my = 0;
       return;
     }
+    if (!target && f.p === UDON && !f.cd[0] && f.energy >= 40 &&
+        (dist(f, goal) < 480 || (agent && dist(f, c.meeting) < 450))) b.cast(f, 0, goal);
     if (target && !holding && dist(f, target) < 590) goal = target;
     if (!target) target = nearest(c.monsters.filter((o: Entity) => o.hp && dist(o, f) < 320));
     if (target && dist(f, target) < 455 && b.visible(target, f) && b.clearLine(f, target)) {

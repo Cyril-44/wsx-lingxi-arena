@@ -1,5 +1,6 @@
 import type { Battle } from './battle.ts';
 import type { Frame } from './protocol.ts';
+import { doubleView, type DoubleView } from './doubles.ts';
 import { timers } from './battle.ts';
 import { undercover } from './undercover.ts';
 // 可见状态按固定字段排序，跳过 AI 决策、历史队列和循环引用。
@@ -34,6 +35,7 @@ export type WorldFrame = Frame &
   Pick<Battle, 'fx' | 'fields' | 'items' | 'news' | 'towers' | 'minions' | 'caseFile' | 'personal'> & {
     state: Pick<Battle, (typeof worldFields)[number] | 'readySeats'>;
     clock: number;
+    doubles: DoubleView[];
     stories: Array<{ visited: number; safe: number; actions: number; done: number }>;
     shots: Array<[number, number, number, number, number, string]>;
     blocks: Array<[number, number, number, number, string, number, number, number, number]>;
@@ -92,6 +94,7 @@ function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: numb
       clock,
       state,
       people,
+      doubles: b.doubles.map(doubleView),
       stories: b.fighters.map((f) => f.story),
       shots,
       fx,

@@ -1,4 +1,5 @@
 import type { Battle, Entity, Fighter, Point } from './battle.ts';
+import { UDON } from './doubles.ts';
 import { CENTER, WORLD } from './maps.ts';
 
 export const factions = ['快递员', '盗贼', '灰色超市'];
@@ -196,7 +197,7 @@ export function dropFreight(b: Battle, f: Fighter) {
 }
 type Job = { kind: '取件' | '追回' | '偷盗' | '送达' | '销赃' | '采样'; duration: number; q: Parcel };
 export function job(b: Battle, f: Fighter): Job | null {
-  if (f.dead) return null;
+  if (f.dead || f.owner != null) return null;
   const s = b.freight!,
     held = cargo(b, f);
   const near = (p: Point, reach = 116) => dist(f, p) <= reach && b.clearLine(f, p);
@@ -485,6 +486,14 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
     const escort = { x: owner.x + 115, y: owner.y + (target.lane ? -55 : 55) };
     if (b.clearLine(owner, escort, 25)) goal = escort;
   }
+  if (!q && !defend && owner && f.team === 1 && !target.stolen && b.doubles.some(v => v.owner === owner.id)) {
+    const carrier = closest(f, b.targets(f).filter(v => (v.owner ?? v.id) === owner.id && dist(f, v) < 540));
+    if (carrier) goal = carrier;
+  }
+  if (!task && f.p === UDON && f.energy >= 40 && !f.cd[0]) {
+    if (q && threatened(b, f)) b.cast(f, 0, goal);
+    else if (!q && f.team === 1 && owner && dist(f, goal) < 420) b.cast(f, 0, goal);
+  }
   if (task && !defend) goal = task.kind === '偷盗' ? b.fighters[task.q.owner!] : f;
   f.interact = !!task && !defend;
   const gap = dist(f, goal);
@@ -511,7 +520,7 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
           dist(f, v) < 440 &&
           b.clearLine(f, v) &&
           (defend ||
-            (f.team === 2 ? !target.sampled && target.owner === v.id : v.team !== 2 || v.lastHurt > b.time - 2)),
+            (f.team === 2 ? !target.sampled && target.owner === (v.owner ?? v.id) : v.team !== 2 || v.lastHurt > b.time - 2)),
       ),
   );
   const aim = nearTruck ? s.truck : foe;

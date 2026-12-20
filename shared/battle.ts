@@ -1,4 +1,5 @@
 import type { Mode, Config, Input } from './protocol.ts';
+import { type Double, UDON, copies, dismiss, exchange, shatter, split, tickDoubles } from './doubles.ts';
 type Point = { x: number; y: number };
 type Card = (typeof import('./powers.ts').CAST)[number];
 type Entity = Point & DynamicEntity;
@@ -54,6 +55,9 @@ type Fighter = Entity & {
   cooling: number;
   dmg: number;
   regen: number;
+  observed?: Map<number, number>;
+  combatUntil?: number;
+  combatTarget?: number;
   contributors: Record<number, number>;
   story: { visited: number; safe: number; actions: number; done: number };
   route: (Point & { goal: Point; until: number }) | null;
@@ -137,6 +141,7 @@ const timers = [
   'trail',
   'cut',
   'wait',
+  'swapSpeed',
 ];
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
@@ -206,6 +211,14 @@ class Battle extends combat.tacticalRules({
   baseHealth,
 }) {
   // 各玩法在 loadMap、initTeams 或卧底初始化时设置对应的状态。
+  doubles: Double[] = [];
+  doubleId = 0;
+  newDouble(f: Fighter, p: Point) {
+    return fighter(-1, f.p, p, this.mode);
+  }
+  combatants(): Fighter[] {
+    return this.doubles.length ? this.fighters.concat(this.doubles) : this.fighters;
+  }
   time: number;
   timer!: number;
   level: number;
@@ -357,6 +370,7 @@ class Battle extends combat.tacticalRules({
   }
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams(openingCarrier?: number) {
+    this.doubles = [];
     this.round = (this.round || 0) + 1;
     this.roundBase = this.fighters.map((f) => this.performance(f));
     this.roundMvp = this.roundSilver = null;
@@ -558,7 +572,7 @@ class Battle extends combat.tacticalRules({
     }
   }
   bombAction(f: Fighter) {
-    if (!f || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
+    if (!f || f.owner != null || f.dead || this.mode !== 'bomb' || this.pauseRound) return null;
     const b = this.bomb;
     if (b.site >= 0)
       return f.team !== this.attacking && distance(f, b) <= 88
@@ -817,7 +831,7 @@ class Battle extends combat.tacticalRules({
         ) ||
         closest(
           u,
-          this.fighters.filter((v) => !v.dead && v.team !== u.team && (!v.invis || distance(v, u) < 80)),
+          this.combatants().filter((v) => !v.dead && v.team !== u.team && (!v.invis || distance(v, u) < 80)),
           range,
         ) ||
         (u.minion &&
@@ -903,7 +917,7 @@ class Battle extends combat.tacticalRules({
       score = Infinity;
     for (const v of candidates) {
       const d = distance(f, v);
-      const threat = (v.windup ? 140 : 0) + (v.action ? 280 : 0) + (this.bomb?.owner === v.id ? 90 : 0);
+      const threat = (v.windup ? 140 : 0) + (v.action ? 280 : 0) + (this.bomb?.owner === (v.owner ?? v.id) ? 90 : 0);
       const focus =
         this.teamGame &&
         d < 480 &&
@@ -914,7 +928,8 @@ class Battle extends combat.tacticalRules({
       const value =
         d -
         (focus ? 75 : 0) -
-        (v.hp < 45 && d < 490 ? 120 : 0) +
+        (v.hp / v.max < 0.25 && d < 490 ? 120 : 0) +
+        ((f.observed?.get(v.id) ?? 0) > this.time ? 85 * this.strategy : 0) +
         (d < 620 && !this.clearLine(f, v) ? 290 : 0) -
         (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.strategy) : 0);
       if (value < score) {
@@ -963,11 +978,10 @@ class Battle extends combat.tacticalRules({
     }
     if (!atk) {
       // 守方根据队友发现的携带者回防，不隔图读取对方路线。
-      if (
-        group.some((a) => distance(a, carrier) < 670 && this.visible(carrier, a) && this.clearLine(a, carrier))
-      ) {
-        plan.seen = { x: carrier.x, y: carrier.y, until: this.time + 4 };
-      }
+      const seen = closest(f, [carrier, ...copies(this, carrier)].filter(v =>
+        group.some(a => distance(a, v) < 670 && this.visible(v, a) && (!a.scan || v.owner == null) && this.clearLine(a, v))
+      ));
+      if (seen) plan.seen = { x: seen.x, y: seen.y, until: this.time + 4 };
       const last = plan.seen && plan.seen.until > this.time ? plan.seen : null;
       const site = last ? closest(last, this.sites)! : this.sites[role % 2];
       if (last && distance(last, site) > 475 && role === 0) return last;
@@ -1139,7 +1153,7 @@ class Battle extends combat.tacticalRules({
     }
     if (this.time < f.nextPlan && f.think < this.ai.think * 0.72 && (f.interact || !this.bombAction(f))) return;
     f.nextPlan = this.time + Math.max(0.08, this.ai.think * 0.5);
-    const focus = this.fighters[f.focus];
+    const focus = this.fighters[f.focus] ?? this.doubles.find(v => v.id === f.focus);
     const foe =
       focus && !focus.dead && distance(f, focus) < 500 && this.visible(focus, f)
         ? focus
@@ -1363,10 +1377,10 @@ class Battle extends combat.tacticalRules({
     return v.team === f.team || (!this.concealed(v, f) && (!v.invis || f.scan || distance(v, f) < 83));
   }
   targets(f: Fighter) {
-    return this.enemies(f).filter((v) => this.visible(v, f));
+    return this.enemies(f).filter((v) => this.visible(v, f) && (!f.scan || v.owner == null));
   }
   enemies(f: Fighter) {
-    return this.fighters.filter((o) => o.team !== f.team && !o.dead);
+    return this.combatants().filter((o) => o.team !== f.team && !o.dead);
   }
   effect(type: string, p: Point, color: string, r = 0, life = 0.34, extra = {}) {
     this.fx.push({ type, x: p.x, y: p.y, color, r, d: life, life, ...extra });
@@ -1424,14 +1438,19 @@ class Battle extends combat.tacticalRules({
       } else if (amount > 3) this.text(f, '+' + Math.round(amount), '#79ffc2');
     }
   }
-  hit(v: Fighter, f: Fighter | null, amount: number, knock = 0, from: Entity | null = f) {
+  hit(v: Fighter, f: Fighter | null, amount: number, knock = 0, from: Entity | null = f, area = false) {
     if (v.dead || (f && (v.team === f.team || v.ghost > 0))) return false;
 
+    const image = v.owner != null;
+    const proxy = f?.owner != null;
+    const source = proxy ? this.fighters[f!.owner] : f;
+    if (proxy && source?.dead) return false;
+    if (area && image) amount *= 1.5;
     const armor =
       (1 - 0.14 * combat.gearPower(v, 1)) * (v.hp < v.max * 0.35 ? 1 - 0.15 * combat.gearPower(v, 18) : 1);
     if (f) {
-      if (this.caseFile) amount *= covert.combatScale(this, f, v);
-      amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
+      if (this.caseFile) amount *= covert.combatScale(this, source!, image ? this.fighters[v.owner] : v);
+      amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!source!.human && v.human ? this.ai.damage : 1);
       const defense = v.block ? 0.44 : v.fury ? 0.72 : 1;
       if (f.fury) amount *= 1.3;
       if (v.block && distance(v, f) < 160) {
@@ -1449,15 +1468,34 @@ class Battle extends combat.tacticalRules({
       amount *= Math.max(0.35, defense * armor);
       // 盗贼可以牵制和打断，不能用攻击收割英雄，也不能靠地上未失窃的包裹得分。
       if (this.freight && f.team === 1) amount = Math.min(amount * 0.65, Math.max(0, v.hp - 1));
-      if (f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
-      if (this.teamGame) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
-      f.total += Math.min(amount, v.hp);
-      if (this.teamGame && amount > 0) v.contributors[f.id] = this.time;
-      f.charge = clamp(f.charge + amount * 0.27, 0, 100);
+      // 仅凭视野内的小额命中短暂降权，换位后清空判断。
+      if (!image && !v.human && this.doubles.length && amount > 0 && amount < 6 && this.visible(f, v)) {
+        (v.observed ??= new Map()).set(f.id, this.time + Math.min(2, 6 - amount));
+      }
+      if (!image && !proxy && f.gear[7]) this.heal(f, Math.min(amount, v.hp) * 0.1 * combat.gearPower(f, 7));
+      f = source!;
+      if (!image) {
+        if (this.caseFile) {
+          f.combatTarget = v.id;
+          v.combatTarget = f.id;
+          f.combatUntil = v.combatUntil = this.time + 2.5;
+        }
+        if (this.teamGame && !proxy) this.reward(f, 0, Math.min(amount, v.hp) * 0.065);
+        f.total += Math.min(amount, v.hp);
+        if (this.teamGame && amount > 0) v.contributors[f.id] = this.time;
+        f.charge = clamp(f.charge + amount * 0.27, 0, 100);
+      }
       if (v === this.me || f === this.me || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
     if (!f) amount *= Math.max(0.35, armor);
+    if (image) {
+      v.lastHurt = this.time;
+      v.hp = Math.max(0, v.hp - amount);
+      v.flash = 0.085;
+      if (!v.hp) shatter(this, v as Double);
+      return true;
+    }
     if (this.caseFile) covert.hit(this, v, f);
     v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
@@ -1468,6 +1506,7 @@ class Battle extends combat.tacticalRules({
       this.play('hit');
     }
     if (v.hp > 0) return true;
+    if (!this.caseFile) dismiss(this, v);
     if (this.caseFile) {
       covert.down(this, v, f);
       return true;
@@ -1544,7 +1583,7 @@ class Battle extends combat.tacticalRules({
   blast(f: Fighter, center: Point, r: number, amount: number, force: number, color: string, smash = amount) {
     this.ring(center, color, r);
     this.tremor(center, 6);
-    for (const v of this.enemies(f)) if (distance(center, v) < r + 15) this.hit(v, f, amount, force, center);
+    for (const v of this.enemies(f)) if (distance(center, v) < r + 15) this.hit(v, f, amount, force, center, true);
     for (const u of this.units(f)) if (distance(center, u) < r + u.r) this.damageUnit(u, amount, f);
     for (const b of this.blocks) if (b.hp && distance(center, b) < r + b.w * 0.4) this.smash(b, smash, f);
   }
@@ -1604,7 +1643,7 @@ class Battle extends combat.tacticalRules({
         for (let v of this.enemies(f))
           if (!victims.has(v) && distance(f, v) < 52) {
             victims.add(v);
-            this.hit(v, f, damage, knock, start);
+            this.hit(v, f, damage, knock, start, true);
           }
     }
     this.free(f);
@@ -1619,7 +1658,7 @@ class Battle extends combat.tacticalRules({
     for (const v of this.enemies(f)) {
       if (!reaches(v) || !this.clearLine(f, v)) continue;
       const bonus = type === 'shoulder' && v.hp <= v.max * 0.4 ? 38 : 0;
-      if (this.hit(v, f, damage + bonus)) this.effect('burst', v, f.color, 30, 0.18);
+      if (this.hit(v, f, damage + bonus, 0, f, true)) this.effect('burst', v, f.color, 30, 0.18);
     }
     for (const u of this.units(f)) if (reaches(u, u.r) && this.clearLine(f, u)) this.damageUnit(u, damage, f);
     for (const o of this.blocks) {
@@ -1629,7 +1668,7 @@ class Battle extends combat.tacticalRules({
     this.effect(type, f, f.color, r, sweep ? 0.27 : 0.19, { dx: a });
   }
   fire(f: Fighter, a: number) {
-    if (f.attack || f.dead || f.stun || f.windup) return;
+    if (f.owner != null || f.attack || f.dead || f.stun || f.windup) return;
     f.attack = ((f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1)) / (1 + 0.2 * combat.gearPower(f, 9));
     if (f.p === 21) this.martialStrike(f, a, 115, 21 + 3 * combat.gearPower(f, 21), 'punch');
     else
@@ -1664,7 +1703,7 @@ class Battle extends combat.tacticalRules({
     };
   }
   cast(f: Fighter, i: number, aim: Entity, released: number | null = null) {
-    if (f.dead || f.windup || f.stun || (released === null && (f.cd[i] || f.over))) return false;
+    if (f.owner != null || f.dead || f.windup || f.stun || (released === null && (f.cd[i] || f.over))) return false;
     const { target, point, a } = this.aimInfo(f, aim);
     let p = released ?? f.p;
     if (p === 7) {
@@ -1676,7 +1715,18 @@ class Battle extends combat.tacticalRules({
     }
     const code = p * 3 + i,
       skill = POWERS[f.p].skills[i];
-    if (f.root && [4, 7, 12, 15, 30, 45, 58, 63].includes(code)) return false;
+    if (f.root && [4, 7, 12, 15, 30, 45, 58, 63, 70, 71].includes(code)) return false;
+    if (p === UDON && i !== 2) {
+      const list = copies(this, f);
+      if (!i && list.length >= 2) {
+        if (f === this.me) this.hint('已有两个分身');
+        return false;
+      }
+      if (i === 1 && list.length && !exchange(this, f, aim)) {
+        if (f === this.me) this.hint('分身超出换位距离');
+        return false;
+      }
+    }
     if ([42, 44, 51, 52, 57].includes(code) && !target) {
       if (f === this.me) this.hint('请靠近可见的对手');
       return false;
@@ -1862,7 +1912,7 @@ class Battle extends combat.tacticalRules({
         };
         if (
           this.blocks.some((b) => touchRect(wall, b, Math.max(wall.w, wall.h) * 0.5)) ||
-          this.fighters.some((v) => touchRect(v, wall, 19))
+          this.combatants().some((v) => touchRect(v, wall, 19))
         ) {
           this.blast(f, f, 137, 19, 310, c);
           f.block = 2;
@@ -2097,6 +2147,11 @@ class Battle extends combat.tacticalRules({
         this.shots[this.shots.length - 1].homingLife = 1.4;
         break;
       }
+      case 69:
+      case 70:
+      case 71:
+        split(this, f, i, aim);
+        break;
       case 68:
         this.shoot(f, a, 48, 1050, 'pierce', c);
         this.shots[this.shots.length - 1].pierce = 2;
@@ -2184,7 +2239,7 @@ class Battle extends combat.tacticalRules({
       const wall = this.blocks.find((o) => touchRect(b, o, b.r));
       const victim =
         !wall &&
-        this.fighters.find(
+        this.combatants().find(
           (o) =>
             !o.dead &&
             b.f.team !== o.team &&
@@ -2207,8 +2262,8 @@ class Battle extends combat.tacticalRules({
       if (b.type === 'nova') {
         this.blast(b.f, b, 86, b.damage, 190, b.color);
         this.zone(b.f, b, 68, 1.5, 'fire', 4);
-      } else if (wall) this.smash(wall, b.damage, b.f);
-      else if (unit) this.damageUnit(unit, b.damage, b.f);
+      } else if (wall) { if (b.f.owner == null) this.smash(wall, b.damage, b.f); }
+      else if (unit) { if (b.f.owner == null) this.damageUnit(unit, b.damage, b.f); }
       else if (victim && this.hit(victim, b.f, b.damage)) {
         if (b.type === 'seed') victim.root = 1.25;
         if (b.type === 'leech') this.heal(b.f, 13);
@@ -2293,7 +2348,7 @@ class Battle extends combat.tacticalRules({
           this.heal(z.f, 2);
           drained = true;
         }
-        this.hit(v, z.f, z.dmg * (v.gear[14] && (z.type === 'fire' || z.lit) ? 0.6 : 1));
+        this.hit(v, z.f, z.dmg * (v.gear[14] && (z.type === 'fire' || z.lit) ? 0.6 : 1), 0, z, true);
       }
       for (const u of this.units(z.f)) if (distance(z, u) < z.r + u.r) this.damageUnit(u, z.dmg * 0.8, z.f);
       for (const b of this.blocks) if (b.hp && distance(z, b) < z.r + b.w * 0.32) this.smash(b, z.dmg, z.f);
@@ -2372,6 +2427,16 @@ class Battle extends combat.tacticalRules({
       if (distance(offset(f, heading, 100), CENTER) > this.radius - 20)
         heading = angle(f, this.waypoint(f, CENTER));
     }
+    // 乱斗里留出换位空间，让分身先吸引多人火力，避免真身冲进交叉火力。
+    if (f.p === UDON && this.mode === 'solo' && !urgent && !loot && !hazard && this.fighters.length > 2) {
+      const group = this.targets(f).filter(o => distance(f, o) < 590 && this.clearLine(f, o));
+      if (group.length > 1) {
+        const away = group.reduce((p, o) => ({ x: p.x + f.x - o.x, y: p.y + f.y - o.y }), { x: 0, y: 0 });
+        const escape = Math.atan2(away.y, away.x) + f.direction * 0.32;
+        const next = offset(f, escape, 120);
+        if (distance(next, CENTER) < this.radius - 40) heading = angle(f, this.waypoint(f, next));
+      }
+    }
     const speed = 0.6 + 0.4 * a.rate;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
@@ -2397,7 +2462,12 @@ class Battle extends combat.tacticalRules({
     if (f.interact || f.windup) return;
     const punish = this.strategy >= 2 && (v.windup || v.action);
     const order = punish ? ([0, 5, 16].includes(f.p) ? [1, 0, 2] : [0, 1, 2]) : [2, 0, 1];
-    if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
+    if (f.p === UDON) {
+      // 保留换位，先让两翼输出。没有分身时才用 Q 补足空窗。
+      const active = copies(this, f);
+      const danger = d < 150 || v.windup || f.hp < f.max * 0.38;
+      order.splice(0, 3, ...(active.length ? (danger ? [1] : []) : [2, 0, ...(danger ? [1] : [])]));
+    } else if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
     else if (!punish && Math.random() > 0.55) order.reverse();
     for (const i of order) {
       const ranges = [
@@ -2424,6 +2494,7 @@ class Battle extends combat.tacticalRules({
         [163, 335, 210],
         [243, 150, 205],
         [480, 470, 475],
+        [480, 395, 460],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
@@ -2433,11 +2504,12 @@ class Battle extends combat.tacticalRules({
         this.mode === 'bomb' &&
         (this.bomb.owner === f.id || (this.bomb.site >= 0 && this.attacking !== f.team))
       ) {
-        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58, 63].includes(f.p * 3 + i)) continue;
+        if ([4, 7, 12, 15, 30, 42, 43, 45, 48, 50, 52, 58, 63, 70, 71].includes(f.p * 3 + i)) continue;
         if (i === 2 && distance(f, this.guide(f)!) < 250) continue;
       }
-      const skillAim =
-        i === 2 && !punish
+      const skillAim = f.p === UDON && i === 1
+        ? offset(f, dir + Math.PI, 380)
+        : i === 2 && !punish
           ? offset(
               v,
               Math.atan2(v.vy, v.vx),
@@ -2456,7 +2528,8 @@ class Battle extends combat.tacticalRules({
   }
   walkSpeed(f: Fighter) {
     let speed = 198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
-    if (this.freight) speed *= travelScale(this, f);
+    if (f.swapSpeed) speed *= 1.2;
+    if (this.freight && f.owner == null) speed *= travelScale(this, f);
     if (f.windup) speed *= 0.55;
     if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
     if (f.root || f.stun) speed = 0;
@@ -2511,6 +2584,7 @@ class Battle extends combat.tacticalRules({
       this.effect('ring', f, f.color, 24, 0.23);
       f.trail = 0.1;
     }
+    if (f.owner != null) return;
     for (let j = this.items.length - 1; j >= 0; j--) {
       const item = this.items[j];
       if (distance(f, item) > 40) continue;
@@ -2618,6 +2692,7 @@ class Battle extends combat.tacticalRules({
       if (f.dead) continue;
       this.walk(f, dt);
     }
+    if (this.doubles.length) tickDoubles(this, dt);
     this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
