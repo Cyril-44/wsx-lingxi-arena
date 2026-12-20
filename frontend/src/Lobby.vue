@@ -1,35 +1,74 @@
 <script setup lang="ts">
 const web = location.protocol !== 'file:';
 import { factions } from '../../shared/freight';
-import { formats, preferences as prefs, modeTitle } from './lobby';
+import Horizon from './Horizon.vue';
+import './entry.css';
+import { navigation as nav, formats, preferences as prefs, modeTitle } from './lobby';
+const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺' };
 </script>
 <template>
-  <div id="art"><div id="splash"></div></div>
-  <header>
-    <div class="brand">
+  <div id="art" :hidden="nav.step !== 'ready'"><div id="splash"></div></div>
+  <header class="entryBar">
+    <div v-if="nav.step === 'home'" class="brand">
       <svg><use href="#mark" /></svg>灵犀宇宙
     </div>
-    <nav>
-      <button data-action="mode" id="modeBtn">自由模式</button
-      ><button data-action="bindings" title="自定义键位" aria-label="自定义键位">键位</button>
-      <button data-action="monochrome" aria-pressed="false">黑白模式</button>
-      <button data-action="notice" title="内测公告" aria-label="内测公告">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l12-5v16L8 15H3zM8 15l2 6H6l-2-6M8 9v6" /></svg>
-      </button>
-      <button data-action="tutorial0" aria-label="新手教程">新手教程</button>
-      <button data-action="help" aria-label="操作说明">
-        <svg><use href="#help" /></svg>操作说明
-      </button>
-      <button v-if="web" data-action="advanced" aria-label="高级设置" title="高级设置">⚙</button>
+    <button v-else class="previous" data-action="previous" @click="nav.back()">
+      <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : '返回首页' }}
+    </button>
+    <div class="entryTools">
+      <button :hidden="nav.step !== 'ready'" data-action="mode" id="modeBtn">自由模式</button>
+      <button id="accountBtn" data-action="accounts">注册 / 登录</button>
       <button data-action="sound" aria-label="音效">
         <svg><use href="#sound" /></svg>
       </button>
       <button data-action="full" aria-label="全屏">
         <svg><use href="#full" /></svg>
       </button>
-    </nav>
+      <button v-if="web" data-action="advanced" aria-label="高级设置" title="高级设置">⚙</button>
+    </div>
   </header>
-  <section class="poster">
+  <section class="entry" :hidden="nav.step === 'ready'">
+    <Horizon />
+    <div class="startMenu" :hidden="nav.step !== 'home'">
+      <h1><span>超能力</span><span>大作战</span></h1>
+      <button class="gateway" data-action="single" @click="nav.enter(false)">
+        <svg viewBox="0 0 24 24">
+          <circle cx="12" cy="7" r="4" />
+          <path d="M4 21v-2a8 6 0 0 1 16 0v2z" />
+        </svg>
+        单人游戏<small>SINGLE PLAYER</small><svg><use href="#arrow" /></svg>
+      </button>
+      <button class="gateway" data-action="multi" @click="nav.enter(true)">
+        <svg><use href="#people" /></svg>多人游戏<small>MULTIPLAYER</small><svg><use href="#arrow" /></svg>
+      </button>
+    </div>
+    <div class="modeMenu" :hidden="nav.step !== 'modes'">
+      <strong>{{ nav.multi ? '多人游戏' : '单人游戏' }}</strong>
+      <div id="formats" role="group" aria-label="对战模式">
+        <button
+          v-for="(label, id, i) in formats"
+          :key="id"
+          :data-format="id"
+          @click="
+            prefs.mode = id;
+            nav.step = 'ready';
+          "
+        >
+          <i>0{{ i + 1 }}</i
+          >{{ label }}<small>{{ hints[id] }}</small
+          ><svg><use href="#arrow" /></svg>
+        </button>
+      </div>
+    </div>
+    <footer class="entryLinks">
+      <button data-action="tutorial0">新手教程</button>
+      <button data-action="help">操作说明</button>
+      <button data-action="notice">公告</button>
+      <button data-action="bindings">键位</button>
+      <button data-action="monochrome" aria-pressed="false">工作台主题</button>
+    </footer>
+  </section>
+  <section class="poster" :hidden="nav.step !== 'ready'">
     <h1><span>超能力</span><span>大作战</span></h1>
     <div id="identity">
       <span id="profileIndex"></span>
@@ -45,23 +84,19 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
       >
     </div>
   </section>
-  <section class="setup">
-    <h2><span id="pickTitle">选择出战角色</span><button id="changePage" data-action="roster" hidden></button></h2>
+  <section class="setup" :hidden="nav.step !== 'ready'">
+    <h2>
+      <span id="pickTitle">选择出战角色</span><button id="changePage" data-action="roster" hidden></button>
+    </h2>
     <div id="powers"></div>
     <div id="detail" aria-live="polite"></div>
     <div class="rules">
-      <div id="formats" role="group" aria-label="对战模式">
-        <button
-          v-for="(label, id) in formats"
-          :key="id"
-          :data-format="id"
-          :aria-pressed="prefs.mode === id"
-          @click="prefs.mode = id"
-        >
-          {{ label }}
-        </button>
-      </div>
-      <div id="sizes" role="group" aria-label="每队人数" :hidden="['solo', 'spy', 'freight'].includes(prefs.mode)">
+      <div
+        id="sizes"
+        role="group"
+        aria-label="每队人数"
+        :hidden="['solo', 'spy', 'freight'].includes(prefs.mode)"
+      >
         <button
           v-for="n in [3, 5]"
           :key="n"
@@ -72,29 +107,39 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
           {{ n }}v{{ n }}
         </button>
       </div>
-      <select v-if="prefs.mode === 'freight'" id="freightTeam" v-model.number="prefs.firstSide" aria-label="单机或建房阵营" title="单机或建房时选择阵营，匹配自动分配">
-        <option v-for="(name,id) in factions" :key="id" :value="id">{{ name }}</option>
+      <select
+        v-if="prefs.mode === 'freight'"
+        id="freightTeam"
+        v-model.number="prefs.firstSide"
+        aria-label="单机或建房阵营"
+        title="单机或建房时选择阵营，匹配自动分配"
+      >
+        <option v-for="(name, id) in factions" :key="id" :value="id">{{ name }}</option>
       </select>
-      <select id="spySize" v-model.number="prefs.spy" aria-label="卧底模式总人数" :hidden="prefs.mode !== 'spy'">
+      <select
+        id="spySize"
+        v-model.number="prefs.spy"
+        aria-label="卧底模式总人数"
+        :hidden="prefs.mode !== 'spy'"
+      >
         <option v-for="n in [5, 6, 7, 8, 9, 10]" :key="n" :value="n">{{ n }} 人</option>
       </select>
       <span id="soloSize" :hidden="prefs.mode !== 'solo'">8 人</span>
     </div>
     <h2 class="small">
       对战难度
-      <button id="accountBtn" data-action="accounts">注册 / 登录</button>
       <button id="mapPick" data-action="maps" title="选择地图">随机地图</button>
       <button id="presence" data-action="presence" title="本服在线人数设置">在线人数</button>
     </h2>
     <div id="levels"></div>
     <div class="launch">
-      <button data-action="start" class="primary">
+      <button :hidden="nav.multi" data-action="start" class="primary">
         开始对战 <svg><use href="#arrow" /></svg>
       </button>
-      <button data-action="quick" class="secondary">
+      <button :hidden="!nav.multi" data-action="quick" class="secondary">
         <svg><use href="#people" /></svg>快速匹配
       </button>
-      <button data-action="online" class="secondary">联机房间</button>
+      <button :hidden="!nav.multi" data-action="online" class="secondary">联机房间</button>
     </div>
   </section>
   <button id="returnGame" data-action="returnGame" hidden>返回房间</button>

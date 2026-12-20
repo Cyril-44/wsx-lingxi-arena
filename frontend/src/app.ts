@@ -38,7 +38,7 @@ import { factions } from '../../shared/freight.ts';
 import { setupCase, finishCase, refreshCase } from './case-ui.ts';
 import { gameProfiles } from './accounts.ts';
 import { presenceMenu, enablePresence, disablePresence } from './presence-ui.ts';
-import { preferences } from './lobby.ts';
+import { navigation, preferences } from './lobby.ts';
 import { watch } from 'vue';
 import { readReturn } from './network.ts';
 import type { Point } from '../../shared/battle.ts';
@@ -1419,8 +1419,11 @@ document.addEventListener('click', async (e) => {
     case 'help':
       help();
       break;
-    case 'back':
     case 'home':
+      navigation.step = 'home';
+      back();
+      break;
+    case 'back':
       back();
       break;
     case 'start':
@@ -1455,6 +1458,9 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('click', () => {
   if (monochrome && !match) requestAnimationFrame(refreshMonoWorkspace);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !event.repeat && state === 'lobby' && !modal.open) navigation.back();
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
@@ -2031,9 +2037,8 @@ function boot() {
     void restored.then(() => {
       if (state !== 'lobby' || offerReturn()) return;
       if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
-      else showBulletin();
     });
-  } else showBulletin();
+  }
   window.addEventListener('pagehide', () => room?.server.close(false));
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();

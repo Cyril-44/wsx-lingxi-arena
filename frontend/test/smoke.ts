@@ -37,12 +37,20 @@ async function open(address: string) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
   await page.locator('#lobby').waitFor();
-  await page.locator('#modal [data-action=back]').last().click();
+  await page.locator('[data-action=single]').waitFor();
+  assert.equal(await page.locator('#powers').isVisible(), false);
   return page;
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
   const offline = await open(html.href);
+  await click(offline, 'multi');
+  await click(offline, 'previous');
+  await click(offline, 'single');
+  await offline.click('[data-format=solo]');
+  await click(offline, 'previous');
+  await offline.click('[data-format=solo]');
+  assert.equal(await offline.locator('[data-action=quick]').isVisible(), false);
   assert.equal(await offline.locator('#changePage').isVisible(), false);
   assert.equal(await offline.locator('[data-action=edit],input[type=file]').count(), 0);
   await click(offline, 'mode');
@@ -63,6 +71,9 @@ try {
   await offline.locator('#game').waitFor();
   await offline.close();
   const profile = await open(url);
+  await click(profile, 'multi');
+  await profile.click('[data-format=solo]');
+  assert.equal(await profile.locator('[data-action=start]').isVisible(), false);
   await click(profile, 'quick');
   assert.match(await profile.locator('#modal').innerText(), /联机对战需要登录/);
   await click(profile, 'back');
@@ -79,7 +90,6 @@ try {
   profile.on('request', request => {
     if (request.url().endsWith('/profile')) requests.push(request.url());
   });
-  await click(profile, 'back');
   await click(profile, 'advanced');
   assert.equal(await profile.inputValue('#backendAddress'), backend);
   await profile.fill('#backendAddress', 'https://invalid.test/path');
@@ -87,7 +97,6 @@ try {
   await profile.locator('#backendError').waitFor();
   await profile.fill('#backendAddress', other);
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendForm [type=submit]')]);
-  await click(profile, 'back');
   await click(profile, 'advanced');
   assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
   assert.deepEqual(requests, []);
@@ -114,6 +123,8 @@ try {
   await owner.click('#accountForm [type=submit]');
   await owner.locator('#recoveryCode').waitFor();
   await owner.locator('#modal [data-action=back]').last().click();
+  await click(owner, 'single');
+  await owner.click('[data-format=solo]');
   await owner.click('[data-power="23"]');
   await click(owner, 'edit');
   await owner.fill('#nameInput', '新乌冬');
@@ -124,6 +135,8 @@ try {
   await owner.click('#keepCard');
   await owner.locator('#callSign', { hasText: '新乌冬' }).waitFor();
   const guest = await open(url);
+  await click(guest, 'single');
+  await guest.click('[data-format=solo]');
   await guest.click('[data-power="23"]');
   await guest.locator('#callSign', { hasText: '新乌冬' }).waitFor();
   assert.equal(await guest.locator('#signature').textContent(), '影分身');
@@ -176,7 +189,10 @@ try {
         });
       }
     }
-    await a.click('[data-format=' + mode + ']');
+    for (const page of [a,b]) {
+      await click(page, 'multi');
+      await page.click('[data-format=' + mode + ']');
+    }
     await click(a, 'online');
     await click(a, 'create');
     const code = await a.locator('.invite strong').innerText();

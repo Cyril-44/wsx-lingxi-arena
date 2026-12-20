@@ -1,0 +1,252 @@
+#lobby:has(.entry:not([hidden])) {
+  min-height: 100svh;
+  padding: 0;
+  display: block;
+}
+#lobby .entryBar {
+  inset: clamp(12px, 3.3vh, 42px) 3.5vw auto;
+  flex-wrap: nowrap;
+}
+#lobby .brand:after {
+  display: none;
+}
+.entryTools,
+.entryLinks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.entryTools button,
+.previous {
+  border: 1px solid #dedcff38;
+  background: #111333ad;
+  border-radius: 8px;
+  min-width: 40px;
+  height: 40px;
+  font-weight: bold;
+}
+.entryTools [data-action='advanced'] {
+  font-size: 22px;
+}
+#lobby .entryTools #accountBtn,
+#modeBtn,
+.previous {
+  font-size: 14px;
+  padding: 0 15px;
+  order: 0;
+  color: white;
+  max-width: 12em;
+}
+#lobby .entryTools button:hover,
+.previous:hover {
+  background: #363564;
+  color: var(--lime);
+}
+.previous svg {
+  transform: rotate(180deg);
+}
+.entry {
+  display: flex;
+  align-items: center;
+  min-height: 100svh;
+  padding: 90px 0 90px 11vw;
+  isolation: isolate;
+}
+.entry .horizon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  stroke: none;
+  stroke-width: 0;
+  pointer-events: none;
+}
+.startMenu,
+.modeMenu {
+  width: clamp(335px, 29vw, 540px);
+}
+#lobby .startMenu h1 {
+  display: block;
+  width: 2.95em;
+  white-space: nowrap;
+  margin: 0 0 0.68em 0.12em;
+  font-size: clamp(74px, min(7.45vw, 12vh), 139px);
+}
+.gateway,
+#formats button {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.62em;
+  padding: 0 7%;
+  font: 900 clamp(22px, 1.8vw, 32px) / 1 var(--headline);
+  height: clamp(58px, 8.5vh, 92px);
+  background: #27254ae0;
+  box-shadow: inset 0 0 0 1px #a59bdc88;
+  transform: skew(-8deg);
+  border-radius: 6px;
+  letter-spacing: 0.04em;
+  transition: transform 0.2s;
+}
+.gateway + .gateway {
+  margin-top: 14px;
+}
+.gateway[data-action='single'],
+#formats button:hover {
+  background: var(--lime);
+  color: var(--ink);
+  box-shadow: none;
+}
+.gateway:hover,
+#formats button:hover {
+  transform: translateX(9px) skew(-8deg);
+}
+.gateway small,
+#formats small {
+  margin-left: auto;
+  font:
+    700 0.47em/1.4 Arial,
+    sans-serif;
+  opacity: 0.75;
+  letter-spacing: 0.05em;
+}
+.gateway svg:last-child,
+#formats svg {
+  width: 1em;
+}
+.modeMenu strong {
+  display: block;
+  font: 900 clamp(36px, 4vw, 64px) / 1.3 var(--headline);
+  margin-bottom: 0.4em;
+  transform: skew(-8deg);
+}
+#formats button {
+  margin: 10px 0;
+  height: clamp(48px, 7.8vh, 86px);
+}
+#formats small {
+  font-size: 0.62em;
+}
+#formats i {
+  font: bold italic 0.66em Arial;
+  color: var(--lime);
+}
+#formats button:hover i {
+  color: inherit;
+}
+.entryLinks {
+  position: absolute;
+  bottom: 4vh;
+  left: 4vw;
+  font-weight: bold;
+  color: #e4e2ff;
+  gap: clamp(14px, 2.2vw, 45px);
+  font-size: clamp(13px, 1vw, 19px);
+}
+.entryLinks button {
+  min-height: 36px;
+}
+#lobby .launch button:only-child,
+#lobby .launch button:not([hidden]) {
+  flex: 1;
+}
+@media (max-aspect-ratio: 4/3) {
+  .entry {
+    padding-left: 7vw;
+  }
+  .entry .horizon {
+    width: 132%;
+    left: -24%;
+  }
+}
+@media (max-width: 720px) {
+  .entryTools {
+    gap: 4px;
+  }
+  .entryTools button,
+  .previous {
+    height: 34px;
+    min-width: 32px;
+  }
+  #lobby .entryTools #accountBtn,
+  #modeBtn,
+  .previous {
+    font-size: 12px;
+    padding: 0 7px;
+    max-width: 7em;
+    white-space: nowrap;
+  }
+  .entryTools [data-action='full'] {
+    display: none;
+  }
+  #lobby .brand {
+    font-size: 17px;
+    gap: 3px;
+  }
+}
+@media (max-aspect-ratio: 4/5) {
+  .entry {
+    justify-content: center;
+    padding: 90px 0 max(90px, 13svh);
+    align-items: flex-end;
+  }
+  .startMenu,
+  .modeMenu {
+    width: min(82vw, 410px);
+  }
+  #lobby .startMenu h1 {
+    font-size: min(15vw, 8svh);
+    margin: 0 0 30svh 0;
+  }
+  .entry .horizon {
+    width: 164%;
+    left: -63%;
+    height: 82%;
+  }
+  .entry:after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#12102f44, transparent 48%, #0b0c23 82%);
+    z-index: -1;
+  }
+  .entry:has(.modeMenu:not([hidden])):after {
+    background: #0b0c2366;
+  }
+  .entryLinks {
+    left: 0;
+    width: 100%;
+    justify-content: center;
+    gap: 3vw;
+    font-size: 12px;
+  }
+  .gateway {
+    font-size: 20px;
+    height: 56px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .entry {
+    padding-block: 62px;
+  }
+  #lobby .startMenu h1 {
+    font-size: 12vh;
+    margin-bottom: 0.55em;
+  }
+  .gateway,
+  #formats button {
+    height: 11vh;
+    font-size: 18px;
+    margin: 5px 0;
+  }
+  .gateway + .gateway {
+    margin-top: 7px;
+  }
+  .entryLinks {
+    bottom: 2vh;
+  }
+  .modeMenu strong {
+    font-size: 24px;
+  }
+}
