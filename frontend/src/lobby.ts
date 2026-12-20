@@ -1,19 +1,16 @@
 import { reactive } from 'vue';
 import type { Mode } from '../../shared/protocol';
 import { modeNames, isMode } from '../../shared/modes';
-function load(key: string) {
-  try {
-    return localStorage.getItem('lx.' + key);
-  } catch {
-    return null;
-  }
-}
-const mode = load('format');
+import { pref } from './preferences';
+
+const mode = pref('format', '');
+const firstSide = Number(pref('firstSide', 0));
+const spy = Number(pref('spySize', 8));
 export const preferences = reactive({
   mode: isMode(mode) ? mode : 'solo',
-  firstSide: [0, 1, 2].includes(Number(load('firstSide'))) ? Number(load('firstSide')) : 0,
-  team: load('size') === '5' ? 5 : 3,
-  spy: [5, 6, 7, 8, 9, 10].includes(Number(load('spySize'))) ? Number(load('spySize')) : 8,
+  firstSide: [0, 1, 2].includes(firstSide) ? firstSide : 0,
+  team: pref('size', '3') === '5' ? 5 : 3,
+  spy: [5, 6, 7, 8, 9, 10].includes(spy) ? spy : 8,
   get size(): number {
     if (this.mode === 'freight') return 5;
     return this.mode === 'spy' ? this.spy : this.team;

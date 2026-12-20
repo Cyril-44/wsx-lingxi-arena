@@ -1,3 +1,4 @@
+import { pref, save } from './preferences';
 import { readDoubles } from '../../shared/doubles.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
 import { players, fillCanvas, cardLabel as abilityLabel } from './portraits.ts';
@@ -9,9 +10,7 @@ import {
   icon,
   size,
   selected,
-  pref,
   $,
-  save,
   match,
   state,
   showShop,

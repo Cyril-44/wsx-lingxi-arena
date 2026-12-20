@@ -1,10 +1,11 @@
+import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
 import type { HistoryPage, Suggestion } from '../../shared/accounts.ts';
 import type { Battle } from '../../shared/battle.ts';
 type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
-import { $, button, icon, show, state, save, setState, pref, groupInvite, match, back } from './app.ts';
+import { $, button, icon, show, state, setState, groupInvite, match, back } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { cardLabel } from './portraits.ts';

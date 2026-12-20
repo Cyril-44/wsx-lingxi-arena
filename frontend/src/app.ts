@@ -1,3 +1,4 @@
+import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
 import { advancedSettings } from './advanced';
@@ -84,18 +85,6 @@ function $(s: string) {
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const modal = $('#modal'),
   canvas = $('#field');
-const pref = <T extends string | number>(k: string, d: T): string | T => {
-  try {
-    return localStorage.getItem('lx.' + k) ?? d;
-  } catch {
-    return d;
-  }
-};
-const save = (k: string, v: string | number | boolean) => {
-  try {
-    localStorage.setItem('lx.' + k, String(v));
-  } catch {}
-};
 let selected = +pref('power', 0) || 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
@@ -273,30 +262,8 @@ function playTone(kind: string) {
   osc.stop(now + duration);
 }
 let monochrome = false;
-function ensureMonoWorkspace() {
-  const lobby = $('#lobby'), game = $('#game'), body = document.body;
-  if (!lobby || !game) return;
-  let shell = $('#monoShell');
-  if (!shell) {
-    shell = document.createElement('div');
-    shell.id = 'monoShell';
-    shell.innerHTML =
-      '<header id="monoTopbar"><strong>灵犀宇宙 / 工作台主题</strong><span id="monoMode">大厅</span><span class="monoTag">GAME WORKSPACE</span></header>' +
-      '<aside id="monoLeft"><div class="monoPanelTitle">工作区</div><div class="monoSection"><small>当前项目</small><b>灵犀竞技场</b><span>实时对局工作区</span></div><div class="monoSection"><small>当前模式</small><b id="monoModeSide">大厅</b></div><div class="monoSection"><small>当前地图</small><b id="monoMap">随机地图</b></div><div class="monoSection"><small>当前角色</small><b id="monoRole">未选择</b></div><div class="monoNote">当前窗口展示灵犀竞技场的真实游戏界面。</div></aside>' +
-      '<section id="monoEditor"><div id="monoEditorTabs"><span class="active">battle.view</span><span>map.layout</span><span>runtime.log</span><b>● LIVE</b></div><div id="monoEditorBody"><aside id="monoGutter">001<br>002<br>003<br>004<br>005<br>006<br>007<br>008<br>009<br>010<br>011<br>012<br>013<br>014<br>015<br>016</aside><div id="monoCanvasSlot"></div></div><div id="monoEditorStatus"><span>VIEWPORT</span><span>原生游戏界面 · 灰阶显示</span><span>实时</span></div></section>' +
-      '<aside id="monoRight"><div class="monoPanelTitle">运行状态</div><div class="monoStat"><small>生命值</small><b id="monoHp">—</b></div><div class="monoStat"><small>能量</small><b id="monoEnergy">—</b></div><div class="monoStat"><small>击败</small><b id="monoKills">—</b></div><div class="monoStat"><small>存活时间</small><b id="monoTime">—</b></div><div class="monoNote">数据来自当前对局；大厅中显示待开始状态。</div></aside>' +
-      '<footer id="monoFooter"><span>灵犀工作台</span><span id="monoStatus">本地界面主题 · 就绪</span><span>ESC / 暂停菜单</span></footer>';
-    body.insertBefore(shell, lobby);
-    const editorSlot = shell.querySelector<HTMLElement>('#monoCanvasSlot')!;
-    editorSlot.append(lobby, game);
-  } else {
-    const editorSlot = shell.querySelector<HTMLElement>('#monoCanvasSlot');
-    if (editorSlot && lobby.parentElement !== editorSlot) editorSlot.append(lobby, game);
-  }
-}
 function refreshMonoWorkspace() {
   if (!monochrome) return;
-  ensureMonoWorkspace();
   const mode = match?.mode || format;
   const modeText = modeNames[mode] || '大厅';
   const mapText = match ? arenas[match.map]?.name || '未知地图' : chosenMap >= 0 ? arenas[chosenMap]?.name || '随机地图' : '随机地图';
@@ -312,28 +279,25 @@ function refreshMonoWorkspace() {
   set('monoTime', match ? timeText(match.me.eliminatedAt ?? match.time) : '—');
   set('monoStatus', match ? (state === 'paused' ? '对局已暂停' : match.me.dead ? '已淘汰' : '对局运行中') : '本地界面主题 · 就绪');
 }
-function applyMonochrome() {
+function toggleWorkspace() {
+  monochrome = !monochrome;
   document.documentElement.classList.toggle('monochrome', monochrome);
   document.querySelectorAll<HTMLElement>('[data-action=monochrome]').forEach((button) => {
     button.textContent = monochrome ? '工作台：开' : '工作台主题';
     button.title = monochrome ? '关闭工作台主题' : '开启工作台主题';
     button.setAttribute('aria-pressed', String(monochrome));
   });
+  const lobby = $('#lobby');
+  const game = $('#game');
   if (monochrome) {
-    ensureMonoWorkspace();
-    requestAnimationFrame(() => refreshMonoWorkspace());
+    const template = document.querySelector<HTMLTemplateElement>('#workspace')!;
+    lobby.before(template.content.cloneNode(true));
+    $('#monoCanvasSlot').append(lobby, game);
+    refreshMonoWorkspace();
   } else {
-    const shell = $('#monoShell'), lobby = $('#lobby'), game = $('#game'), modal = $('#modal');
-    if (shell && lobby && game) {
-      const canvasSlot = $('#monoCanvasSlot');
-      if (canvasSlot) canvasSlot.append();
-      document.body.insertBefore(lobby, shell);
-      document.body.insertBefore(game, modal || null);
-      shell.remove();
-    }
+    $('#monoShell').replaceWith(lobby, game);
   }
 }
-
 
 function showSound() {
   document.querySelectorAll<HTMLElement>('[data-action=sound]').forEach((b) => {
@@ -1424,9 +1388,7 @@ document.addEventListener('click', async (e) => {
       resume();
       break;
     case 'monochrome':
-      monochrome = !monochrome;
-      save('monochrome', +monochrome);
-      applyMonochrome();
+      toggleWorkspace();
       break;
     case 'sound':
       sound = !sound;
@@ -1994,9 +1956,7 @@ export {
   icon,
   show,
   state,
-  save,
   setState,
-  pref,
   groupInvite,
   match,
   back,
