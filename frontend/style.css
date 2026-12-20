@@ -2311,8 +2311,8 @@ nav [data-action='bindings'] {
 #batchRows > div:only-child button {visibility:hidden;}
 #batchResults {max-height:28svh;overflow:auto;color:#a6eaff;}
 #batchResults > div {padding:8px 0;border-bottom:1px solid #ffffff25;}
-.characterMode #powers, #castPicks {grid-template-columns:repeat(5,minmax(0,1fr));}
-.characterMode #powers [data-power="21"], #castPicks [data-pick="21"] {grid-column:span 2;}
+.characterMode #powers, #castPicks {grid-template-columns:repeat(6,minmax(0,1fr));}
+.characterMode #powers [data-power="23"], #castPicks [data-pick="23"] {grid-column:span 2;}
 
 /* 内测公告 */
 nav [data-action="notice"] { color:var(--lime); }

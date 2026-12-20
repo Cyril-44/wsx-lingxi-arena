@@ -1,4 +1,5 @@
 import { arenas } from '../../shared/maps.ts';
+import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, CAST, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { players, fillCanvas, stored, updateCard } from './portraits.ts';
@@ -344,7 +345,7 @@ function choose(p: number, l: number, refresh = false) {
   if (hero) {
     const label = hero.alias || hero.ability;
     $('#profileIndex').textContent =
-      'NO. 0' + (hero.index + 1) + '    /    ' + (hero.alias ? hero.role : '超能力');
+      'NO. ' + String(hero.index + 1).padStart(2, '0') + '    /    ' + (hero.alias ? hero.role : '超能力');
     $('#callSign').textContent = label;
     $('#callSign').classList.toggle('long', label.length > 4);
     $('#signature').textContent = hero.alias ? hero.ability : hero.role;
@@ -665,7 +666,9 @@ function moves(p: number) {
     '<p><strong>' +
     type +
     '</strong>　' +
-    schoolGuide[type as keyof typeof schoolGuide] +
+    (p === UDON
+      ? '★★★★☆　「你怎么确定，刚才打中的那个是我？」<br>青色◇标记友方分身。留在草丛里，让分身先引开追兵，再瞄准它换位。'
+      : schoolGuide[type as keyof typeof schoolGuide]) +
     '</p>' +
     POWERS[p].skills
       .map(

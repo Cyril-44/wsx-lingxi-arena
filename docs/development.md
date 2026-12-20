@@ -18,6 +18,8 @@
 | `npm run balance -- spy 160 1 6 1000` | 普通难度 6 人房，从第 1000 局起模拟 160 局。省略人数和起始局号时，分别测试 5–10 人房，每组从第 0 局起跑 |
 | `node --import tsx shared/test/freight-balance.ts 512 3000 1` | 普通难度从第 3000 局起模拟 512 局亡命快递。胜场依次是快递员、盗贼、灰色超市，另计尝试偷盗、成功偷盗、交易、采样、发车、超时和总时长 |
 
+用 `node --import tsx shared/test/udon-balance.ts duel 240 6000 1` 复测乌冬。参数依次为模式、轮数、起始局号、难度。单挑每轮打遍其他 23 种能力，按每秒 60 步模拟，双方交替出生在左右两侧，初距轮换 130、290、450。移除地形、草丛与初始补给，使用原乱斗结算，最多运行 210 秒。超时单列。输出按对手分组，胜率按总胜场除以总场数计算。模式改成 `solo`、`bomb`、`tower`、`spy` 或 `freight` 时第二个参数表示实战局数，恢复地图和全员 AI。多人结果按乌冬所在阵营统计，不能直接套用单挑目标。
+
 卧底与亡命快递模拟使用联机规则、每秒 60 步、全 AI 和轮换地图。用相同人数、难度和局号对比修改前后，每局只给获胜阵营记一次。模拟结果不能代替真人对局统计。
 
 `frontend/index.html` 是开发入口。Vite 将脚本、样式、字体和字体许可嵌入 `gh-pages/index.html`。运行时配置来自同目录的 `config.json`，其源文件为 `frontend/public/config.json`。发布前检查这两个文件的变更。不要直接修改生成的游戏 HTML。
@@ -33,3 +35,5 @@
 全仓使用 TypeScript 严格模式和 ESM，统一由根目录的 `tsconfig.json` 检查。构建脚本见 `backend/scripts/build.ts` 和 `frontend/vite.config.ts`。前端测试位于 `frontend/test/`，后端测试位于 `backend/test/`，战斗回归和平衡模拟位于 `shared/test/`。具体目录、依赖边界和界面文案规范见 [AGENTS.md](../AGENTS.md)。
 
 [架构与协议](architecture.md) · [部署与数据](deployment.md) · [返回文档库](README.md)
+
+[乌冬的单挑与五模式模拟记录](udon.md)

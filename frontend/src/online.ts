@@ -1,3 +1,4 @@
+import { readDoubles, UDON } from '../../shared/doubles.ts';
 import { CAST, POWERS, LEVELS } from '../../shared/powers.ts';
 import { players, fillCanvas } from './portraits.ts';
 import {
@@ -63,7 +64,7 @@ type ClientRoom = Motion & {
 type LocalChat = { local: true; slot: number; config: { mode: Mode }; muted?: boolean; lastSent?: number };
 let room: ClientRoom | null = null;
 const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
-const abilityLabel = (p: number) => CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
+const abilityLabel = (p: number) => p === UDON ? '乌冬 · 分身' : CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
 const validPower = (p: number | null) => p != null && Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
   return Number.isInteger(n) && n >= 2 && n <= seatCount(config);
@@ -621,6 +622,7 @@ function readWorld(m: Frame) {
       f.from && distance(last, f) <= step * 0.48 ? { x: (f.x - last.x) / step, y: (f.y - last.y) / step } : null;
     f.to = { x: f.x, y: f.y };
   });
+  readDoubles(b, m.doubles, moving);
   b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
   b.blocks = m.blocks.map(([x, y, w, h, type, hp, max, style, flash]) => ({
     x,
@@ -661,7 +663,7 @@ function smoothGuests(now: number, input: Input) {
   const elapsed = now - (room.motionAt ?? now);
   const t = clamp(elapsed / room.motionMs, 0, 1);
   const extra = clamp(elapsed - room.motionMs, 0, 50);
-  for (const f of match.fighters)
+  for (const f of match.combatants())
     if (f.from)
       for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
   predictWalk(room, match, clock, now, input);

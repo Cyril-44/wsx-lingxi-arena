@@ -1,4 +1,4 @@
-import { fighterFields } from '../../shared/snapshot.ts';
+import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
 import { chromium, type Page } from 'playwright-core';
 import { createServer as staticServer } from 'node:http';
@@ -14,7 +14,10 @@ const web = staticServer((req, res) => {
   res.setHeader('content-type', req.url === '/config.json' ? 'application/json' : 'text/html; charset=utf-8');
   res.end(req.url === '/config.json' ? JSON.stringify({ backend }) : readFileSync(html));
 });
-const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome', headless: true });
+const browser = await chromium.launch({
+  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHROME_CHANNEL || 'chrome' }),
+  headless: true,
+});
 web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
@@ -41,6 +44,9 @@ try {
   assert.match(await offline.locator('#modal').innerText(), /以游客身份练习/);
   assert.doesNotMatch(await offline.locator('#modal').innerText(), /HTTPS|服务器|后端|config.json/);
   await offline.locator('#modal [data-action=back]').last().click();
+  await offline.click('[data-power="23"]');
+  assert.equal(await offline.locator('#callSign').innerText(), '乌冬');
+  assert.match(await offline.locator('#detail').innerText(), /千人千面/);
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
   await offline.close();
@@ -80,7 +86,7 @@ try {
     await b.fill('#roomCode', code);
     await click(b, 'join');
     await a.click('[data-pick="0"]');
-    await b.click('[data-pick="1"]');
+    await b.click('[data-pick="23"]');
     await click(a, 'launch');
     await b.locator('#game').waitFor();
     await a.locator('#debugButton').waitFor();
@@ -106,6 +112,14 @@ try {
     assert.equal(latest.people[0][fighterFields.indexOf('human')], false);
     assert.equal(latest.people[1][fighterFields.indexOf('human')], true);
     assert.ok(await b.locator('#game').isVisible());
+    await b.keyboard.up('d');
+    await b.keyboard.press('q');
+    const seen = () => latest && isWorldFrame(latest) && latest.doubles.some(v => v.owner === 1);
+    const deadline = Date.now() + 3000;
+    while (!seen() && Date.now() < deadline) await b.waitForTimeout(50);
+    assert.ok(seen(), mode + ' 同步乌冬分身');
+    await b.keyboard.press('e');
+    await b.waitForTimeout(200);
     assert.deepEqual(errors, []);
     console.log(mode, 'ok');
     await b.close();

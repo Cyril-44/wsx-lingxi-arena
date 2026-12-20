@@ -1,3 +1,4 @@
+import { UDON, copies, exchange, reach, stationPose, tint } from '../../shared/doubles.ts';
 import { WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns } from '../../shared/maps.ts';
 import {
   offset,
@@ -525,6 +526,13 @@ function block(c: CanvasRenderingContext2D, b: Entity, id: number) {
   c.restore();
 }
 function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
+  const owner = f.owner == null ? null : b.fighters[f.owner];
+  const ally = owner && (owner.team === b.me.team || (b.caseFile && undercover.brief(b, b.me.id)?.partners?.includes(owner.id)));
+  const mark = owner && (ally || b.me.scan);
+  if (owner) {
+    // Cosmetic auras also appear on the copies, without providing any buffs.
+    f = { ...f, awake: owner.awake, ghost: owner.ghost, red: owner.red, blue: owner.blue };
+  }
   const self = f === b.me,
     team = b.teamGame ? TEAM_COLORS[f.team] : f.color;
   const color = f.color,
@@ -635,7 +643,7 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
     );
   }
   const y = f.y - 39;
-  const tag = (self ? '▼ ' : '') + (b.teamGame ? f.level + ' · ' : '') + f.name;
+  const tag = (self ? '▼ ' : mark ? (ally ? '◇ ' : '识破 · ') : '') + (b.teamGame ? f.level + ' · ' : '') + f.name;
   if (f.windup) {
     circle(c, f.x, f.y, 48, null, '#ffcf59', 4);
     rect(c, f.x - 39, y - 35, 78, 6, INK);
@@ -653,7 +661,20 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
       3,
     );
   }
-  label(c, tag, f.x, y - 12, 13, fr, 'center', 3);
+  // 卧底的站点动作仅是外观提示，真假角色共用，不显示其他人的真实进度。
+  const pose = b.caseFile && !moving && !f.stun && !f.windup && stationPose(b, f);
+  if (pose) {
+    const t0 = (t * 1.25) % 1;
+    label(c, pose + '…', f.x, f.y + 35, 13, '#ffe492', 'center', 3);
+    circle(c, f.x, f.y, 24 + t0 * 13, null, '#ffdc7899', 2);
+  }
+  const action = b.mode === 'bomb' && f.action && (f.feint || b.bombAction(f)?.name);
+  if (action) {
+    label(c, action + '中…', f.x, f.y + 35, 13, '#ffe492', 'center', 3);
+    rect(c, f.x - 23, f.y + 45, 46, 4, INK);
+    rect(c, f.x - 22, f.y + 46, 44 * Math.min(1, f.action / (f.feint ? 3 : b.bombAction(f)?.duration || 3)), 2, '#ffe492');
+  }
+  label(c, tag, f.x, y - 12, 13, mark ? (ally ? tint : '#ffe492') : fr, 'center', 3);
   rect(c, f.x - 27, y - 2, 54, 7, INK);
   rect(c, f.x - 26, y - 1, (52 * f.hp) / f.max, 5, self ? LIME : b.teamGame ? team : '#ff6778');
 }
@@ -740,6 +761,17 @@ function effect(c: CanvasRenderingContext2D, e: Entity) {
   }
   if (e.type === 'ring') circle(c, e.x, e.y, e.r * Math.sqrt(p), null, e.color, 1 + 5 * (1 - p));
   if (e.type === 'text') label(c, e.msg, e.x + e.dx, e.y - 48 - p * 52, 16, e.color, 'center', 4);
+  if (e.type === 'shards') {
+    for (let i = 0; i < 14; i++) {
+      const q = offset(e, i * 2.4, e.r * (0.5 + (i % 4) * 0.2) * Math.sqrt(p));
+      c.save();
+      c.translate(q.x, q.y + p * p * 28);
+      c.rotate(i + p * 5);
+      c.scale(1 - p, 1 - p);
+      path(c, [-4, 0, 0, -12, 4, 0, 0, 6], i % 3 ? e.color : '#adfff2', INK, 1);
+      c.restore();
+    }
+  }
   if (e.type === 'burst')
     for (let i = 0; i < 12; i++) {
       const q = offset(e, i * 2.4, e.r * (0.5 + (i % 3) * 0.2) * Math.sqrt(p));
@@ -890,6 +922,12 @@ function drawObjectives(c: CanvasRenderingContext2D, b: Battle, viewer: Fighter)
     }
     const q = b.bomb,
       v = q.owner == null ? q : b.fighters[q.owner];
+    if (q.owner != null) for (const d of copies(b, b.fighters[q.owner])) {
+      if (!b.visible(d, viewer)) continue;
+      rect(c, d.x - 14, d.y - 89, 28, 20, INK);
+      rect(c, d.x - 11, d.y - 86, 22, 14, '#ffcf58');
+      label(c, '◆', d.x, d.y - 79, 13, INK);
+    }
     if (q.owner != null && !b.visible(v, viewer)) return;
     const y = v.y - (q.owner == null ? 0 : 79);
     rect(c, v.x - 14, y - 10, 28, 20, INK);
@@ -1148,8 +1186,10 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
     61: 52,
     62: 180,
     64: 152,
+    71: 130,
   }[code];
-  const move = { 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242, 63: 205 }[code];
+  const swap = code === 70 && exchange(b, f, aim);
+  const move = { 69: 72, 70: 120, 4: 206, 7: 220, 12: 255, 15: 155, 30: 170, 45: 188, 58: 242, 63: 205 }[code];
   const supply =
     code === 43
       ? closest(
@@ -1164,7 +1204,9 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
     f.cd[index] ||
     f.energy < POWERS[f.p].skills[index][2] * (f.awake ? 0.65 : 1) ||
     (locked && !target) ||
-    (code === 63 && f.root) ||
+    ([63, 70, 71].includes(code) && f.root) ||
+    (code === 69 && copies(b, f).length >= 2) ||
+    (code === 70 && !swap && copies(b, f).length > 0) ||
     (code === 43 && !supply);
   const col = unavailable ? '#ff9179' : '#65ffe3';
   c.save();
@@ -1194,6 +1236,12 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
     if (code === 40) b.free(point);
     line(point);
     area(point, radius || 152);
+  } else if (code === 70 && copies(b, f).length) {
+    range(reach);
+    if (swap) {
+      line(swap);
+      area(swap, 39);
+    }
   } else if (move) {
     const length =
       code === 63
@@ -1377,7 +1425,7 @@ class View {
     }
     for (let z of b.fields) area(c, z, t);
     drawUtility(c, b);
-    for (let f of b.fighters) if (!f.dead && b.visible(f, this.viewer)) actor(c, f, t, b);
+    for (let f of b.combatants()) if (!f.dead && b.visible(f, this.viewer)) actor(c, f, t, b);
     for (let q of b.shots) {
       const tail = offset(q, Math.atan2(q.vy, q.vx), -20);
       path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'bb', q.r * 1.4);
@@ -1549,6 +1597,10 @@ class View {
       b.news.forEach((n, i) => label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4));
     const row = height - (touch && !short ? 198 : 83);
     const skillWidth = small ? 106 : 118;
+    const images = copies(b, m);
+    const unavailable = (i: number) => m.p === UDON && (
+      (i === 0 && images.length === 2) || (i === 1 && images.length && !exchange(b, m, m.aim))
+    );
     const kit = [
       ...p.skills.map((s, i) => [keyLabel('qer'[i]), s[0], m.cd[i], s[2], p.color]),
       [keyLabel(' '), '闪避', m.dash, 12, WHITE],
@@ -1559,14 +1611,14 @@ class View {
       for (let i = 0; i < 5; i++) {
         const j = [0, 1, 2, 4, 3][i],
           v = kit[j];
-        const desc = v[2] ? v[2].toFixed(1) : j === 4 && m.charge < 100 ? Math.floor(m.charge) + '%' : v[1];
+        const desc = !v[2] && unavailable(j) ? (j === 0 ? '分身已满' : '超距') : v[2] ? v[2].toFixed(1) : j === 4 && m.charge < 100 ? Math.floor(m.charge) + '%' : v[1];
         if (btns[i].textContent !== desc) btns[i].textContent = desc;
         btns[i].style.color = v[2] ? '#c1c1cf' : v[4];
       }
     } else {
       kit.forEach(([key, name, cd, cost, col], i) => {
         const x = width / 2 + skillWidth * (i - 2.5);
-        const locked = cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
+        const locked = unavailable(i) || cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
         panel(c, x, row, skillWidth - 8, 62, '#0b0e20ee', locked ? '#606681' : col);
         label(c, key, x + 18, row + 20, key.length > 1 ? 11 : 16, col);
         label(c, name, x + skillWidth * 0.59, row + 20, 14, locked ? '#a1a7bb' : WHITE);
@@ -1578,6 +1630,7 @@ class View {
                 ? '就绪'
                 : Math.floor(m.charge) + '%'
               : cost + ' 体力';
+        if (!cd && unavailable(i)) line = i === 0 ? '分身已满' : '超出距离';
         label(c, line, x + skillWidth / 2 - 4, row + 43, 13, locked ? '#bdc1d8' : col);
         rect(
           c,
@@ -1686,7 +1739,7 @@ class View {
     } else if (b.freight) paintFreight(c, b, unit);
     else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
     if (b.caseFile) paintCase(c, b, unit);
-    for (let f of b.fighters)
+    for (let f of b.combatants())
       if (
         !f.dead &&
         b.visible(f, this.viewer) &&

@@ -189,6 +189,11 @@ export function paintFreight(c: Brush, b: Battle, unit = 0) {
     const signal = beacon(b, f, p);
     if (signal) {
       const tint = p.stolen ? TEAM_COLORS[1] : gold;
+      if (p.owner != null && signal === p) for (const d of b.doubles) {
+        if (d.owner !== p.owner || !b.visible(d, f)) continue;
+        if (unit) rect(c, d.x * unit - 4, d.y * unit - 4, 8, 8, tint);
+        else parcel(c, { x: d.x, y: d.y - 73 }, tint);
+      }
       if (unit) rect(c, signal.x * unit - 4, signal.y * unit - 4, 8, 8, tint);
       else if (p.owner == null) parcel(c, p, tint);
       else if (signal !== p) label(c, '上次信号', signal.x, signal.y, 16, tint, 'center', 4);
