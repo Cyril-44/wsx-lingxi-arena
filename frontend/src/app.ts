@@ -1077,7 +1077,9 @@ function pause() {
       '　击败 ' +
       match.me.kills +
       '</p>' +
+      '<div class="pauseSkills" tabindex="0" aria-label="技能说明">' +
       moves(match.me.p) +
+      '</div>' +
       (touchDevice ? '<p>左摇杆移动，推远冲刺。拖动普攻调整方向，拖动技能瞄准、松手施放，拖至取消区松手撤回。</p>' : '<p>按住左键攻击。按住 ' +
       keyGroup('qer') +
       ' 瞄准，松开施放。' +

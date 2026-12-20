@@ -72,6 +72,25 @@ try {
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
+  await offline.keyboard.down('Tab');
+  await offline.waitForSelector('#liveBoard');
+  assert.ok(await offline.locator('#liveBoard header').evaluate((header) =>
+    header.getBoundingClientRect().bottom <= document.querySelector('#liveBoard table')!.getBoundingClientRect().top));
+  assert.match(await offline.locator('#liveBoard').evaluate((el) => getComputedStyle(el).backdropFilter), /blur/);
+  await offline.keyboard.up('Tab');
+  await offline.waitForSelector('#liveBoard', { state: 'hidden' });
+  await offline.keyboard.press('Escape');
+  await offline.waitForSelector('#modal[open]');
+  assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
+  await offline.setViewportSize({ width: 844, height: 390 });
+  await offline.waitForFunction(() => {
+    const title = document.querySelector('#menuTitle')!.getBoundingClientRect();
+    const menu = document.querySelector('#modal')!.getBoundingClientRect();
+    const exit = document.querySelector('#modal [data-action=home]')!.getBoundingClientRect();
+    return title.top >= menu.top && exit.bottom <= menu.bottom;
+  });
+  await offline.keyboard.press('Escape');
+  await offline.waitForSelector('#modal', { state: 'hidden' });
   await offline.close();
   const profile = await open(url);
   await click(profile, 'multi');
