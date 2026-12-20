@@ -111,16 +111,12 @@ dialog[open]:has(#settingsPanel) {
   }
 }
 .settingRow button {
-  width: 46px;
+  width: 64px;
   height: 36px;
   border-radius: 6px;
   background: #475482;
   display: grid;
   place-items: center;
-}
-.settingRow button svg {
-  width: 21px;
-  height: 21px;
 }
 .settingRow button[aria-pressed='true'] {
   color: var(--lime);

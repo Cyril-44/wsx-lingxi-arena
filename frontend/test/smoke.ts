@@ -1,3 +1,4 @@
+import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
@@ -45,6 +46,8 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  await checkTraining(browser, html.href);
+  console.log('guided training ok');
   await checkRuleSlider(browser, url);
   console.log('lobby rule slider ok');
   await checkTouch(browser, url);
@@ -108,6 +111,35 @@ try {
   await offline.keyboard.press('Escape');
   await offline.waitForSelector('#modal', { state: 'hidden' });
   await offline.close();
+  const directory = await open(url);
+  // Lose the server with a public room configured. Reconnecting must preserve private direct play.
+  let disconnect!: () => Promise<void>;
+  let deny = false;
+  await directory.routeWebSocket('**/rooms', (socket) => {
+    if (deny) return socket.close();
+    const upstream = socket.connectToServer();
+    disconnect = () => socket.close().then(() => upstream.close());
+  });
+  await click(directory, 'multi');
+  await directory.locator('[data-action=browseQuick]:enabled').waitFor();
+  await click(directory, 'host');
+  await directory.click('[data-format=tower]');
+  await directory.click('[data-policy=public]');
+  await directory.locator('[data-action=create]').waitFor();
+  deny = true;
+  await disconnect();
+  await directory.locator('[data-action=prepareDirect]').waitFor();
+  assert.ok(await directory.isDisabled('[data-policy=public]'));
+  deny = false;
+  await click(directory, 'settings');
+  await click(directory, 'advanced');
+  await directory.click('#checkServer');
+  await directory.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
+  await click(directory, 'closeSettings');
+  await directory.locator('[data-policy=public]:enabled').waitFor();
+  assert.equal(await directory.getAttribute('[data-policy=direct]', 'aria-pressed'), 'true');
+  await directory.close();
+  console.log('server outage and recovery ok');
   const profile = await open(url);
   await click(profile, 'multi');
   await click(profile, 'browseQuick');

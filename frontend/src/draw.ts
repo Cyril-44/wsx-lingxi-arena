@@ -1,3 +1,4 @@
+import { lesson, Lesson } from './training';
 import { UDON, copies, exchange, reach, stationPose, tint } from '../../shared/doubles.ts';
 import { viewWidth, viewHeight, WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns } from '../../shared/maps.ts';
 import {
@@ -1452,6 +1453,10 @@ class View {
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
+    if (lesson === Lesson.Map) {
+      c.restore();
+      return;
+    }
     if (b.caseFile) paintCase(c, b);
     else if (b.freight) paintFreight(c, b);
     else if (b.teamGame) drawObjectives(c, b, this.viewer);
@@ -1615,6 +1620,11 @@ class View {
       m.over ? '#f36175' : '#5da4fd',
       m.over ? '过载 ' + m.over.toFixed(1) + 's' : '体力  ' + Math.ceil(m.energy),
     );
+    if (lesson !== null && lesson < Lesson.Aim) {
+      if (lesson >= Lesson.Radar) this.radar(b, width, small || short);
+      c.restore();
+      return;
+    }
     if (b.special && b.time - b.special.time < 1.15) {
       const { profile, title } = b.special;
       const age = b.time - b.special.time;
@@ -1704,6 +1714,7 @@ class View {
       }
     } else {
       kit.forEach(([key, name, cd, cost, col], i) => {
+        if (lesson !== null && lesson < [Lesson.Aim, Lesson.Skills, Lesson.Skills, Lesson.Dash, Lesson.Awake][i]) return;
         const x = width / 2 + skillWidth * (i - 2.5);
         const locked = unavailable(i) || cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
         this.glass(x, row, skillWidth - 8, 62, locked ? '#d8e6ff44' : col);

@@ -1,0 +1,155 @@
+#game[data-lesson] :is(.controls, #metrics, #storyHud, .trainingHidden) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+#trainingHalo {
+  position: fixed;
+  pointer-events: none;
+  z-index: 28;
+  border: 2px solid var(--lime);
+  box-shadow:
+    0 0 0 180vmax #030719ab,
+    inset 0 0 15px #dbff3426;
+  transition:
+    width 0.32s,
+    height 0.32s,
+    left 0.32s,
+    top 0.32s,
+    border-radius 0.32s;
+}
+#trainingHalo::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--lime);
+  border-radius: inherit;
+  animation: lessonRing 1.8s ease-out infinite;
+}
+@keyframes lessonRing {
+  to {
+    inset: -14px;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #trainingHalo {
+    transition: none;
+  }
+  #trainingHalo::after {
+    animation: none;
+  }
+}
+#tutorialCoach {
+  position: fixed;
+  z-index: 29;
+  left: 50%;
+  top: clamp(10px, 4vh, 36px);
+  transform: translateX(-50%);
+  width: min(450px, 94vw);
+  padding: 14px 20px;
+  border-radius: 14px;
+  background: #10152af5;
+  border: 1px solid #7283ad7a;
+  box-shadow: 0 10px 36px #0006;
+  color: white;
+  text-align: left;
+}
+#tutorialCoach.below {
+  top: auto;
+  bottom: clamp(10px, 5vh, 44px);
+}
+#tutorialCoach :is(header, footer) {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+}
+#tutorialCoach header b {
+  font-size: 13px;
+  color: var(--lime);
+  margin-right: 6px;
+}
+#tutorialCoach header strong {
+  font-size: 19px;
+}
+#tutorialCoach p {
+  font-size: 15px;
+  color: #dae1ff;
+  line-height: 1.5;
+  margin: 5px 0 14px;
+}
+#tutorialCoach button {
+  background: #323859;
+  border-radius: 6px;
+  font-size: 15px;
+  color: white;
+  padding: 8px 14px;
+  font-weight: 700;
+}
+#tutorialCoach header button {
+  margin-left: auto;
+  font-size: 23px;
+  background: none;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+}
+#tutorialCoach footer button:last-child {
+  margin-left: auto;
+  background: var(--lime);
+  color: var(--ink);
+}
+#tutorialCoach button:disabled {
+  opacity: 0.45;
+}
+#tutorialCoach footer span {
+  font-size: 14px;
+  border: 1px solid #7382a6;
+  border-radius: 5px;
+  padding: 4px 8px;
+}
+#tutorialCoach footer span.done {
+  color: var(--lime);
+  border-color: currentColor;
+}
+#game:has(#store:not([hidden])) :is(#trainingHalo, #tutorialCoach),
+#game:has(#liveBoard:not([hidden])) #trainingHalo {
+  display: none;
+}
+#game[data-lesson] #liveBoard {
+  z-index: 28;
+}
+.touchScreen #game[data-lesson] #liveBoard small {
+  display: none;
+}
+@media (max-height: 510px) {
+  #tutorialCoach {
+    top: 6px;
+    width: min(395px, 62vw);
+    padding: 6px 12px;
+  }
+  #tutorialCoach.below {
+    bottom: 6px;
+  }
+  #tutorialCoach p {
+    font-size: 13px;
+    margin: 2px 0 5px;
+  }
+  #tutorialCoach header strong {
+    font-size: 16px;
+  }
+  #tutorialCoach button {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+}
+
+#game[data-lesson] #liveBoard:not([hidden]) {
+  top: 61%;
+  max-height: 71dvh;
+  overflow: auto;
+}
+#game[data-lesson] #belt [data-input] {
+  display: none;
+}

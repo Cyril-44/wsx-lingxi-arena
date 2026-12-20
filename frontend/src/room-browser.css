@@ -164,3 +164,46 @@
     padding: 12px;
   }
 }
+
+/* Keep creation controls in view on short screens. Skill details remain available on demand. */
+@media (min-width: 701px) and (max-height: 820px) {
+  .setup:has(.hostPolicy) .skills small {
+    display: none;
+  }
+  .setup:has(.hostPolicy) #detail {
+    padding-block: 0.45em;
+  }
+  .setup:has(.hostPolicy) .launch button {
+    height: 2.85em;
+  }
+}
+@media (min-width: 701px) and (max-height: 550px) {
+  #lobby:has(.setup:not([hidden])) .entryBar {
+    top: 5px;
+  }
+  #lobby:has(.setup:not([hidden])) .entryTools button,
+  #lobby:has(.setup:not([hidden])) .previous {
+    height: 32px;
+    min-width: 32px;
+  }
+  #lobby .setup:has(.hostPolicy) {
+    margin-top: 40px;
+    --gap: 4px;
+  }
+  .setup:has(.hostPolicy) #detail .skills {
+    display: none;
+  }
+  .setup:has(.hostPolicy) #detail h3 {
+    margin: 0;
+  }
+  .setup:has(.hostPolicy) .power {
+    height: clamp(42px, 11.8svh, 57px);
+  }
+  .setup:has(.hostPolicy) .hostPolicy {
+    margin-top: 4px;
+  }
+  .setup:has(.hostPolicy) .launch button {
+    height: 2.5em;
+    margin-top: 5px;
+  }
+}
