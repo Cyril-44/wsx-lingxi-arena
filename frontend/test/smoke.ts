@@ -40,6 +40,15 @@ async function open(address: string) {
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
   const offline = await open(html.href);
+  assert.equal(await offline.locator('#changePage').isVisible(), false);
+  assert.equal(await offline.locator('[data-action=edit],input[type=file]').count(), 0);
+  await click(offline, 'mode');
+  await offline.locator('#changePage').click();
+  assert.equal(await offline.locator('[data-power="8"]').isVisible(), true);
+  await offline.locator('#changePage').click();
+  assert.equal(await offline.locator('[data-power="0"]').isVisible(), true);
+  await click(offline, 'mode');
+  assert.equal(await offline.locator('#changePage').isVisible(), false);
   await click(offline, 'accounts');
   assert.match(await offline.locator('#modal').innerText(), /以游客身份练习/);
   assert.doesNotMatch(await offline.locator('#modal').innerText(), /HTTPS|服务器|后端|config.json/);

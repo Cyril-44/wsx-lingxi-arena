@@ -63,7 +63,6 @@ type ClientRoom = Motion & {
 };
 type LocalChat = { local: true; slot: number; config: { mode: Mode }; muted?: boolean; lastSent?: number };
 let room: ClientRoom | null = null;
-const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
 const abilityLabel = (p: number) => p === UDON ? '乌冬 · 分身' : CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
 const validPower = (p: number | null) => p != null && Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
@@ -421,8 +420,7 @@ function buildPicker(r: ClientRoom) {
   updateChannel();
   $('#chat').hidden = false;
   if (r.quick) r.countdown = window.setInterval(() => updateQueue(r), 250);
-  const cards = onlineCards();
-  const add = (p: number, card?: (typeof cards)[number]) => {
+  const add = (p: number, card?: (typeof players)[number]) => {
     const btn = document.createElement('button');
     btn.dataset.pick = String(p);
     btn.style.setProperty('--tint', card?.color || POWERS[p].color);
@@ -438,9 +436,9 @@ function buildPicker(r: ClientRoom) {
     btn.onclick = () => pickInRoom(p);
     $(card ? '#castPicks' : '#extraPicks').append(btn);
   };
-  for (const card of cards) add(card.p, card);
+  for (const card of players) add(card.p, card);
   POWERS.forEach((_, p) => {
-    if (!cards.some((c) => c.p === p)) add(p);
+    if (!players.some((c) => c.p === p)) add(p);
   });
 }
 function showSeats() {
@@ -585,7 +583,6 @@ function readWorld(m: Frame) {
     b.storyEnabled = false;
   }
   setClock(m.clock);
-  const cards = onlineCards();
   const oldUlt = b.me.ultTime,
     oldHP = b.me.hp,
     oldAttack = b.me.attack;
@@ -610,7 +607,7 @@ function readWorld(m: Frame) {
       throw Error();
     f.cd = values.slice(n, n + 3).map(Number);
     f.history = values[n + 3] == null ? [] : [{ x: values[n + 3], y: values[n + 4] }];
-    f.profile = cards.find((c) => c.p === f.p);
+    f.profile = players.find((c) => c.p === f.p);
     f.color = f.profile?.color || POWERS[f.p].color;
     f.name = (f.human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
     f.aim = { x: f.x, y: f.y };
@@ -674,7 +671,6 @@ function smoothGuests(now: number, input: Input) {
 export {
   toggleChat,
   room,
-  onlineCards,
   startBattleChat,
   abilityLabel,
   closeRoom,

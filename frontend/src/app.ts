@@ -1,13 +1,12 @@
 import { arenas } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
-import { POWERS, LEVELS, skillNotes, CAST, schoolGuide, UPGRADES } from '../../shared/powers.ts';
+import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
-import { players, fillCanvas, stored, updateCard } from './portraits.ts';
+import { players, fillCanvas } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
 import {
   toggleChat,
   room,
-  onlineCards,
   startBattleChat,
   abilityLabel,
   closeRoom,
@@ -48,20 +47,15 @@ type Elements = {
   '[data-action=switchTeam]': HTMLButtonElement;
   '#modal': HTMLDialogElement;
   '#field': HTMLCanvasElement;
-  '#sample': HTMLCanvasElement;
   '#chatForm': HTMLFormElement;
   '#accountForm': HTMLFormElement;
   '#batchForm': HTMLFormElement;
   '#chatInput': HTMLInputElement;
-  '#nameInput': HTMLInputElement;
-  '#abilityInput': HTMLInputElement;
-  '#pickFile': HTMLInputElement;
   '#roomCode': HTMLInputElement;
   '#recoveryCode': HTMLInputElement;
   '#minimum': HTMLSelectElement;
   '#liveRows': HTMLTableSectionElement;
   '#chatForm button': HTMLButtonElement;
-  '#keepCard': HTMLButtonElement;
   '#storySupply': HTMLButtonElement;
   '#readyButton': HTMLButtonElement;
   '#suggestName': HTMLButtonElement;
@@ -284,8 +278,8 @@ function roster(extra: boolean) {
   $('#lobby').classList.toggle('characterMode', storyMode);
   $('#modeBtn').textContent = storyMode ? '自由模式' : '角色模式';
   $('#pickTitle').textContent = storyMode ? '选择出战角色' : '选择超能力';
-  $('#changePage').dataset.action = storyMode ? 'edit' : 'roster';
-  $('#changePage').innerHTML = (storyMode ? '编辑角色' : extra ? '返回第一页' : '更多能力') + icon('arrow');
+  $('#changePage').hidden = storyMode;
+  if (!storyMode) $('#changePage').innerHTML = (extra ? '返回第一页' : '更多能力') + icon('arrow');
   grid.textContent = '';
   if (storyMode) {
     for (const card of players) {
@@ -375,12 +369,6 @@ function choose(p: number, l: number, refresh = false) {
   showHealth();
 }
 selected = selection();
-stored('getAll')
-  .then(async (list) => {
-    await Promise.allSettled(list.map(updateCard));
-    if (state === 'lobby' && list.length) choose(selected, difficulty, true);
-  })
-  .catch(() => {});
 const levelOrder = [4, 0, 1, 2, 3];
 $('#levels').innerHTML = levelOrder
   .map(
@@ -522,137 +510,6 @@ function closeMenu() {
   modal.removeAttribute('open');
   modal.dispatchEvent(new Event('close'));
 }
-function editor() {
-  state = 'help';
-  const v = cardFor(selected);
-  if (!v) return;
-  const draft = { ...v };
-  show(
-    '编辑角色',
-    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-      '<div class="editor"><canvas id="sample" width="400" height="400"></canvas><div><label>自定名称（选填）<input placeholder="默认显示能力名" maxlength="6" id="nameInput" autocomplete="off"></label><label>能力名<input maxlength="8" id="abilityInput" autocomplete="off"></label></div></div>' +
-      '<label class="filePick">选取本地图片<input id="pickFile" type="file" accept="image/jpeg,image/png,image/webp"></label>' +
-      '<div id="framing">' +
-      [
-        ['zoom', '缩放', 1, 10],
-        ['cx', '左右', 0, 100],
-        ['cy', '上下', 0, 100],
-      ]
-        .map(
-          ([id, label, min, max]) =>
-            '<label>' +
-            label +
-            '<input id="' +
-            id +
-            '" type="range" min="' +
-            min +
-            '" max="' +
-            max +
-            '" step=".05"></label>',
-        )
-        .join('') +
-      '</div>' +
-      '<p id="editorMsg">名字和图片只保存在这台设备的浏览器中。修改显示名称不会改变战斗效果。</p>' +
-      '<div class="editActions"><button id="resetCard">恢复默认</button><button id="keepCard" class="primary">保存角色</button></div>',
-  );
-  const preview = () => {
-    $('#framing').hidden = !draft.custom;
-    fillCanvas($('#sample'), draft);
-    $('#nameInput').value = draft.alias;
-    $('#abilityInput').value = draft.ability;
-    for (const key of ['zoom', 'cx', 'cy'] as const)
-      document.querySelector<HTMLInputElement>('#' + key)!.value = String(draft[key]);
-  };
-  preview();
-  for (const key of ['zoom', 'cx', 'cy'] as const)
-    $('#' + key).oninput = (e) => {
-      draft[key] = +(e.target as HTMLInputElement).value;
-      fillCanvas($('#sample'), draft);
-    };
-  let temp: string | undefined;
-  modal.addEventListener(
-    'close',
-    () => {
-      if (temp) URL.revokeObjectURL(temp);
-    },
-    { once: true },
-  );
-  $('#pickFile').onchange = async (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    const msg = $('#editorMsg');
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 16 * 1024 * 1024) {
-      msg.textContent = '请选择小于 16 MB 的 JPG、PNG 或 WebP 图片。';
-      return;
-    }
-    const image = new Image(),
-      url = URL.createObjectURL(file);
-    $('#keepCard').disabled = true;
-    try {
-      image.src = url;
-      await image.decode();
-    } catch {
-      URL.revokeObjectURL(url);
-      msg.textContent = '无法打开这张图片，请重新选择。';
-      return;
-    } finally {
-      if ($('#keepCard')) $('#keepCard').disabled = false;
-    }
-    if (!modal.hasAttribute('open') || !msg.isConnected) {
-      URL.revokeObjectURL(url);
-      return;
-    }
-    if (temp) URL.revokeObjectURL(temp);
-    temp = url;
-    Object.assign(draft, { file, image, custom: true, cx: 50, cy: 50, zoom: 1 });
-    $('#framing').hidden = false;
-    fillCanvas($('#sample'), draft);
-    for (const key of ['zoom', 'cx', 'cy'] as const)
-      document.querySelector<HTMLInputElement>('#' + key)!.value = String(draft[key]);
-  };
-  $('#resetCard').onclick = () => {
-    Object.assign(draft, CAST[v.index], {
-      custom: false,
-      file: null,
-      image: new Image(),
-      cx: 50,
-      cy: 50,
-      zoom: 1,
-    });
-    draft.image.src = v.url;
-    preview();
-  };
-  $('#keepCard').onclick = async () => {
-    const { index, cx, cy, zoom, file } = draft;
-    const data = {
-      index,
-      cx,
-      cy,
-      zoom,
-      file,
-      alias: $('#nameInput').value.trim(),
-      ability: $('#abilityInput').value.trim() || CAST[index].ability,
-    };
-    const msg = $('#editorMsg');
-    $('#keepCard').disabled = true;
-    try {
-      await updateCard(data);
-    } catch {
-      msg.textContent = '图片读取失败，请重试。';
-      $('#keepCard').disabled = false;
-      return;
-    }
-    choose(selected, difficulty, true);
-    try {
-      await stored('put', index, data);
-    } catch {
-      msg.textContent = '浏览器未允许存储，图片仅在当前页面生效。关闭此窗口即可试玩。';
-      return;
-    }
-    if (msg.isConnected) back();
-  };
-}
-// 用户自定名称只作为纯文本写入界面。
 function displayName(p: number) {
   const v = cardFor(p),
     span = document.createElement('span');
@@ -975,7 +832,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
     config ? config.seats[0]!.p! : selected,
     config ? config.level : difficulty,
     beep,
-    config ? onlineCards() : storyMode ? players : null,
+    config || storyMode ? players : null,
     opts,
   );
   if (config) match.me = match.fighters[room!.slot];
@@ -1301,9 +1158,6 @@ document.addEventListener('click', async (e) => {
       storyMode = !storyMode;
       save('roster', storyMode ? 'cards' : 'free');
       choose(selection(), difficulty, true);
-      break;
-    case 'edit':
-      editor();
       break;
     case 'roster':
       choose(selected < 8 ? 8 : 0, difficulty);

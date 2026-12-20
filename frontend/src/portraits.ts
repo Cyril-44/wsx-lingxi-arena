@@ -100,19 +100,11 @@ function printPortrait(index: number, color: string) {
 type Portrait = (typeof CAST)[number] & {
   image: HTMLImageElement;
   index: number;
-  url: string;
-  custom?: boolean;
-  file?: Blob;
-  zoom: number;
-  cx: number;
-  cy: number;
 };
-type SavedPortrait = Pick<Portrait, 'index' | 'alias' | 'ability' | 'zoom' | 'cx' | 'cy'> & { file?: Blob | null };
 const players: Portrait[] = CAST.map((data, index) => {
-  const url = printPortrait(index, data.color);
   const image = new Image();
-  image.src = url;
-  return { ...data, index, image, url, zoom: 1, cx: 50, cy: 50 };
+  image.src = printPortrait(index, data.color);
+  return { ...data, index, image };
 });
 function paintPortrait(
   c: CanvasRenderingContext2D,
@@ -125,10 +117,8 @@ function paintPortrait(
 ) {
   const img = card.image;
   if (!img.naturalWidth) return;
-  const cut = card.custom ? 1 : closeUp ? 0.59 : 1;
-  const sx = card.custom ? card.cx / 100 : 0.49,
-    sy = card.custom ? card.cy / 100 : closeUp ? 0.31 : 0.38;
-  const scale = (Math.min(img.naturalWidth / w, img.naturalHeight / h) * cut) / card.zoom;
+  const sx = 0.49, sy = closeUp ? 0.31 : 0.38;
+  const scale = Math.min(img.naturalWidth / w, img.naturalHeight / h) * (closeUp ? 0.59 : 1);
   c.drawImage(
     img,
     (img.naturalWidth - w * scale) * sx,
@@ -146,42 +136,5 @@ function fillCanvas(canvas: HTMLCanvasElement, card: Portrait, closeUp = false) 
   if (card.image.complete) render();
   else card.image.addEventListener('load', render, { once: true });
 }
-function stored(method: 'getAll'): Promise<SavedPortrait[]>;
-function stored(method: 'put', key: number, value: object): Promise<IDBValidKey>;
-function stored(method: string, key?: number, value?: object) {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('arena-portraits', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('cards');
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result,
-        tx = db.transaction('cards', method === 'getAll' ? 'readonly' : 'readwrite');
-      const store = tx.objectStore('cards');
-      const op =
-        method === 'getAll' ? store.getAll() : method === 'put' ? store.put(value, key) : store.delete(key!);
-      tx.oncomplete = () => {
-        resolve(op.result);
-        db.close();
-      };
-      tx.onabort = () => {
-        reject(tx.error);
-        db.close();
-      };
-    };
-  });
-}
-async function updateCard(data: SavedPortrait) {
-  const original = players[data.index];
-  const image = new Image();
-  image.src = data.file ? URL.createObjectURL(data.file) : original.url;
-  try {
-    await image.decode();
-  } catch {
-    URL.revokeObjectURL(image.src);
-    throw Error('无法读取图片');
-  }
-  if (original.custom) URL.revokeObjectURL(original.image.src);
-  Object.assign(original, data, { custom: !!data.file, image });
-}
 
-export { players, fillCanvas, stored, updateCard, paintPortrait };
+export { players, fillCanvas, paintPortrait };

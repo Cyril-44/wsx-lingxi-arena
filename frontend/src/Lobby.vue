@@ -42,7 +42,7 @@ import { formats, preferences as prefs, modeTitle } from './lobby';
     </div>
   </section>
   <section class="setup">
-    <h2><span id="pickTitle">选择出战角色</span><button id="changePage" data-action="roster"></button></h2>
+    <h2><span id="pickTitle">选择出战角色</span><button id="changePage" data-action="roster" hidden></button></h2>
     <div id="powers"></div>
     <div id="detail" aria-live="polite"></div>
     <div class="rules">
