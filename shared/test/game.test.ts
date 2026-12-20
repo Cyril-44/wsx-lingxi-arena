@@ -7,6 +7,7 @@ import { undercover } from '../undercover.ts';
 import { equipment } from '../tactics.ts';
 import { capacity, packInput, unpackInput, type Input } from '../protocol.ts';
 import { encodeWorld, fighterFields } from '../snapshot.ts';
+const standardMaps = arenas.map((_, i) => i).filter((i) => !arenas[i].freightOnly);
 function cleanInput(keys: string[]) {
   return unpackInput(
     packInput({ keys, casts: {}, mx: 0, my: 0, attack: false, sprint: false, interact: false, aim: null }),
@@ -471,7 +472,7 @@ test('八张大图的出生点和目标无障碍，不同地图独立生成掩�
   assert.ok(WORLD >= 3888 && arenas.length >= 8);
   for (const mode of ['solo', 'tower', 'bomb'] as const) {
     const shapes = new Set();
-    for (const map of arenas.keys()) {
+    for (const map of standardMaps) {
       const b = new Battle(0, 1, () => {}, CAST, { mode, map, size: 5 });
       const spec = layout(map, mode);
       assert.deepEqual(b.blocks, spec.blocks);
@@ -493,7 +494,7 @@ test('八张大图的出生点和目标无障碍，不同地图独立生成掩�
         assert.ok(spawns.every((p) => distance(p, { x: HALF, y: HALF }) < b.radius));
       }
     }
-    assert.equal(shapes.size, arenas.length);
+    assert.equal(shapes.size, standardMaps.length);
   }
 });
 
@@ -558,7 +559,7 @@ test('爆破 8 比 6 正常结束，7 比 7 后每局换边，直到一方净胜
 });
 
 test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核心', () => {
-  for (const map of arenas.keys()) {
+  for (const map of standardMaps) {
     const b = new Battle(0, 1, () => {}, CAST, { mode: 'tower', map });
     assert.equal(b.towers.length, 14);
     assert.ok(b.locked(b.core(1)));
@@ -733,7 +734,7 @@ test('技能前摇可被击退打断，打断保留消耗，已释放的弹道�
   assert.ok(me.hp < hp);
 });
 test('八张地图均有可破坏掩体、草丛和六处野怪，草丛能隐藏未开火的敌人', () => {
-  for (let map = 0; map < arenas.length; map++) {
+  for (const map of standardMaps) {
     const { camps, brush } = layout(map, 'tower');
     assert.equal(camps.length, 6);
     assert.equal(camps.filter((u) => u.buff).length, 2);
@@ -1117,7 +1118,7 @@ test('入门档不改变旧难度编号，三种模式都使用基础战术和�
 
 test('八张地图三种玩法均提供三项剧情任务，奖励即时且每人每局只发一次', () => {
   for (const mode of ['solo', 'bomb', 'tower'] as const)
-    for (let map = 0; map < arenas.length; map++) {
+    for (const map of standardMaps) {
       const b = new Battle(0, 1, () => {}, null, { mode, map });
       const f = b.me,
         other = b.fighters[1];
