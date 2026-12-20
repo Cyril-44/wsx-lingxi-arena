@@ -2,19 +2,20 @@
 import { Battle, CENTER } from '../battle.ts';
 import { POWERS, CAST, LEVELS } from '../powers.ts';
 import { arenas } from '../maps.ts';
+import { undercover } from '../undercover.ts';
 const mode = process.argv[2] || 'solo';
 const duel = mode === 'duel';
 const team = ['bomb', 'tower'].includes(mode);
 const runs = Number(process.argv[3] ?? (duel ? 9 : 80));
 const level = Number(process.argv[4] ?? 1);
 if (
-  (!duel && !team && !['solo', 'free'].includes(mode)) ||
+  (!duel && !team && !['solo', 'free', 'spy'].includes(mode)) ||
   !Number.isSafeInteger(runs) ||
   runs < 1 ||
   !Number.isInteger(level) ||
   !LEVELS[level]
 ) {
-  console.error('用法  npm run balance -- solo|free|duel|bomb|tower [局数或轮数] [难度 0–3]');
+  console.error('用法  npm run balance -- solo|free|duel|bomb|tower|spy [局数或轮数] [难度 0–3]');
   process.exit(1);
 }
 const results = POWERS.map((p) => ({ name: p.name, games: 0, wins: 0, dmg: 0, kills: 0 }));
@@ -24,6 +25,35 @@ let duration = 0,
 function seed(i: number) {
   let s = ((i + 10009) * 11471) >>> 0;
   Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+// 卧底模式中 team 是席位号。每局按阵营记一次胜负，避免人数多的一方被重复计权。
+function spyTrials() {
+  const sizes = process.argv[5] ? [Number(process.argv[5])] : undercover.sizes;
+  const first = Number(process.argv[6] ?? 0);
+  if (sizes.some((n) => !undercover.sizes.includes(n)) || !Number.isSafeInteger(first + runs) || first < 0) {
+    console.error('用法  npm run balance -- spy [每种人数局数] [难度 0–3] [人数 5–10] [起始局号]');
+    process.exit(1);
+  }
+  for (const size of sizes) {
+    let wins = 0;
+    const reasons: Record<string, number> = {};
+    for (let i = first; i < first + runs; i++) {
+      seed(i + size * 1000);
+      const b = new Battle(CAST[i % CAST.length].p, level, () => {}, CAST, {
+        mode: 'spy',
+        size,
+        online: true,
+        map: i % arenas.length,
+      });
+      for (const f of b.fighters) f.human = false;
+      for (let tick = 0; tick < 900 * 60 && !b.rank; tick++) b.step(1 / 60);
+      if (!b.rank || b.winner == null) throw Error(`${size} 人第 ${i} 局未结算`);
+      wins += Number(b.winner === 1);
+      reasons[b.reason] = (reasons[b.reason] ?? 0) + 1;
+    }
+    const pct = ((100 * wins) / runs).toFixed(1);
+    console.log(`${LEVELS[level].name} ${size} 人 ${runs} 局，卧底胜 ${wins}，快递员胜 ${runs - wins}，卧底胜率 ${pct}%`, reasons);
+  }
 }
 function trial(i: number, role?: number, other?: number) {
   seed(i);
@@ -60,31 +90,34 @@ function trial(i: number, role?: number, other?: number) {
   duration += b.time;
   games++;
 }
-if (duel) {
-  const n = POWERS.length;
-  // 双方轮流出生在左右两侧，每三轮覆盖近、中、远三种初始距离。
-  for (let i = 0; i < runs; i++)
-    for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (a !== b) trial(i * (n * n + 1) + a * n + b, a, b);
-} else for (let i = 0; i < runs; i++) trial(i);
-console.log(
-  mode,
-  LEVELS[level].name,
-  games,
-  '局，超时',
-  draws,
-  '局，平均时长',
-  (duration / games).toFixed(1),
-  '秒',
-);
-console.log('能力\t出场\t胜率(%)\t场均伤害\t场均击败');
-for (const r of results.filter((r) => r.games).sort((a, b) => b.wins / b.games - a.wins / a.games)) {
+if (mode === 'spy') spyTrials();
+else {
+  if (duel) {
+    const n = POWERS.length;
+    // 双方轮流出生在左右两侧，每三轮覆盖近、中、远三种初始距离。
+    for (let i = 0; i < runs; i++)
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (a !== b) trial(i * (n * n + 1) + a * n + b, a, b);
+  } else for (let i = 0; i < runs; i++) trial(i);
   console.log(
-    [
-      r.name,
-      r.games,
-      ((r.wins * 100) / r.games).toFixed(1),
-      Math.round(r.dmg / r.games),
-      (r.kills / r.games).toFixed(2),
-    ].join('\t'),
+    mode,
+    LEVELS[level].name,
+    games,
+    '局，超时',
+    draws,
+    '局，平均时长',
+    (duration / games).toFixed(1),
+    '秒',
   );
+  console.log('能力\t出场\t胜率(%)\t场均伤害\t场均击败');
+  for (const r of results.filter((r) => r.games).sort((a, b) => b.wins / b.games - a.wins / a.games)) {
+    console.log(
+      [
+        r.name,
+        r.games,
+        ((r.wins * 100) / r.games).toFixed(1),
+        Math.round(r.dmg / r.games),
+        (r.kills / r.games).toFixed(2),
+      ].join('\t'),
+    );
+  }
 }

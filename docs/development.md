@@ -15,6 +15,9 @@
 | `npm run smoke` | 用本机 Chrome 和 Playwright 测试发布版。临时启动不同端口的静态站与内存数据库后端，验证注册和会话恢复、四种模式开局、刷新返房和建房者离开后的战局推进 |
 | `npm run bench` | 同一批对局的逐帧解码校验和应用层字节统计 |
 | `npm run balance -- solo 240 1` | 固定种子模拟 240 局普通难度乱斗，模式还可选 free、tower、bomb、duel |
+| `npm run balance -- spy 160 1 6 1000` | 普通难度 6 人房，从第 1000 局起模拟 160 局。省略人数和起始局号时，分别测试 5–10 人房，每组从第 0 局起跑 |
+
+卧底模拟使用联机规则、每秒 60 步、全 AI 和轮换地图。用相同人数、难度和局号对比修改前后，每局只给获胜阵营记一次。模拟结果不能代替真人对局统计。
 
 `frontend/index.html` 是开发入口。Vite 将脚本、样式、字体和字体许可嵌入 `gh-pages/index.html`。运行时配置来自同目录的 `config.json`，其源文件为 `frontend/public/config.json`。发布前检查这两个文件的变更。不要直接修改生成的游戏 HTML。
 
