@@ -2,9 +2,13 @@
 const web = location.protocol !== 'file:';
 import { factions } from '../../shared/freight';
 import Horizon from './Horizon.vue';
+import RuleSlider from './RuleSlider.vue';
 import './entry.css';
 import { modeNames } from '../../shared/modes';
 import { navigation as nav, preferences as prefs, modeTitle } from './lobby';
+const teams = [3, 5].map((value) => ({ value, text: value + 'v' + value }));
+const totals = [5, 6, 7, 8, 9, 10].map((value) => ({ value, text: value + ' 人' }));
+const sides = factions.map((text, value) => ({ value, text }));
 const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺' };
 </script>
 <template>
@@ -93,40 +97,21 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
     <div id="powers"></div>
     <div id="detail" aria-live="polite"></div>
     <div class="rules">
-      <div
-        id="sizes"
-        role="group"
-        aria-label="每队人数"
-        :hidden="['solo', 'spy', 'freight'].includes(prefs.mode)"
-      >
-        <button
-          v-for="n in [3, 5]"
-          :key="n"
-          :data-size="n"
-          :aria-pressed="n === prefs.team"
-          @click="prefs.team = n"
-        >
-          {{ n }}v{{ n }}
-        </button>
-      </div>
-      <select
-        v-if="prefs.mode === 'freight'"
-        id="freightTeam"
-        v-model.number="prefs.firstSide"
-        aria-label="单机或建房阵营"
+      <span v-if="prefs.mode === 'solo'" id="soloSize">8 人</span>
+      <RuleSlider
+        v-else-if="prefs.mode === 'spy'"
+        v-model="prefs.spy"
+        label="卧底模式总人数"
+        :options="totals"
+      />
+      <RuleSlider
+        v-else-if="prefs.mode === 'freight'"
+        v-model="prefs.firstSide"
+        label="单机或建房阵营"
         title="单机或建房时选择阵营，匹配自动分配"
-      >
-        <option v-for="(name, id) in factions" :key="id" :value="id">{{ name }}</option>
-      </select>
-      <select
-        id="spySize"
-        v-model.number="prefs.spy"
-        aria-label="卧底模式总人数"
-        :hidden="prefs.mode !== 'spy'"
-      >
-        <option v-for="n in [5, 6, 7, 8, 9, 10]" :key="n" :value="n">{{ n }} 人</option>
-      </select>
-      <span id="soloSize" :hidden="prefs.mode !== 'solo'">8 人</span>
+        :options="sides"
+      />
+      <RuleSlider v-else v-model="prefs.team" label="每队人数" :options="teams" />
     </div>
     <h2 class="small">
       对战难度

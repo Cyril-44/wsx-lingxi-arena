@@ -1208,7 +1208,6 @@ dialog .secondary {
     padding: 0 4px;
   }
 }
-.rules,
 .launch,
 .joinRow,
 .invite,
@@ -1219,16 +1218,11 @@ dialog .secondary {
   align-items: center;
 }
 .rules {
-  justify-content: space-between;
+  text-align: center;
   border-block: 1px solid #ffffff1f;
   padding: 0.64em 0;
   margin: var(--gap) 0 0.9em;
 }
-.rules > div {
-  display: flex;
-  gap: 0.3em;
-}
-.rules button,
 .joinRow button,
 .invite button {
   border: 1px solid #ffffff24;
@@ -1238,17 +1232,9 @@ dialog .secondary {
   font-weight: 700;
   color: #d4daec;
 }
-.rules [aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--lime);
-}
-#sizes [aria-pressed='true'] {
-  background: var(--accent);
-  color: #090b17;
-}
 #soloSize {
-  color: #a9afc3;
-  padding-right: 0.65em;
+  font-weight: 700;
+  color: var(--muted);
 }
 .launch {
   gap: 0;
@@ -1371,9 +1357,6 @@ button:disabled {
     padding: 3px 0;
     margin: 0.4em 0;
   }
-  .rules button {
-    padding: 0.3em 1em;
-  }
   .setup {
     margin-top: 54px;
   }
@@ -1382,9 +1365,6 @@ button:disabled {
   }
 }
 @media (max-width: 700px) {
-  .rules button {
-    padding: 0.52em 0.7em;
-  }
   .seat {
     font-size: 0.78em;
     gap: 0.2em;
@@ -1417,9 +1397,6 @@ button:disabled {
   }
 }
 @media (max-width: 360px) {
-  .rules button {
-    padding: 0.45em 0.48em;
-  }
   .seat {
     flex-wrap: wrap;
   }
@@ -2357,7 +2334,6 @@ dialog.bulletin {
   #levels .signal { display: none; }
 }
 
-#freightTeam, #spySize {font:inherit;font-weight:700;color:#92e6ff;background:#1c233c;padding:.45em;border-radius:7px;border:1px solid #3f537a;}
 #casePanel, #debate, .caseReport {
   background:linear-gradient(145deg,#1d2241fa,#0d1024f5);
   border:1px solid #7166a9; border-radius:12px; box-shadow:0 8px 24px #04061766;
@@ -2507,7 +2483,6 @@ dialog.bulletin {
   #frShop button {min-width:58px}
   #freightPanel button {padding:4px 1px}
 }
-@media(max-width:590px){.rules {flex-wrap:wrap;gap:5px;}}
 #frCompact {display:none;color:#ffdd84;font-weight:700;}
 @media(max-width:890px){#frCompact {display:block;}}
 @media(max-width:520px){
