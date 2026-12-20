@@ -1761,23 +1761,6 @@ dialog.picker h2 {
     font-size: 1.1em;
   }
 }
-.minimum {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #101528;
-  font-weight: 700;
-}
-#minimum {
-  font: inherit;
-  padding: 6px 10px;
-  background: #242b43;
-  color: var(--lime);
-  border-radius: 6px;
-  border: 1px solid #ffffff26;
-}
 #presence {
   order: 3;
   font: 600 max(12px, 0.78em)/1.5 'Microsoft YaHei', sans-serif;

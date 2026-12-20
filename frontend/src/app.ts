@@ -64,7 +64,7 @@ type Elements = {
   '#pickFile': HTMLInputElement;
   '#roomCode': HTMLInputElement;
   '#recoveryCode': HTMLInputElement;
-  '#minimum': HTMLSelectElement;
+  '#minimum': HTMLInputElement;
   '#liveRows': HTMLTableSectionElement;
   '#chatForm button': HTMLButtonElement;
   '#keepCard': HTMLButtonElement;
