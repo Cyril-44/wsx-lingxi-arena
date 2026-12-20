@@ -360,6 +360,7 @@ function connectRoom(
           const changedLeader = r.slot !== m.slot && (m.slot === 0 || r.slot === 0);
           Object.assign(r, {
             ready: true,
+            quick: m.quick,
             config: m.config,
             code: m.code,
             slot: m.slot,
