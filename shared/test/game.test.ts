@@ -1292,7 +1292,7 @@ test('单人卧底只在与快递员交手时有加成，不改变血量、野�
 });
 test('各房型的目标、调包共享冷却及独立破坏冷却', () => {
   for (const [size, real, fake, swap] of [
-    [5, 5, 2, 24], [6, 5, 2, 15], [7, 5, 3, 48], [8, 5, 3, 40], [9, 5, 3, 35], [10, 4, 3, 44],
+    [5, 5, 2, 37], [6, 5, 2, 30], [7, 5, 3, 48], [8, 5, 3, 43], [9, 5, 3, 43], [10, 4, 3, 44],
   ]) {
     const b = spyGame(size), s = b.secret, q = b.caseFile.pack;
     const [first, second = first] = s.spies.map((id) => b.fighters[id]);
@@ -1370,4 +1370,35 @@ test('个人快照隔离身份、伪造记录和投票，结算才公开', () =>
   undercover.check(next);
   assert.equal(next.winner, 1);
   assert.ok(JSON.parse(encodeWorld(next, 0, 1)).personal.log.includes('秘密记录'));
+});
+
+test('卧底模式 AI 投票优先用自己查到的身份，不能读取别人的调查结果', () => {
+  const b = spyGame(6), c = b.caseFile, s = b.secret;
+  s.spies = [5];
+  b.fighters[1].human = b.fighters[2].human = false;
+  s.suspicion[3] = 0.8;
+  s.investigated[1] = { 5: true, 3: false };
+  c.poll = { by: 0, report: null, left: 10, phase: 'vote', ready: [], count: 0 };
+  undercover.meetingStep(b, 1 / 60, {}, {});
+  assert.equal(s.votes[1], 5);
+  assert.equal(s.votes[2], -1);
+  assert.doesNotMatch(encodeWorld(b, 0, 2), /investigated/);
+});
+
+test('监控区内卧底 AI 先断电再调包，快递员 AI 在假件临界时验货', () => {
+  const b = spyGame(), c = b.caseFile, s = b.secret;
+  b.blocks = [];
+  s.spies = [1];
+  const [courier, agent] = b.fighters;
+  Object.assign(courier, c.meeting);
+  Object.assign(agent, c.meeting);
+  Object.assign(c.pack, c.meeting, { owner: 0 });
+  b.score[1] = undercover.rooms[b.size].fake - 1;
+  undercover.bot(b, agent);
+  assert.ok(c.black > b.time);
+  assert.equal(s.fake, true);
+  assert.equal(s.suspicion[1], 0);
+  undercover.bot(b, courier);
+  assert.equal(courier.interact, true);
+  assert.equal(undercover.task(b, courier)?.[0], '验货');
 });
