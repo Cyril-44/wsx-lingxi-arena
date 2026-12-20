@@ -2314,7 +2314,7 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
 .bulletin #menuTitle { display:none; }
 .bulletin .close { top:12px; right:12px; background:#13132e99; border-radius:50%; }
 .bulletin .close:hover { background:#17182e; }
-.betaNotice { --inset:clamp(18px,5vw,30px); }
+.betaPages, .betaNotice { --inset:clamp(18px,5vw,30px); }
 .betaHero {
   position:relative; isolation:isolate; overflow:hidden; padding:24px var(--inset) 33px;
   background:linear-gradient(118deg,#35247b,#6341d5 56%,#9072ff);
@@ -10399,7 +10399,7 @@ function groupInvite() {
   return '<div class="groupInvite"><div><span>内测 QQ 群</span><strong>' + betaGroup +
     '</strong></div><button type="button" data-action="copyGroup" aria-live="polite">复制群号</button></div>';
 }
-function showBulletin(page = 0) {
+function showBulletin(page) {
   state = 'help';
   const pages = [
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 1</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
@@ -10412,12 +10412,16 @@ function showBulletin(page = 0) {
       '<p><strong>进入游戏后，记得检查自己的在线状态。</strong></p>' +
       '<p>如果希望好友知道你已上线、方便互相邀请，请在在线状态菜单中确认已开启在线状态。</p>' +
       '<p>如果暂时不想被好友打扰，也可以主动切换为离线状态。状态设置后，记得确认显示结果符合自己的选择。</p>' +
-      '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>'
+      '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 4</div><div class="betaTitle">主线任务<br>全模式上线！</div></div>' +
+      '<p><strong>个人乱斗、爆破、推塔都新增了主线任务！</strong></p>' +
+      '<p>八张地图各有一段故事，每局你都有三项个人任务。打开「剧情任务」查看目标，先去地图上标着青色菱形的联络站吧。</p>' +
+      '<p>每完成一项任务，就会自动获得经验、金币和生命回复。</p></div>'
   ];
   const last = pages.length - 1;
-  page = Math.max(0, Math.min(last, page));
-  const prev = page > 0 ? button(page === 2 ? 'bulletinPrev2' : 'bulletinPrev','上一则','secondary') : '<span></span>';
-  const next = page < last ? button(page === 0 ? 'bulletinNext' : 'bulletinNext2','下一则公告 →','primary') : button('back','进入游戏' + icon('arrow'),'primary');
+  page = Math.max(0, Math.min(last, page ?? last));
+  const prev = page > 0 ? button('bulletin' + (page - 1),'上一则','secondary') : '<span></span>';
+  const next = page < last ? button('bulletin' + (page + 1),'下一则公告 →') : button('back','进入游戏' + icon('arrow'));
   show('灵犀宇宙公告 · ' + (page + 1) + '/' + pages.length,
     '<div class="betaPages">' + pages[page] + '<div class="betaActions">' + prev + next + '</div></div>' +
     button('back',icon('cross')+'<span class="sr">关闭公告</span>','close'));
@@ -11022,6 +11026,7 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('button');
   if (!el) return;
   const { action, power, level, evolve } = el.dataset;
+  if (/^bulletin\d+$/.test(action)) return showBulletin(Number(action.slice(8)));
   if (el.dataset.bind !== undefined) {
     recording = keyOrder[el.dataset.bind];
     renderBindings('按下新的按键，按 Esc 取消');
@@ -11047,19 +11052,7 @@ document.addEventListener('click', async (e) => {
       moveGuide();
       break;
     case 'notice':
-      showBulletin(0);
-      break;
-    case 'bulletinNext':
-      showBulletin(1);
-      break;
-    case 'bulletinNext2':
-      showBulletin(2);
-      break;
-    case 'bulletinPrev':
-      showBulletin(0);
-      break;
-    case 'bulletinPrev2':
-      showBulletin(1);
+      showBulletin();
       break;
     case 'copyGroup':
       copyGroup(el);

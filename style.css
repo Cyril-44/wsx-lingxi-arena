@@ -2307,7 +2307,7 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
 .bulletin #menuTitle { display:none; }
 .bulletin .close { top:12px; right:12px; background:#13132e99; border-radius:50%; }
 .bulletin .close:hover { background:#17182e; }
-.betaNotice { --inset:clamp(18px,5vw,30px); }
+.betaPages, .betaNotice { --inset:clamp(18px,5vw,30px); }
 .betaHero {
   position:relative; isolation:isolate; overflow:hidden; padding:24px var(--inset) 33px;
   background:linear-gradient(118deg,#35247b,#6341d5 56%,#9072ff);
