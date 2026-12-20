@@ -91,6 +91,13 @@ try {
   await offline.keyboard.press('Escape');
   await offline.waitForSelector('#modal[open]');
   assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
+  assert.equal(await offline.locator('#modal button:not(.close)').count(), 1);
+  await click(offline, 'settings');
+  await click(offline, 'help');
+  await offline.locator('.help-grid').waitFor();
+  await click(offline, 'bindings');
+  await offline.locator('.bindingGrid').waitFor();
+  await offline.locator('#settingsPanel [data-action=settings]').click();
   await offline.setViewportSize({ width: 844, height: 390 });
   await offline.waitForFunction(() => {
     const title = document.querySelector('#menuTitle')!.getBoundingClientRect();
@@ -103,6 +110,7 @@ try {
   await offline.close();
   const profile = await open(url);
   await click(profile, 'multi');
+  await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');
   assert.equal(await profile.locator('[data-action=start]').isVisible(), false);
   await click(profile, 'quick');
@@ -117,6 +125,7 @@ try {
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
   await click(profile, 'multi');
+  await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');
   await click(profile, 'quick');
   const minimum = profile.getByRole('slider', { name: '开局最低真人数' });
@@ -152,17 +161,21 @@ try {
   profile.on('request', request => {
     if (request.url().endsWith('/profile')) requests.push(request.url());
   });
+  await click(profile, 'settings');
   await click(profile, 'advanced');
+  await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.equal(await profile.inputValue('#backendAddress'), backend);
   await profile.fill('#backendAddress', 'https://invalid.test/path');
   await profile.click('#backendForm [type=submit]');
   await profile.locator('#backendError').waitFor();
   await profile.fill('#backendAddress', other);
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendForm [type=submit]')]);
+  await click(profile, 'settings');
   await click(profile, 'advanced');
+  await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
   assert.deepEqual(requests, []);
-  await click(profile, 'back');
+  await click(profile, 'closeSettings');
   await click(profile, 'accounts');
   await profile.fill('#gameName', '本地测试');
   await profile.fill('#gamePass', 'another-test-' + Date.now());
@@ -170,7 +183,9 @@ try {
   await profile.locator('#recoveryCode').waitFor();
   assert.deepEqual(requests, [other + '/profile']);
   await click(profile, 'back');
+  await click(profile, 'settings');
   await click(profile, 'advanced');
+  await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendReset')]);
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(requests.at(-1), backend + '/profile');
@@ -253,14 +268,24 @@ try {
     }
     for (const page of [a,b]) {
       await click(page, 'multi');
-      await page.click('[data-format=' + mode + ']');
     }
-    await click(a, 'online');
+    await click(a, 'host');
+    await a.click('[data-format=' + mode + ']');
+    if (mode === 'tower') await a.click('[data-policy=public]');
     await click(a, 'create');
     const code = await a.locator('.invite strong').innerText();
-    await click(b, 'online');
-    await b.fill('#roomCode', code);
-    await click(b, 'join');
+    if (mode === 'tower') {
+      const card = b.locator('[data-code="' + code + '"]');
+      await card.waitFor();
+      assert.match(await card.innerText(), /推塔/);
+      assert.match(await card.innerText(), /1 \/ 6 人/);
+      await card.click();
+    } else {
+      await click(b, 'manual');
+      await click(b, 'online');
+      await b.fill('#roomCode', code);
+      await click(b, 'join');
+    }
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="23"]');
     await click(a, 'launch');

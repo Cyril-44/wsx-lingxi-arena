@@ -1,9 +1,10 @@
+import { directory } from './directory';
 import { configReady } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
-import { advancedSettings } from './advanced';
+import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
@@ -15,7 +16,6 @@ import {
   toggleChat,directMenu,inviteFriend,
   room,
   startBattleChat,
-  abilityLabel,
   closeRoom,
   quickMenu,
   connectRoom,
@@ -132,20 +132,33 @@ try {
 } catch {}
 const keyLabel = (k: string) => keySymbols[bindings[k]] || bindings[k].toUpperCase();
 const keyGroup = (keys: string) => Array.from(keys, keyLabel).join(' ');
-function bindingsMenu() {
-  state = 'bindings';
+let stopSettings: (() => void) | undefined;
+function disposeSettings() {
+  stopSettings?.();
+  stopSettings = undefined;
   recording = null;
-  show(
-    '自定义键位',
-    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-      '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
+}
+function openSettings(tab: SettingsTab = 'settings') {
+  state = match ? 'paused' : 'help';
+  let content: string;
+  if (tab === 'advanced') content = serverSettings;
+  else if (tab === 'help') content = helpText();
+  else if (tab === 'bindings') {
+    content = '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
       keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
-      '</div><p role="status" id="keyNote"></p><div class="keyOptions">' +
-      button('resetKeys', '恢复默认', 'secondary') +
-      button('back', '完成') +
-      '</div>',
-  );
-  renderBindings();
+      '</div><p role="status" id="keyNote"></p>' + button('resetKeys', '恢复默认', 'secondary');
+  } else {
+    content = '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
+      button('full', '切换全屏', 'secondary') +
+      (match ? button('resume', '继续对战') +
+        (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
+        button('home', match.online ? '离开对局' : '返回主页面', 'secondary')
+        : button('tutorialPracticeStart', '新手教程'));
+  }
+  show('设置', settingsView(tab, content));
+  if (tab === 'bindings') renderBindings();
+  if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
+  if (tab === 'settings') showSound();
 }
 function renderBindings(message = '更改自动保存在本机') {
   modal.querySelectorAll<HTMLButtonElement>('[data-bind]').forEach((b) => {
@@ -554,6 +567,7 @@ async function copyGroup(btn: HTMLElement) {
   }, 2200);
 }
 function show(title: string, html: string) {
+  disposeSettings();
   clearInput();
   modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
   modal.classList.toggle('bulletin', !!modal.querySelector('.betaNotice'));
@@ -572,6 +586,7 @@ function show(title: string, html: string) {
   modal.focus();
 }
 function closeMenu() {
+  disposeSettings();
   if (!modal.hasAttribute('open')) return;
   if (!document.body.classList.contains('menuOpen')) return modal.close();
   document.body.classList.remove('menuOpen');
@@ -734,12 +749,8 @@ function mapMenu() {
     if (arenas[id]) mapPreview(tile, id, format);
   });
 }
-function help() {
-  state = 'help';
-  show(
-    '操作说明',
-    button('back', icon('cross'), 'close') +
-      '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
+function helpText() {
+  return '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
       keyGroup('12') + ' 使用阵营技能，' + keyLabel('g') + ' 交接或开摊。阵亡后 12 秒复活。</p>' +
       '<p><strong>卧底</strong>　12 分钟内真件达标或淘汰全部卧底，快递员获胜。假件达标、人数追平或超时，卧底获胜。真件和假件均匿名，目标分数见计分牌。单人卧底攻防增强，多人卧底共用调包冷却。按住 ' +
       keyLabel('f') +
@@ -772,10 +783,7 @@ function help() {
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
-      LEVELS[difficulty].desc +
-      '</p>' +
-      button('back', '知道了'),
-  );
+      LEVELS[difficulty].desc + '</p>';
 }
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
@@ -989,32 +997,8 @@ function pause() {
   state = 'paused';
   show(
     match.online ? '联机对战仍在进行' : '对战暂停',
-    '<p><strong>' +
-      arenas[match.map].name +
-      ' · ' +
-      LEVELS[match.level].name +
-      ' · ' +
-      (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
-      '</strong>　生存 ' +
-      timeText(match.me.eliminatedAt ?? match.time) +
-      '　击败 ' +
-      match.me.kills +
-      '</p>' +
-      '<div class="pauseSkills" tabindex="0" aria-label="技能说明">' +
-      moves(match.me.p) +
-      '</div>' +
-      (touchDevice ? '<p>左摇杆移动，推远冲刺。拖动普攻调整方向，拖动技能瞄准、松手施放，拖至取消区松手撤回。</p>' : '<p>按住左键攻击。按住 ' +
-      keyGroup('qer') +
-      ' 瞄准，松开施放。' +
-      keyLabel('shift') +
-      ' 冲刺，' +
-      keyLabel(' ') +
-      ' 闪避，' +
-      keyLabel('t') +
-      ' 觉醒。</p>') +
-      (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
-      button('resume', '继续对战') +
-      button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
+    button('resume', icon('cross') + '<span class="sr">继续对战</span>', 'close') +
+      button('settings', '设置'),
   );
 }
 function resume() {
@@ -1171,6 +1155,10 @@ function finish() {
   );
   showMedal();
 }
+watch(() => directory.status, (status) => {
+  if (status !== 'offline' || !directory.browsing || room) return;
+  if (modal.open && modal.querySelector('#minimum, #roomCode')) back();
+});
 function back() {
   stopTutorialPractice();
   closeRoom();
@@ -1283,14 +1271,15 @@ document.addEventListener('click', async (e) => {
     case 'chat':
       toggleChat($('#chat').hidden);
       break;
+    case 'settings':
     case 'advanced':
-      if (!room && !match) {
-        setState('help');
-        advancedSettings(show);
-      }
-      break;
     case 'bindings':
-      bindingsMenu();
+    case 'help':
+      openSettings(action);
+      break;
+    case 'closeSettings':
+      if (match) resume();
+      else back();
       break;
     case 'resetKeys':
       bindings = defaultBindings();
@@ -1310,6 +1299,17 @@ document.addEventListener('click', async (e) => {
       break;
     case 'returnGame':
       resumeGame();
+      break;
+    case 'publicJoin':
+      if (el.dataset.code) connectRoom(el.dataset.code);
+      break;
+    case 'manualRoutes':
+      back();
+      navigation.multi = true;
+      navigation.step = 'manual';
+      break;
+    case 'prepareDirect':
+      directMenu('', true);
       break;
     case 'direct':
       directMenu();
@@ -1361,9 +1361,6 @@ document.addEventListener('click', async (e) => {
     case 'roster':
       choose(selected < 8 ? 8 : 0, difficulty);
       break;
-    case 'help':
-      help();
-      break;
     case 'home':
       navigation.step = 'home';
       back();
@@ -1397,7 +1394,7 @@ document.addEventListener('keydown', (event) => {
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (state === 'paused') resume();
-  else if (['help', 'end', 'room', 'bindings'].includes(state)) back();
+  else if (['help', 'end', 'room'].includes(state)) back();
 });
 function aimPoint() {
   if (!match) return null;
@@ -1510,7 +1507,7 @@ function refreshBoard() {
   }
 }
 window.addEventListener('keydown', (e) => {
-  if (state === 'bindings' && recording) return recordKey(e);
+  if (recording) return recordKey(e);
   const key = gameKey(e);
   if (e.target === $('#chatInput')) {
     if (key === 'escape' && !e.isComposing) {
@@ -1556,7 +1553,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (state === 'evolve' && ['1', '2', '3'].includes(key)) pickUpgrade(+key - 1);
-  if (state === 'lobby' && key === 'enter' && e.target === document.body) {
+  if (state === 'lobby' && navigation.step === 'ready' && !navigation.multi && key === 'enter' && e.target === document.body) {
     start();
     return;
   }

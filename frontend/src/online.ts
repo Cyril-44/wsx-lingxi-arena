@@ -15,7 +15,6 @@ import {
   state,
   showShop,
   clearInput,
-  mapLabel,
   clearMatch,
   difficulty,
   resolveMap,
@@ -29,7 +28,7 @@ import {
   aimPoint,
 } from './app.ts';
 import { factions, freightSide, validFreight } from '../../shared/freight.ts';
-import { modeTitle, preferences } from './lobby.ts';
+import { modeTitle, preferences, navigation } from './lobby.ts';
 import { WHITE, TEAM_COLORS } from './draw.ts';
 import { undercover } from '../../shared/undercover.ts';
 import { updateChannel } from './case-ui.ts';
@@ -94,7 +93,7 @@ function quickMenu() {
       abilityLabel(selected) +
       '</p>' +
       minimumPicker +
-      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
+      '<p>匹配房间公开可见。匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
       '<p>掉线后 AI 暂时接管，3 分钟内可返回对局。</p>' +
       button('match', '开始匹配') +
       button('back', '返回大厅', 'secondary'),
@@ -232,14 +231,8 @@ function onlineMenu(invite = '') {
   setState('room');
   const code = invite || (/^#room=[A-Z0-9]{8}$/.test(location.hash) ? location.hash.slice(6) : '');
   show(
-    '服务器房间',
+    '邀请码连接',
     button('back', icon('cross'), 'close') +
-      '<p>创建房间　·　' +
-      modeTitle(format, size) +
-      ' · ' +
-      mapLabel() +
-      '</p>' +
-      button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
       '<p>仅与信任的朋友分享房间码。</p><p id="netStatus" role="status"></p>',
   );
@@ -270,6 +263,7 @@ function closeRoom() {
     clearInterval(room.countdown);
     room.server.close();
     room = null;
+    navigation.connected = false;
   }
   resetChat();
   updateChannel();
@@ -288,7 +282,7 @@ function netFail(msg: string) {
     '<p id="netProblem" role="alert"></p>' +
       button('start', '先和 AI 对战') +
       (direct ? '' : quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
-      button('direct', '好友直连', 'secondary') +
+      button('manualRoutes', '手动连接', 'secondary') +
       button('back', '返回大厅', 'secondary'),
   );
   $('#netProblem').textContent = msg;
@@ -298,7 +292,7 @@ function canLaunch(config: Config) {
   return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
 }
 
-function directMenu(offer = '') {
+function directMenu(offer = '', hosting = false) {
   closeRoom();
   setState('room');
   if (!window.RTCPeerConnection)
@@ -306,11 +300,8 @@ function directMenu(offer = '') {
   show(
     '好友直连',
     button('back', icon('cross'), 'close') +
-      directHelp +
-      '<div class="rtcActions">' +
-      button('rtcJoin', '接受邀请') +
-      button('rtcHost', '创建直连房间', 'secondary') +
-      '</div>',
+      directHelp(hosting) +
+      (hosting ? button('rtcHost', '创建直连房间') : button('rtcJoin','接受邀请')),
   );
   settings(offer);
 }
@@ -403,6 +394,7 @@ function connectRoom(
     motionMs: 67,
   };
   room = r;
+  navigation.connected = true;
   if (server instanceof DirectSession) {
     if (direct === 'host') server.create(options);
     else exchange(server, offer);
@@ -415,7 +407,7 @@ function connectRoom(
         ? { type: 'queue', options, minimum, p: selected }
         : code
           ? { type: 'join', code }
-          : { type: 'create', options },
+          : { type: 'create', options, listed: navigation.hosting === 'public' },
   );
 }
 function resumeGame() {

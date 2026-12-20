@@ -92,15 +92,18 @@
 .gateway + .gateway {
   margin-top: 14px;
 }
-.gateway[data-action='single'],
+.gateway:focus-visible,
 #formats button:hover {
   background: var(--lime);
   color: var(--ink);
   box-shadow: none;
 }
+@media (hover:hover) {
 .gateway:hover,
 #formats button:hover {
+  background:var(--lime);color:var(--ink);
   transform: translateX(9px) skew(-8deg);
+}
 }
 .gateway small,
 #formats small {

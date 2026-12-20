@@ -1,0 +1,166 @@
+.entry:has(.roomBrowser) {
+  padding: 84px 5vw 34px;
+  justify-content: center;
+}
+.roomBrowser {
+  background: linear-gradient(115deg, #181c3bf5, #0b1024ed);
+  border: 1px solid #c2c7ff40;
+  box-shadow: 0 24px 90px #04041688;
+  border-radius: 18px;
+  width: min(100%, 994px);
+  padding: clamp(16px, 3vw, 40px);
+  backdrop-filter: blur(18px);
+}
+.roomsHeading,
+.roomActions,
+.publicCards footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.roomsHeading {
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+.roomsHeading h2 {
+  margin: 0;
+  font-size: clamp(21px, 3vw, 34px);
+}
+.roomStatus {
+  font-size: 14px;
+  color: #c2c8df;
+  min-height: 36px;
+}
+.roomStatus.available {
+  color: #7ef2cc;
+}
+.roomStatus span {
+  font-size: 1.45em;
+}
+.publicCards,
+.manualRoutes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+  gap: 12px;
+  max-height: 47svh;
+  overflow: auto;
+  padding: 4px;
+}
+.publicCards button,
+.manualRoutes button,
+.emptyRooms {
+  border-radius: 12px;
+  border: 1px solid #adb8f135;
+  background: linear-gradient(115deg, #292e53dd, #191e3ac9);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 6px;
+  font-weight: 800;
+}
+.publicCards button:hover,
+.manualRoutes button:enabled:hover {
+  border-color: var(--lime);
+  background: #2b3353;
+}
+.publicCards strong,
+.manualRoutes button,
+.emptyRooms strong {
+  font: 900 22px var(--headline);
+}
+.publicCards span,
+.emptyRooms span,
+.manualRoutes small {
+  font: 500 14px/1.6 system-ui;
+  color: #c6cce1;
+}
+.publicCards footer {
+  width: 100%;
+  border-top: 1px solid #ffffff18;
+  padding-top: 10px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #b4bedc;
+}
+.publicCards b {
+  color: white;
+  font-size: 16px;
+}
+.publicCards i {
+  margin-left: auto;
+  color: var(--lime);
+  font-style: normal;
+}
+.emptyRooms {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: clamp(135px, 33svh, 310px);
+  background: #0c102550;
+  border-style: dashed;
+}
+.emptyRooms svg {
+  color: var(--lime);
+  font-size: 26px;
+  margin-bottom: 7px;
+}
+.roomActions {
+  margin-top: 22px;
+}
+.roomActions button {
+  margin: 0;
+  font-size: clamp(14px, 2vw, 21px);
+  letter-spacing: 0;
+}
+.hostPolicy {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.hostPolicy button {
+  flex: 1;
+  height: 2.5em;
+  background: #262941;
+  border: 1px solid #ffffff29;
+  border-radius: 6px;
+  font-weight: 700;
+}
+.hostPolicy button[aria-pressed='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: #d6ff3610;
+}
+@media (max-width: 550px) {
+  .roomActions {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .roomActions .secondary {
+    flex: 1;
+  }
+  .roomStatus {
+    font-size: 12px;
+  }
+  .publicCards {
+    max-height: 45svh;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .entry:has(.roomBrowser) {
+    padding: 60px 4vw 12px;
+  }
+  .roomBrowser {
+    padding: 12px 18px;
+  }
+  .roomsHeading {
+    margin-bottom: 6px;
+  }
+  .roomActions {
+    margin-top: 10px;
+  }
+  .publicCards button {
+    padding: 12px;
+  }
+}

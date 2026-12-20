@@ -552,42 +552,6 @@ dialog::backdrop {
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
 }
-dialog[open]:has(.pauseSkills) {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
-}
-.pauseSkills {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #b6cdf477 transparent;
-  padding-right: 8px;
-}
-.pauseSkills .moveNote { padding-top: 8px; }
-.pauseSkills p { margin: 6px 0; }
-.pauseSkills:focus-visible {
-  outline: 1px solid #b6cdf477;
-  outline-offset: 2px;
-}
-@media (max-height: 550px) and (min-width: 560px) {
-  dialog[open]:has(.pauseSkills) {
-    width: min(94vw, 800px);
-    grid-template-columns: 2fr 3fr;
-    grid-template-rows: auto auto 1fr auto auto;
-    column-gap: 22px;
-    padding: 18px;
-    font-size: 13px;
-  }
-  .pauseSkills {
-    grid-column: 2;
-    grid-row: 1 / 6;
-    max-height: calc(92svh - 40px);
-    border-left: 1px solid #ffffff24;
-    padding-left: 18px;
-  }
-  dialog:has(.pauseSkills) > :is(h2, p) { margin: 0 0 8px; }
-  dialog:has(.pauseSkills) > button { margin-top: 8px; font-size: 16px; }
-}
 dialog h2 {
   margin-bottom: 0.8em;
 }

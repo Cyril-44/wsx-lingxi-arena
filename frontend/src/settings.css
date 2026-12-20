@@ -1,0 +1,127 @@
+dialog[open]:has(#settingsPanel) {
+  width: min(96vw, 980px);
+  height: min(90svh, 600px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: clamp(14px, 3vw, 32px);
+  background: linear-gradient(120deg, #212647ec, #0b1027df);
+}
+#settingsPanel {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(132px, 19vw, 205px) minmax(0, 1fr);
+  gap: clamp(14px, 2.8vw, 34px);
+}
+#settingsPanel nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+}
+#settingsPanel nav button,
+.settingRow,
+.serverCheck button {
+  border: 1px solid #abbcee33;
+  border-radius: 8px;
+  background: #9caff412;
+  min-height: 46px;
+  font-weight: 700;
+}
+#settingsPanel nav button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--lime);
+}
+#settingsPanel section {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 6px 8px 0;
+}
+#settingsPanel section:focus {
+  outline: none;
+}
+#settingsPanel section > p:first-child {
+  margin-top: 0;
+}
+.settingRow,
+.serverCheck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  margin-bottom: 10px;
+}
+.settingRow b {
+  color: var(--lime);
+}
+.serverCheck {
+  background: #090d2099;
+  border-radius: 9px;
+  margin: 0;
+}
+.serverCheck button {
+  width: auto;
+  padding: 0 12px;
+  min-height: 34px;
+}
+#settingsPanel .primary,
+#settingsPanel .secondary {
+  font-size: 16px;
+  margin-top: 8px;
+}
+#settingsPanel .help-grid {
+  gap: 10px;
+}
+#settingsPanel .bindingGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+@media (max-height: 520px) {
+  dialog[open]:has(#settingsPanel) {
+    padding: 14px 18px;
+    height: 94svh;
+  }
+  #settingsPanel nav button {
+    min-height: 36px;
+  }
+  #settingsPanel .settingRow {
+    min-height: 38px;
+    padding: 7px 14px;
+  }
+  dialog:has(#settingsPanel) .close {
+    top: 9px;
+  }
+}
+@media (max-width: 540px) {
+  #settingsPanel {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  #settingsPanel nav {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  #settingsPanel nav button {
+    font-size: 13px;
+    min-height: 40px;
+  }
+  #settingsPanel .help-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.settingRow button {
+  width: 46px;
+  height: 36px;
+  border-radius: 6px;
+  background: #475482;
+  display: grid;
+  place-items: center;
+}
+.settingRow button svg {
+  width: 21px;
+  height: 21px;
+}
+.settingRow button[aria-pressed='true'] {
+  color: var(--lime);
+}

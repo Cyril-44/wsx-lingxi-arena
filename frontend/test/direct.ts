@@ -13,7 +13,7 @@ const click = (p: Page, id: string) =>
     .locator('[data-action=' + id + ']:visible')
     .first()
     .click();
-async function open(mode: string) {
+async function open(mode: string, host = false) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   p.setDefaultTimeout(9000);
   p.on('pageerror', (e) => {
@@ -26,8 +26,17 @@ async function open(mode: string) {
   });
   await p.goto(url);
   await click(p, 'multi');
-  await p.click('[data-format=' + mode + ']');
-  await click(p, 'direct');
+  assert.ok(await p.isDisabled('[data-action=browseQuick]'));
+  if (host) {
+    await click(p, 'host');
+    await p.click('[data-format=' + mode + ']');
+    assert.ok(await p.isDisabled('[data-policy=public]'));
+    await click(p, 'prepareDirect');
+  } else {
+    await click(p, 'manual');
+    assert.ok(await p.isDisabled('[data-action=online]'));
+    await click(p, 'direct');
+  }
   assert.ok(await p.isChecked('#useStun'));
   await p.uncheck('#useStun');
   return p;
@@ -63,7 +72,7 @@ async function handshake(a: Page, b: Page) {
 }
 try {
   for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
-    const a = await open(mode),
+    const a = await open(mode, true),
       b = await open(mode);
     await click(a, 'rtcHost');
     await handshake(a, b);
@@ -92,6 +101,7 @@ try {
     if (mode === 'solo') {
       await b.close();
       await a.keyboard.press('Escape');
+      await click(a, 'settings');
       await a.waitForTimeout(500);
       const d = await open(mode);
       await handshakeResume(a, d);
