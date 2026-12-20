@@ -17,7 +17,7 @@ import {
 import { undercover } from '../../shared/undercover.ts';
 import { offset, distance, angle } from '../../shared/battle.ts';
 import { cardLabel } from './portraits.ts';
-import { circle, label, path, INK, rect, panel, timeText } from './draw.ts';
+import { circle, label, path, INK, rect, type HudPanel, timeText } from './draw.ts';
 import type { Battle, Point } from '../../shared/battle.ts';
 function updateChannel() {
   const local = !!localChat && !room;
@@ -321,9 +321,9 @@ function paintCase(c: CanvasRenderingContext2D, b: Battle, mini = 0) {
       pin(u, '入侵者 · ' + Math.ceil(u.hp), '#ff88ff', 32, '!');
     }
 }
-function caseHud(c: CanvasRenderingContext2D, b: Battle, mid: number) {
+function caseHud(c: CanvasRenderingContext2D, b: Battle, mid: number, glass: HudPanel) {
   const rule = undercover.rooms[b.size];
-  panel(c, mid - 108, 15, 216, 56, '#10162df5', '#9284ef');
+  glass(mid - 108, 15, 216, 56, '#bcaaff99');
   label(
     c,
     `真件 ${b.score[0]}/${rule.real}     ${timeText(Math.ceil(b.timer))}     假件 ${b.score[1]}/${rule.fake}`,

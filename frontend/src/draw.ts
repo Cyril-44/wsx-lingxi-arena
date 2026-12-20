@@ -1082,12 +1082,14 @@ function drawObjectives(c: CanvasRenderingContext2D, b: Battle, viewer: Fighter)
     }
   }
 }
-function teamHud(c: CanvasRenderingContext2D, b: Battle, mid: number, compact: boolean) {
+export type HudPanel = (x: number, y: number, width: number, height: number, edge?: string) => void;
+
+function teamHud(c: CanvasRenderingContext2D, b: Battle, mid: number, compact: boolean, glass: HudPanel) {
   const m = b.me,
     bomb = b.mode === 'bomb',
     d = compact ? 88 : 133,
     tint = TEAM_COLORS[m.team];
-  panel(c, mid - d, 16, d * 2, 65);
+  glass(mid - d, 16, d * 2, 65);
   const live = (t: number) => b.fighters.filter((f: Fighter) => f.team === t && !f.dead).length;
   const stat = (t: number) => (bomb ? b.score[t] : b.towers.filter((u) => u.team === t && u.hp).length);
   for (const t of [0, 1]) label(c, stat(t), mid + (t ? 1 : -1) * (d - 23), 37, 23, TEAM_COLORS[t]);
@@ -1548,6 +1550,28 @@ class View {
         );
     }
   }
+  // Share a low-resolution copy of the field across HUD panels. Upscaling it
+  // softens the scenery without filtering the labels, bars or minimap.
+  private readonly backdrop = document.createElement('canvas').getContext('2d', { alpha: false })!;
+  private readonly glass: HudPanel = (x, y, w, h, edge = '#e2edff55') => {
+    const c = this.c;
+    c.save();
+    c.beginPath();
+    c.roundRect(x, y, w, h, 10);
+    c.clip();
+    c.resetTransform();
+    c.imageSmoothingEnabled = true;
+    c.drawImage(this.backdrop.canvas, 0, 0, this.canvas.width, this.canvas.height);
+    c.restore();
+    const tint = c.createLinearGradient(x, y, x, y + h);
+    tint.addColorStop(0, '#35456499');
+    tint.addColorStop(1, '#15223d9e');
+    c.fillStyle = tint;
+    c.fill();
+    c.lineWidth = 1;
+    c.strokeStyle = edge;
+    c.stroke();
+  };
   hud(b: Battle) {
     const { c, w, h, touch } = this,
       m = b.me,
@@ -1559,7 +1583,15 @@ class View {
     c.scale(ratio, ratio);
     let width = w / ratio,
       height = h / ratio;
-    panel(c, 16, 16, 232, 91);
+    const sample = this.backdrop.canvas;
+    const sw = Math.ceil(w / 9), sh = Math.ceil(h / 9);
+    if (sample.width !== sw || sample.height !== sh) {
+      sample.width = sw;
+      sample.height = sh;
+      this.backdrop.imageSmoothingQuality = 'medium';
+    }
+    this.backdrop.drawImage(this.canvas, 0, 0, sw, sh);
+    this.glass(16, 16, 232, 91);
     label(
       c,
       (m.profile?.ability || p.title) + '  Lv.' + (b.teamGame ? m.level : m.level + 1),
@@ -1571,7 +1603,7 @@ class View {
     );
     label(c, '击败 ' + m.kills, 232, 36, 14, WHITE, 'right');
     const bar = (y: number, v: number, col: string, txt: string) => {
-      rect(c, 30, y, 202, 17, '#343952');
+      rect(c, 30, y, 202, 17, '#c7daff36');
       rect(c, 30, y, 202 * clamp(v, 0, 1), 17, col);
       label(c, txt, 131, y + 9, 12, WHITE, 'center', 3);
     };
@@ -1588,7 +1620,7 @@ class View {
       c.save();
       c.globalAlpha = clamp((1.15 - age) * 4, 0, 1);
       c.translate(16, b.teamGame ? (small ? 287 : short ? 248 : 210) : small ? 165 : 123);
-      panel(c, 0, 0, 207, 58, '#10121ff5', profile.color);
+      this.glass(0, 0, 207, 58, profile.color);
       paintPortrait(c, profile, 3, 3, 52, 52, true);
       label(c, profile.alias || profile.role, 65, 16, 12, profile.color, 'left');
       label(c, title, 65, 38, title.length > 6 ? 15 : 19, WHITE, 'left');
@@ -1596,10 +1628,10 @@ class View {
     }
     const live = b.fighters.filter((f) => !f.dead);
     const mid = small ? 332 : width / 2;
-    if (b.caseFile) caseHud(c, b, small ? Math.min(mid, width / 2 + 60) : mid);
-    else if (b.freight) freightHud(c, b, width);
+    if (b.caseFile) caseHud(c, b, small ? Math.min(mid, width / 2 + 60) : mid, this.glass);
+    else if (b.freight) freightHud(c, b, width, this.glass);
     else if (b.teamGame) {
-      teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small);
+      teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small, this.glass);
       teamHints.call(this, c, b, width, height, ratio);
     } else {
       if (m.dead)
@@ -1613,7 +1645,7 @@ class View {
           'center',
           3,
         );
-      panel(c, mid - 78, 16, 156, 55);
+      this.glass(mid - 78, 16, 156, 55);
       label(c, '存活 ' + live.length + '/8    ' + timeText(b.time), mid, 33, 16, WHITE);
       label(
         c,
@@ -1673,7 +1705,7 @@ class View {
       kit.forEach(([key, name, cd, cost, col], i) => {
         const x = width / 2 + skillWidth * (i - 2.5);
         const locked = unavailable(i) || cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
-        panel(c, x, row, skillWidth - 8, 62, '#0b0e20ee', locked ? '#606681' : col);
+        this.glass(x, row, skillWidth - 8, 62, locked ? '#d8e6ff44' : col);
         label(c, key, x + 18, row + 20, key.length > 1 ? 11 : 16, col);
         label(c, name, x + skillWidth * 0.59, row + 20, 14, locked ? '#a1a7bb' : WHITE);
         let line =
@@ -1735,7 +1767,7 @@ class View {
       y = tiny ? (b.online && !b.freight && this.w <= 520 ? 176 : 85) : 69;
     c.save();
     c.translate(x, y);
-    panel(c, 0, 0, n, n, '#0b0e20df', '#9197bb');
+    panel(c, 0, 0, n, n, '#172239', '#9caed0');
     c.clip();
     for (let o of b.blocks)
       if (o.hp)

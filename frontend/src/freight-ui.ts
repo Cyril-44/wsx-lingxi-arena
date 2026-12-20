@@ -1,5 +1,5 @@
 import { $, queue, held, keyLabel, clock, state } from './app.ts';
-import { circle, label, panel, rect, path, TEAM_COLORS, INK, WHITE, LIME, timeText } from './draw.ts';
+import { type HudPanel, circle, label, panel, rect, path, TEAM_COLORS, INK, WHITE, LIME, timeText } from './draw.ts';
 import { distance, angle, type Battle, type Point } from '../../shared/battle.ts';
 import {
   factions,
@@ -254,7 +254,7 @@ export function paintFreight(c: Brush, b: Battle, unit = 0) {
   label(c, dest.name, 0, 0, 16, dest.color, 'center', 5);
   c.restore();
 }
-export function freightHud(c: Brush, b: Battle, width: number) {
+export function freightHud(c: Brush, b: Battle, width: number, glass: HudPanel) {
   const s = b.freight!,
     mid = width / 2,
     y = 16;
@@ -269,7 +269,7 @@ export function freightHud(c: Brush, b: Battle, width: number) {
     return;
   }
   $('#frCompact').hidden = true;
-  panel(c, mid - 180, y, 360, 54);
+  glass(mid - 180, y, 360, 54);
   for (const [i, name] of factions.entries()) {
     const x = mid + (i - 1) * 113;
     label(c, name + '  ' + b.score[i] + '/' + goal(i), x, y + 17, 16, TEAM_COLORS[i]);

@@ -2458,6 +2458,14 @@ dialog.bulletin {
   #chatToggle { padding-inline:7px; }
 }
 
+#game :is(#metrics, #storyHud, #casePanel, #freightPanel, #gearHud button:not(#readyButton)),
+#game .controls button:not(:hover) {
+  background: linear-gradient(#35456499, #15223d9e);
+  border-color: #e2edff55;
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+#game #freightPanel { border-left-color: var(--side); }
 #metrics { z-index: 4; }
 #debugButton {
   pointer-events: auto;
