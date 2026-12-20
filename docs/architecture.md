@@ -20,6 +20,7 @@
 | 匹配和实时对战 | `backend/src/rooms.ts` | `frontend/src/online.ts` 负责选人和应用快照，`prediction.ts` 预测移动，`network.ts` 管理连接 |
 | 新增战斗字段 | `shared/snapshot.ts` | 同时检查 `readWorld()`、渲染和卧底席位可见性 |
 | 账号和战绩 | `shared/accounts.ts`、两端的 `src/accounts.ts` | `frontend/src/account-client.ts`、`backend/src/database.ts` 和 `backend/migrations/` |
+| 服务器管理台 | `backend/admin/`、`backend/src/admin.ts` | 通过同源 `/admin/api/` 访问账号操作、房间摘要和来源策略，独立于游戏账号登录 |
 | 部署配置 | `frontend/public/config.json`、`backend/.env.example` | `frontend/src/config.ts`、`backend/src/main.ts` |
 
 ## 系统边界

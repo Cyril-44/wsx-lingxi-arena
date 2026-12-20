@@ -8,7 +8,7 @@
 | `npm run dev -w frontend` | 只启动前端，开发代理默认转到 127.0.0.1:8080 |
 | `npm run dev -w backend` | 监听后端变更，重启时清空运行中的房间 |
 | `npm run check` | 用 vue-tsc 严格检查前后端、Vue、共享模块、脚本和测试，不生成文件 |
-| `npm run build` | 运行类型检查，输出 `backend/dist/main.mjs` 和前端 `gh-pages/` |
+| `npm run build` | 运行类型检查，输出 `backend/dist/main.mjs`、管理台脚本 `backend/dist/panel.js` 和前端 `gh-pages/` |
 | `npm run build -w frontend` | 仅重新构建前端 |
 | `npm start` | 从构建产物启动常驻后端 |
 | `npm test` | 测试战斗、账号、真实 WebSocket 连接和协议。测试会在内存中重新构建并比对发布页，先构建再测试 |
