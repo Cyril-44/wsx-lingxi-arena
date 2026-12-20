@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#090c18" />
     <title>超能力大作战 · 灵犀宇宙</title>
-    <link rel="stylesheet" href="style.css?v=20e05003bdb5" />
+    <link rel="stylesheet" href="style.css?v=32482daffd35" />
   </head>
   <body>
     <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -228,10 +228,12 @@
             <button data-format="solo">个人乱斗</button>
             <button data-format="bomb">爆破</button>
             <button data-format="tower">推塔</button>
+            <button data-format="spy">卧底</button>
           </div>
           <div id="sizes" role="group" aria-label="每队人数">
             <button data-size="3">3v3</button><button data-size="5">5v5</button>
           </div>
+          <select id="spySize" aria-label="卧底模式总人数" hidden></select>
           <span id="soloSize">8 人</span>
         </div>
         <h2 class="small">
@@ -268,8 +270,10 @@
       <div id="metrics" aria-label="帧率与延迟">
         <span id="fps"></span><span id="ping"></span>
       </div>
+      <aside id="casePanel" hidden></aside>
+      <section id="debate" hidden></section>
       <aside id="chat" aria-label="全房聊天" hidden>
-        <div class="chatHead">全房聊天
+        <div class="chatHead"><span id="channelTitle">全房聊天</span><button id="spyChannel" hidden>切换密聊</button>
           <button id="muteChat" aria-pressed="false">屏蔽消息</button>
           <button data-action="chat" aria-label="收起聊天"><svg><use href="#cross" /></svg></button>
         </div>
@@ -322,16 +326,18 @@
     <script src="powers.js?v=b66e9e268104"></script>
     <script src="maps.js?v=f6cd47998fff"></script>
     <script src="tactics.js?v=ac04d6cbf8b3"></script>
-    <script src="battle.js?v=958087366a5a"></script>
+    <script src="undercover.js?v=e7a06f5be87f"></script>
+    <script src="battle.js?v=a4ddcda72c36"></script>
     <script src="portraits.js?v=840c86dc5f1f"></script>
-    <script src="draw.js?v=baca7b63ecb2"></script>
+    <script src="draw.js?v=3ac7159b74fb"></script>
     <script src="peerjs.js?v=358409d331fe"></script>
     <script src="relay.js?v=1d3068adb84a"></script>
-    <script src="online.js?v=69243d18e9e5"></script>
+    <script src="online.js?v=ee7af878ee69"></script>
     <script src="recovery.js?v=28c6ac14d4e8"></script>
     <script src="presence.js?v=d8a7cd46c4b6"></script>
     <script src="accounts.js?v=0d7bfecf47e6"></script>
-    <script src="app.js?v=7e090dcd39e3"></script>
+    <script src="case-ui.js?v=be8716b31c15"></script>
+    <script src="app.js?v=e1827e9fd83e"></script>
     <script>
       if (document.getElementById('bootStatus')) {
         document.querySelector('#bootStatus p').textContent =

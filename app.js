@@ -108,16 +108,22 @@ function recordKey(e) {
   applyKeys();
 }
 
-const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
+const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔', spy:'卧底' };
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
 const mapLabel = () => arenas[chosenMap]?.name || '随机地图';
 const resolveMap = () => chosenMap < 0 ? Math.floor(Math.random() * arenas.length) : chosenMap;
 const savedFormat = pref('format', 'solo');
 let format = Object.prototype.hasOwnProperty.call(formats, savedFormat) ? savedFormat : 'solo',
-  size = pref('size', '3') === '5' ? 5 : 3,
+  size = format==='spy' ? savedSpySize() : pref('size', '3') === '5' ? 5 : 3,
   room = null;
-const modeTitle = (mode, n) => (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
+function savedSpySize() {
+  const value=Number(pref('spySize',8));
+  return undercover.sizes.includes(value)?value:8;
+}
+$('#spySize').innerHTML=undercover.sizes.map(n=>'<option value="'+n+'">'+n+' 人</option>').join('');
+$('#spySize').onchange=e=>{size=Number(e.target.value);selectFormat();};
+const modeTitle = (mode, n) => mode==='spy' ? n+' 人卧底' : (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
 function showHealth() {
   const info = $('#detail h3 small');
   if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP';
@@ -129,12 +135,14 @@ function selectFormat() {
     node.setAttribute('aria-pressed', +node.dataset.size === size);
   $('#mapPick').textContent = mapLabel() + ' ▾';
   $('#modeName').textContent = modeTitle(format, size);
-  $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : size * 2 - 1) + ' AI';
-  $('#sizes').hidden = format === 'solo';
+  $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : format==='spy' ? size-1 : size*2-1) + ' AI';
+  $('#spySize').hidden = format !== 'spy';
+  if(format==='spy') $('#spySize').value=size;
+  $('#sizes').hidden = format === 'solo' || format==='spy';
   $('#soloSize').hidden = format !== 'solo';
   showHealth();
   save('format', format);
-  save('size', size);
+  save(format==='spy'?'spySize':'size',size);
 }
 selectFormat();
 let state = 'lobby',
@@ -355,7 +363,11 @@ function showBulletin(page) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 4</div><div class="betaTitle">主线任务<br>全模式上线！</div></div>' +
       '<p><strong>个人乱斗、爆破、推塔都新增了主线任务！</strong></p>' +
       '<p>八张地图各有一段故事，每局你都有三项个人任务。打开「剧情任务」查看目标，先去地图上标着青色菱形的联络站吧。</p>' +
-      '<p>每完成一项任务，就会自动获得经验、金币和生命回复。</p></div>'
+      '<p>每完成一项任务，就会自动获得经验、金币和生命回复。</p></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 5</div><div class="betaTitle">卧底模式<br>绝密快递</div></div>' +
+      '<p><strong>八张地图，5–10 人。你身边的护送者，也可能刚刚调换了包裹。</strong></p>' +
+      '<p>快递员要在 12 分钟内送达 5 件真件，或找出并淘汰全部卧底。卧底可调包、断电、伪造证据，送达 3 件假件、人数追平或拖到超时即可获胜。</p>' +
+      '<p>在大厅选择「卧底」，可单人练习或邀请好友。按住 '+keyLabel('f')+' 取件、验货和救援，到中央站开会投票。别忘了，倒地后只有 15 秒可以获救！</p></div>'
   ];
   const last = pages.length - 1;
   page = Math.max(0, Math.min(last, page ?? last));
@@ -556,6 +568,7 @@ function moveGuide() {
 function mapMenu() {
   state = 'help';
   const rule = {
+    spy: '绝密快递 · 金色取件，中央验货，青色签收',
     solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
     bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
     tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
@@ -568,6 +581,7 @@ function mapMenu() {
     '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
     '</div><p>联机跟随房主。每人有三项地图剧情任务，完成自动获得经验、金币和生命；青色菱形是联络站。另有共享支线，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>');
   const note = modal.querySelector('.mapGrid + p');
+  if(format==='spy') note.textContent='每张地图都有六处收发点。中央监控区可验货或召开会议，卧底可调包、伪造线索或切断电力。';
   const guide = note.textContent;
   for (const btn of modal.querySelectorAll('[data-map]')) {
     const map = arenas[btn.dataset.map];
@@ -580,6 +594,7 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
+      '<p><strong>卧底</strong>　12 分钟内送达 5 件真件或淘汰全部卧底。卧底送达 3 件假件、人数追平或拖至超时获胜。按住 '+keyLabel('f')+' 取件、验货、交付、救援或开会。所有人都能互相攻击，倒地 15 秒内可以获救。票数相同无人出局。</p>' +
       '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
       ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　开战 30 秒后三路出兵，之后每 45 秒一波。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
@@ -716,6 +731,7 @@ function storySummary(b) {
     ' 经验 · +' + tasks.reduce((n,q) => n+q.gold,0) + ' 金币';
 }
 function refreshStory(reset = false) {
+  if(match.caseFile) return;
   const b = match, f = b.me, hud = $('#storyHud'), list = $('#storyList');
   if (reset) {
     hud.open = innerWidth >= 950 && innerHeight >= 620;
@@ -769,7 +785,7 @@ function start(config = null) {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
-  const opts = config || { mode: format, size, map: resolveMap() };
+  const opts = config ? {...config,client:!room.host} : { mode: format, size, map: resolveMap() };
   match = new Battle(
     config ? config.seats[0].p : selected,
     config ? config.level : difficulty,
@@ -780,6 +796,7 @@ function start(config = null) {
   if (config) match.me = match.fighters[room.slot];
   clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
+  setupCase();
   refreshStory(true);
   resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
@@ -853,6 +870,7 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
+  if(match.caseFile) return finishCase(won);
   const gold = match.fighters[match.mvpId] || match.bestPlayer();
   const silver = match.fighters[match.silverId] || match.bestPlayer(false, true);
   gameProfiles.record(won, gold === f, silver === f);
@@ -979,6 +997,8 @@ document.addEventListener('click', async (e) => {
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
   if (el.dataset.format) {
+    if(el.dataset.format==='spy') size=savedSpySize();
+    else if(format==='spy') size=pref('size','3')==='5'?5:3;
     format = el.dataset.format;
     selectFormat();
   }
@@ -1421,6 +1441,7 @@ function frame(now) {
   }
   refreshShop();
   refreshStory();
+  if (match.caseFile) refreshCase();
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();

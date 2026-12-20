@@ -279,7 +279,7 @@ function paintFloor(c, id, mode) {
 function mapPreview(tile, id, mode) {
   const c = tile.getContext('2d');
   const unit = tile.width / WORLD;
-  const { blocks, sites, camps, brush } = layout(id, mode);
+  const { blocks, sites, camps, brush, stations } = layout(id, mode);
   c.scale(unit, unit);
   paintFloor(c, id, mode);
   for (const b of blocks) rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
@@ -290,6 +290,9 @@ function mapPreview(tile, id, mode) {
   } else if (mode === 'tower') {
     for (const lane of lanes) path(c, routePoints(id, lane), null, WHITE, 38);
     for (const team of [0, 1]) circle(c, team ? WORLD - 160 : 160, HALF, 138, TEAM_COLORS[team]);
+  } else if (mode === 'spy') {
+    for (const p of undercover.sites(id,stations,CENTER)) circle(c,p.x,p.y,99,'#ffda74',INK,28);
+    circle(c,HALF,HALF,155,'#d5aaff',INK,30);
   } else {
     for (const p of spawns) circle(c, p.x, p.y, 83, WHITE, INK, 34);
   }
@@ -1219,7 +1222,7 @@ class View {
     }
     this.dpr = dpr;
     this.s = clamp(Math.max(w / 1340, h / 940), 0.64, 2.5);
-    const focus = b.me.dead
+    const focus = b.me.dead && !b.caseFile?.down[b.me.id]
       ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || b.fighters.find((f) => !f.dead) || b.me
       : b.me;
     this.viewer = focus;
@@ -1277,7 +1280,8 @@ class View {
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
-    if (b.teamGame) drawObjectives(c, b, this.viewer);
+    if (b.caseFile) paintCase(c,b);
+    else if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
       c.beginPath();
       c.rect(0, 0, WORLD, WORLD);
@@ -1340,6 +1344,12 @@ class View {
       g.addColorStop(1, '#ff315b77');
       rect(c, 0, 0, w, h, g);
     }
+    if (b.caseFile?.black>b.time && !b.me.dead) {
+      const px=w/2+(b.me.x-x)*s, py=h/2+(b.me.y-y)*s;
+      const dark=c.createRadialGradient(px,py,110*s,px,py,240*s);
+      dark.addColorStop(0,'#03061500');dark.addColorStop(1,'#030615f5');
+      rect(c,0,0,w,h,dark);
+    }
     if (b.me.blind) {
       c.save();
       c.globalAlpha = Math.min(0.9, b.me.blind * 0.85);
@@ -1364,6 +1374,7 @@ class View {
                 ' 安放或拆除'
             : b.mode === 'tower'
               ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : b.caseFile ? '金色取件 · 中央验货 · 青色签收　长按 '+keyLabel('f')+' 互动'
               : '生存到最后  ·  ' + keyGroup('wasd') + ' 移动   鼠标左键攻击   ' + keyGroup('qer') + ' 技能',
           w / 2,
           h / 2 + 90,
@@ -1422,7 +1433,8 @@ class View {
     }
     const live = b.fighters.filter((f) => !f.dead);
     const mid = small ? 332 : width / 2;
-    if (b.teamGame) {
+    if (b.caseFile) caseHud(c,b,small ? Math.min(mid,width/2+60) : mid);
+    else if (b.teamGame) {
       teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small);
       teamHints.call(this, c, b, width, height, ratio);
     } else {
@@ -1474,7 +1486,7 @@ class View {
         'center',
         5,
       );
-    this.radar(b, width, small || short);
+    if (!(b.caseFile?.jam>b.time)) this.radar(b, width, small || short);
     if (!small && !short)
       b.news.forEach((n, i) => label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4));
     const row = height - (touch && !short ? 198 : 83);
@@ -1608,8 +1620,9 @@ class View {
       }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
+    if (b.caseFile) paintCase(c,b,unit);
     for (let f of b.fighters)
-      if (!f.dead && b.visible(f, this.viewer))
+      if (!f.dead && b.visible(f, this.viewer) && (!b.caseFile || f===this.viewer || distance(f,this.viewer)<540))
         circle(
           c,
           (f.x * n) / WORLD,

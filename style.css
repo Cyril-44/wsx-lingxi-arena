@@ -2003,6 +2003,14 @@ dialog.picker h2 {
   justify-content: space-between;
   gap: 10px;
 }
+.storeTitle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #1d233b;
+  padding: 8px 0;
+  box-shadow: 0 -20px #1d233b, 0 4px 8px #11162788;
+}
 .storeTitle b {
   font-size: 21px;
 }
@@ -2376,3 +2384,46 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
 @media (max-width: 420px) {
   #levels .signal { display: none; }
 }
+
+#spySize {font:inherit;font-weight:700;color:#92e6ff;background:#1c233c;padding:.45em;border-radius:7px;border:1px solid #3f537a;}
+#formats button {padding-inline:clamp(5px, .8vw, 15px);}
+#casePanel, #debate, .caseReport {
+  background:linear-gradient(145deg,#1d2241fa,#0d1024f5);
+  border:1px solid #7166a9; border-radius:12px; box-shadow:0 8px 24px #04061766;
+  color:#edf0ff; font:14px/1.55 system-ui,sans-serif; touch-action:pan-y;
+}
+#casePanel {position:absolute;left:16px;top:120px;width:min(242px,42vw);max-height:calc(100svh - 225px);overflow:auto;z-index:2;}
+#casePanel summary,.caseReport summary {padding:8px 12px;color:#83ffe0;cursor:pointer;font-weight:800;}
+#caseRole {background:#13172a;letter-spacing:.04em}
+#caseBody {padding:10px 12px;}
+#casePanel .agent, #caseRoster .agent {color:#ff9e91;}
+#casePanel button, #debate button {border:1px solid #76689a;background:#303153;color:white;font:inherit;border-radius:6px;padding:6px 9px;}
+#casePanel button:hover,#debate button:hover {background:#595286;}
+#casePanel #caseUse,#debate [data-order=skipTalk] {background:var(--lime);color:var(--ink);font-weight:bold}
+#casePanel #caseUse {width:100%;touch-action:none}
+#caseGoal {font-weight:750;color:#ffdb7c;}
+#caseClue {color:#f6a6d5;}
+#caseFeed {color:#dbe5ff;margin:6px 0;}
+#caseRules,#caseHistory,.caseReport p {white-space:pre-line;color:#bec8e1;font-size:13px}
+#caseHistory {margin-top:9px;}
+#casePanel summary:not(#caseRole){padding:7px 0 0;color:#b1b5e1;}
+#tricks {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;}
+#tricks button {font-size:13px;padding:6px 1px;border-color:#954f78;background:#462540;}
+#tricks button:disabled {opacity:.58;}
+#debate {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(510px,92vw);padding:20px;max-height:80vh;overflow:auto;z-index:3;box-shadow:0 0 0 200vmax #070923a6}
+#debate h2 {font-size:26px;letter-spacing:.02em;margin:5px 0;}
+#debate p {color:#bfc8e5}
+.caseSeal {color:var(--lime);letter-spacing:.15em;font-weight:800;}
+.ballots {display:flex;gap:7px;flex-wrap:wrap;}
+#caseRoster {display:grid;gap:3px;font-size:14px;}
+.caseReport {padding:6px 12px;max-height:26vh;overflow:auto;margin:12px 0;}
+#game.undercover #chat {z-index:6;}
+#game.undercover .controls {z-index:5;}
+@media(max-width:700px),(max-height:510px){
+  #casePanel {left:9px;top:92px;font-size:12px;max-height:calc(100svh - 220px);width:min(190px,44vw);}
+  #caseBody {padding:5px 8px;}
+  #caseRole {padding:5px 8px;}
+  #tricks button {font-size:11px;}
+  #debate {padding:14px;}
+}
+@media(max-width:420px){.rules {flex-wrap:wrap;gap:5px;} #formats button {font-size:12px;}}

@@ -2,6 +2,7 @@
 // 战斗世界用像素和秒作单位。模拟与画面分离，支持无界面的回归测试。
 const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
   typeof module !== 'undefined' ? require('./maps.js') : arenaData;
+const covert = typeof module !== 'undefined' ? require('./undercover.js') : undercover;
 const combat =
   typeof module !== 'undefined'
     ? require('./tactics.js')
@@ -74,7 +75,7 @@ const timers = [
 ];
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
-const baseHealth = (p, mode) => POWERS[p].health?.[mode] ?? 180;
+const baseHealth = (p, mode) => POWERS[p].health?.[mode === 'spy' ? 'solo' : mode] ?? 180;
 function fighter(id, p, pos, mode) {
   let f = {
     ...pos,
@@ -104,7 +105,7 @@ function fighter(id, p, pos, mode) {
     dmg: 1,
     cooling: 1,
     regen: 1,
-    level: mode === 'solo' ? 0 : 1,
+    level: mode === 'solo' || mode === 'spy' ? 0 : 1,
     gold: mode === 'bomb' ? 850 : mode === 'tower' ? 500 : 0,
     xp: 0,
     story: { visited: 0, safe: 0, actions: 0, done: 0 },
@@ -162,7 +163,8 @@ class Battle extends combat.tacticalRules({
     this.mode = config.mode || 'solo';
     this.size = config.size === 5 ? 5 : 3;
     this.online = !!config.online;
-    this.teamGame = this.mode !== 'solo';
+    this.teamGame = this.mode === 'bomb' || this.mode === 'tower';
+    if (this.mode === 'spy') this.size = covert.sizes.includes(config.size) ? config.size : 8;
     this.score = [0, 0];
     this.winner = null;
     this.map = Number.isInteger(config.map) && arenas[config.map] ? config.map : 0;
@@ -173,8 +175,8 @@ class Battle extends combat.tacticalRules({
     const roles = defaults.filter((i) => !reserved.has(i));
     // 联机 5v5 可能超过固定角色数量，补位时从未被选择的其他能力中抽取。
     const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
-    this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
-      const pos = this.teamGame ? CENTER : spawns[i];
+    this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : this.mode === 'spy' ? this.size : 8 }, (_, i) => {
+      const pos = this.teamGame || this.mode === 'spy' ? CENTER : spawns[i];
       const choice = config.seats?.[i];
       let ability = i ? choice?.p : power;
       if (ability == null) {
@@ -201,6 +203,7 @@ class Battle extends combat.tacticalRules({
     });
     this.me = this.fighters[0];
     if (this.teamGame) this.initTeams(config.openingCarrier);
+    if (this.mode === 'spy') covert.init(this,CENTER,config.client);
   }
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams(openingCarrier) {
@@ -456,6 +459,7 @@ class Battle extends combat.tacticalRules({
     return clamp(1 + Math.round((f.y - HALF) / arenas[this.map].gap), 0, 2);
   }
   units(f) {
+    if (this.caseFile) return this.caseFile.monsters.filter(u=>u.hp>0);
     return this.mode === 'tower'
       ? [...this.minions, ...this.towers, ...this.camps].filter((u) => u.team !== f.team && u.hp > 0)
       : [];
@@ -524,7 +528,7 @@ class Battle extends combat.tacticalRules({
     if (source.id != null && !u.neutral && !u.minion) source.siegeDamage += dealt;
     if (source.id != null && (u.minion || u.neutral)) this.heal(source, dealt * 0.1);
     if (!u.hp) {
-      this.rewardUnit(u, source);
+      if (!this.caseFile) this.rewardUnit(u, source);
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
       if (!u.minion && !u.neutral) {
         this.play('kill');
@@ -1064,6 +1068,7 @@ class Battle extends combat.tacticalRules({
     this.items.push(obj);
   }
   visible(v, f) {
+    if (this.caseFile && v!==f && this.caseFile.black>this.time && distance(v,f)>200) return false;
     return v.team === f.team || (!this.concealed(v, f) && (!v.invis || f.scan || distance(v, f) < 83));
   }
   targets(f) {
@@ -1152,6 +1157,7 @@ class Battle extends combat.tacticalRules({
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
     if (!f) amount *= Math.max(0.35, armor);
+    if (this.caseFile) covert.hit(this,v,f);
     v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
@@ -1161,6 +1167,7 @@ class Battle extends combat.tacticalRules({
       this.play('hit');
     }
     if (v.hp > 0) return true;
+    if (this.caseFile) { covert.down(this,v,f); return true; }
     this.dropBomb(v);
     v.dead = true;
     if (!this.teamGame) v.eliminatedAt = this.time;
@@ -2217,7 +2224,7 @@ class Battle extends combat.tacticalRules({
       if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
       if (key === 'g') this.dropBomb(f);
-      if (key === 'storySupply') this.buyStorySupply(f);
+      if (key === 'storySupply' && !this.caseFile) this.buyStorySupply(f);
       if (combat.utilityKeys.includes(key))
         this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
       if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
@@ -2227,7 +2234,7 @@ class Battle extends combat.tacticalRules({
   }
   step(dt, input = {}, remote = {}) {
     // 保留原来的模拟步长，避免高速观战时跳过碰撞、读条或复活。
-    const livingPlayer = () => this.fighters.some((f) => f.human && !f.dead);
+    const livingPlayer = () => this.fighters.some((f) => f.human && (!f.dead || this.caseFile?.down[f.id]));
     this.fastForward = !this.pauseRound && this.me.dead && !livingPlayer() &&
       this.fighters.some((f) => f.human) && this.fighters.some((f) => !f.human);
     this.tick(dt, input, remote);
@@ -2239,6 +2246,7 @@ class Battle extends combat.tacticalRules({
   }
   tick(dt, input, remote) {
     if (this.rank || this.upgrade) return;
+    if (this.caseFile?.poll) return covert.meetingStep(this,dt,input,remote);
     if (this.pauseRound > 0) {
       this.pauseRound -= dt;
       if (this.pauseRound <= 0) this.initTeams();
@@ -2246,7 +2254,7 @@ class Battle extends combat.tacticalRules({
     }
     this.time += dt;
     if (this.teamGame) this.tickEconomy(dt);
-    if (!this.teamGame) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
+    if (!this.teamGame && !this.caseFile) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
     this.shake = Math.max(0, this.shake - 38 * dt);
     this.noticeTime -= dt;
     this.blocks = this.blocks.filter((b) => b.type !== 'ice' || ((b.life -= dt) > 0 && b.hp));
@@ -2262,6 +2270,7 @@ class Battle extends combat.tacticalRules({
       if (!f.wait) f.energy = Math.min(100, f.energy + dt * (f.blue ? 16 : 10) * f.regen);
       if (!f.awake) f.charge = Math.min(100, f.charge + dt * 0.95);
       if (f.human) this.control(f, f.id ? remote[f.id] || {} : input);
+      else if (this.caseFile) covert.bot(this,f);
       else {
         this.decide(f, dt);
         if (this.teamGame) this.teamAI(f);
@@ -2272,6 +2281,7 @@ class Battle extends combat.tacticalRules({
     this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
+    if (this.caseFile) return covert.tick(this,dt,input,remote);
     for (const f of this.fighters) this.tickStory(f, dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);
     if (this.mode === 'tower') return this.tickTower(dt);

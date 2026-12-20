@@ -2010,6 +2010,14 @@ dialog.picker h2 {
   justify-content: space-between;
   gap: 10px;
 }
+.storeTitle {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #1d233b;
+  padding: 8px 0;
+  box-shadow: 0 -20px #1d233b, 0 4px 8px #11162788;
+}
 .storeTitle b {
   font-size: 21px;
 }
@@ -2383,6 +2391,49 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
 @media (max-width: 420px) {
   #levels .signal { display: none; }
 }
+
+#spySize {font:inherit;font-weight:700;color:#92e6ff;background:#1c233c;padding:.45em;border-radius:7px;border:1px solid #3f537a;}
+#formats button {padding-inline:clamp(5px, .8vw, 15px);}
+#casePanel, #debate, .caseReport {
+  background:linear-gradient(145deg,#1d2241fa,#0d1024f5);
+  border:1px solid #7166a9; border-radius:12px; box-shadow:0 8px 24px #04061766;
+  color:#edf0ff; font:14px/1.55 system-ui,sans-serif; touch-action:pan-y;
+}
+#casePanel {position:absolute;left:16px;top:120px;width:min(242px,42vw);max-height:calc(100svh - 225px);overflow:auto;z-index:2;}
+#casePanel summary,.caseReport summary {padding:8px 12px;color:#83ffe0;cursor:pointer;font-weight:800;}
+#caseRole {background:#13172a;letter-spacing:.04em}
+#caseBody {padding:10px 12px;}
+#casePanel .agent, #caseRoster .agent {color:#ff9e91;}
+#casePanel button, #debate button {border:1px solid #76689a;background:#303153;color:white;font:inherit;border-radius:6px;padding:6px 9px;}
+#casePanel button:hover,#debate button:hover {background:#595286;}
+#casePanel #caseUse,#debate [data-order=skipTalk] {background:var(--lime);color:var(--ink);font-weight:bold}
+#casePanel #caseUse {width:100%;touch-action:none}
+#caseGoal {font-weight:750;color:#ffdb7c;}
+#caseClue {color:#f6a6d5;}
+#caseFeed {color:#dbe5ff;margin:6px 0;}
+#caseRules,#caseHistory,.caseReport p {white-space:pre-line;color:#bec8e1;font-size:13px}
+#caseHistory {margin-top:9px;}
+#casePanel summary:not(#caseRole){padding:7px 0 0;color:#b1b5e1;}
+#tricks {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;}
+#tricks button {font-size:13px;padding:6px 1px;border-color:#954f78;background:#462540;}
+#tricks button:disabled {opacity:.58;}
+#debate {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(510px,92vw);padding:20px;max-height:80vh;overflow:auto;z-index:3;box-shadow:0 0 0 200vmax #070923a6}
+#debate h2 {font-size:26px;letter-spacing:.02em;margin:5px 0;}
+#debate p {color:#bfc8e5}
+.caseSeal {color:var(--lime);letter-spacing:.15em;font-weight:800;}
+.ballots {display:flex;gap:7px;flex-wrap:wrap;}
+#caseRoster {display:grid;gap:3px;font-size:14px;}
+.caseReport {padding:6px 12px;max-height:26vh;overflow:auto;margin:12px 0;}
+#game.undercover #chat {z-index:6;}
+#game.undercover .controls {z-index:5;}
+@media(max-width:700px),(max-height:510px){
+  #casePanel {left:9px;top:92px;font-size:12px;max-height:calc(100svh - 220px);width:min(190px,44vw);}
+  #caseBody {padding:5px 8px;}
+  #caseRole {padding:5px 8px;}
+  #tricks button {font-size:11px;}
+  #debate {padding:14px;}
+}
+@media(max-width:420px){.rules {flex-wrap:wrap;gap:5px;} #formats button {font-size:12px;}}
 </style>
   </head>
   <body>
@@ -2606,10 +2657,12 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
             <button data-format="solo">个人乱斗</button>
             <button data-format="bomb">爆破</button>
             <button data-format="tower">推塔</button>
+            <button data-format="spy">卧底</button>
           </div>
           <div id="sizes" role="group" aria-label="每队人数">
             <button data-size="3">3v3</button><button data-size="5">5v5</button>
           </div>
+          <select id="spySize" aria-label="卧底模式总人数" hidden></select>
           <span id="soloSize">8 人</span>
         </div>
         <h2 class="small">
@@ -2646,8 +2699,10 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
       <div id="metrics" aria-label="帧率与延迟">
         <span id="fps"></span><span id="ping"></span>
       </div>
+      <aside id="casePanel" hidden></aside>
+      <section id="debate" hidden></section>
       <aside id="chat" aria-label="全房聊天" hidden>
-        <div class="chatHead">全房聊天
+        <div class="chatHead"><span id="channelTitle">全房聊天</span><button id="spyChannel" hidden>切换密聊</button>
           <button id="muteChat" aria-pressed="false">屏蔽消息</button>
           <button data-action="chat" aria-label="收起聊天"><svg><use href="#cross" /></svg></button>
         </div>
@@ -3796,9 +3851,371 @@ if (typeof module !== 'undefined')
   module.exports = { tacticalRules, equipment, gearLimit, gearPrice, gearPower, canBuy, utilityKeys, utilityIndex, windupSeconds };
 </script>
     <script>'use strict';
+// 房主维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
+const undercover = (() => {
+  const sizes = [5,6,7,8,9,10];
+  const skills = ['偷梁换柱','信号干扰','断电','伪造证据','封锁','虚假警报'];
+  const delays = [32,45,50,42,35,50];
+  const events = ['全城停电','紧急快递','能力失控','身份调查','神秘入侵'];
+  const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+  const choose = a => a[Math.floor(Math.random()*a.length)];
+  const spot = p => ({x:p.x,y:p.y});
+  const tag = id => 'P'+(id+1);
+  const alive = b => b.fighters.filter(f=>!f.dead);
+  const spy = (b,id) => b.secret.spies.includes(id);
+  function note(b,msg) {
+    const c=b.caseFile;
+    c.feed.unshift(msg);
+    c.feed.length=Math.min(c.feed.length,6);
+    c.last=b.time;
+  }
+  function log(b,msg) {
+    b.secret.log.push(Math.floor(b.time)+'秒　'+msg);
+  }
+  function tell(b,id,text) {
+    b.secret.tips[id]={text,until:b.time+6};
+  }
+  function brief(b,id) {
+    if (!b.secret) return b.personal;
+    const s=b.secret, agent=spy(b,id);
+    return {
+      agent, partners:agent || b.rank ? s.spies : [],
+      cds:agent ? s.cds[id] : [], tip:s.tips[id], vote:s.votes[id],
+      intel:s.intel[id], altered:agent && s.fake, log:b.rank ? s.log : undefined,
+    };
+  }
+  function sites(map,stations,center) {
+    const nodes=stations.map(spot);
+    for(let i=0;i<4;i++) {
+      const a=(i*2+1)*Math.PI/4 + (map%3-1)*0.16;
+      nodes.push({x:Math.round(center.x+1370*Math.cos(a)),y:Math.round(center.y+1370*Math.sin(a))});
+    }
+    return nodes;
+  }
+  function init(b,center,client) {
+    const n=b.fighters.length,nodes=sites(b.map,b.stations,center);
+    const meeting=spot(center);
+    const spawn=b.fighters.map((f,i)=>{
+      const a=(i/n)*2*Math.PI+b.map*0.4;
+      return {x:Math.round(center.x+820*Math.cos(a)),y:Math.round(center.y+820*Math.sin(a))};
+    });
+    // 清出站点周围的可走区域，保留原地图街巷和掩体。
+    b.blocks=b.blocks.filter(o=>![...nodes,meeting,...spawn].some(p=>
+      Math.abs(o.x-p.x)<o.w/2+115 && Math.abs(o.y-p.y)<o.h/2+115));
+    b.fighters.forEach((f,i)=>Object.assign(f,spawn[i],{name:tag(i)+'·'+(f.profile?.ability||f.name.replace(/^.*·/,''))}));
+    b.delivery.done=true;
+    b.storyEnabled=false;
+    b.timer=720;
+    b.radius=4000;
+    b.caseFile={nodes,meeting,serial:0,down:{},bodies:[],feed:[],last:0,lock:0,jam:0,black:0,
+      event:'',until:0,next:48,alert:null,poll:null,called:[],monsters:[],progress:Array(n).fill(0)};
+    if(client) return;
+    const ids=b.fighters.map(f=>f.id),spies=[];
+    while(spies.length<(n===10?3:n>=7?2:1)) spies.push(ids.splice(Math.floor(Math.random()*ids.length),1)[0]);
+    b.secret={spies,cds:b.fighters.map(()=>skills.map(()=>0)),tips:{},votes:{},intel:{},log:[],
+      suspicion:Array(n).fill(0),release:{},anger:{},think:{},nextAttack:{},nextTrick:{},nextShoot:{},held:{},scanned:[]};
+    parcel(b);
+    note(b,'中央紫色站可验货、开会');
+  }
+  function parcel(b) {
+    const c=b.caseFile;
+    const from=choose(c.nodes.filter(p=>p!==c.to && (!c.to || dist(p,c.to)>600)));
+    c.to=choose(c.nodes.filter(p=>dist(p,from)>1650));
+    c.pack={...spot(from),owner:null,checked:false};
+    c.serial++;
+    b.secret.fake=false;
+  }
+  function end(b,side,reason) {
+    b.winner=side;
+    b.reason=reason;
+    for(const f of b.fighters) f.rank=Number(spy(b,f.id))===side ? 1 : 2;
+    b.rank=b.me.rank;
+    log(b,reason);
+  }
+  function check(b) {
+    if(b.rank) return;
+    const c=b.caseFile;
+    if(b.score[0]>=5) return end(b,0,'真件全部送达');
+    if(b.score[1]>=3) return end(b,1,'三件假件流入目的地');
+    if(b.timer<=0) return end(b,1,'配送超时');
+    const live=alive(b), agents=live.filter(f=>spy(b,f.id)).length;
+    if(!live.length && Object.keys(c.down).length) return;
+    const left=b.fighters.filter(f=>!f.dead || c.down[f.id]);
+    const undercoverLeft=left.filter(f=>spy(b,f.id)).length;
+    if(!undercoverLeft) end(b,0,'卧底已全部出局');
+    else if(agents && agents>=left.length-undercoverLeft) end(b,1,'卧底人数追平快递员');
+  }
+  function monitored(b,p) {
+    return b.caseFile.black<=b.time && dist(p,b.caseFile.meeting)<350;
+  }
+  function hit(b,v,f) {
+    if(!f || f.id==null || v.id===f.id) return;
+    const s=b.secret;
+    if (v.hp < v.max*0.8)
+      s.anger[v.id]={id:f.id,until:b.time+3};
+    if(monitored(b,v) && b.time>=(s.camera||0)){
+      s.camera=b.time+4;
+      note(b,'监控 · '+tag(f.id)+' 攻击了 '+tag(v.id));
+      s.suspicion[f.id]+=0.6;
+    }
+  }
+  function down(b,v,f) {
+    const c=b.caseFile;
+    v.dead=true; v.interact=false; v.windup=null; v.hp=0;
+    c.down[v.id]={until:b.time+15,...spot(v)};
+    b.secret.held[v.id]=null;
+    c.progress[v.id]=0;
+    if(c.pack.owner===v.id) Object.assign(c.pack,spot(v),{owner:null});
+    const by=f?.id!=null ? tag(f.id) : '野怪';
+    const seen=f && (monitored(b,v) || alive(b).some(o=>o!==f && dist(o,v)<360 && b.visible(v,o) && b.clearLine(o,v)));
+    if(seen) b.secret.suspicion[f.id]+=3;
+    note(b,(seen ? '目击 · '+by+' 击倒了 ' : '')+tag(v.id)+(seen?'':' 倒地')+' · 15 秒内可救援');
+    log(b,by+' 击倒 '+tag(v.id));
+    if(f) f.kills++;
+  }
+  function eliminate(b,f,vote=false) {
+    const c=b.caseFile;
+    delete c.down[f.id];
+    f.dead=true; f.hp=0; f.deaths++; f.eliminatedAt=b.time;
+    if(c.pack.owner===f.id) Object.assign(c.pack,spot(f),{owner:null});
+    if(!vote) c.bodies.push({...spot(f),id:f.id});
+    const msg=tag(f.id)+(vote?' 被投票驱逐':' 未能获救');
+    note(b,msg); log(b,msg);
+  }
+  function task(b,f) {
+    const c=b.caseFile, q=c.pack;
+    if(!q || f.dead || c.poll) return null;
+    const near=(p,r=105)=>dist(f,p)<r && b.clearLine(f,p);
+    for(const [id,p] of Object.entries(c.down)) if(near(p)) return ['救援 '+tag(+id),2,+id];
+    if(q.owner==null && near(q)) return ['取件',0.55];
+    if(q.owner===f.id && near(c.to)) return ['交付',1];
+    if(q.owner===f.id && !q.checked && near(c.meeting,160)) return ['验货',1.2];
+    if(c.event==='身份调查' && near(c.meeting,160)) return ['调查',1];
+    if(b.time>=c.lock) {
+      const body=c.bodies.find(p=>near(p));
+      if(body) return ['报告遗体',0.7,body.id];
+      if(near(c.meeting,160) && !c.called.includes(f.id)) return ['紧急会议',1];
+    }
+    return null;
+  }
+  function meet(b,f,report) {
+    const c=b.caseFile,s=b.secret;
+    if(report!=null) c.bodies=c.bodies.filter(o=>o.id!==report);
+    else c.called.push(f.id);
+    c.poll={by:f.id,report:report??null,left:45,phase:'talk',ready:[],count:0};
+    s.votes={};s.held={};c.progress.fill(0);
+    log(b,tag(f.id)+' 召集会议');
+  }
+  function meetingStep(b,dt,input,remote) {
+    const c=b.caseFile,s=b.secret,m=c.poll,players=alive(b);
+    m.left-=dt;
+    for(const f of players) {
+      const keys=(f.id?remote[f.id]:input)?.keys||[];
+      if(m.phase==='talk') {
+        if(f.human && keys.includes('skipTalk') && !m.ready.includes(f.id)) m.ready.push(f.id);
+      } else if(s.votes[f.id]==null) {
+        if(!f.human && m.left<12) {
+          const suspects=players.filter(o=>o!==f && (!spy(b,f.id)||!spy(b,o.id)));
+          suspects.sort((a,d)=>s.suspicion[d.id]-s.suspicion[a.id]);
+          const pick=suspects[0];
+          s.votes[f.id]=pick && (spy(b,f.id)||s.suspicion[pick.id]>=1) ? pick.id : -1;
+        } else if(f.human) {
+          const key=keys.find(k=>/^vote[0-9]$|^abstain$/.test(k));
+          if(key==='abstain') s.votes[f.id]=-1;
+          else if(key && players.some(o=>o.id===+key[4] && o!==f)) s.votes[f.id]=+key[4];
+        }
+      }
+    }
+    if(m.phase==='talk') {
+      if(m.left<=0 || players.every(f=>!f.human || m.ready.includes(f.id))) Object.assign(m,{phase:'vote',left:15});
+      return;
+    }
+    m.count=Object.keys(s.votes).length;
+    if(m.left>0 && m.count<players.length) return;
+    const tally={};
+    for(const id of Object.values(s.votes)) tally[id]=(tally[id]||0)+1;
+    const top=Object.keys(tally).sort((a,d)=>tally[d]-tally[a]);
+    if(+top[0]>=0 && tally[top[0]]!==tally[top[1]]) eliminate(b,b.fighters[+top[0]],true);
+    else note(b,'会议结束 · 无人被驱逐');
+    c.poll=null; c.lock=b.time+30; s.votes={};
+    s.suspicion=s.suspicion.map(n=>n*0.4);
+    check(b);
+  }
+  function interact(b,f,dt) {
+    const s=b.secret,c=b.caseFile,q=c.pack,a=task(b,f);
+    if (!f.interact) delete s.release[f.id];
+    if(!a || !f.interact || s.release[f.id] || f.stun || f.windup || (f.lastHurt??-10)>b.time-0.25) {
+      c.progress[f.id]=0;s.held[f.id]=null;return;
+    }
+    const [name,seconds,id]=a;
+    if(s.held[f.id]!==name) c.progress[f.id]=0;
+    s.held[f.id]=name;
+    c.progress[f.id]+=dt/seconds;
+    if(c.progress[f.id]<1) return;
+    c.progress[f.id]=0;
+    if(f.human) s.release[f.id]=true;
+    const who=tag(f.id);
+    if(id!=null && c.down[id]) {
+      const v=b.fighters[id];
+      delete c.down[id];
+      Object.assign(v,{dead:false,hp:v.max*0.5,ghost:2,burn:0,stun:0,root:0,interact:false});
+      note(b,who+' 救起 '+tag(id)); log(b,who+' 救起 '+tag(id)); f.assists++;
+    } else if(name==='取件') {
+      q.owner=f.id; note(b,who+' 取件 · 可经中央站验货');
+    } else if(name==='验货') {
+      q.checked=true;
+      note(b,s.fake?'验出假件 · 已换回真件':'验货完毕 · 真件');
+      s.fake=false;
+    } else if(name==='交付') {
+      const value=!s.fake && c.urgent===c.serial ? 2 : 1;
+      b.score[+s.fake]+=value; f.objectives++;
+      const msg=who+' 送达'+(s.fake?'假件':'真件')+' +'+value;
+      note(b,msg);log(b,msg);
+      if(s.fake) s.suspicion[f.id]+=1.5;
+      parcel(b);check(b);
+    } else if(name==='调查') {
+      if(s.scanned.includes(f.id)) return tell(b,f.id,'本次已调查');
+      s.scanned.push(f.id);
+      const target=choose(alive(b).filter(o=>o!==f));
+      if(target) s.intel[f.id]=tag(target.id)+' 是'+(spy(b,target.id)?'卧底':'快递员');
+    } else meet(b,f,id);
+  }
+  function sabotage(b,f,i,aim) {
+    const c=b.caseFile,s=b.secret,q=c.pack;
+    if(!spy(b,f.id) || f.dead || f.stun || f.windup || c.poll || !(s.cds[f.id][i]<=b.time)) return;
+    const pos=aim && Number.isFinite(aim.x+aim.y) ? aim : f;
+    const a=Math.atan2(pos.y-f.y,pos.x-f.x);
+    const p={x:f.x+Math.cos(a)*145,y:f.y+Math.sin(a)*145};
+    let detail='';
+    if(i===0) {
+      const holder=b.fighters[q.owner]||q;
+      if(s.fake || q.checked || dist(f,holder)>135 || !b.clearLine(f,holder)) return tell(b,f.id,'靠近未验包裹才能调包');
+      s.fake=true;
+    } else if(i===1) c.jam=b.time+10;
+    else if(i===2) c.black=b.time+9;
+    else if(i===3) {
+      const target=alive(b).filter(o=>o!==f).sort((a,d)=>dist(a,pos)-dist(d,pos))[0];
+      if(!target) return;
+      s.suspicion[target.id]+=2;
+      note(b,'现场痕迹 · '+tag(target.id)+' 曾靠近包裹');
+      detail=' → '+tag(target.id);
+    } else if(i===4) {
+      const wide=Math.abs(Math.sin(a))>0.7;
+      const wall={...p,w:wide?260:38,h:wide?38:260,type:'ice',hp:190,max:190,life:9,flash:0,style:0};
+      if([...alive(b),c.meeting,q,c.to].some(o=>Math.abs(o.x-p.x)<wall.w/2+24 && Math.abs(o.y-p.y)<wall.h/2+24)) return tell(b,f.id,'这里无法封锁，请调整朝向');
+      b.blocks.push(wall); b.grid=null;
+    } else if(i===5) c.alert={...choose(c.nodes.filter(o=>dist(o,q)>500)),until:b.time+16};
+    else return;
+    s.cds[f.id][i]=b.time+delays[i];
+    tell(b,f.id,skills[i]+'成功');
+    log(b,tag(f.id)+' 使用'+skills[i]+detail);
+    if(monitored(b,f) && i!==2) {
+      note(b,'监控 · '+tag(f.id)+' 操作异常'); s.suspicion[f.id]+=2;
+    }
+  }
+  function bot(b,f) {
+    const s=b.secret,c=b.caseFile,q=c.pack,t=b.time,id=f.id;
+    if(s.think[id]>t) return;
+    s.think[id]=t+Math.max(0.12,b.ai.think*0.7);
+    const agent=spy(b,id), holding=q.owner===id;
+    let goal=holding ? (!agent && !q.checked && (id+c.serial)%5!==0 ? c.meeting : c.to) : q;
+    const nearest=list=>list.sort((a,d)=>dist(f,a)-dist(f,d))[0];
+    const aid=nearest(Object.values(c.down).filter(p=>dist(f,p)<610));
+    const danger=s.anger[id];
+    let target=danger?.until>t ? b.fighters[danger.id] : null;
+    if(target?.dead || (agent && target && spy(b,target.id))) target=null;
+    if(!agent && !target) target=nearest(alive(b).filter(o=>o!==f && s.suspicion[o.id]>=4 && dist(f,o)<440));
+    if(agent && !holding && !target && t>24 && (c.black>t || q.checked || s.fake===false && dist(f,q)>500)) {
+      target=nearest(alive(b).filter(o=>!spy(b,o.id) && dist(f,o)<380 &&
+        (c.black>t || alive(b).filter(v=>dist(o,v)<430).length<3)));
+    }
+    if(agent) {
+      if(!q.checked && !s.fake && dist(f,q)<135) sabotage(b,f,0,q);
+      if(t>(s.nextTrick[id]??18+id)) {
+        sabotage(b,f,choose([1,2,3,4,5]),goal);
+        s.nextTrick[id]=t+14+Math.random()*18;
+      }
+    }
+    if(!agent && !holding && !target && t>28 && t>=c.lock && !c.called.includes(id) &&
+      s.suspicion.some((n,j)=>n>=2 && j!==id && !b.fighters[j].dead) && id%3===0) goal=c.meeting;
+    if(!agent && !holding && c.alert && id%2) goal=c.alert;
+    if(!holding && !target && !agent && c.bodies.length && t>=c.lock && dist(f,c.bodies[0])<510) goal=c.bodies[0];
+    if(aid && !agent && !target) goal=aid;
+    const a=task(b,f);
+    const use=a && (a[0]==='取件'||a[0]==='交付'||(!agent &&
+      (a[0]==='验货'||(a[0]==='紧急会议' && goal===c.meeting)||a[0].startsWith('救援')||a[0]==='报告遗体')));
+    f.interact=!!use;
+    if(use) {f.mx=f.my=0;return;}
+    if(target && !holding) goal=target;
+    if(!target) target=nearest(c.monsters.filter(o=>o.hp && dist(o,f)<320));
+    if(target && dist(f,target)<455 && b.visible(target,f) && b.clearLine(f,target)) {
+      const dir=Math.atan2(target.y-f.y,target.x-f.x);
+      f.aim=spot(target); f.angle=dir;
+      if(!(s.nextShoot[id]>t)) {
+        b.fire(f,dir+(Math.random()-0.5)*b.ai.error/180);
+        s.nextShoot[id]=t+0.63/b.ai.rate;
+      }
+      if(!(s.nextAttack[id]>t) && !target.neutral) {
+        b.cast(f,choose([0,1,2]),f.aim);
+        s.nextAttack[id]=t+3/b.ai.rate;
+      }
+    }
+    const point=b.waypoint(f,goal)||goal;
+    const ang=Math.atan2(point.y-f.y,point.x-f.x);
+    const stop=goal===q && q.owner!=null ? (agent?88:150+id*12) : 35;
+    const move=dist(f,goal)>stop ? 0.88 : 0;
+    f.mx=Math.cos(ang)*move; f.my=Math.sin(ang)*move;
+    f.sprint=!!move && dist(f,goal)>650 && f.energy>55;
+  }
+  function eventStep(b,dt) {
+    const c=b.caseFile,t=b.time;
+    if(c.alert && t>=c.alert.until) c.alert=null;
+    if(c.event && t>=c.until) { c.event=''; c.monsters=[]; }
+    if(t>=c.next) {
+      c.event=choose(events); c.next=t+54+Math.random()*18; c.until=t+20;
+      note(b,'突发事件 · '+c.event);
+      if(c.event==='全城停电') c.black=t+12;
+      if(c.event==='紧急快递') c.urgent=c.serial;
+      if(c.event==='身份调查') b.secret.scanned=[];
+      if(c.event==='神秘入侵') c.monsters=[c.meeting,c.to].map(p=>({...spot(p),r:26,hp:130,max:130,team:-1,neutral:true,next:t+1}));
+    }
+    for(const u of c.monsters) if(u.hp>0 && u.next<=t) {
+      u.next=t+1.5;
+      const target=alive(b).find(f=>dist(u,f)<290 && b.clearLine(u,f));
+      if(target) {
+        b.effect('line',u,'#ed89ff',6,0.22,{to:spot(target)});
+        b.hit(target,null,13,0,u);
+      }
+    }
+    if(c.event==='能力失控') for(const f of alive(b))
+      f.cd=f.cd.map(n=>Math.max(0,n-dt));
+  }
+  function tick(b,dt,input,remote) {
+    const c=b.caseFile;
+    b.timer=Math.max(0,720-b.time);
+    for(const [id,p] of Object.entries(c.down)) if(p.until<=b.time) eliminate(b,b.fighters[id]);
+    check(b);
+    if(b.rank) return;
+    eventStep(b,dt);
+    if(c.pack.owner!=null) Object.assign(c.pack,spot(b.fighters[c.pack.owner]));
+    for(const f of alive(b)) {
+      const orders=f.id?remote[f.id]:input;
+      if(f.human) for(const key of orders?.keys||[]) {
+        if(/^trick[0-5]$/.test(key)) sabotage(b,f,+key[5],orders.casts?.[key]||f.aim);
+      }
+      interact(b,f,dt);
+      if(c.poll||b.rank) break;
+    }
+  }
+  return {sizes,skills,sites,init,brief,bot,task,tick,hit,down,meetingStep,sabotage,check};
+})();
+if(typeof module!=='undefined') module.exports=undercover;
+</script>
+    <script>'use strict';
 // 战斗世界用像素和秒作单位。模拟与画面分离，支持无界面的回归测试。
 const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } =
   typeof module !== 'undefined' ? require('./maps.js') : arenaData;
+const covert = typeof module !== 'undefined' ? require('./undercover.js') : undercover;
 const combat =
   typeof module !== 'undefined'
     ? require('./tactics.js')
@@ -3871,7 +4288,7 @@ const timers = [
 ];
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
-const baseHealth = (p, mode) => POWERS[p].health?.[mode] ?? 180;
+const baseHealth = (p, mode) => POWERS[p].health?.[mode === 'spy' ? 'solo' : mode] ?? 180;
 function fighter(id, p, pos, mode) {
   let f = {
     ...pos,
@@ -3901,7 +4318,7 @@ function fighter(id, p, pos, mode) {
     dmg: 1,
     cooling: 1,
     regen: 1,
-    level: mode === 'solo' ? 0 : 1,
+    level: mode === 'solo' || mode === 'spy' ? 0 : 1,
     gold: mode === 'bomb' ? 850 : mode === 'tower' ? 500 : 0,
     xp: 0,
     story: { visited: 0, safe: 0, actions: 0, done: 0 },
@@ -3959,7 +4376,8 @@ class Battle extends combat.tacticalRules({
     this.mode = config.mode || 'solo';
     this.size = config.size === 5 ? 5 : 3;
     this.online = !!config.online;
-    this.teamGame = this.mode !== 'solo';
+    this.teamGame = this.mode === 'bomb' || this.mode === 'tower';
+    if (this.mode === 'spy') this.size = covert.sizes.includes(config.size) ? config.size : 8;
     this.score = [0, 0];
     this.winner = null;
     this.map = Number.isInteger(config.map) && arenas[config.map] ? config.map : 0;
@@ -3970,8 +4388,8 @@ class Battle extends combat.tacticalRules({
     const roles = defaults.filter((i) => !reserved.has(i));
     // 联机 5v5 可能超过固定角色数量，补位时从未被选择的其他能力中抽取。
     const extras = POWERS.map((_, i) => i).filter((i) => !reserved.has(i) && !roles.includes(i));
-    this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : 8 }, (_, i) => {
-      const pos = this.teamGame ? CENTER : spawns[i];
+    this.fighters = Array.from({ length: this.teamGame ? 2 * this.size : this.mode === 'spy' ? this.size : 8 }, (_, i) => {
+      const pos = this.teamGame || this.mode === 'spy' ? CENTER : spawns[i];
       const choice = config.seats?.[i];
       let ability = i ? choice?.p : power;
       if (ability == null) {
@@ -3998,6 +4416,7 @@ class Battle extends combat.tacticalRules({
     });
     this.me = this.fighters[0];
     if (this.teamGame) this.initTeams(config.openingCarrier);
+    if (this.mode === 'spy') covert.init(this,CENTER,config.client);
   }
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams(openingCarrier) {
@@ -4253,6 +4672,7 @@ class Battle extends combat.tacticalRules({
     return clamp(1 + Math.round((f.y - HALF) / arenas[this.map].gap), 0, 2);
   }
   units(f) {
+    if (this.caseFile) return this.caseFile.monsters.filter(u=>u.hp>0);
     return this.mode === 'tower'
       ? [...this.minions, ...this.towers, ...this.camps].filter((u) => u.team !== f.team && u.hp > 0)
       : [];
@@ -4321,7 +4741,7 @@ class Battle extends combat.tacticalRules({
     if (source.id != null && !u.neutral && !u.minion) source.siegeDamage += dealt;
     if (source.id != null && (u.minion || u.neutral)) this.heal(source, dealt * 0.1);
     if (!u.hp) {
-      this.rewardUnit(u, source);
+      if (!this.caseFile) this.rewardUnit(u, source);
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
       if (!u.minion && !u.neutral) {
         this.play('kill');
@@ -4861,6 +5281,7 @@ class Battle extends combat.tacticalRules({
     this.items.push(obj);
   }
   visible(v, f) {
+    if (this.caseFile && v!==f && this.caseFile.black>this.time && distance(v,f)>200) return false;
     return v.team === f.team || (!this.concealed(v, f) && (!v.invis || f.scan || distance(v, f) < 83));
   }
   targets(f) {
@@ -4949,6 +5370,7 @@ class Battle extends combat.tacticalRules({
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
     if (!f) amount *= Math.max(0.35, armor);
+    if (this.caseFile) covert.hit(this,v,f);
     v.lastHurt = this.time;
     v.hp = Math.max(0, v.hp - amount);
     v.flash = 0.085;
@@ -4958,6 +5380,7 @@ class Battle extends combat.tacticalRules({
       this.play('hit');
     }
     if (v.hp > 0) return true;
+    if (this.caseFile) { covert.down(this,v,f); return true; }
     this.dropBomb(v);
     v.dead = true;
     if (!this.teamGame) v.eliminatedAt = this.time;
@@ -6014,7 +6437,7 @@ class Battle extends combat.tacticalRules({
       if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
       if (key === 'g') this.dropBomb(f);
-      if (key === 'storySupply') this.buyStorySupply(f);
+      if (key === 'storySupply' && !this.caseFile) this.buyStorySupply(f);
       if (combat.utilityKeys.includes(key))
         this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
       if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
@@ -6024,7 +6447,7 @@ class Battle extends combat.tacticalRules({
   }
   step(dt, input = {}, remote = {}) {
     // 保留原来的模拟步长，避免高速观战时跳过碰撞、读条或复活。
-    const livingPlayer = () => this.fighters.some((f) => f.human && !f.dead);
+    const livingPlayer = () => this.fighters.some((f) => f.human && (!f.dead || this.caseFile?.down[f.id]));
     this.fastForward = !this.pauseRound && this.me.dead && !livingPlayer() &&
       this.fighters.some((f) => f.human) && this.fighters.some((f) => !f.human);
     this.tick(dt, input, remote);
@@ -6036,6 +6459,7 @@ class Battle extends combat.tacticalRules({
   }
   tick(dt, input, remote) {
     if (this.rank || this.upgrade) return;
+    if (this.caseFile?.poll) return covert.meetingStep(this,dt,input,remote);
     if (this.pauseRound > 0) {
       this.pauseRound -= dt;
       if (this.pauseRound <= 0) this.initTeams();
@@ -6043,7 +6467,7 @@ class Battle extends combat.tacticalRules({
     }
     this.time += dt;
     if (this.teamGame) this.tickEconomy(dt);
-    if (!this.teamGame) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
+    if (!this.teamGame && !this.caseFile) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
     this.shake = Math.max(0, this.shake - 38 * dt);
     this.noticeTime -= dt;
     this.blocks = this.blocks.filter((b) => b.type !== 'ice' || ((b.life -= dt) > 0 && b.hp));
@@ -6059,6 +6483,7 @@ class Battle extends combat.tacticalRules({
       if (!f.wait) f.energy = Math.min(100, f.energy + dt * (f.blue ? 16 : 10) * f.regen);
       if (!f.awake) f.charge = Math.min(100, f.charge + dt * 0.95);
       if (f.human) this.control(f, f.id ? remote[f.id] || {} : input);
+      else if (this.caseFile) covert.bot(this,f);
       else {
         this.decide(f, dt);
         if (this.teamGame) this.teamAI(f);
@@ -6069,6 +6494,7 @@ class Battle extends combat.tacticalRules({
     this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
+    if (this.caseFile) return covert.tick(this,dt,input,remote);
     for (const f of this.fighters) this.tickStory(f, dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);
     if (this.mode === 'tower') return this.tickTower(dt);
@@ -6533,7 +6959,7 @@ function paintFloor(c, id, mode) {
 function mapPreview(tile, id, mode) {
   const c = tile.getContext('2d');
   const unit = tile.width / WORLD;
-  const { blocks, sites, camps, brush } = layout(id, mode);
+  const { blocks, sites, camps, brush, stations } = layout(id, mode);
   c.scale(unit, unit);
   paintFloor(c, id, mode);
   for (const b of blocks) rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
@@ -6544,6 +6970,9 @@ function mapPreview(tile, id, mode) {
   } else if (mode === 'tower') {
     for (const lane of lanes) path(c, routePoints(id, lane), null, WHITE, 38);
     for (const team of [0, 1]) circle(c, team ? WORLD - 160 : 160, HALF, 138, TEAM_COLORS[team]);
+  } else if (mode === 'spy') {
+    for (const p of undercover.sites(id,stations,CENTER)) circle(c,p.x,p.y,99,'#ffda74',INK,28);
+    circle(c,HALF,HALF,155,'#d5aaff',INK,30);
   } else {
     for (const p of spawns) circle(c, p.x, p.y, 83, WHITE, INK, 34);
   }
@@ -7473,7 +7902,7 @@ class View {
     }
     this.dpr = dpr;
     this.s = clamp(Math.max(w / 1340, h / 940), 0.64, 2.5);
-    const focus = b.me.dead
+    const focus = b.me.dead && !b.caseFile?.down[b.me.id]
       ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || b.fighters.find((f) => !f.dead) || b.me
       : b.me;
     this.viewer = focus;
@@ -7531,7 +7960,8 @@ class View {
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
-    if (b.teamGame) drawObjectives(c, b, this.viewer);
+    if (b.caseFile) paintCase(c,b);
+    else if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
       c.beginPath();
       c.rect(0, 0, WORLD, WORLD);
@@ -7594,6 +8024,12 @@ class View {
       g.addColorStop(1, '#ff315b77');
       rect(c, 0, 0, w, h, g);
     }
+    if (b.caseFile?.black>b.time && !b.me.dead) {
+      const px=w/2+(b.me.x-x)*s, py=h/2+(b.me.y-y)*s;
+      const dark=c.createRadialGradient(px,py,110*s,px,py,240*s);
+      dark.addColorStop(0,'#03061500');dark.addColorStop(1,'#030615f5');
+      rect(c,0,0,w,h,dark);
+    }
     if (b.me.blind) {
       c.save();
       c.globalAlpha = Math.min(0.9, b.me.blind * 0.85);
@@ -7618,6 +8054,7 @@ class View {
                 ' 安放或拆除'
             : b.mode === 'tower'
               ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : b.caseFile ? '金色取件 · 中央验货 · 青色签收　长按 '+keyLabel('f')+' 互动'
               : '生存到最后  ·  ' + keyGroup('wasd') + ' 移动   鼠标左键攻击   ' + keyGroup('qer') + ' 技能',
           w / 2,
           h / 2 + 90,
@@ -7676,7 +8113,8 @@ class View {
     }
     const live = b.fighters.filter((f) => !f.dead);
     const mid = small ? 332 : width / 2;
-    if (b.teamGame) {
+    if (b.caseFile) caseHud(c,b,small ? Math.min(mid,width/2+60) : mid);
+    else if (b.teamGame) {
       teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small);
       teamHints.call(this, c, b, width, height, ratio);
     } else {
@@ -7728,7 +8166,7 @@ class View {
         'center',
         5,
       );
-    this.radar(b, width, small || short);
+    if (!(b.caseFile?.jam>b.time)) this.radar(b, width, small || short);
     if (!small && !short)
       b.news.forEach((n, i) => label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4));
     const row = height - (touch && !short ? 198 : 83);
@@ -7862,8 +8300,9 @@ class View {
       }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
+    if (b.caseFile) paintCase(c,b,unit);
     for (let f of b.fighters)
-      if (!f.dead && b.visible(f, this.viewer))
+      if (!f.dead && b.visible(f, this.viewer) && (!b.caseFile || f===this.viewer || distance(f,this.viewer)<540))
         circle(
           c,
           (f.x * n) / WORLD,
@@ -8032,7 +8471,7 @@ function createPeer(id, relayOnly = false) {
 }
 const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
 const abilityLabel = (p) => CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
-const seatCount = (c) => (c.mode === 'solo' ? 8 : c.size * 2);
+const seatCount = (c) => (c.mode === 'solo' ? 8 : c.mode === 'spy' ? c.size : c.size * 2);
 const validPower = (p) => Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function validMinimum(n, config) {
   return Number.isInteger(n) && n >= 2 && n <= seatCount(config);
@@ -8099,26 +8538,31 @@ function cleanChat(value) {
   if (typeof value !== 'string' || value.length > 80) return '';
   return value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
 }
-function displayChat(r, slot, text) {
+function displayChat(r, slot, text, secret=false) {
   if (r.muted && slot !== r.slot) return;
   const log = $('#chatLog');
   const row = document.createElement('div');
   const sender = document.createElement('b');
-  sender.textContent = (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
-  sender.style.color = r.config.mode === 'solo' ? WHITE : TEAM_COLORS[slot % 2];
+  sender.textContent = (secret?'[密聊] ':'') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
+  sender.style.color = ['solo','spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[slot % 2];
   row.append(sender, document.createTextNode(text));
   log.append(row);
   if (log.childElementCount > 40) log.firstChild.remove();
   log.scrollTop = log.scrollHeight;
   if ($('#chat').hidden) $('#chatToggle').classList.add('unread');
 }
-function relayChat(r, sender, slot, value) {
+function relayChat(r, sender, slot, value, secret=false) {
+  const covertMatch = r.active && r.config?.mode==='spy';
+  if (covertMatch && match.fighters[slot]?.dead) return;
+  const allowed = id => match.secret.spies.includes(id) && !match.fighters[id].dead;
+  if (secret && (!covertMatch || !allowed(slot))) return;
   const text = cleanChat(value);
   const now = performance.now();
   if (!text || now - (sender.lastChat ?? -Infinity) < chatInterval) return;
   sender.lastChat = now;
-  displayChat(r, slot, text);
-  for (const [c] of r.links) transmit(c, { type: 'chat', slot, text });
+  if (!secret || allowed(0)) displayChat(r,slot,text,secret);
+  for (const [c,id] of r.links)
+    if (!secret || allowed(id)) transmit(c,{type:'chat',slot,text,...(secret?{secret:true}:{})});
 }
 function toggleChat(open) {
   clearInput();
@@ -8131,6 +8575,12 @@ function toggleChat(open) {
   } else if ($('#game').contains(document.activeElement)) document.activeElement.blur();
 }
 function bindChat() {
+  $('#spyChannel').onclick = () => {
+    if (room?.active && match?.caseFile && !match.me.dead && undercover.brief(match,room.slot)?.agent) {
+      room.secretChat=!room.secretChat;
+      updateChannel();
+    }
+  };
   $('#muteChat').onclick = () => {
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', room.muted);
@@ -8149,8 +8599,8 @@ function bindChat() {
       return;
     }
     room.lastSent = performance.now();
-    if (room.host) relayChat(room, room, 0, text);
-    else transmit(room.server, { type: 'chat', text });
+    if (room.host) relayChat(room, room, 0, text, room.secretChat);
+    else transmit(room.server, { type: 'chat', text, secret:!!room.secretChat });
     input.value = '';
     input.focus();
   };
@@ -8193,6 +8643,7 @@ function closeRoom(finished = false) {
   if (!room) return;
   const r = room;
   room = null;
+  updateChannel();
   if (finished) deleteReturn(r.record);
   clearTimeout(r.timer);
   clearTimeout(r.reconnect);
@@ -8259,8 +8710,8 @@ function validConfig(c) {
   const picks = new Set();
   return (
     c &&
-    ['solo', 'tower', 'bomb'].includes(c.mode) &&
-    [3, 5].includes(c.size) &&
+    ['solo', 'tower', 'bomb', 'spy'].includes(c.mode) &&
+    (c.mode==='spy' ? [5,6,7,8,9,10].includes(c.size) : [3,5].includes(c.size)) &&
     Number.isInteger(c.map) && !!arenas[c.map] &&
     Number.isInteger(c.level) &&
     LEVELS[c.level] &&
@@ -8530,7 +8981,7 @@ function restoreSeat(r, c) {
   f.mx = f.my = 0;
   f.name = 'P' + (slot + 1) + '·' + abilityLabel(f.p);
   transmit(c, { type: 'resume', slot, config: r.config });
-  transmit(c, encodeWorld(match, clock));
+  transmit(c, encodeWorld(match, clock, slot));
   match.hint('P' + (slot + 1) + ' 已重连');
   saveReturn(r,true);
 }
@@ -8538,7 +8989,7 @@ function releaseSeat(r, i) {
   r.config.seats[i] = null;
   if (r.active) return saveReturn(r,true);
   // 只有确认离开或保留超时才回收席位。掉线期间不移动其他席位。
-  if (r.quick && !r.holds.size && r.config.mode !== 'solo') {
+  if (r.quick && !r.holds.size && !['solo','spy'].includes(r.config.mode)) {
     for (const [player, slot] of r.links) {
       if (slot <= r.links.size) continue;
       const free = r.config.seats.indexOf(null);
@@ -8658,13 +9109,13 @@ function attach(c, r) {
           c.lastSync = c.lastSeen;
           sendSeat(c, i, r, remainingTime(r));
         }
-        if (m.type === 'chat') return relayChat(r, c, i, m.text);
+        if (m.type === 'chat') return relayChat(r, c, i, m.text, m.secret===true);
         if (!r.active && m.type === 'pick' && validPower(m.p)) {
           // 席位只从连接读取，抢选以房主收到请求的先后顺序为准。
           if (claimPower(r.config, i, m.p)) reportSeats();
           else transmit(c, { type: 'taken', p: m.p });
         }
-        if (!r.quick && !r.active && m.type === 'swap' && r.config.mode !== 'solo') {
+        if (!r.quick && !r.active && m.type === 'swap' && !['solo','spy'].includes(r.config.mode)) {
           const j = r.config.seats.findIndex((v, j) => !v && j % 2 !== i % 2);
           if (j > 0) {
             r.config.seats[j] = r.config.seats[i];
@@ -8696,7 +9147,7 @@ function attach(c, r) {
         if (m.type === 'chat' && r.ready) {
           const text = cleanChat(m.text);
           if (text && Number.isInteger(m.slot) && r.config.seats[m.slot])
-            displayChat(r, m.slot, text);
+            displayChat(r, m.slot, text,m.secret===true);
           return;
         }
         if (!r.active && r.ready && m.type === 'taken' && validPower(m.p))
@@ -8828,7 +9279,7 @@ function buildPicker(r) {
         ? button('back', '取消匹配', 'secondary')
         : r.host
           ? button('launch', '全员开战')
-          : conf.mode === 'solo'
+          : ['solo','spy'].includes(conf.mode)
             ? ''
             : button('switchTeam', '切换阵营', 'secondary')) +
       '</div></div>',
@@ -8861,7 +9312,7 @@ function buildPicker(r) {
 function showSeats() {
   const r = room,
     conf = r.config,
-    solo = conf.mode === 'solo';
+    solo = ['solo','spy'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
   updateRoute(r);
   const count = conf.seats.filter((s) => s && !s.away).length;
@@ -8925,7 +9376,7 @@ function switchTeam() {
 }
 async function copyRoom() {
   const invite = new URL(location.href);
-  invite.searchParams.set('v','rooms1');
+  invite.searchParams.set('v',room.config.mode==='spy'?'undercover1':'rooms1');
   invite.hash = 'room=' + room.code;
   const text = location.protocol.startsWith('http') ? invite.href : room.code;
   const status = $('#netStatus');
@@ -8967,6 +9418,7 @@ function cleanInput(m, previous, now) {
     for (const k of m.keys)
       if (
         (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready', 'storySupply'].includes(k) ||
+          (typeof k === 'string' && /^(?:vote[0-9]|abstain|skipTalk|trick[0-5])$/.test(k)) ||
           (typeof k === 'string' && /^buy(?:0|[1-9]\d?)$/.test(k) && Number(k.slice(3)) < equipment.length)) &&
         !input.keys.includes(k)
       ) {
@@ -9003,7 +9455,7 @@ const worldFields =
   'time radius score timer round pauseRound fastForward roundWinner roundMvp roundSilver reason attacking bomb winner delivery wave camps clouds grenades towerReward'.split(
     ' ',
   );
-function encodeWorld(b, clock) {
+function encodeWorld(b, clock, slot) {
   const state = { readySeats: b.readySeats };
   for (const k of worldFields) state[k] = b[k];
   const people = b.fighters.map((f) => [
@@ -9032,6 +9484,8 @@ function encodeWorld(b, clock) {
   return JSON.stringify(
     {
       type: 'frame',
+      caseFile:b.caseFile,
+      personal:b.caseFile && slot!=null ? undercover.brief(b,slot) : undefined,
       clock,
       state,
       people,
@@ -9082,17 +9536,20 @@ function applyChanges(base, patch, depth = 0) {
 function sendWorld(now) {
   if (!room.links.size || (!match.rank && now - room.stamp < 60)) return;
   room.stamp = now;
-  const full = encodeWorld(match, clock);
-  const next = JSON.parse(full);
+  const shared = encodeWorld(match, clock);
+  const base = JSON.parse(shared);
   let delta;
   for (const [c] of room.links) {
     if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
         (c.rtt > 240 && now - c.sentAt < 110))) continue;
+    // 公开快照可复用，身份、投票和线索只能与本连接上一帧比较。
+    const next=match.caseFile ? {...base,personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
+    const full=match.caseFile ? JSON.stringify(next) : shared;
     let data = full;
     if (!match.rank && c.baseline && now - c.keyAt < 3000) {
-      const diff = c.baseline === room.baseline && delta ||
+      const diff = !match.caseFile && c.baseline === room.baseline && delta ||
         JSON.stringify({ type: 'delta', patch: changes(c.baseline, next) || [] });
-      if (c.baseline === room.baseline) delta = diff;
+      if (!match.caseFile && c.baseline === room.baseline) delta = diff;
       if (diff.length < full.length) data = diff;
     }
     if (data === full) c.keyAt = now;
@@ -9100,7 +9557,7 @@ function sendWorld(now) {
     c.baseline = next;
     c.sentAt = now;
   }
-  room.baseline = next;
+  room.baseline = match.caseFile ? null : base;
 }
 function readWorld(m) {
   const b = match;
@@ -9124,6 +9581,12 @@ function readWorld(m) {
       Number.isSafeInteger(q.actions) && q.actions >= 0 &&
       Number.isInteger(q.done) && q.done >= 0 && q.done <= 7)) throw Error();
     b.fighters.forEach((f,i) => { f.story = m.stories[i]; });
+  }
+  if (b.mode==='spy') {
+    if(!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds)) throw Error();
+    b.caseFile=m.caseFile;
+    b.personal=m.personal;
+    b.storyEnabled=false;
   }
   clock = m.clock;
   const cards = onlineCards();
@@ -9151,7 +9614,7 @@ function readWorld(m) {
     f.history = values[n + 3] == null ? [] : [{ x: values[n + 3], y: values[n + 4] }];
     f.profile = cards.find((c) => c.p === f.p);
     f.color = f.profile?.color || POWERS[f.p].color;
-    f.name = (f.human ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
+    f.name = (f.human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
     f.aim = { x: f.x, y: f.y };
     f.from = distance(prev, f) < 100 ? prev : null;
     f.to = { x: f.x, y: f.y };
@@ -10060,6 +10523,186 @@ const gameProfiles = (() => {
 })();
 </script>
     <script>'use strict';
+function updateChannel() {
+  const active=room?.active && match?.caseFile;
+  const canWhisper=active && !match.me.dead && undercover.brief(match,room.slot)?.agent;
+  if(room && !canWhisper) room.secretChat=false;
+  const secret=!!room?.secretChat;
+  $('#channelTitle').textContent=secret?'卧底密聊':'全房聊天';
+  $('#spyChannel').hidden=!canWhisper;
+  $('#spyChannel').textContent=secret?'切回全房':'切换密聊';
+  const muted=!!(active && match.me.dead);
+  $('#chatInput').disabled=muted;
+  $('#chatInput').placeholder=muted?'出局或倒地时不能发言':secret?'仅发送给存活卧底…':'发给所有人…';
+  $('#chatForm button').disabled=muted;
+}
+function setupCase() {
+  const panel=$('#casePanel');
+  panel.hidden=!match.caseFile;
+  $('#storyHud').hidden=!!match.caseFile;
+  $('#debate').hidden=true;
+  $('#game').classList.toggle('undercover',!!match.caseFile);
+  updateChannel();
+  if(!match.caseFile) return;
+  panel.innerHTML='<details open><summary id="caseRole"></summary><div id="caseBody">'+
+    '<div id="caseGoal"></div><div id="caseClue"></div><div id="caseFeed"></div>'+
+    '<button id="caseUse" hidden></button><div id="tricks"></div>'+
+    '<details><summary>规则与记录</summary><div id="caseRules"></div><div id="caseHistory"></div></details></div></details>';
+  $('#caseRules').textContent='12 分钟内送达 5 件真件或淘汰卧底。假件达到 3 件、卧底人数追平或超时，卧底获胜。可自由攻击，倒地 15 秒内可救。到中央站验货或开会，每人一次紧急会议。遗体旁可报告。';
+  const use=$('#caseUse');
+  use.onpointerdown=e=>{
+    if(state!=='battle') return;
+    use.setPointerCapture(e.pointerId);
+    held.add('f');
+  };
+  use.onpointerup=use.onpointercancel=use.onlostpointercapture=()=>held.delete('f');
+  const tips=['距未验包裹 135 内调包','屏蔽小地图 10 秒','关闭监控并缩小视野 9 秒','伪造离准星最近者的痕迹','面前生成 9 秒路障','发出 16 秒假求援'];
+  $('#tricks').innerHTML=undercover.skills.map((name,i)=>'<button title="'+tips[i]+'" data-trick="'+i+'">'+name+'</button>').join('');
+  $('#tricks').onclick=e=>{
+    const i=e.target.dataset.trick;
+    if(i==null || state!=='battle' || clock) return;
+    const key='trick'+i;
+    queue.push(key);
+    casts[key]=aimPoint()||offset(match.me,match.me.angle,180);
+  };
+  $('#debate').onclick=e=>{
+    if(state!=='battle') return;
+    if(e.target.dataset.order) queue.push(e.target.dataset.order);
+    if(e.target.id==='discuss') toggleChat(true);
+  };
+  refreshCase();
+}
+function refreshCase() {
+  const b=match,c=b.caseFile,f=b.me,info=undercover.brief(b,f.id);
+  const put=(sel,txt)=>{const el=$(sel);if(el.textContent!==txt)el.textContent=txt;};
+  const role=$('#caseRole'),panel=$('#casePanel'),poll=$('#debate');
+  if(!info || !c.pack) {panel.hidden=true;return;}
+  const m=c.poll;
+  panel.hidden=!!m;
+  if(poll.hidden===!!m) {clearInput();poll.hidden=!m;}
+  if(panel.dataset.channel!==[!!info.agent,f.dead].join()) {
+    updateChannel();
+    panel.dataset.channel=[!!info.agent,f.dead].join();
+  }
+  if(m) {
+    const talking=m.phase==='talk',key=[m.by,m.phase,f.dead,info.vote,m.ready.includes(f.id)].join();
+    if(poll.dataset.key!==key){
+      poll.dataset.key=key;
+      poll.innerHTML='<div class="caseSeal">绝密快递　/　临时会议</div><h2></h2><div class="debateInfo"></div><p></p><div class="ballots"></div>';
+      poll.querySelector('p').textContent=c.feed.slice(0,4).join('　·　')+(info.intel?'　你的线索 · '+info.intel:'');
+      const add=(txt,order)=>{
+        const el=document.createElement('button');el.textContent=txt;
+        if(order)el.dataset.order=order;else el.id='discuss';
+        poll.querySelector('.ballots').append(el);
+      };
+      if(!f.dead && talking && !m.ready.includes(f.id)) add('准备投票','skipTalk');
+      if(!f.dead && !talking && info.vote==null) {
+        for(const o of b.fighters) if(o!==f && !o.dead) add('P'+(o.id+1)+' '+POWERS[o.p].name,'vote'+o.id);
+        add('弃票','abstain');
+      }
+      if(b.online && !f.dead) add('打开聊天');
+    }
+    put('#debate h2',(talking?'讨论':'投票')+' · '+Math.ceil(m.left)+' 秒');
+    put('.debateInfo','P'+(m.by+1)+(m.report!=null?' 报告遗体':' 召集会议')+'　'+
+      (f.dead?'仅可旁观':talking?(m.ready.includes(f.id)?'等待其他玩家':'所有真人准备后提前投票'):
+      '已投 '+m.count+' 票 · '+(info.vote==null?'平票不驱逐':info.vote<0?'你已弃票':'你投给了 P'+(info.vote+1))));
+    return;
+  }
+  poll.dataset.key='';
+  role.classList.toggle('agent',info.agent);
+  const partners=info.partners.filter(i=>i!==f.id).map(i=>'P'+(i+1)).join('、');
+  put('#caseRole','P'+(f.id+1)+'　'+(info.agent?'卧底':'快递员')+(partners?' · 同伴 '+partners:''));
+  const q=c.pack,a=undercover.task(b,f),down=c.down[f.id];
+  const tip=info.tip?.until>b.time?info.tip.text:'';
+  const goal=q.owner==null?'前往金色信封取件':q.owner===f.id?'前往青色签收站':'P'+(q.owner+1)+' 持件 · 前往签收站';
+  put('#caseGoal',down?'倒地 · '+Math.ceil(down.until-b.time)+' 秒内等待救援':f.dead?'已出局 · 观战中':goal+
+      (info.altered?' · 已调包':q.checked?' · 已验真':q.owner===f.id?' · 可到中央验货':''));
+  put('#caseClue',[tip,info.intel,c.jam>b.time?'信号中断':'',c.black>b.time?'停电':'',c.event,
+    c.urgent===c.serial?'真件双倍':'',c.alert?'支援橙色警报点':''].filter(Boolean).join(' · '));
+  put('#caseFeed',c.feed[0]||'');
+  put('#caseHistory',c.feed.slice(1).join('\n'));
+  $('#caseUse').hidden=!a;
+  if(a) put('#caseUse','长按 '+keyLabel('f')+' · '+a[0]+' '+Math.floor(100*c.progress[f.id])+'%');
+  const actions=$('#tricks');
+  actions.hidden=!info.agent || f.dead;
+  if(!actions.hidden) [...actions.children].forEach((el,i)=>{
+    const left=Math.ceil(info.cds[i]-b.time);
+    el.disabled=left>0 || clock>0;
+    const text=undercover.skills[i]+(left>0?' '+left:'');
+    if(el.textContent!==text)el.textContent=text;
+  });
+}
+function finishCase(won) {
+  const b=match,info=undercover.brief(b,b.me.id);
+  $('#debate').hidden=$('#casePanel').hidden=true;
+  if(b.online) closeRoom(true);
+  beep(won?'win':'lose');
+  const outcome=(b.winner?'卧底':'快递员')+'获胜';
+  show(won?'任务成功':'任务失败','<p id="caseOutcome"></p><div id="caseRoster"></div>'+
+    '<details class="caseReport" open><summary>作案与行动记录</summary><p></p></details>'+
+    (b.online?'':button('start','再来一局'))+button('home','返回大厅','secondary'));
+  $('#caseOutcome').textContent=outcome+' · '+b.reason+'　真件 '+b.score[0]+' / 假件 '+b.score[1];
+  for(const f of b.fighters) {
+    const row=document.createElement('div'),spy=info.partners.includes(f.id);
+    row.className=spy?'agent':'';
+    row.textContent='P'+(f.id+1)+'　'+(spy?'卧底':'快递员')+'　'+POWERS[f.p].name+(f===b.me?'（你）':'')+'　'+f.kills+' 击倒';
+    $('#caseRoster').append(row);
+  }
+  $('.caseReport p').textContent=info.log?.join('\n')||'暂无记录';
+}
+function paintCase(c,b,mini=0) {
+  const s=b.caseFile,q=s.pack;
+  if(!q) return;
+  const pin=(p,txt,color,r=75,mark='●')=>{
+    if(mini) {
+      circle(c,p.x*mini,p.y*mini,6,'#10152c',color,1.5);
+      label(c,mark,p.x*mini,p.y*mini,10,color,'center');
+    } else {
+      circle(c,p.x,p.y,r,color+'14',color,2);
+      label(c,txt,p.x,p.y-r-13,16,color,'center',4);
+    }
+  };
+  pin(s.meeting,s.black>b.time?'中央站 · 监控中断':'中央站 · 验货 / 会议','#c4aeff',155,'验');
+  if(!mini && s.black<=b.time) {
+    c.setLineDash([8,13]);circle(c,s.meeting.x,s.meeting.y,350,null,'#c4aeff88',2);c.setLineDash([]);
+  }
+  if(!mini && !b.me.dead && s.jam<=b.time) {
+    const target=q.owner==null?q:s.to;
+    if(distance(b.me,target)>190) {
+      c.save();
+      c.translate(b.me.x,b.me.y);
+      c.rotate(angle(b.me,target));
+      path(c,[94,0,70,-12,76,0,70,12],q.owner==null?'#ffcf55':'#67ffe2',INK,2);
+      c.restore();
+    }
+  }
+  pin(s.to,'签收站','#67ffe2',96,'收');
+  pin(q,q.owner==null?'绝密快递 · 取件':'P'+(q.owner+1)+' 持件','#ffcf55',q.owner==null?68:38,'✉');
+  if(!mini && q.owner==null){
+    rect(c,q.x-26,q.y-17,52,34,'#ffcf55');
+    path(c,[q.x-26,q.y-17,q.x,q.y+3,q.x+26,q.y-17],null,INK,4);
+  }
+  for(const [id,p] of Object.entries(s.down)) pin(p,'P'+(+id+1)+' · 救援 '+Math.ceil(p.until-b.time)+'s','#8bff9c',60,'+');
+  for(const p of s.bodies) pin(p,'P'+(p.id+1)+' · 报告','#ff9aa6',40,'×');
+  if(s.alert) pin(s.alert,'紧急求援','#ff9b48',94,'!');
+  for(const u of s.monsters) if(u.hp>0) {
+    if(!mini) {
+      circle(c,u.x,u.y,28,'#431742','#ff88ff',3);
+      path(c,[u.x-22,u.y-25,u.x-25,u.y-44,u.x-7,u.y-27,u.x+8,u.y-27,u.x+25,u.y-44,u.x+22,u.y-25],'#ff99f6');
+      label(c,'◆ ◆',u.x,u.y,14,'#ffe8ff');
+    }
+    pin(u,'入侵者 · '+Math.ceil(u.hp),'#ff88ff',32,'!');
+  }
+}
+function caseHud(c,b,mid) {
+  const s=b.caseFile;
+  panel(c,mid-108,15,216,56,'#10162df5','#9284ef');
+  label(c,'真件 '+b.score[0]+'/5     '+timeText(Math.ceil(b.timer))+'     假件 '+b.score[1]+'/3',mid,33,15,'#fff');
+  const info=undercover.brief(b,b.me.id);
+  label(c,info?(info.agent?'卧底 · 调包或阻止交付':'快递员 · 护送真件'):'正在分配身份',mid,55,13,info?.agent?'#ff9a90':'#77ffdd');
+}
+</script>
+    <script>'use strict';
 const $ = (s) => document.querySelector(s);
 const icon = (id) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const modal = $('#modal'),
@@ -10169,16 +10812,22 @@ function recordKey(e) {
   applyKeys();
 }
 
-const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔' };
+const formats = { solo: '个人乱斗', bomb: '爆破', tower: '推塔', spy:'卧底' };
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
 const mapLabel = () => arenas[chosenMap]?.name || '随机地图';
 const resolveMap = () => chosenMap < 0 ? Math.floor(Math.random() * arenas.length) : chosenMap;
 const savedFormat = pref('format', 'solo');
 let format = Object.prototype.hasOwnProperty.call(formats, savedFormat) ? savedFormat : 'solo',
-  size = pref('size', '3') === '5' ? 5 : 3,
+  size = format==='spy' ? savedSpySize() : pref('size', '3') === '5' ? 5 : 3,
   room = null;
-const modeTitle = (mode, n) => (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
+function savedSpySize() {
+  const value=Number(pref('spySize',8));
+  return undercover.sizes.includes(value)?value:8;
+}
+$('#spySize').innerHTML=undercover.sizes.map(n=>'<option value="'+n+'">'+n+' 人</option>').join('');
+$('#spySize').onchange=e=>{size=Number(e.target.value);selectFormat();};
+const modeTitle = (mode, n) => mode==='spy' ? n+' 人卧底' : (mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode]);
 function showHealth() {
   const info = $('#detail h3 small');
   if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP';
@@ -10190,12 +10839,14 @@ function selectFormat() {
     node.setAttribute('aria-pressed', +node.dataset.size === size);
   $('#mapPick').textContent = mapLabel() + ' ▾';
   $('#modeName').textContent = modeTitle(format, size);
-  $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : size * 2 - 1) + ' AI';
-  $('#sizes').hidden = format === 'solo';
+  $('#modePeople').textContent = '1 玩家 + ' + (format === 'solo' ? 7 : format==='spy' ? size-1 : size*2-1) + ' AI';
+  $('#spySize').hidden = format !== 'spy';
+  if(format==='spy') $('#spySize').value=size;
+  $('#sizes').hidden = format === 'solo' || format==='spy';
   $('#soloSize').hidden = format !== 'solo';
   showHealth();
   save('format', format);
-  save('size', size);
+  save(format==='spy'?'spySize':'size',size);
 }
 selectFormat();
 let state = 'lobby',
@@ -10416,7 +11067,11 @@ function showBulletin(page) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 4</div><div class="betaTitle">主线任务<br>全模式上线！</div></div>' +
       '<p><strong>个人乱斗、爆破、推塔都新增了主线任务！</strong></p>' +
       '<p>八张地图各有一段故事，每局你都有三项个人任务。打开「剧情任务」查看目标，先去地图上标着青色菱形的联络站吧。</p>' +
-      '<p>每完成一项任务，就会自动获得经验、金币和生命回复。</p></div>'
+      '<p>每完成一项任务，就会自动获得经验、金币和生命回复。</p></div>',
+    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 5</div><div class="betaTitle">卧底模式<br>绝密快递</div></div>' +
+      '<p><strong>八张地图，5–10 人。你身边的护送者，也可能刚刚调换了包裹。</strong></p>' +
+      '<p>快递员要在 12 分钟内送达 5 件真件，或找出并淘汰全部卧底。卧底可调包、断电、伪造证据，送达 3 件假件、人数追平或拖到超时即可获胜。</p>' +
+      '<p>在大厅选择「卧底」，可单人练习或邀请好友。按住 '+keyLabel('f')+' 取件、验货和救援，到中央站开会投票。别忘了，倒地后只有 15 秒可以获救！</p></div>'
   ];
   const last = pages.length - 1;
   page = Math.max(0, Math.min(last, page ?? last));
@@ -10617,6 +11272,7 @@ function moveGuide() {
 function mapMenu() {
   state = 'help';
   const rule = {
+    spy: '绝密快递 · 金色取件，中央验货，青色签收',
     solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
     bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
     tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
@@ -10629,6 +11285,7 @@ function mapMenu() {
     '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
     '</div><p>联机跟随房主。每人有三项地图剧情任务，完成自动获得经验、金币和生命；青色菱形是联络站。另有共享支线，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>');
   const note = modal.querySelector('.mapGrid + p');
+  if(format==='spy') note.textContent='每张地图都有六处收发点。中央监控区可验货或召开会议，卧底可调包、伪造线索或切断电力。';
   const guide = note.textContent;
   for (const btn of modal.querySelectorAll('[data-map]')) {
     const map = arenas[btn.dataset.map];
@@ -10641,6 +11298,7 @@ function help() {
   show(
     '操作说明',
     button('back', icon('cross'), 'close') +
+      '<p><strong>卧底</strong>　12 分钟内送达 5 件真件或淘汰全部卧底。卧底送达 3 件假件、人数追平或拖至超时获胜。按住 '+keyLabel('f')+' 取件、验货、交付、救援或开会。所有人都能互相攻击，倒地 15 秒内可以获救。票数相同无人出局。</p>' +
       '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
       ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　开战 30 秒后三路出兵，之后每 45 秒一波。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
@@ -10777,6 +11435,7 @@ function storySummary(b) {
     ' 经验 · +' + tasks.reduce((n,q) => n+q.gold,0) + ' 金币';
 }
 function refreshStory(reset = false) {
+  if(match.caseFile) return;
   const b = match, f = b.me, hud = $('#storyHud'), list = $('#storyList');
   if (reset) {
     hud.open = innerWidth >= 950 && innerHeight >= 620;
@@ -10830,7 +11489,7 @@ function start(config = null) {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
-  const opts = config || { mode: format, size, map: resolveMap() };
+  const opts = config ? {...config,client:!room.host} : { mode: format, size, map: resolveMap() };
   match = new Battle(
     config ? config.seats[0].p : selected,
     config ? config.level : difficulty,
@@ -10841,6 +11500,7 @@ function start(config = null) {
   if (config) match.me = match.fighters[room.slot];
   clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
+  setupCase();
   refreshStory(true);
   resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
@@ -10914,6 +11574,7 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
+  if(match.caseFile) return finishCase(won);
   const gold = match.fighters[match.mvpId] || match.bestPlayer();
   const silver = match.fighters[match.silverId] || match.bestPlayer(false, true);
   gameProfiles.record(won, gold === f, silver === f);
@@ -11040,6 +11701,8 @@ document.addEventListener('click', async (e) => {
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
   if (el.dataset.format) {
+    if(el.dataset.format==='spy') size=savedSpySize();
+    else if(format==='spy') size=pref('size','3')==='5'?5:3;
     format = el.dataset.format;
     selectFormat();
   }
@@ -11482,6 +12145,7 @@ function frame(now) {
   }
   refreshShop();
   refreshStory();
+  if (match.caseFile) refreshCase();
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();

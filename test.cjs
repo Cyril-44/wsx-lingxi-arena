@@ -1614,3 +1614,89 @@ test('剧情任务由真实装置操作推进，且联机帧和返房记录保�
   assert.deepEqual(JSON.parse(JSON.stringify(net.packBattle(b))).fighters[0].story,f.story);
   assert.deepEqual([...networkContext({clamp:(x,a,b)=>Math.max(a,Math.min(x,b))}).cleanInput({keys:['storySupply','storySupply']},null,1).keys],['storySupply']);
 });
+
+const undercover = require('./undercover.js');
+function spyGame(size=5,map=0) {
+  const b=new Battle(0,1,()=>{},CAST,{mode:'spy',size,map,online:true});
+  for (const f of b.fighters) f.human=true;
+  return b;
+}
+test('卧底模式八张地图和六种人数，站点、地图中心和出生点均可进入',()=>{
+  for(const [map] of arenas.entries()) for(const n of undercover.sizes) {
+    const b=spyGame(n,map), c=b.caseFile;
+    assert.equal(b.fighters.length,n);
+    assert.equal(new Set(b.secret.spies).size,n===10?3:n>=7?2:1);
+    assert.equal(c.nodes.length,6);
+    for(const p of [...b.fighters,...c.nodes,c.meeting])
+      assert.ok(!b.blocks.some(o=>Math.abs(p.x-o.x)<o.w/2+18 && Math.abs(p.y-o.y)<o.h/2+18));
+    assert.ok(distance(c.pack,c.to)>1650);
+    assert.equal(require('node:vm').runInContext('seatCount(config)',networkContext({config:b})),n);
+  }
+});
+test('卧底取件、调包、验货、投递与假件获胜，普通玩家不能破坏',()=>{
+  const b=spyGame(),c=b.caseFile;
+  b.secret.spies=[1];
+  const [f,s]=b.fighters;
+  const hold=frames=>advance(b,frames,{interact:true});
+  Object.assign(f,{x:c.pack.x,y:c.pack.y});
+  Object.assign(s,{x:f.x+12,y:f.y});
+  hold(38);
+  assert.equal(c.pack.owner,0);
+  undercover.sabotage(b,f,0,s);assert.equal(b.secret.fake,false);
+  undercover.sabotage(b,s,0,f);assert.equal(b.secret.fake,true);
+  Object.assign(f,c.meeting);advance(b,1);hold(80);
+  assert.ok(c.pack.checked && !b.secret.fake && !c.poll);
+  Object.assign(f,c.to);advance(b,1);hold(63);
+  assert.deepEqual(b.score,[1,0]);
+  b.score[1]=2;c.pack.owner=0;b.secret.fake=true;
+  Object.assign(f,c.to);advance(b,1);hold(63);
+  assert.equal(b.winner,1);
+  assert.equal(f.rank,2);
+});
+test('倒地可救援，15 秒未获救后可报告，平票不驱逐，投出最后卧底获胜',()=>{
+  const b=spyGame(),c=b.caseFile;
+  b.secret.spies=[4];
+  const [f,v]=b.fighters;
+  Object.assign(v,{x:f.x+15,y:f.y});
+  b.hit(v,f,999);
+  assert.ok(c.down[1]);advance(b,145,{interact:true});
+  assert.equal(v.dead,false);assert.equal(v.hp,v.max/2);
+  advance(b,130);b.hit(v,f,999);advance(b,905);
+  assert.ok(v.dead && !c.down[1] && c.bodies.length===1);
+  advance(b,48,{interact:true});assert.equal(c.poll.report,1);
+  const time=b.time;
+  c.poll.left=0;b.step(0.02);
+  b.step(0.02,{keys:['vote4']},{2:{keys:['vote0']},3:{keys:['vote4']},4:{keys:['vote0']}});
+  assert.equal(b.time,time);assert.equal(c.poll,null);assert.equal(b.rank,null);
+  c.lock=0; Object.assign(f,c.meeting);advance(b,1);advance(b,64,{interact:true});
+  c.poll.left=0;b.step(0.02);
+  b.step(0.02,{keys:['vote4']},{2:{keys:['vote4']},3:{keys:['vote4']},4:{keys:['vote0']}});
+  assert.equal(b.winner,0);
+});
+test('个人快照隔离身份、伪造记录和投票，结算才公开，返房保留真实身份',()=>{
+  const b=spyGame(8); b.secret.spies=[0,2]; b.secret.votes={0:1,1:3};
+  b.secret.fake=true;b.secret.log.push('秘密记录');
+  const net=networkContext({undercover,CAST,players:CAST});
+  const one=JSON.parse(net.encodeWorld(b,0,1));
+  assert.deepEqual(one.personal.partners,[]);
+  assert.equal(one.personal.vote,3);
+  assert.ok(!one.personal.altered && !JSON.stringify(one).includes('秘密记录'));
+  assert.deepEqual(JSON.parse(net.encodeWorld(b,0,2)).personal.partners,[0,2]);
+  const next=spyGame(8);net.unpackBattle(next,JSON.parse(JSON.stringify(net.packBattle(b))));
+  assert.deepEqual([...next.secret.spies],[0,2]);
+  next.timer=0;undercover.check(next);
+  assert.equal(next.winner,1);
+  assert.ok(JSON.parse(net.encodeWorld(next,0,1)).personal.log.includes('秘密记录'));
+});
+test('卧底密聊不广播给快递员，出局玩家不能发言',()=>{
+  const match=spyGame(8);match.secret.spies=[1,2];
+  const received=[];
+  const links=new Map([1,2,3].map(i=>[{open:true,send(){received.push(i);}},i]));
+  const room={active:true,config:{mode:'spy'},links,slot:0};
+  const net=networkContext({room,match,performance:{now:()=>1000}});
+  net.relayChat(room,{},1,'仅卧底',true);
+  net.relayChat(room,{},3,'伪造密聊',true);
+  match.fighters[1].dead=true;
+  net.relayChat(room,{},1,'出局发言');
+  assert.deepEqual(received,[1,2]);
+});

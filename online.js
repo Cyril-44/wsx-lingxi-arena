@@ -31,7 +31,7 @@ function createPeer(id, relayOnly = false) {
 }
 const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
 const abilityLabel = (p) => CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
-const seatCount = (c) => (c.mode === 'solo' ? 8 : c.size * 2);
+const seatCount = (c) => (c.mode === 'solo' ? 8 : c.mode === 'spy' ? c.size : c.size * 2);
 const validPower = (p) => Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function validMinimum(n, config) {
   return Number.isInteger(n) && n >= 2 && n <= seatCount(config);
@@ -98,26 +98,31 @@ function cleanChat(value) {
   if (typeof value !== 'string' || value.length > 80) return '';
   return value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
 }
-function displayChat(r, slot, text) {
+function displayChat(r, slot, text, secret=false) {
   if (r.muted && slot !== r.slot) return;
   const log = $('#chatLog');
   const row = document.createElement('div');
   const sender = document.createElement('b');
-  sender.textContent = (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
-  sender.style.color = r.config.mode === 'solo' ? WHITE : TEAM_COLORS[slot % 2];
+  sender.textContent = (secret?'[密聊] ':'') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
+  sender.style.color = ['solo','spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[slot % 2];
   row.append(sender, document.createTextNode(text));
   log.append(row);
   if (log.childElementCount > 40) log.firstChild.remove();
   log.scrollTop = log.scrollHeight;
   if ($('#chat').hidden) $('#chatToggle').classList.add('unread');
 }
-function relayChat(r, sender, slot, value) {
+function relayChat(r, sender, slot, value, secret=false) {
+  const covertMatch = r.active && r.config?.mode==='spy';
+  if (covertMatch && match.fighters[slot]?.dead) return;
+  const allowed = id => match.secret.spies.includes(id) && !match.fighters[id].dead;
+  if (secret && (!covertMatch || !allowed(slot))) return;
   const text = cleanChat(value);
   const now = performance.now();
   if (!text || now - (sender.lastChat ?? -Infinity) < chatInterval) return;
   sender.lastChat = now;
-  displayChat(r, slot, text);
-  for (const [c] of r.links) transmit(c, { type: 'chat', slot, text });
+  if (!secret || allowed(0)) displayChat(r,slot,text,secret);
+  for (const [c,id] of r.links)
+    if (!secret || allowed(id)) transmit(c,{type:'chat',slot,text,...(secret?{secret:true}:{})});
 }
 function toggleChat(open) {
   clearInput();
@@ -130,6 +135,12 @@ function toggleChat(open) {
   } else if ($('#game').contains(document.activeElement)) document.activeElement.blur();
 }
 function bindChat() {
+  $('#spyChannel').onclick = () => {
+    if (room?.active && match?.caseFile && !match.me.dead && undercover.brief(match,room.slot)?.agent) {
+      room.secretChat=!room.secretChat;
+      updateChannel();
+    }
+  };
   $('#muteChat').onclick = () => {
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', room.muted);
@@ -148,8 +159,8 @@ function bindChat() {
       return;
     }
     room.lastSent = performance.now();
-    if (room.host) relayChat(room, room, 0, text);
-    else transmit(room.server, { type: 'chat', text });
+    if (room.host) relayChat(room, room, 0, text, room.secretChat);
+    else transmit(room.server, { type: 'chat', text, secret:!!room.secretChat });
     input.value = '';
     input.focus();
   };
@@ -192,6 +203,7 @@ function closeRoom(finished = false) {
   if (!room) return;
   const r = room;
   room = null;
+  updateChannel();
   if (finished) deleteReturn(r.record);
   clearTimeout(r.timer);
   clearTimeout(r.reconnect);
@@ -258,8 +270,8 @@ function validConfig(c) {
   const picks = new Set();
   return (
     c &&
-    ['solo', 'tower', 'bomb'].includes(c.mode) &&
-    [3, 5].includes(c.size) &&
+    ['solo', 'tower', 'bomb', 'spy'].includes(c.mode) &&
+    (c.mode==='spy' ? [5,6,7,8,9,10].includes(c.size) : [3,5].includes(c.size)) &&
     Number.isInteger(c.map) && !!arenas[c.map] &&
     Number.isInteger(c.level) &&
     LEVELS[c.level] &&
@@ -529,7 +541,7 @@ function restoreSeat(r, c) {
   f.mx = f.my = 0;
   f.name = 'P' + (slot + 1) + '·' + abilityLabel(f.p);
   transmit(c, { type: 'resume', slot, config: r.config });
-  transmit(c, encodeWorld(match, clock));
+  transmit(c, encodeWorld(match, clock, slot));
   match.hint('P' + (slot + 1) + ' 已重连');
   saveReturn(r,true);
 }
@@ -537,7 +549,7 @@ function releaseSeat(r, i) {
   r.config.seats[i] = null;
   if (r.active) return saveReturn(r,true);
   // 只有确认离开或保留超时才回收席位。掉线期间不移动其他席位。
-  if (r.quick && !r.holds.size && r.config.mode !== 'solo') {
+  if (r.quick && !r.holds.size && !['solo','spy'].includes(r.config.mode)) {
     for (const [player, slot] of r.links) {
       if (slot <= r.links.size) continue;
       const free = r.config.seats.indexOf(null);
@@ -657,13 +669,13 @@ function attach(c, r) {
           c.lastSync = c.lastSeen;
           sendSeat(c, i, r, remainingTime(r));
         }
-        if (m.type === 'chat') return relayChat(r, c, i, m.text);
+        if (m.type === 'chat') return relayChat(r, c, i, m.text, m.secret===true);
         if (!r.active && m.type === 'pick' && validPower(m.p)) {
           // 席位只从连接读取，抢选以房主收到请求的先后顺序为准。
           if (claimPower(r.config, i, m.p)) reportSeats();
           else transmit(c, { type: 'taken', p: m.p });
         }
-        if (!r.quick && !r.active && m.type === 'swap' && r.config.mode !== 'solo') {
+        if (!r.quick && !r.active && m.type === 'swap' && !['solo','spy'].includes(r.config.mode)) {
           const j = r.config.seats.findIndex((v, j) => !v && j % 2 !== i % 2);
           if (j > 0) {
             r.config.seats[j] = r.config.seats[i];
@@ -695,7 +707,7 @@ function attach(c, r) {
         if (m.type === 'chat' && r.ready) {
           const text = cleanChat(m.text);
           if (text && Number.isInteger(m.slot) && r.config.seats[m.slot])
-            displayChat(r, m.slot, text);
+            displayChat(r, m.slot, text,m.secret===true);
           return;
         }
         if (!r.active && r.ready && m.type === 'taken' && validPower(m.p))
@@ -827,7 +839,7 @@ function buildPicker(r) {
         ? button('back', '取消匹配', 'secondary')
         : r.host
           ? button('launch', '全员开战')
-          : conf.mode === 'solo'
+          : ['solo','spy'].includes(conf.mode)
             ? ''
             : button('switchTeam', '切换阵营', 'secondary')) +
       '</div></div>',
@@ -860,7 +872,7 @@ function buildPicker(r) {
 function showSeats() {
   const r = room,
     conf = r.config,
-    solo = conf.mode === 'solo';
+    solo = ['solo','spy'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
   updateRoute(r);
   const count = conf.seats.filter((s) => s && !s.away).length;
@@ -924,7 +936,7 @@ function switchTeam() {
 }
 async function copyRoom() {
   const invite = new URL(location.href);
-  invite.searchParams.set('v','rooms1');
+  invite.searchParams.set('v',room.config.mode==='spy'?'undercover1':'rooms1');
   invite.hash = 'room=' + room.code;
   const text = location.protocol.startsWith('http') ? invite.href : room.code;
   const status = $('#netStatus');
@@ -966,6 +978,7 @@ function cleanInput(m, previous, now) {
     for (const k of m.keys)
       if (
         (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready', 'storySupply'].includes(k) ||
+          (typeof k === 'string' && /^(?:vote[0-9]|abstain|skipTalk|trick[0-5])$/.test(k)) ||
           (typeof k === 'string' && /^buy(?:0|[1-9]\d?)$/.test(k) && Number(k.slice(3)) < equipment.length)) &&
         !input.keys.includes(k)
       ) {
@@ -1002,7 +1015,7 @@ const worldFields =
   'time radius score timer round pauseRound fastForward roundWinner roundMvp roundSilver reason attacking bomb winner delivery wave camps clouds grenades towerReward'.split(
     ' ',
   );
-function encodeWorld(b, clock) {
+function encodeWorld(b, clock, slot) {
   const state = { readySeats: b.readySeats };
   for (const k of worldFields) state[k] = b[k];
   const people = b.fighters.map((f) => [
@@ -1031,6 +1044,8 @@ function encodeWorld(b, clock) {
   return JSON.stringify(
     {
       type: 'frame',
+      caseFile:b.caseFile,
+      personal:b.caseFile && slot!=null ? undercover.brief(b,slot) : undefined,
       clock,
       state,
       people,
@@ -1081,17 +1096,20 @@ function applyChanges(base, patch, depth = 0) {
 function sendWorld(now) {
   if (!room.links.size || (!match.rank && now - room.stamp < 60)) return;
   room.stamp = now;
-  const full = encodeWorld(match, clock);
-  const next = JSON.parse(full);
+  const shared = encodeWorld(match, clock);
+  const base = JSON.parse(shared);
   let delta;
   for (const [c] of room.links) {
     if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
         (c.rtt > 240 && now - c.sentAt < 110))) continue;
+    // 公开快照可复用，身份、投票和线索只能与本连接上一帧比较。
+    const next=match.caseFile ? {...base,personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
+    const full=match.caseFile ? JSON.stringify(next) : shared;
     let data = full;
     if (!match.rank && c.baseline && now - c.keyAt < 3000) {
-      const diff = c.baseline === room.baseline && delta ||
+      const diff = !match.caseFile && c.baseline === room.baseline && delta ||
         JSON.stringify({ type: 'delta', patch: changes(c.baseline, next) || [] });
-      if (c.baseline === room.baseline) delta = diff;
+      if (!match.caseFile && c.baseline === room.baseline) delta = diff;
       if (diff.length < full.length) data = diff;
     }
     if (data === full) c.keyAt = now;
@@ -1099,7 +1117,7 @@ function sendWorld(now) {
     c.baseline = next;
     c.sentAt = now;
   }
-  room.baseline = next;
+  room.baseline = match.caseFile ? null : base;
 }
 function readWorld(m) {
   const b = match;
@@ -1123,6 +1141,12 @@ function readWorld(m) {
       Number.isSafeInteger(q.actions) && q.actions >= 0 &&
       Number.isInteger(q.done) && q.done >= 0 && q.done <= 7)) throw Error();
     b.fighters.forEach((f,i) => { f.story = m.stories[i]; });
+  }
+  if (b.mode==='spy') {
+    if(!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds)) throw Error();
+    b.caseFile=m.caseFile;
+    b.personal=m.personal;
+    b.storyEnabled=false;
   }
   clock = m.clock;
   const cards = onlineCards();
@@ -1150,7 +1174,7 @@ function readWorld(m) {
     f.history = values[n + 3] == null ? [] : [{ x: values[n + 3], y: values[n + 4] }];
     f.profile = cards.find((c) => c.p === f.p);
     f.color = f.profile?.color || POWERS[f.p].color;
-    f.name = (f.human ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
+    f.name = (f.human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
     f.aim = { x: f.x, y: f.y };
     f.from = distance(prev, f) < 100 ? prev : null;
     f.to = { x: f.x, y: f.y };

@@ -1,0 +1,360 @@
+'use strict';
+// 房主维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
+const undercover = (() => {
+  const sizes = [5,6,7,8,9,10];
+  const skills = ['偷梁换柱','信号干扰','断电','伪造证据','封锁','虚假警报'];
+  const delays = [32,45,50,42,35,50];
+  const events = ['全城停电','紧急快递','能力失控','身份调查','神秘入侵'];
+  const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+  const choose = a => a[Math.floor(Math.random()*a.length)];
+  const spot = p => ({x:p.x,y:p.y});
+  const tag = id => 'P'+(id+1);
+  const alive = b => b.fighters.filter(f=>!f.dead);
+  const spy = (b,id) => b.secret.spies.includes(id);
+  function note(b,msg) {
+    const c=b.caseFile;
+    c.feed.unshift(msg);
+    c.feed.length=Math.min(c.feed.length,6);
+    c.last=b.time;
+  }
+  function log(b,msg) {
+    b.secret.log.push(Math.floor(b.time)+'秒　'+msg);
+  }
+  function tell(b,id,text) {
+    b.secret.tips[id]={text,until:b.time+6};
+  }
+  function brief(b,id) {
+    if (!b.secret) return b.personal;
+    const s=b.secret, agent=spy(b,id);
+    return {
+      agent, partners:agent || b.rank ? s.spies : [],
+      cds:agent ? s.cds[id] : [], tip:s.tips[id], vote:s.votes[id],
+      intel:s.intel[id], altered:agent && s.fake, log:b.rank ? s.log : undefined,
+    };
+  }
+  function sites(map,stations,center) {
+    const nodes=stations.map(spot);
+    for(let i=0;i<4;i++) {
+      const a=(i*2+1)*Math.PI/4 + (map%3-1)*0.16;
+      nodes.push({x:Math.round(center.x+1370*Math.cos(a)),y:Math.round(center.y+1370*Math.sin(a))});
+    }
+    return nodes;
+  }
+  function init(b,center,client) {
+    const n=b.fighters.length,nodes=sites(b.map,b.stations,center);
+    const meeting=spot(center);
+    const spawn=b.fighters.map((f,i)=>{
+      const a=(i/n)*2*Math.PI+b.map*0.4;
+      return {x:Math.round(center.x+820*Math.cos(a)),y:Math.round(center.y+820*Math.sin(a))};
+    });
+    // 清出站点周围的可走区域，保留原地图街巷和掩体。
+    b.blocks=b.blocks.filter(o=>![...nodes,meeting,...spawn].some(p=>
+      Math.abs(o.x-p.x)<o.w/2+115 && Math.abs(o.y-p.y)<o.h/2+115));
+    b.fighters.forEach((f,i)=>Object.assign(f,spawn[i],{name:tag(i)+'·'+(f.profile?.ability||f.name.replace(/^.*·/,''))}));
+    b.delivery.done=true;
+    b.storyEnabled=false;
+    b.timer=720;
+    b.radius=4000;
+    b.caseFile={nodes,meeting,serial:0,down:{},bodies:[],feed:[],last:0,lock:0,jam:0,black:0,
+      event:'',until:0,next:48,alert:null,poll:null,called:[],monsters:[],progress:Array(n).fill(0)};
+    if(client) return;
+    const ids=b.fighters.map(f=>f.id),spies=[];
+    while(spies.length<(n===10?3:n>=7?2:1)) spies.push(ids.splice(Math.floor(Math.random()*ids.length),1)[0]);
+    b.secret={spies,cds:b.fighters.map(()=>skills.map(()=>0)),tips:{},votes:{},intel:{},log:[],
+      suspicion:Array(n).fill(0),release:{},anger:{},think:{},nextAttack:{},nextTrick:{},nextShoot:{},held:{},scanned:[]};
+    parcel(b);
+    note(b,'中央紫色站可验货、开会');
+  }
+  function parcel(b) {
+    const c=b.caseFile;
+    const from=choose(c.nodes.filter(p=>p!==c.to && (!c.to || dist(p,c.to)>600)));
+    c.to=choose(c.nodes.filter(p=>dist(p,from)>1650));
+    c.pack={...spot(from),owner:null,checked:false};
+    c.serial++;
+    b.secret.fake=false;
+  }
+  function end(b,side,reason) {
+    b.winner=side;
+    b.reason=reason;
+    for(const f of b.fighters) f.rank=Number(spy(b,f.id))===side ? 1 : 2;
+    b.rank=b.me.rank;
+    log(b,reason);
+  }
+  function check(b) {
+    if(b.rank) return;
+    const c=b.caseFile;
+    if(b.score[0]>=5) return end(b,0,'真件全部送达');
+    if(b.score[1]>=3) return end(b,1,'三件假件流入目的地');
+    if(b.timer<=0) return end(b,1,'配送超时');
+    const live=alive(b), agents=live.filter(f=>spy(b,f.id)).length;
+    if(!live.length && Object.keys(c.down).length) return;
+    const left=b.fighters.filter(f=>!f.dead || c.down[f.id]);
+    const undercoverLeft=left.filter(f=>spy(b,f.id)).length;
+    if(!undercoverLeft) end(b,0,'卧底已全部出局');
+    else if(agents && agents>=left.length-undercoverLeft) end(b,1,'卧底人数追平快递员');
+  }
+  function monitored(b,p) {
+    return b.caseFile.black<=b.time && dist(p,b.caseFile.meeting)<350;
+  }
+  function hit(b,v,f) {
+    if(!f || f.id==null || v.id===f.id) return;
+    const s=b.secret;
+    if (v.hp < v.max*0.8)
+      s.anger[v.id]={id:f.id,until:b.time+3};
+    if(monitored(b,v) && b.time>=(s.camera||0)){
+      s.camera=b.time+4;
+      note(b,'监控 · '+tag(f.id)+' 攻击了 '+tag(v.id));
+      s.suspicion[f.id]+=0.6;
+    }
+  }
+  function down(b,v,f) {
+    const c=b.caseFile;
+    v.dead=true; v.interact=false; v.windup=null; v.hp=0;
+    c.down[v.id]={until:b.time+15,...spot(v)};
+    b.secret.held[v.id]=null;
+    c.progress[v.id]=0;
+    if(c.pack.owner===v.id) Object.assign(c.pack,spot(v),{owner:null});
+    const by=f?.id!=null ? tag(f.id) : '野怪';
+    const seen=f && (monitored(b,v) || alive(b).some(o=>o!==f && dist(o,v)<360 && b.visible(v,o) && b.clearLine(o,v)));
+    if(seen) b.secret.suspicion[f.id]+=3;
+    note(b,(seen ? '目击 · '+by+' 击倒了 ' : '')+tag(v.id)+(seen?'':' 倒地')+' · 15 秒内可救援');
+    log(b,by+' 击倒 '+tag(v.id));
+    if(f) f.kills++;
+  }
+  function eliminate(b,f,vote=false) {
+    const c=b.caseFile;
+    delete c.down[f.id];
+    f.dead=true; f.hp=0; f.deaths++; f.eliminatedAt=b.time;
+    if(c.pack.owner===f.id) Object.assign(c.pack,spot(f),{owner:null});
+    if(!vote) c.bodies.push({...spot(f),id:f.id});
+    const msg=tag(f.id)+(vote?' 被投票驱逐':' 未能获救');
+    note(b,msg); log(b,msg);
+  }
+  function task(b,f) {
+    const c=b.caseFile, q=c.pack;
+    if(!q || f.dead || c.poll) return null;
+    const near=(p,r=105)=>dist(f,p)<r && b.clearLine(f,p);
+    for(const [id,p] of Object.entries(c.down)) if(near(p)) return ['救援 '+tag(+id),2,+id];
+    if(q.owner==null && near(q)) return ['取件',0.55];
+    if(q.owner===f.id && near(c.to)) return ['交付',1];
+    if(q.owner===f.id && !q.checked && near(c.meeting,160)) return ['验货',1.2];
+    if(c.event==='身份调查' && near(c.meeting,160)) return ['调查',1];
+    if(b.time>=c.lock) {
+      const body=c.bodies.find(p=>near(p));
+      if(body) return ['报告遗体',0.7,body.id];
+      if(near(c.meeting,160) && !c.called.includes(f.id)) return ['紧急会议',1];
+    }
+    return null;
+  }
+  function meet(b,f,report) {
+    const c=b.caseFile,s=b.secret;
+    if(report!=null) c.bodies=c.bodies.filter(o=>o.id!==report);
+    else c.called.push(f.id);
+    c.poll={by:f.id,report:report??null,left:45,phase:'talk',ready:[],count:0};
+    s.votes={};s.held={};c.progress.fill(0);
+    log(b,tag(f.id)+' 召集会议');
+  }
+  function meetingStep(b,dt,input,remote) {
+    const c=b.caseFile,s=b.secret,m=c.poll,players=alive(b);
+    m.left-=dt;
+    for(const f of players) {
+      const keys=(f.id?remote[f.id]:input)?.keys||[];
+      if(m.phase==='talk') {
+        if(f.human && keys.includes('skipTalk') && !m.ready.includes(f.id)) m.ready.push(f.id);
+      } else if(s.votes[f.id]==null) {
+        if(!f.human && m.left<12) {
+          const suspects=players.filter(o=>o!==f && (!spy(b,f.id)||!spy(b,o.id)));
+          suspects.sort((a,d)=>s.suspicion[d.id]-s.suspicion[a.id]);
+          const pick=suspects[0];
+          s.votes[f.id]=pick && (spy(b,f.id)||s.suspicion[pick.id]>=1) ? pick.id : -1;
+        } else if(f.human) {
+          const key=keys.find(k=>/^vote[0-9]$|^abstain$/.test(k));
+          if(key==='abstain') s.votes[f.id]=-1;
+          else if(key && players.some(o=>o.id===+key[4] && o!==f)) s.votes[f.id]=+key[4];
+        }
+      }
+    }
+    if(m.phase==='talk') {
+      if(m.left<=0 || players.every(f=>!f.human || m.ready.includes(f.id))) Object.assign(m,{phase:'vote',left:15});
+      return;
+    }
+    m.count=Object.keys(s.votes).length;
+    if(m.left>0 && m.count<players.length) return;
+    const tally={};
+    for(const id of Object.values(s.votes)) tally[id]=(tally[id]||0)+1;
+    const top=Object.keys(tally).sort((a,d)=>tally[d]-tally[a]);
+    if(+top[0]>=0 && tally[top[0]]!==tally[top[1]]) eliminate(b,b.fighters[+top[0]],true);
+    else note(b,'会议结束 · 无人被驱逐');
+    c.poll=null; c.lock=b.time+30; s.votes={};
+    s.suspicion=s.suspicion.map(n=>n*0.4);
+    check(b);
+  }
+  function interact(b,f,dt) {
+    const s=b.secret,c=b.caseFile,q=c.pack,a=task(b,f);
+    if (!f.interact) delete s.release[f.id];
+    if(!a || !f.interact || s.release[f.id] || f.stun || f.windup || (f.lastHurt??-10)>b.time-0.25) {
+      c.progress[f.id]=0;s.held[f.id]=null;return;
+    }
+    const [name,seconds,id]=a;
+    if(s.held[f.id]!==name) c.progress[f.id]=0;
+    s.held[f.id]=name;
+    c.progress[f.id]+=dt/seconds;
+    if(c.progress[f.id]<1) return;
+    c.progress[f.id]=0;
+    if(f.human) s.release[f.id]=true;
+    const who=tag(f.id);
+    if(id!=null && c.down[id]) {
+      const v=b.fighters[id];
+      delete c.down[id];
+      Object.assign(v,{dead:false,hp:v.max*0.5,ghost:2,burn:0,stun:0,root:0,interact:false});
+      note(b,who+' 救起 '+tag(id)); log(b,who+' 救起 '+tag(id)); f.assists++;
+    } else if(name==='取件') {
+      q.owner=f.id; note(b,who+' 取件 · 可经中央站验货');
+    } else if(name==='验货') {
+      q.checked=true;
+      note(b,s.fake?'验出假件 · 已换回真件':'验货完毕 · 真件');
+      s.fake=false;
+    } else if(name==='交付') {
+      const value=!s.fake && c.urgent===c.serial ? 2 : 1;
+      b.score[+s.fake]+=value; f.objectives++;
+      const msg=who+' 送达'+(s.fake?'假件':'真件')+' +'+value;
+      note(b,msg);log(b,msg);
+      if(s.fake) s.suspicion[f.id]+=1.5;
+      parcel(b);check(b);
+    } else if(name==='调查') {
+      if(s.scanned.includes(f.id)) return tell(b,f.id,'本次已调查');
+      s.scanned.push(f.id);
+      const target=choose(alive(b).filter(o=>o!==f));
+      if(target) s.intel[f.id]=tag(target.id)+' 是'+(spy(b,target.id)?'卧底':'快递员');
+    } else meet(b,f,id);
+  }
+  function sabotage(b,f,i,aim) {
+    const c=b.caseFile,s=b.secret,q=c.pack;
+    if(!spy(b,f.id) || f.dead || f.stun || f.windup || c.poll || !(s.cds[f.id][i]<=b.time)) return;
+    const pos=aim && Number.isFinite(aim.x+aim.y) ? aim : f;
+    const a=Math.atan2(pos.y-f.y,pos.x-f.x);
+    const p={x:f.x+Math.cos(a)*145,y:f.y+Math.sin(a)*145};
+    let detail='';
+    if(i===0) {
+      const holder=b.fighters[q.owner]||q;
+      if(s.fake || q.checked || dist(f,holder)>135 || !b.clearLine(f,holder)) return tell(b,f.id,'靠近未验包裹才能调包');
+      s.fake=true;
+    } else if(i===1) c.jam=b.time+10;
+    else if(i===2) c.black=b.time+9;
+    else if(i===3) {
+      const target=alive(b).filter(o=>o!==f).sort((a,d)=>dist(a,pos)-dist(d,pos))[0];
+      if(!target) return;
+      s.suspicion[target.id]+=2;
+      note(b,'现场痕迹 · '+tag(target.id)+' 曾靠近包裹');
+      detail=' → '+tag(target.id);
+    } else if(i===4) {
+      const wide=Math.abs(Math.sin(a))>0.7;
+      const wall={...p,w:wide?260:38,h:wide?38:260,type:'ice',hp:190,max:190,life:9,flash:0,style:0};
+      if([...alive(b),c.meeting,q,c.to].some(o=>Math.abs(o.x-p.x)<wall.w/2+24 && Math.abs(o.y-p.y)<wall.h/2+24)) return tell(b,f.id,'这里无法封锁，请调整朝向');
+      b.blocks.push(wall); b.grid=null;
+    } else if(i===5) c.alert={...choose(c.nodes.filter(o=>dist(o,q)>500)),until:b.time+16};
+    else return;
+    s.cds[f.id][i]=b.time+delays[i];
+    tell(b,f.id,skills[i]+'成功');
+    log(b,tag(f.id)+' 使用'+skills[i]+detail);
+    if(monitored(b,f) && i!==2) {
+      note(b,'监控 · '+tag(f.id)+' 操作异常'); s.suspicion[f.id]+=2;
+    }
+  }
+  function bot(b,f) {
+    const s=b.secret,c=b.caseFile,q=c.pack,t=b.time,id=f.id;
+    if(s.think[id]>t) return;
+    s.think[id]=t+Math.max(0.12,b.ai.think*0.7);
+    const agent=spy(b,id), holding=q.owner===id;
+    let goal=holding ? (!agent && !q.checked && (id+c.serial)%5!==0 ? c.meeting : c.to) : q;
+    const nearest=list=>list.sort((a,d)=>dist(f,a)-dist(f,d))[0];
+    const aid=nearest(Object.values(c.down).filter(p=>dist(f,p)<610));
+    const danger=s.anger[id];
+    let target=danger?.until>t ? b.fighters[danger.id] : null;
+    if(target?.dead || (agent && target && spy(b,target.id))) target=null;
+    if(!agent && !target) target=nearest(alive(b).filter(o=>o!==f && s.suspicion[o.id]>=4 && dist(f,o)<440));
+    if(agent && !holding && !target && t>24 && (c.black>t || q.checked || s.fake===false && dist(f,q)>500)) {
+      target=nearest(alive(b).filter(o=>!spy(b,o.id) && dist(f,o)<380 &&
+        (c.black>t || alive(b).filter(v=>dist(o,v)<430).length<3)));
+    }
+    if(agent) {
+      if(!q.checked && !s.fake && dist(f,q)<135) sabotage(b,f,0,q);
+      if(t>(s.nextTrick[id]??18+id)) {
+        sabotage(b,f,choose([1,2,3,4,5]),goal);
+        s.nextTrick[id]=t+14+Math.random()*18;
+      }
+    }
+    if(!agent && !holding && !target && t>28 && t>=c.lock && !c.called.includes(id) &&
+      s.suspicion.some((n,j)=>n>=2 && j!==id && !b.fighters[j].dead) && id%3===0) goal=c.meeting;
+    if(!agent && !holding && c.alert && id%2) goal=c.alert;
+    if(!holding && !target && !agent && c.bodies.length && t>=c.lock && dist(f,c.bodies[0])<510) goal=c.bodies[0];
+    if(aid && !agent && !target) goal=aid;
+    const a=task(b,f);
+    const use=a && (a[0]==='取件'||a[0]==='交付'||(!agent &&
+      (a[0]==='验货'||(a[0]==='紧急会议' && goal===c.meeting)||a[0].startsWith('救援')||a[0]==='报告遗体')));
+    f.interact=!!use;
+    if(use) {f.mx=f.my=0;return;}
+    if(target && !holding) goal=target;
+    if(!target) target=nearest(c.monsters.filter(o=>o.hp && dist(o,f)<320));
+    if(target && dist(f,target)<455 && b.visible(target,f) && b.clearLine(f,target)) {
+      const dir=Math.atan2(target.y-f.y,target.x-f.x);
+      f.aim=spot(target); f.angle=dir;
+      if(!(s.nextShoot[id]>t)) {
+        b.fire(f,dir+(Math.random()-0.5)*b.ai.error/180);
+        s.nextShoot[id]=t+0.63/b.ai.rate;
+      }
+      if(!(s.nextAttack[id]>t) && !target.neutral) {
+        b.cast(f,choose([0,1,2]),f.aim);
+        s.nextAttack[id]=t+3/b.ai.rate;
+      }
+    }
+    const point=b.waypoint(f,goal)||goal;
+    const ang=Math.atan2(point.y-f.y,point.x-f.x);
+    const stop=goal===q && q.owner!=null ? (agent?88:150+id*12) : 35;
+    const move=dist(f,goal)>stop ? 0.88 : 0;
+    f.mx=Math.cos(ang)*move; f.my=Math.sin(ang)*move;
+    f.sprint=!!move && dist(f,goal)>650 && f.energy>55;
+  }
+  function eventStep(b,dt) {
+    const c=b.caseFile,t=b.time;
+    if(c.alert && t>=c.alert.until) c.alert=null;
+    if(c.event && t>=c.until) { c.event=''; c.monsters=[]; }
+    if(t>=c.next) {
+      c.event=choose(events); c.next=t+54+Math.random()*18; c.until=t+20;
+      note(b,'突发事件 · '+c.event);
+      if(c.event==='全城停电') c.black=t+12;
+      if(c.event==='紧急快递') c.urgent=c.serial;
+      if(c.event==='身份调查') b.secret.scanned=[];
+      if(c.event==='神秘入侵') c.monsters=[c.meeting,c.to].map(p=>({...spot(p),r:26,hp:130,max:130,team:-1,neutral:true,next:t+1}));
+    }
+    for(const u of c.monsters) if(u.hp>0 && u.next<=t) {
+      u.next=t+1.5;
+      const target=alive(b).find(f=>dist(u,f)<290 && b.clearLine(u,f));
+      if(target) {
+        b.effect('line',u,'#ed89ff',6,0.22,{to:spot(target)});
+        b.hit(target,null,13,0,u);
+      }
+    }
+    if(c.event==='能力失控') for(const f of alive(b))
+      f.cd=f.cd.map(n=>Math.max(0,n-dt));
+  }
+  function tick(b,dt,input,remote) {
+    const c=b.caseFile;
+    b.timer=Math.max(0,720-b.time);
+    for(const [id,p] of Object.entries(c.down)) if(p.until<=b.time) eliminate(b,b.fighters[id]);
+    check(b);
+    if(b.rank) return;
+    eventStep(b,dt);
+    if(c.pack.owner!=null) Object.assign(c.pack,spot(b.fighters[c.pack.owner]));
+    for(const f of alive(b)) {
+      const orders=f.id?remote[f.id]:input;
+      if(f.human) for(const key of orders?.keys||[]) {
+        if(/^trick[0-5]$/.test(key)) sabotage(b,f,+key[5],orders.casts?.[key]||f.aim);
+      }
+      interact(b,f,dt);
+      if(c.poll||b.rank) break;
+    }
+  }
+  return {sizes,skills,sites,init,brief,bot,task,tick,hit,down,meetingStep,sabotage,check};
+})();
+if(typeof module!=='undefined') module.exports=undercover;
