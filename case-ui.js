@@ -1,15 +1,21 @@
 'use strict';
 function updateChannel() {
-  const active=room?.active && match?.caseFile;
-  const canWhisper=active && !match.me.dead && undercover.brief(match,room.slot)?.agent;
+  const local=!!localChat && !room;
+  const active=(local || room?.active) && match?.caseFile;
+  const canWhisper=!local && active && !match.me.dead && undercover.brief(match,room.slot)?.agent;
   if(room && !canWhisper) room.secretChat=false;
   const secret=!!room?.secretChat;
-  $('#channelTitle').textContent=secret?'卧底密聊':'全房聊天';
+  const title=local?'本局聊天 · 仅本机':secret?'卧底密聊':'全房聊天';
+  $('#channelTitle').textContent=title;
+  $('#chat').setAttribute('aria-label',title);
+  $('#chatToggle').setAttribute('aria-label',title);
+  $('#chatToggle').title=title+' (Enter)';
+  $('#muteChat').hidden=local;
   $('#spyChannel').hidden=!canWhisper;
   $('#spyChannel').textContent=secret?'切回全房':'切换密聊';
   const muted=!!(active && match.me.dead);
   $('#chatInput').disabled=muted;
-  $('#chatInput').placeholder=muted?'出局或倒地时不能发言':secret?'仅发送给存活卧底…':'发给所有人…';
+  $('#chatInput').placeholder=muted?'出局或倒地时不能发言':local?'输入消息或「提示」…':secret?'仅发送给存活卧底…':'发给所有人…';
   $('#chatForm button').disabled=muted;
 }
 function setupCase() {
@@ -76,7 +82,7 @@ function refreshCase() {
         for(const o of b.fighters) if(o!==f && !o.dead) add('P'+(o.id+1)+' '+POWERS[o.p].name,'vote'+o.id);
         add('弃票','abstain');
       }
-      if(b.online && !f.dead) add('打开聊天');
+      add(f.dead?'查看聊天':'打开聊天');
     }
     put('#debate h2',(talking?'讨论':'投票')+' · '+Math.ceil(m.left)+' 秒');
     put('.debateInfo','P'+(m.by+1)+(m.report!=null?' 报告遗体':' 召集会议')+'　'+

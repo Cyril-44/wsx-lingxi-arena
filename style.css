@@ -1766,8 +1766,16 @@ dialog.picker h2 {
 #game #chatLog {
   height: clamp(72px, 22svh, 155px);
 }
+#game .controls { z-index: 5; }
+#game #chat { z-index: 6; max-height: calc(100dvh - 70px); overflow:auto; touch-action:pan-y; }
+#chatLog { touch-action:pan-y; }
 #chatToggle {
   position: relative;
+  width: auto;
+  padding: 0 10px;
+  gap: 5px;
+  color: var(--lime);
+  font-size: 14px;
 }
 #chatToggle.unread::after {
   content: '';
@@ -1839,6 +1847,7 @@ dialog.picker h2 {
   }
   #game #chat {
     top: 106px;
+    max-height:calc(100dvh - 120px);
   }
 }
 #mapPick {
@@ -2427,3 +2436,11 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
   #debate {padding:14px;}
 }
 @media(max-width:420px){.rules {flex-wrap:wrap;gap:5px;} #formats button {font-size:12px;}}
+
+.storeTitle .storeChat { color:var(--lime); font-size:14px; background:#343954; border-radius:6px; }
+@media(max-width:410px) {
+  .storeTitle { gap:5px; }
+  .storeTitle b { font-size:16px; }
+  .storeTitle > span { font-size:13px; }
+  #chatToggle { padding-inline:7px; }
+}

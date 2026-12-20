@@ -634,7 +634,7 @@ function showShop(open) {
   $('#shopToggle').setAttribute('aria-expanded', String(open));
   if (open) {
     clearInput();
-    if (room) toggleChat(false);
+    toggleChat(false);
   }
 }
 let shoppingRound = 0;
@@ -768,12 +768,7 @@ function refreshStory(reset = false) {
   supply.disabled = !!clock || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100);
 }
 function start(config = null) {
-  if (config) {
-    clearInterval(room.countdown);
-    $('#game').append($('#chat'));
-    $('#chatToggle').hidden = false;
-    toggleChat(false);
-  }
+  if (config) clearInterval(room.countdown);
   closeMenu();
   // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
   document.activeElement.blur();
@@ -794,6 +789,7 @@ function start(config = null) {
     opts,
   );
   if (config) match.me = match.fighters[room.slot];
+  startBattleChat(!!config);
   clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
   setupCase();
@@ -805,7 +801,7 @@ function start(config = null) {
 }
 function pause() {
   if (state !== 'battle') return;
-  if (match.online) toggleChat(false);
+  toggleChat(false);
   showShop(false);
   state = 'paused';
   const p = POWERS[match.me.p];
@@ -1219,10 +1215,9 @@ window.addEventListener('keydown', (e) => {
     modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     return;
   }
-  if (state === 'battle' && room?.active) {
+  if (state === 'battle') {
     if (key === 'enter' && !e.repeat && !e.target.closest('#game button')) {
       e.preventDefault();
-      showShop(false);
       toggleChat(true);
       return;
     }
@@ -1267,6 +1262,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
+  if (e.target === $('#chatInput')) return;
   const key = gameKey(e);
   held.delete(key);
   releaseSkill(key);

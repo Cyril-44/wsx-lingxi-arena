@@ -94,6 +94,36 @@ function updateQueue(r) {
 }
 
 const chatInterval = 800;
+// 单机记录独立于网络房间，不会进入匹配、存档或联机传输。
+let localChat = null;
+function resetChat() {
+  localChat = null;
+  $('#game').append($('#chat'));
+  $('#chat').hidden = $('#chatToggle').hidden = true;
+  $('#chatToggle').classList.remove('unread');
+  $('#chatToggle').setAttribute('aria-expanded','false');
+  $('#chatInput').value = '';
+  $('#chatLog').textContent = '';
+  $('#muteChat').setAttribute('aria-pressed', false);
+  $('#muteChat').textContent = '屏蔽消息';
+}
+function startBattleChat(online) {
+  if (!online) {
+    resetChat();
+    localChat = { slot:0, local:true, config:{mode:match.mode} };
+  }
+  $('#game').append($('#chat'));
+  $('#chatToggle').hidden = false;
+  toggleChat(false);
+}
+function localTip(mode) {
+  return {
+    solo:'利用草丛避开交火，留好闪避，注意安全区。',
+    bomb:'安放和拆除时站定并长按互动键，移动会中断。',
+    tower:'跟着兵线拆塔，打穿一路后再进攻水晶。',
+    spy:'在中央站验货或开会。遇到倒地队友，先确认周围是否安全。'
+  }[mode];
+}
 function cleanChat(value) {
   if (typeof value !== 'string' || value.length > 80) return '';
   return value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
@@ -104,6 +134,7 @@ function displayChat(r, slot, text, secret=false) {
   const row = document.createElement('div');
   const sender = document.createElement('b');
   sender.textContent = (secret?'[密聊] ':'') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
+  if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
   sender.style.color = ['solo','spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[slot % 2];
   row.append(sender, document.createTextNode(text));
   log.append(row);
@@ -125,6 +156,7 @@ function relayChat(r, sender, slot, value, secret=false) {
     if (!secret || allowed(id)) transmit(c,{type:'chat',slot,text,...(secret?{secret:true}:{})});
 }
 function toggleChat(open) {
+  if (open && state === 'battle' && !$('#store').hidden) showShop(false);
   clearInput();
   $('#chat').hidden = !open;
   $('#chatToggle').setAttribute('aria-expanded', open);
@@ -142,6 +174,7 @@ function bindChat() {
     }
   };
   $('#muteChat').onclick = () => {
+    if (!room) return;
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', room.muted);
     $('#muteChat').textContent = room.muted ? '恢复消息' : '屏蔽消息';
@@ -151,16 +184,26 @@ function bindChat() {
     event.preventDefault();
     const input = $('#chatInput');
     const text = cleanChat(input.value);
-    if (!room?.ready || !text) return;
-    if (performance.now() - (room.lastSent ?? -Infinity) < chatInterval) {
+    const r = room || localChat;
+    if (!r || input.disabled || !text) return;
+    if (!r.local && (!r.ready || r.rejoining || (!r.host && !r.server?.open))) {
+      input.setCustomValidity('等待重连，消息尚未发送');
+      input.reportValidity();
+      input.setCustomValidity('');
+      return;
+    }
+    if (!r.local && performance.now() - (r.lastSent ?? -Infinity) < chatInterval) {
       input.setCustomValidity('发送太快，请稍后再试');
       input.reportValidity();
       input.setCustomValidity('');
       return;
     }
-    room.lastSent = performance.now();
-    if (room.host) relayChat(room, room, 0, text, room.secretChat);
-    else transmit(room.server, { type: 'chat', text, secret:!!room.secretChat });
+    r.lastSent = performance.now();
+    if (r.local) {
+      displayChat(r, 0, text);
+      if (/^(提示|帮助|怎么打|[?？])$/.test(text)) displayChat(r, 1, localTip(r.config.mode));
+    } else if (r.host) relayChat(r, r, 0, text, r.secretChat);
+    else transmit(r.server, { type: 'chat', text, secret:!!r.secretChat });
     input.value = '';
     input.focus();
   };
@@ -200,7 +243,10 @@ function joinRoom(viaServer = false) {
   connectRoom(code, viaServer ? 1 : 0);
 }
 function closeRoom(finished = false) {
-  if (!room) return;
+  if (!room) {
+    if (localChat) resetChat();
+    return;
+  }
   const r = room;
   room = null;
   updateChannel();
@@ -216,13 +262,7 @@ function closeRoom(finished = false) {
   }
   clearInterval(r.watch);
   clearInterval(r.countdown);
-  $('#game').append($('#chat'));
-  $('#chat').hidden = $('#chatToggle').hidden = true;
-  $('#chatToggle').classList.remove('unread');
-  $('#chatInput').value = '';
-  $('#chatLog').textContent = '';
-  $('#muteChat').setAttribute('aria-pressed', false);
-  $('#muteChat').textContent = '屏蔽消息';
+  resetChat();
   const destroy = () => { r.relaySocket?.close(); r.peer?.destroy(); r.recovery?.destroy(); };
   if (r.ready) setTimeout(destroy, finished ? 750 : 120);
   else destroy();
@@ -845,6 +885,7 @@ function buildPicker(r) {
       '</div></div>',
   );
   $('.teamList').append($('#chat'));
+  updateChannel();
   $('#chat').hidden = false;
   if (r.quick) r.countdown = setInterval(() => updateQueue(r), 250);
   const cards = onlineCards();

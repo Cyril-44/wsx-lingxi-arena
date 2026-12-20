@@ -1773,8 +1773,16 @@ dialog.picker h2 {
 #game #chatLog {
   height: clamp(72px, 22svh, 155px);
 }
+#game .controls { z-index: 5; }
+#game #chat { z-index: 6; max-height: calc(100dvh - 70px); overflow:auto; touch-action:pan-y; }
+#chatLog { touch-action:pan-y; }
 #chatToggle {
   position: relative;
+  width: auto;
+  padding: 0 10px;
+  gap: 5px;
+  color: var(--lime);
+  font-size: 14px;
 }
 #chatToggle.unread::after {
   content: '';
@@ -1846,6 +1854,7 @@ dialog.picker h2 {
   }
   #game #chat {
     top: 106px;
+    max-height:calc(100dvh - 120px);
   }
 }
 #mapPick {
@@ -2434,6 +2443,14 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
   #debate {padding:14px;}
 }
 @media(max-width:420px){.rules {flex-wrap:wrap;gap:5px;} #formats button {font-size:12px;}}
+
+.storeTitle .storeChat { color:var(--lime); font-size:14px; background:#343954; border-radius:6px; }
+@media(max-width:410px) {
+  .storeTitle { gap:5px; }
+  .storeTitle b { font-size:16px; }
+  .storeTitle > span { font-size:13px; }
+  #chatToggle { padding-inline:7px; }
+}
 </style>
   </head>
   <body>
@@ -2688,7 +2705,7 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
       <canvas id="field"></canvas>
       <div class="controls">
         <button data-action="chat" id="chatToggle" aria-label="全房聊天" aria-expanded="false" aria-controls="chat" title="全房聊天 (Enter)" hidden>
-          <svg><use href="#message" /></svg>
+          <svg><use href="#message" /></svg>聊天
         </button>
         <button data-action="sound" aria-label="音效">
           <svg><use href="#sound" /></svg></button
@@ -2730,6 +2747,7 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
       </details>
       <aside id="store" aria-label="装备商店" hidden>
         <div class="storeTitle"><b>装备商店</b><span><span id="currencyName"></span> <strong id="balance"></strong></span>
+          <button data-action="chat" class="storeChat" aria-controls="chat">聊天</button>
           <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
         </div>
         <div id="rankLine"></div><div id="goods"></div><small id="storeInfo"></small>
@@ -8534,6 +8552,36 @@ function updateQueue(r) {
 }
 
 const chatInterval = 800;
+// 单机记录独立于网络房间，不会进入匹配、存档或联机传输。
+let localChat = null;
+function resetChat() {
+  localChat = null;
+  $('#game').append($('#chat'));
+  $('#chat').hidden = $('#chatToggle').hidden = true;
+  $('#chatToggle').classList.remove('unread');
+  $('#chatToggle').setAttribute('aria-expanded','false');
+  $('#chatInput').value = '';
+  $('#chatLog').textContent = '';
+  $('#muteChat').setAttribute('aria-pressed', false);
+  $('#muteChat').textContent = '屏蔽消息';
+}
+function startBattleChat(online) {
+  if (!online) {
+    resetChat();
+    localChat = { slot:0, local:true, config:{mode:match.mode} };
+  }
+  $('#game').append($('#chat'));
+  $('#chatToggle').hidden = false;
+  toggleChat(false);
+}
+function localTip(mode) {
+  return {
+    solo:'利用草丛避开交火，留好闪避，注意安全区。',
+    bomb:'安放和拆除时站定并长按互动键，移动会中断。',
+    tower:'跟着兵线拆塔，打穿一路后再进攻水晶。',
+    spy:'在中央站验货或开会。遇到倒地队友，先确认周围是否安全。'
+  }[mode];
+}
 function cleanChat(value) {
   if (typeof value !== 'string' || value.length > 80) return '';
   return value.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim();
@@ -8544,6 +8592,7 @@ function displayChat(r, slot, text, secret=false) {
   const row = document.createElement('div');
   const sender = document.createElement('b');
   sender.textContent = (secret?'[密聊] ':'') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
+  if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
   sender.style.color = ['solo','spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[slot % 2];
   row.append(sender, document.createTextNode(text));
   log.append(row);
@@ -8565,6 +8614,7 @@ function relayChat(r, sender, slot, value, secret=false) {
     if (!secret || allowed(id)) transmit(c,{type:'chat',slot,text,...(secret?{secret:true}:{})});
 }
 function toggleChat(open) {
+  if (open && state === 'battle' && !$('#store').hidden) showShop(false);
   clearInput();
   $('#chat').hidden = !open;
   $('#chatToggle').setAttribute('aria-expanded', open);
@@ -8582,6 +8632,7 @@ function bindChat() {
     }
   };
   $('#muteChat').onclick = () => {
+    if (!room) return;
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', room.muted);
     $('#muteChat').textContent = room.muted ? '恢复消息' : '屏蔽消息';
@@ -8591,16 +8642,26 @@ function bindChat() {
     event.preventDefault();
     const input = $('#chatInput');
     const text = cleanChat(input.value);
-    if (!room?.ready || !text) return;
-    if (performance.now() - (room.lastSent ?? -Infinity) < chatInterval) {
+    const r = room || localChat;
+    if (!r || input.disabled || !text) return;
+    if (!r.local && (!r.ready || r.rejoining || (!r.host && !r.server?.open))) {
+      input.setCustomValidity('等待重连，消息尚未发送');
+      input.reportValidity();
+      input.setCustomValidity('');
+      return;
+    }
+    if (!r.local && performance.now() - (r.lastSent ?? -Infinity) < chatInterval) {
       input.setCustomValidity('发送太快，请稍后再试');
       input.reportValidity();
       input.setCustomValidity('');
       return;
     }
-    room.lastSent = performance.now();
-    if (room.host) relayChat(room, room, 0, text, room.secretChat);
-    else transmit(room.server, { type: 'chat', text, secret:!!room.secretChat });
+    r.lastSent = performance.now();
+    if (r.local) {
+      displayChat(r, 0, text);
+      if (/^(提示|帮助|怎么打|[?？])$/.test(text)) displayChat(r, 1, localTip(r.config.mode));
+    } else if (r.host) relayChat(r, r, 0, text, r.secretChat);
+    else transmit(r.server, { type: 'chat', text, secret:!!r.secretChat });
     input.value = '';
     input.focus();
   };
@@ -8640,7 +8701,10 @@ function joinRoom(viaServer = false) {
   connectRoom(code, viaServer ? 1 : 0);
 }
 function closeRoom(finished = false) {
-  if (!room) return;
+  if (!room) {
+    if (localChat) resetChat();
+    return;
+  }
   const r = room;
   room = null;
   updateChannel();
@@ -8656,13 +8720,7 @@ function closeRoom(finished = false) {
   }
   clearInterval(r.watch);
   clearInterval(r.countdown);
-  $('#game').append($('#chat'));
-  $('#chat').hidden = $('#chatToggle').hidden = true;
-  $('#chatToggle').classList.remove('unread');
-  $('#chatInput').value = '';
-  $('#chatLog').textContent = '';
-  $('#muteChat').setAttribute('aria-pressed', false);
-  $('#muteChat').textContent = '屏蔽消息';
+  resetChat();
   const destroy = () => { r.relaySocket?.close(); r.peer?.destroy(); r.recovery?.destroy(); };
   if (r.ready) setTimeout(destroy, finished ? 750 : 120);
   else destroy();
@@ -9285,6 +9343,7 @@ function buildPicker(r) {
       '</div></div>',
   );
   $('.teamList').append($('#chat'));
+  updateChannel();
   $('#chat').hidden = false;
   if (r.quick) r.countdown = setInterval(() => updateQueue(r), 250);
   const cards = onlineCards();
@@ -10530,16 +10589,22 @@ const gameProfiles = (() => {
 </script>
     <script>'use strict';
 function updateChannel() {
-  const active=room?.active && match?.caseFile;
-  const canWhisper=active && !match.me.dead && undercover.brief(match,room.slot)?.agent;
+  const local=!!localChat && !room;
+  const active=(local || room?.active) && match?.caseFile;
+  const canWhisper=!local && active && !match.me.dead && undercover.brief(match,room.slot)?.agent;
   if(room && !canWhisper) room.secretChat=false;
   const secret=!!room?.secretChat;
-  $('#channelTitle').textContent=secret?'卧底密聊':'全房聊天';
+  const title=local?'本局聊天 · 仅本机':secret?'卧底密聊':'全房聊天';
+  $('#channelTitle').textContent=title;
+  $('#chat').setAttribute('aria-label',title);
+  $('#chatToggle').setAttribute('aria-label',title);
+  $('#chatToggle').title=title+' (Enter)';
+  $('#muteChat').hidden=local;
   $('#spyChannel').hidden=!canWhisper;
   $('#spyChannel').textContent=secret?'切回全房':'切换密聊';
   const muted=!!(active && match.me.dead);
   $('#chatInput').disabled=muted;
-  $('#chatInput').placeholder=muted?'出局或倒地时不能发言':secret?'仅发送给存活卧底…':'发给所有人…';
+  $('#chatInput').placeholder=muted?'出局或倒地时不能发言':local?'输入消息或「提示」…':secret?'仅发送给存活卧底…':'发给所有人…';
   $('#chatForm button').disabled=muted;
 }
 function setupCase() {
@@ -10606,7 +10671,7 @@ function refreshCase() {
         for(const o of b.fighters) if(o!==f && !o.dead) add('P'+(o.id+1)+' '+POWERS[o.p].name,'vote'+o.id);
         add('弃票','abstain');
       }
-      if(b.online && !f.dead) add('打开聊天');
+      add(f.dead?'查看聊天':'打开聊天');
     }
     put('#debate h2',(talking?'讨论':'投票')+' · '+Math.ceil(m.left)+' 秒');
     put('.debateInfo','P'+(m.by+1)+(m.report!=null?' 报告遗体':' 召集会议')+'　'+
@@ -11344,7 +11409,7 @@ function showShop(open) {
   $('#shopToggle').setAttribute('aria-expanded', String(open));
   if (open) {
     clearInput();
-    if (room) toggleChat(false);
+    toggleChat(false);
   }
 }
 let shoppingRound = 0;
@@ -11478,12 +11543,7 @@ function refreshStory(reset = false) {
   supply.disabled = !!clock || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100);
 }
 function start(config = null) {
-  if (config) {
-    clearInterval(room.countdown);
-    $('#game').append($('#chat'));
-    $('#chatToggle').hidden = false;
-    toggleChat(false);
-  }
+  if (config) clearInterval(room.countdown);
   closeMenu();
   // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
   document.activeElement.blur();
@@ -11504,6 +11564,7 @@ function start(config = null) {
     opts,
   );
   if (config) match.me = match.fighters[room.slot];
+  startBattleChat(!!config);
   clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
   setupCase();
@@ -11515,7 +11576,7 @@ function start(config = null) {
 }
 function pause() {
   if (state !== 'battle') return;
-  if (match.online) toggleChat(false);
+  toggleChat(false);
   showShop(false);
   state = 'paused';
   const p = POWERS[match.me.p];
@@ -11929,10 +11990,9 @@ window.addEventListener('keydown', (e) => {
     modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     return;
   }
-  if (state === 'battle' && room?.active) {
+  if (state === 'battle') {
     if (key === 'enter' && !e.repeat && !e.target.closest('#game button')) {
       e.preventDefault();
-      showShop(false);
       toggleChat(true);
       return;
     }
@@ -11977,6 +12037,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
+  if (e.target === $('#chatInput')) return;
   const key = gameKey(e);
   held.delete(key);
   releaseSkill(key);
