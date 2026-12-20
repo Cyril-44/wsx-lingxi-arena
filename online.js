@@ -25,7 +25,7 @@ function quickMenu() {
       '<p><strong>' + modeTitle(format, size) + '</strong>　·　优先选择' + abilityLabel(selected) + '</p>' +
       '<label class="minimum">开局最低真人数<select id="minimum">' + options + '</select></label>' +
       '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
-      '<p>由 Render 服务器转发对局。聊天全房可见，请勿透露个人信息。房主退出会结束对局。</p>' +
+      '<p>Render 匹配，优先直连对战，失败自动中继。直连可能让对方看到网络地址。聊天全房可见，请勿透露个人信息。房主退出会结束对局。</p>' +
       button('match', '开始匹配') + button('back', '返回大厅', 'secondary'),
   );
   const key = queueKey(format, size);
@@ -197,7 +197,7 @@ function onlineMenu(invite = '') {
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      '<p>联机仅走 Render 服务器。拥堵时可先单机对战 AI。无需开启在线状态。</p><p>仅与信任的朋友分享。服务器会转发对局和聊天。房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
+      '<p>Render 负责进房，开战优先直连，失败自动中继。无需开启在线状态。</p><p>仅与信任的朋友分享。直连可能让对方看到网络地址。房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onpaste = (e) => {
@@ -237,7 +237,11 @@ function closeRoom(finished = false) {
   clearInterval(r.watch);
   clearInterval(r.countdown);
   resetChat();
-  const destroy = () => r.relaySocket?.close();
+  const destroy = () => {
+    r.relaySocket?.close();
+    r.server?.stopDirect?.(false);
+    if (r.links) for (const c of r.links.keys()) c.stopDirect?.(false);
+  };
   if (r.ready) setTimeout(destroy, finished ? 750 : 120);
   else destroy();
 }
@@ -345,7 +349,8 @@ function connectRoom(code = '', attempt = 0, minimum = null, lane = 0) {
   r.retry = (delay = 900, nextLane = false) => {
     if (room !== r || r.active) return;
     const target = lane + Number(nextLane);
-    if (target >= 16 || (!nextLane && attempt >= 3)) return relayBusy();
+    if (target >= 16) return relayBusy();
+    if (!nextLane && attempt >= 3) return netFail('多次连接 Render 未成功，请检查网络后重新连接。');
     closeRoom();
     const marker = (room = { quick, minimum });
     show(quick ? '快速匹配' : '联机房间',
@@ -364,8 +369,8 @@ function connectRoom(code = '', attempt = 0, minimum = null, lane = 0) {
   guestRelay(r, status => {
     if (room !== r || r.ready) return;
     if (status === 4013 || status === 4014) return relayBusy();
-    if (status === 4004 && attempt >= 2) return netFail('没有找到这个房间，请核对房间码并让房主保持在线。');
-    r.retry();
+    if (status === 4004 && attempt >= 3) return netFail('没有找到这个房间，请核对房间码并让房主保持在线。');
+    r.retry(status === 4004 ? 1000 * (attempt + 1) : 900);
   });
 }
 const holdMs = 180000;
@@ -483,6 +488,7 @@ function measurePing(r, now) {
   let worst = null;
   for (const c of links) {
     if (!c?.open) continue;
+    if (c.direct && now - c.directAt > 3000) c.stopDirect();
     if (c.pingAt != null && now - c.pingAt < 5000) worst = Math.max(worst ?? 0, c.rtt);
     if (c.pendingPing != null) {
       if (now - c.pendingPing < 3000) continue;
@@ -516,7 +522,7 @@ function debugNetwork(r, now) {
     const rate = count ? (100 * lost / count).toFixed(1) + '% (' + lost + '/' + count + ')' : '—';
     const ping = now - c.pingAt < 5000 ? c.rtt + ' ms' : '—';
     const jitter = c.jitter == null ? '—' : Math.round(c.jitter) + ' ms';
-    lines.push('P' + (slot + 1) + ' · Render · ' + ping + ' · 抖动 ' + jitter + '\n探测丢包率 ' + rate);
+    lines.push('P' + (slot + 1) + (c.direct ? ' · WebRTC 直连 · ' : ' · Render · ') + ping + ' · 抖动 ' + jitter + '\n探测丢包率 ' + rate);
   }
   if (!lines.length) lines.push(r.rejoining ? '正在重连…' : '等待队友连接…');
   return lines.join('\n') + '\n最近 30 次探测 · 3 秒未回计超时';
@@ -617,6 +623,7 @@ function attach(c, r) {
             r.active = true;
             start(r.config);
           }
+          c.beginRoute?.();
           match.hint('已重连 · 恢复原席位');
           saveReturn(r,true);
           return;
@@ -661,6 +668,7 @@ function attach(c, r) {
           r.ready = true;
           r.config = m.config;
           r.slot = m.slot;
+          c.beginRoute?.();
           saveReturn(r,true);
           showSeats();
         }
@@ -668,6 +676,7 @@ function attach(c, r) {
           r.active = true;
           r.lastSeen = performance.now();
           start({ ...r.config, online: true, openingCarrier: m.openingCarrier });
+          c.beginRoute?.();
           saveReturn(r,true);
         }
         if ((m.type === 'frame' || m.type === 'delta') && r.active) {
@@ -1040,8 +1049,9 @@ function sendWorld(now) {
       if (diff.length < full.length) data = diff;
     }
     if (data === full) c.keyAt = now;
+    const direct = c.direct;
     transmit(c, data);
-    c.baseline = next;
+    c.baseline = direct && !c.direct ? null : next;
   }
   room.baseline = match.caseFile ? null : base;
 }

@@ -47,7 +47,7 @@
 
 ## 联机架构
 
-好友房、快速匹配和在线人数统一走 Render 的 `/rooms/v1` 接口，不再建立玩家间直连。中继只在单个实例内存中维护连接和房主令牌，不持久化聊天及对局数据。房主重连保留期限为三分钟。此版本部署时保持单实例。健康接口返回 `admission: 1` 表示已部署拥堵保护。
+好友房、快速匹配和在线人数统一走 Render 的 `/rooms/v1` 接口，进房、聊天、开战和结算使用 Render。选人名单到达后再通过 Render 交换 WebRTC 信令。战斗快照、输入和探测优先使用有序可靠的数据通道，直连不可用时继续走原 WebSocket。切换后从完整快照重新同步。中继只在单个实例内存中维护连接和房主令牌，不持久化聊天及对局数据。房主重连保留期限为三分钟。此版本部署时保持单实例。健康接口返回 `admission: 1` 表示已部署拥堵保护。
 
 为兼容现有 Render 构建命令，`gateway/vendor/ws.cjs` 随仓库发布。使用 ws 8.23.4 和 esbuild 0.25.12，通过 `esbuild node_modules/ws/index.js --bundle --platform=node --target=node22 --external:bufferutil --external:utf-8-validate --outfile=gateway/vendor/ws.cjs` 构建。保留 ws.LICENSE。
 
