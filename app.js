@@ -1076,9 +1076,14 @@ document.addEventListener('click', async (e) => {
     case 'create':
       connectRoom();
       break;
-    case 'joinRelay':
+    case 'netDebug':
+      $('#netDebug').hidden = !$('#netDebug').hidden;
+      el.setAttribute('aria-expanded', String(!$('#netDebug').hidden));
+      if (room?.active) $('#netDebug').textContent = debugNetwork(room, performance.now());
+      el.blur();
+      break;
     case 'join':
-      joinRoom(action === 'joinRelay');
+      joinRoom();
       break;
     case 'launch':
       launchRoom();
@@ -1349,6 +1354,9 @@ function resetMetrics() {
   sampleStart = performance.now();
   frameCount = 0;
   $('#metrics').classList.toggle('online', match.online);
+  $('#debugButton').hidden = !match.online;
+  $('#debugButton').setAttribute('aria-expanded','false');
+  $('#netDebug').hidden = true;
   fpsNode.textContent = 'FPS —';
   pingNode.textContent = match.online ? 'Ping —' : 'Ping 本地';
   fpsNode.classList.remove('slow');
@@ -1365,7 +1373,8 @@ function updateMetrics(now) {
   frameCount = 0;
   sampleStart = now;
   if (!room?.active) return;
-  const ms = measurePing(room, performance.now());
+  const at = performance.now(), ms = measurePing(room, at);
+  if (!$('#netDebug').hidden) $('#netDebug').textContent = debugNetwork(room, at);
   const prefix = room.host && room.links.size > 1 ? '最高 Ping ' : 'Ping ';
   pingNode.textContent = prefix + (ms == null ? '—' : ms + ' ms');
   pingNode.classList.toggle('slow', ms != null && ms >= 150);
@@ -1459,7 +1468,6 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
   }
   window.addEventListener('online', () => {
     if (room?.rejoining) room.retryNow?.();
-    if (room?.host && !room.recovery && room.links.size + room.holds.size) openRecovery(room);
   });
   window.addEventListener('pagehide', () => {
     if (!room) return;
@@ -1469,8 +1477,6 @@ if (typeof bindChat === 'function' && typeof quickMenu === 'function' && typeof 
     // 页面卸载不同于主动离开，不发送解散或让出席位的消息。
     room = null;
     r.relaySocket?.close();
-    r.peer?.destroy();
-    r.recovery?.destroy();
   });
   window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 }

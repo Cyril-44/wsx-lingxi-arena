@@ -2444,3 +2444,33 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
   .storeTitle > span { font-size:13px; }
   #chatToggle { padding-inline:7px; }
 }
+
+#metrics { z-index: 4; }
+#debugButton {
+  pointer-events: auto;
+  font: inherit;
+  background: #263150;
+  color: #c9e9ff;
+  border: 1px solid #59749d;
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+#debugButton[aria-expanded="true"] { background: #93ebff; color: #11192d; }
+#netDebug {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  pointer-events: auto;
+  white-space: pre-line;
+  text-align: left;
+  line-height: 1.6;
+  color: #e2f6ff;
+  width: min(268px, 90vw);
+  padding: 9px 12px;
+  border-radius: 6px;
+  border: 1px solid #435479;
+  background: #090e20ee;
+  max-height: min(42dvh, 300px);
+  overflow: auto;
+  touch-action: pan-y;
+}

@@ -29,7 +29,7 @@ export function gateway(send = fetch) {
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Vary','Origin');
-    if (req.method === 'GET' && req.url === '/healthz') return reply(200,{ok:true,rooms:1});
+    if (req.method === 'GET' && req.url === '/healthz') return reply(200,{ok:true,rooms:1,admission:1});
     if (req.url !== '/profile') return reply(404,{error:'路径无效'});
     if (req.headers.origin !== source) return reply(403,{error:'请从正式游戏访问'});
     res.setHeader('Access-Control-Allow-Origin',source);

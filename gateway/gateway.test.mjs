@@ -98,3 +98,37 @@ test('好友中继绑定房主与每个访客，不能伪造他人消息，断�
   host.close();
   assert.equal((await once(next,'close'))[0],4010);
 });
+
+import {createServer} from 'node:http';
+import {relayRooms} from './rooms.mjs';
+test('中继满载时拒绝新房，原对局继续，释放容量后可再次创建',async t=>{
+  const app=createServer(), sockets=[];
+  relayRooms(app,origin,{maxPlayers:2});
+  app.listen(0,'127.0.0.1');
+  await once(app,'listening');
+  t.after(()=>{for(const ws of sockets) ws.terminate(); app.close();});
+  async function connect(role,code) {
+    const ws=new WebSocket('ws://127.0.0.1:'+app.address().port+'/rooms/v1',{origin});
+    sockets.push(ws);
+    await once(ws,'open');
+    ws.send(JSON.stringify({role,code,token:'G'.repeat(32)}));
+    return ws;
+  }
+  const receive=async ws=>String((await once(ws,'message'))[0]);
+  const host=await connect('host','ABCD2345');
+  assert.equal(await receive(host),'ready');
+  const joined=receive(host);
+  const guest=await connect('join','ABCD2345');
+  assert.equal(await receive(guest),'ready');
+  assert.equal(await joined,'1|+');
+  const rejected=await connect('host','ABCD2346');
+  assert.equal((await once(rejected,'close'))[0],4014);
+  guest.send('{"type":"input"}');
+  assert.equal(await receive(host),'1|{"type":"input"}');
+  guest.close();
+  assert.equal(await receive(host),'1|-');
+  const next=await connect('host','ABCD2346');
+  assert.equal(await receive(next),'ready');
+  const presence=await connect('presence','LXPSTATA');
+  assert.equal(await receive(presence),'{"count":1}');
+});

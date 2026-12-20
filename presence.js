@@ -1,76 +1,53 @@
 'use strict';
 
-// 统计连接独立于房间。占用公共 ID 的页面只汇总连接数，退出后由其余页面重新竞争。
-const presenceId = typeof protocolPrefix === 'string' ? protocolPrefix + 'online' : null;
+const presenceId = protocolPrefix + 'online';
+// 新网关直接统计连接。旧网关按预留房间汇总，超出单房容量只显示下限。
 function joinPresence(report) {
-  let peer, timeout, retry, stopped = false;
-  function connect(host) {
+  let ws, retry, stopped = false;
+  report(null);
+  function connect(role = 'presence', lane = 0) {
     if (stopped) return;
-    report(null);
-    let p;
-    try {
-      p = peer = createPeer(host ? presenceId : presenceId + '-' + randomCode());
-    } catch {
-      report(false);
-      return;
-    }
-    const current = () => !stopped && peer === p;
-    function restart(taken = false) {
-      if (!current()) return;
-      peer = null;
-      clearTimeout(timeout);
-      p.destroy();
-      if (!taken) report(false);
-      retry = setTimeout(() => connect(!taken), taken ? 0 : 2000 + Math.random() * 3000);
-    }
-    timeout = setTimeout(restart, 18000);
-    p.on('error', (e) => {
-      if (host && p.open && e.type === 'webrtc') return;
-      restart(host && e.type === 'unavailable-id');
-    });
-    p.on('disconnected', () => restart());
-    const visitors = new Set();
-    function broadcast() {
-      if (!current()) return;
-      const count = visitors.size + 1;
-      report(count);
-      for (const c of visitors) transmit(c, String(count));
-    }
-    p.on('connection', (c) => {
-      if (!current() || !host || c.serialization !== 'raw' || !c.peer.startsWith(presenceId + '-'))
-        return c.close();
-      c.on('open', () => {
-        visitors.add(c);
-        broadcast();
-      });
-      c.on('close', () => {
-        if (visitors.delete(c)) broadcast();
-      });
-      c.on('error', () => c.close());
-    });
-    p.on('open', () => {
-      if (!current()) return;
-      if (host) {
-        clearTimeout(timeout);
-        broadcast();
+    const code = 'LXPSTAT' + relayLetters[lane];
+    let socket;
+    try { socket = ws = new WebSocket(roomGateway); }
+    catch { report(false); return; }
+    const members = new Set();
+    let ready = false;
+    socket.onopen = () => socket.send(JSON.stringify({role,code,token:role === 'host' ? relaySecret() : undefined}));
+    socket.onmessage = ({data}) => {
+      if (stopped || ws !== socket || typeof data !== 'string') return;
+      if (role !== 'host') {
+        if (data === 'ready') { ready = true; return; }
+        if (!/^\{"count":[1-9]\d{0,3}\}$/.test(data)) return;
+        ready = true;
+        report(JSON.parse(data).count);
         return;
       }
-      const c = p.connect(presenceId, { serialization: 'raw', reliable: true });
-      c.on('data', (raw) => {
-        if (!current() || typeof raw !== 'string' || !/^[1-9]\d{0,4}$/.test(raw)) return;
-        clearTimeout(timeout);
-        report(Number(raw));
-      });
-      c.on('close', () => restart());
-      c.on('error', () => restart());
-    });
+      if (data === 'ready') ready = true;
+      else {
+        const m = data.match(/^(\d+)\|([+-])$/);
+        if (!m) return;
+        if (m[2] === '+') members.add(m[1]);
+        else members.delete(m[1]);
+      }
+      const count = members.size + 1;
+      report(count);
+      for (const id of members) socket.send(id + '|' + JSON.stringify({count}));
+    };
+    socket.onclose = ({code}) => {
+      if (stopped || ws !== socket) return;
+      if (!ready && role === 'presence' && code === 4000) return connect('host');
+      if (!ready && role === 'host' && code === 4009) return connect('join',lane);
+      if (!ready && role === 'join' && code === 4004 && lane < 7) return connect('host',lane+1);
+      report(role === 'join' && code === 4013 ? '13+' : false);
+      retry = setTimeout(() => connect(), 5000 + Math.random()*3000);
+    };
   }
-  connect(true);
+  connect();
   return () => {
     stopped = true;
-    clearTimeout(timeout);
     clearTimeout(retry);
-    peer?.destroy();
+    ws?.close();
   };
 }
 
@@ -78,7 +55,7 @@ let leavePresence = null;
 function renderPresence(count) {
   const el = $('#presence');
   el.classList.toggle('connected', Number.isInteger(count));
-  el.textContent = Number.isInteger(count) ? count + ' 人在线' : count === null ? '统计中…' : '统计暂不可用';
+  el.textContent = Number.isInteger(count) || count === '13+' ? count + ' 人在线' : count === null ? '统计中…' : '统计暂不可用';
 }
 function enablePresence() {
   if (leavePresence) return;
@@ -130,8 +107,8 @@ function presenceMenu() {
   state = 'help';
   show(
     '全站在线人数',
-    '<p>仅统计已开启在线状态的玩家，含正在对战的玩家。人数由玩家浏览器汇总，网络变动时可能有延迟。</p>' +
-      '<p>开启后会通过 WebRTC 与其他玩家直连，对方可能看到你的网络地址。统计不传输头像、名称或聊天记录。关闭此页面后自动退出统计。</p>' +
+    '<p>仅统计已开启在线状态的玩家，含正在对战的玩家。网络变动时人数可能有延迟。</p>' +
+      '<p>通过 Render 统计在线人数。统计不传输头像、名称或聊天记录。关闭此页面后自动退出统计。</p>' +
       (leavePresence ? button('offline', '关闭在线状态') : button('presenceOn', '开启在线状态')) +
       button('back', '返回大厅', 'secondary'),
   );

@@ -6,29 +6,6 @@ const randomCode = () =>
     crypto.getRandomValues(new Uint8Array(8)),
     (v) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v % 32],
   ).join('');
-// 保留 PeerJS 自带的直连和 UDP 中继，同时尝试同一组 TURN 服务器的 TCP 端口。
-function createPeer(id, relayOnly = false) {
-  const defaults = window.peerjs?.util.defaultConfig;
-  if (!defaults) return new Peer(id, {
-    secure: true,
-    config: relayOnly ? { iceTransportPolicy: 'relay' } : {},
-  });
-  const iceServers = defaults.iceServers.map((server) => {
-    const urls = [server.urls].flat();
-    const tcp = urls.filter((url) => /^turn:[^?]+$/.test(url)).map((url) => url + '?transport=tcp');
-    return tcp.length ? { ...server, urls: urls.concat(tcp) } : server;
-  });
-  iceServers.push({ urls: 'stun:stun.cloudflare.com:3478' });
-  return new Peer(id, {
-    secure: true,
-    config: {
-      ...defaults,
-      iceServers,
-      // 首次优先直连；重试时强制 TURN 中继，避免双方 NAT 限制导致永远卡在 ICE。
-      iceTransportPolicy: relayOnly ? 'relay' : 'all',
-    },
-  });
-}
 const onlineCards = () => CAST.map((entry, i) => ({ ...players[i], ...entry }));
 const abilityLabel = (p) => CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
 const seatCount = (c) => (c.mode === 'solo' ? 8 : c.mode === 'spy' ? c.size : c.size * 2);
@@ -48,7 +25,7 @@ function quickMenu() {
       '<p><strong>' + modeTitle(format, size) + '</strong>　·　优先选择' + abilityLabel(selected) + '</p>' +
       '<label class="minimum">开局最低真人数<select id="minimum">' + options + '</select></label>' +
       '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
-      '<p>你将通过 WebRTC 与陌生人直连，对方可能看到你的网络地址。聊天全房可见，请勿透露个人信息。房主退出会结束对局。</p>' +
+      '<p>由 Render 服务器转发对局。聊天全房可见，请勿透露个人信息。房主退出会结束对局。</p>' +
       button('match', '开始匹配') + button('back', '返回大厅', 'secondary'),
   );
   const key = queueKey(format, size);
@@ -56,7 +33,7 @@ function quickMenu() {
   $('#minimum').value = validMinimum(saved, { mode: format, size }) ? saved : 2;
   $('#minimum').onchange = (e) => save(key, e.target.value);
 }
-// 每种玩法共用一个等待中的 Peer ID，开战时释放，已有数据通道继续传输。
+// 匹配偏好按玩法与规模保存，实际中继房间采用 8 位码。
 function queueKey(mode, size) {
   return 'queue-' + mode + (mode === 'solo' ? '' : '-' + size);
 }
@@ -220,8 +197,7 @@ function onlineMenu(invite = '') {
       '</p>' +
       button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      button('joinRelay', '通过服务器加入', 'secondary') +
-      '<p>加入失败会自动换线。跨网络或校园网可点「通过服务器加入」，无需开启在线状态。</p><p>仅与信任的朋友分享。直连可能暴露网络地址，服务器线路会转发对局和聊天。房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
+      '<p>联机仅走 Render 服务器。拥堵时可先单机对战 AI。无需开启在线状态。</p><p>仅与信任的朋友分享。服务器会转发对局和聊天。房主退出会结束对局。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onpaste = (e) => {
@@ -234,13 +210,13 @@ function onlineMenu(invite = '') {
     if (e.key === 'Enter' && !e.isComposing) joinRoom();
   };
 }
-function joinRoom(viaServer = false) {
+function joinRoom() {
   const code = $('#roomCode').value.toUpperCase().trim();
-  if (!/^[A-Z0-9]{8}$/.test(code)) {
+  if (!/^[A-Z2-9]{8}$/.test(code) || reservedCode(code)) {
     $('#netStatus').textContent = '请输入 8 位房间码';
     return;
   }
-  connectRoom(code, viaServer ? 1 : 0);
+  connectRoom(code);
 }
 function closeRoom(finished = false) {
   if (!room) {
@@ -252,9 +228,7 @@ function closeRoom(finished = false) {
   updateChannel();
   if (finished) deleteReturn(r.record);
   clearTimeout(r.timer);
-  clearTimeout(r.reconnect);
   clearTimeout(r.nextTry);
-  clearTimeout(r.restoreTimer);
   clearTimeout(r.relayTimer);
   if (!finished && r.ready) {
     if (r.host) for (const [c] of r.links) transmit(c, { type: 'ended' });
@@ -263,7 +237,7 @@ function closeRoom(finished = false) {
   clearInterval(r.watch);
   clearInterval(r.countdown);
   resetChat();
-  const destroy = () => { r.relaySocket?.close(); r.peer?.destroy(); r.recovery?.destroy(); };
+  const destroy = () => r.relaySocket?.close();
   if (r.ready) setTimeout(destroy, finished ? 750 : 120);
   else destroy();
 }
@@ -280,6 +254,7 @@ function netFail(msg) {
   show(
     '联机提示',
     '<p id="netProblem" role="alert"></p>' +
+      button('start', '先和 AI 对战') +
       (quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
       button('back', '返回大厅', 'secondary'),
   );
@@ -327,10 +302,14 @@ function validConfig(c) {
     })
   );
 }
-function connectRoom(code = '', attempt = 0, minimum = null) {
+function connectRoom(code = '', attempt = 0, minimum = null, lane = 0) {
   const quick = minimum !== null;
   closeRoom();
   const host = !code;
+  if (quick) code = queueCode(format, size, lane);
+  else if (host) {
+    do { code = randomCode(); } while (reservedCode(code));
+  }
   if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) {
     try { history.replaceState(null,'',location.pathname + location.search); } catch {}
   }
@@ -341,11 +320,11 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
     host,
     quick,
     minimum,
-    relayOnly: quick ? attempt === 1 : attempt === 2,
+    lane,
     waitSince: performance.now(),
     slot: 0,
     config,
-    code: quick ? queueKey(format, size) : code || randomCode(),
+    code,
     links: new Map(),
     holds: new Map(),
     recoveryId: host ? 'resume-' + randomCode() + randomCode() : null,
@@ -362,147 +341,39 @@ function connectRoom(code = '', attempt = 0, minimum = null) {
       '</p>' +
       button('back', '取消', 'secondary'),
   );
-  const rtc = !!(window.Peer && window.RTCPeerConnection);
-  if (!rtc && quick) return netFail('快速匹配需要 WebRTC，可改用好友房间。');
-  const retry = (delay = 850) => {
-    if (room !== r) return;
-    if ((quick || !r.ready) && attempt < 3) {
-      closeRoom();
-      const marker = (room = { quick, minimum });
-      show(quick ? '快速匹配' : '联机房间',
-        '<p role="status">' + (quick ? '正在重新匹配…' : '正在重新连接…') + '</p>' +
-        button('back', '取消', 'secondary'));
-      marker.timer = setTimeout(() => {
-        if (room === marker) connectRoom(quick ? '' : code, attempt + 1, minimum);
-      }, delay);
-    } else if (!r.active) netFail('无法连接房间服务。请检查网络后重试。');
+  if (!window.WebSocket) return netFail('此浏览器无法使用 Render 联机，请更新浏览器或先和 AI 对战。');
+  r.retry = (delay = 900, nextLane = false) => {
+    if (room !== r || r.active) return;
+    const target = lane + Number(nextLane);
+    if (target >= 16 || (!nextLane && attempt >= 3)) return relayBusy();
+    closeRoom();
+    const marker = (room = { quick, minimum });
+    show(quick ? '快速匹配' : '联机房间',
+      '<p role="status">' + (quick ? '正在寻找空闲的 Render 房间…' : '正在重新连接 Render…') + '</p>' +
+      button('back', '取消', 'secondary'));
+    marker.timer = setTimeout(() => {
+      if (room === marker) connectRoom(quick || host ? '' : code, nextLane ? 0 : attempt + 1, minimum, target);
+    }, delay);
   };
-  r.retry = retry;
   r.watch = setInterval(() => watchRoom(r), 2000);
-  if (!quick && host) hostRelay(r);
-  if (!quick && !host && (attempt===1 || !rtc)) {
-    $('#netProgress').textContent = '正在通过服务器加入房间…';
-    let retries=0;
-    const failed = status => {
-      if (room!==r || r.ready) return;
-      if ((status===1006 || status===4004) && retries++<2) {
-        $('#netProgress').textContent=status===4004 ? '等待房主连接服务器…' : '正在重新连接房间服务器…';
-        r.relayTimer=setTimeout(()=>{ if(room===r && !r.ready) guestRelay(r,failed); },1000*retries);
-        return;
-      }
-      if (rtc && attempt<3) return retry(150);
-      netFail(status===4004 ? '服务器没有找到这个房间，请核对房间码并让房主保持在线。' :
-        '未能连接房间服务器，请确认房主的服务器线路已就绪。');
-    };
-    r.timer = setTimeout(failed,rtc ? 16000 : 60000);
-    return guestRelay(r,failed);
-  }
-  if (host && !quick) {
-    r.timer=setTimeout(()=>{if (room===r && !r.ready) netFail('无法连接房间服务，请检查网络。');},60000);
-    if (!rtc) return;
-  }
-  let peer;
-  try {
-    peer = r.peer = createPeer(protocolPrefix + (host ? r.code : 'guest-' + randomCode() + randomCode()), r.relayOnly);
-  } catch {
-    if (!quick) return host ? undefined : retry(100);
-    return netFail('当前浏览器无法建立联机连接。');
-  }
-  if (!host || quick) r.timer = setTimeout(() => {
+  r.timer = setTimeout(() => {
+    if (room === r && !r.ready) netFail('Render 连接超时，请稍后重试或先和 AI 对战。');
+  }, 30000);
+  if (host) return hostRelay(r);
+  $('#netProgress').textContent = '正在通过 Render 加入房间…';
+  guestRelay(r, status => {
     if (room !== r || r.ready) return;
-    if (attempt < 3) return retry();
-    netFail(peer.open
-      ? '已连接房间服务，但无法建立玩家间的 WebRTC 通道。请双方刷新到同一版本，或切换网络后重试。'
-      : '连接房间服务超时，请检查网络后重试。');
-  }, !quick && !attempt ? 5500 : attempt === 0 ? 9000 : 13000);
-  peer.on('error', (e) => {
-    if (room !== r || peer !== r.peer || r.active || r.ready) return;
-    if (!quick && host) {
-      $('#netProgress').textContent='正在唤醒房间服务器…';
-      return;
-    }
-    if (!quick && !host && !attempt) return retry(100);
-    if (quick && host && !r.ready && e.type === 'unavailable-id')
-      return connectRoom(r.code, attempt, minimum);
-    if (e.type === 'peer-unavailable' && (quick || !attempt)) return retry();
-    if (!r.ready && e.type === 'webrtc') return retry();
-    if (e.type === 'peer-unavailable') return netFail('房间不存在或已关闭，请核对房间码。');
-    if (e.type === 'network' || e.type === 'socket-error' || e.type === 'unavailable-id') retry();
-    else if (!host || !r.ready) netFail('连接出错，请重试或更换网络。');
-  });
-  peer.on('open', () => {
-    if (room !== r || peer !== r.peer || r.active) return;
-    if (host) {
-      r.ready = true;
-      r.reconnects = 0;
-      clearTimeout(r.timer);
-      reportSeats();
-    } else {
-      $('#netProgress').textContent = r.relayOnly ? '正在通过 TURN 中继建立安全连接…' : '正在与房主建立 WebRTC 直连…';
-      attach(
-        peer.connect(protocolPrefix + code, {
-          serialization: 'raw',
-          metadata: quick ? { p: selected, minimum } : {},
-          reliable: true,
-        }),
-        r,
-      );
-    }
-  });
-  peer.on('connection', (c) => {
-    if (room !== r || !host || c.serialization !== 'raw') {
-      c.close();
-      return;
-    }
-    attach(c, r);
-  });
-  peer.on('disconnected', () => {
-    if (room !== r || peer !== r.peer || r.active || r.rejoining) return;
-    if (!r.ready) return host && !quick ? undefined : retry();
-    if (!host) return;
-    $('#netStatus').textContent = '正在恢复房间服务…';
-    r.reconnect = setTimeout(() => {
-      if (room !== r || r.active || !peer.disconnected || peer.destroyed) return;
-      try { peer.reconnect(); } catch {}
-    }, Math.min(5000, 1000 * ++r.reconnects));
+    if (status === 4013 || status === 4014) return relayBusy();
+    if (status === 4004 && attempt >= 2) return netFail('没有找到这个房间，请核对房间码并让房主保持在线。');
+    r.retry();
   });
 }
-// 公开队列开战后立即让给下一组。断线的老玩家只连本房私有入口，凭各自的随机票据恢复。
 const holdMs = 180000;
-function openRecovery(r) {
-  if (r !== room || !r.host || !r.recoveryId || r.recovery || !window.Peer || !window.RTCPeerConnection) return;
-  let peer;
-  const retry = () => {
-    if (room !== r || peer !== r.recovery) return;
-    r.recovery = null;
-    peer.destroy();
-    r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
-  };
-  try {
-    peer = r.recovery = createPeer(protocolPrefix + r.recoveryId);
-    peer.on('connection', (c) => {
-      if (room !== r || c.serialization !== 'raw' || !c.metadata?.resume) return c.close();
-      attach(c, r);
-    });
-    peer.on('error', (e) => {
-      if (peer.destroyed || e.type === 'unavailable-id') retry();
-    });
-    peer.on('disconnected', () => {
-      if (room !== r || r.recovery !== peer) return;
-      r.restoreTimer = setTimeout(() => {
-        if (room !== r || r.recovery !== peer || peer.open) return;
-        try { peer.reconnect(); } catch { retry(); }
-      }, 2000);
-    });
-    peer.on('close', retry);
-  } catch {
-    r.restoreTimer = setTimeout(() => openRecovery(r), 3000);
-  }
-}
 function reconnectSeat(r, ttl = holdMs) {
   if (r !== room || r.host || !r.ticket || r.rejoining) return;
   r.rejoining = performance.now() + ttl;
-  r.viaServer = !!r.server?.relay || r.viaServer;
+  r.motionAt = null;
+  r.lastInput = null;
   r.server = null;
   r.previous = null;
   clearInput();
@@ -510,44 +381,20 @@ function reconnectSeat(r, ttl = holdMs) {
     r.deadline = 0;
     $('#netStatus').textContent = '正在寻找原房间，若房主掉线请等房主回来…';
   }
-  let tries=0;
   const tryAgain = () => {
     if (room !== r || !r.rejoining) return;
     if (performance.now() >= r.rejoining) return netFail('重连超时，原席位已释放。');
-    const old = r.peer;
-    r.peer = null;
     r.server = null;
-    old?.destroy();
-    const socket=r.relaySocket;
-    r.relaySocket=null;
+    const socket = r.relaySocket;
+    r.relaySocket = null;
     socket?.close();
     r.nextTry = setTimeout(tryAgain, 8500);
     if (navigator.onLine === false) return;
-    if (!r.quick && (!window.Peer || !window.RTCPeerConnection || (tries++ % 2 === 0) === !!r.viaServer)) {
-      return guestRelay(r,()=>{
-        if (room!==r || !r.rejoining) return;
-        clearTimeout(r.nextTry);
-        r.nextTry=setTimeout(tryAgain,1400);
-      });
-    }
-    try {
-      const peer = r.peer = createPeer(protocolPrefix + 'guest-' + randomCode() + randomCode());
-      const retry = () => {
-        if (r.peer !== peer || room !== r || !r.rejoining) return;
-        clearTimeout(r.nextTry);
-        r.nextTry = setTimeout(tryAgain, 1800);
-      };
-      peer.on('error', retry);
-      peer.on('open', () => {
-        if (room !== r || peer !== r.peer || !r.rejoining) return;
-        const c = peer.connect(protocolPrefix + r.recoveryId, {
-          serialization: 'raw', reliable: true, metadata: { resume: r.ticket },
-        });
-        if (!c) return retry();
-        r.server = c;
-        attach(c, r);
-      });
-    } catch {}
+    guestRelay(r, () => {
+      if (room !== r || !r.rejoining) return;
+      clearTimeout(r.nextTry);
+      r.nextTry = setTimeout(tryAgain, 1500 + Math.random() * 750);
+    });
   };
   r.retryNow = () => {
     clearTimeout(r.nextTry);
@@ -571,7 +418,7 @@ function restoreSeat(r, c) {
     previous.close();
   }
   r.links.set(c, slot);
-  delete r.inputs[slot];
+  if (!previous) delete r.inputs[slot];
   const seat = r.config.seats[slot];
   delete seat.away;
   if (!r.active) return reportSeats();
@@ -636,12 +483,41 @@ function measurePing(r, now) {
   for (const c of links) {
     if (!c?.open) continue;
     if (c.pingAt != null && now - c.pingAt < 5000) worst = Math.max(worst ?? 0, c.rtt);
-    if (c.pendingPing != null && now - c.pendingPing < 3000) continue;
+    if (c.pendingPing != null) {
+      if (now - c.pendingPing < 3000) continue;
+      recordProbe(c, null);
+    }
     if (now - (c.lastProbe ?? -Infinity) < 1000 || c.dataChannel?.bufferedAmount > 8192) continue;
     c.pendingPing = c.lastProbe = now;
     transmit(c, { type: 'ping', stamp: now });
   }
   return worst;
+}
+function recordProbe(c, ms) {
+  c.pendingPing = null;
+  c.probes ||= [];
+  c.probes.push(ms);
+  if (c.probes.length > 30) c.probes.shift();
+  if (ms == null) return;
+  if (c.rtt != null) {
+    const diff = Math.abs(ms - c.rtt);
+    c.jitter = c.jitter == null ? diff : 0.75 * c.jitter + 0.25 * diff;
+  }
+  c.rtt = ms;
+}
+function debugNetwork(r, now) {
+  const lines = [];
+  for (const [c, slot] of r.host ? r.links : [[r.server, 0]]) {
+    if (!c?.open) continue;
+    const probes = c.probes || [], count = probes.length;
+    const lost = probes.filter(ms => ms === null).length;
+    const rate = count ? (100 * lost / count).toFixed(1) + '% (' + lost + '/' + count + ')' : '—';
+    const ping = now - c.pingAt < 5000 ? c.rtt + ' ms' : '—';
+    const jitter = c.jitter == null ? '—' : Math.round(c.jitter) + ' ms';
+    lines.push('P' + (slot + 1) + ' · Render · ' + ping + ' · 抖动 ' + jitter + '\n探测丢包率 ' + rate);
+  }
+  if (!lines.length) lines.push(r.rejoining ? '正在重连…' : '等待队友连接…');
+  return lines.join('\n') + '\n最近 30 次探测 · 3 秒未回计超时';
 }
 function handlePing(c, m, now) {
   if (!Number.isFinite(m.stamp)) return;
@@ -649,10 +525,10 @@ function handlePing(c, m, now) {
     c.lastPong = now;
     transmit(c, { type: 'pong', stamp: m.stamp });
   } else if (m.type === 'pong' && m.stamp === c.pendingPing) {
-    c.pendingPing = null;
-    if (now < m.stamp || now - m.stamp > 3000) return;
+    if (now < m.stamp) return;
+    if (now - m.stamp >= 3000) return recordProbe(c, null);
     c.pingAt = now;
-    c.rtt = Math.round(now - m.stamp);
+    recordProbe(c, Math.round(now - m.stamp));
   }
 }
 function attach(c, r) {
@@ -675,8 +551,7 @@ function attach(c, r) {
       setTimeout(() => c.close(), 450);
       return;
     }
-    openRecovery(r);
-    c.ticket = randomCode() + randomCode() + randomCode() + randomCode();
+    c.ticket = relaySecret();
     r.links.set(c, slot);
     r.config.seats[slot] = { p: null };
     c.lastSync = c.lastSeen;
@@ -752,7 +627,7 @@ function attach(c, r) {
         }
         if (!r.active && r.ready && m.type === 'taken' && validPower(m.p))
           $('#netStatus').textContent = abilityLabel(m.p) + ' 已被选走，请另选一个。';
-        if (r.quick && !r.active && m.type === 'refuse') return r.retry(m.busy ? 850 : 5500);
+        if (r.quick && !r.active && m.type === 'refuse') return r.retry(50, true);
         if (m.type === 'refuse') return netFail(m.busy ? '对局已经开始。' : '房间已满。');
         if (
           m.type === 'roster' &&
@@ -764,7 +639,7 @@ function attach(c, r) {
         ) {
           if (r.quick) {
             if (
-              queueKey(m.config.mode, m.config.size) !== r.code ||
+              queueKey(m.config.mode, m.config.size) !== queueKey(r.config.mode, r.config.size) ||
               !validMinimum(m.config.minimum, m.config) ||
               m.config.minimum < r.minimum ||
               !Number.isFinite(m.remaining)
@@ -991,7 +866,6 @@ async function copyRoom() {
 function launchRoom() {
   if (!room?.host || room.active || !canLaunch(room.config)) return;
   room.active = true;
-  if (room.quick) room.peer.disconnect();
   start(room.config);
   // 让客端在首个购物画面就显示与房主相同的攻守、出生点和持包人。
   const openingCarrier = room.config.mode === 'bomb' ? match.bomb.owner : undefined;
@@ -1029,8 +903,11 @@ function cleanInput(m, previous, now) {
   return input;
 }
 function sendControls(input, now) {
-  if (!input.keys.length && (now - room.stamp < 33 || room.server.dataChannel?.bufferedAmount > 2048)) return;
   if (!room.server?.open || room.rejoining) return;
+  const intent = [Math.sign(input.mx), Math.sign(input.my), input.attack, input.sprint, input.interact].join(',');
+  if (!input.keys.length && intent === room.intent &&
+      (now - room.stamp < 33 || room.server.dataChannel?.bufferedAmount > 2048)) return;
+  room.intent = intent;
   const wire = JSON.stringify({ type: 'input', ...input }, (_, n) =>
     typeof n === 'number' ? Math.round(n * 1000) / 1000 : n);
   if (!input.keys.length && wire === room.lastInput && now - room.stamp < 150) return;
@@ -1143,12 +1020,13 @@ function applyChanges(base, patch, depth = 0) {
 function sendWorld(now) {
   if (!room.links.size || (!match.rank && now - room.stamp < 60)) return;
   room.stamp = now;
+  // 单条房主 WebSocket 承载多个席位，先检查积压再整批发送，避免后排席位持续饿死。
+  const ready = [...room.links.keys()].filter(c => c.open && (match.rank || !(c.dataChannel?.bufferedAmount > 8192)));
+  if (!ready.length) return;
   const shared = encodeWorld(match, clock);
   const base = JSON.parse(shared);
   let delta;
-  for (const [c] of room.links) {
-    if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
-        (c.rtt > 240 && now - c.sentAt < 110))) continue;
+  for (const c of ready) {
     // 公开快照可复用，身份、投票和线索只能与本连接上一帧比较。
     const next=match.caseFile ? {...base,caseFile:JSON.parse(JSON.stringify(publicCase(match.caseFile,room.links.get(c)))),personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
     const full=match.caseFile ? JSON.stringify(next) : shared;
@@ -1162,7 +1040,6 @@ function sendWorld(now) {
     if (data === full) c.keyAt = now;
     transmit(c, data);
     c.baseline = next;
-    c.sentAt = now;
   }
   room.baseline = match.caseFile ? null : base;
 }
@@ -1176,6 +1053,12 @@ function readWorld(m) {
   )
     throw Error();
   if (b.mode === 'bomb' && m.state.bomb?.owner != null && !b.fighters[m.state.bomb.owner]) throw Error();
+  const now = performance.now(), gap = now - room.motionAt;
+  const step = (m.state.time - b.time) * 1000;
+  const moving = room.motionAt != null && gap < 350 && step > 0 && step < 300 &&
+    b.round === m.state.round && !m.state.pauseRound && !m.clock && !m.result;
+  room.motionMs = moving ? Math.max(45, Math.min(135, room.motionMs * 0.75 + step * 0.25)) : 67;
+  room.motionAt = now;
   for (const k of worldFields) b[k] = m.state[k];
   if (b.teamGame && Array.isArray(m.state.readySeats)) {
     b.readySeats = m.state.readySeats.filter((i) => Number.isInteger(i) && i >= 0 && i < b.fighters.length);
@@ -1203,7 +1086,7 @@ function readWorld(m) {
   m.people.forEach((values, id) => {
     const f = b.fighters[id],
       n = fighterFields.length;
-    const prev = { x: f.x, y: f.y };
+    const prev = { x: f.x, y: f.y }, last = f.to, alive = !f.dead;
     fighterFields.forEach((k, i) => (f[k] = values[i]));
     if (
       !validPower(f.p) ||
@@ -1223,7 +1106,10 @@ function readWorld(m) {
     f.color = f.profile?.color || POWERS[f.p].color;
     f.name = (f.human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(f.p);
     f.aim = { x: f.x, y: f.y };
-    f.from = distance(prev, f) < 100 ? prev : null;
+    f.from = moving && alive && !f.dead && last && distance(prev, f) < 100 ? prev : null;
+    // 只按实际位移短暂推算，撞墙、停步或瞬移不继续向前滑。
+    f.drift = f.from && distance(last, f) <= step * 0.48
+      ? {x:(f.x - last.x) / step, y:(f.y - last.y) / step} : null;
     f.to = { x: f.x, y: f.y };
   });
   b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
@@ -1260,9 +1146,11 @@ function readWorld(m) {
   }
 }
 function smoothGuests(now) {
-  const t = clamp((now - room.lastSeen) / 60, 0, 1);
+  const elapsed = now - room.motionAt;
+  const t = clamp(elapsed / room.motionMs, 0, 1);
+  const extra = clamp(elapsed - room.motionMs, 0, 50);
   for (const f of match.fighters)
-    if (f.from) for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t;
+    if (f.from) for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
   match.me.aim = aimPoint() || match.autoAim(match.me);
   match.me.angle = angle(match.me, match.me.aim);
 }

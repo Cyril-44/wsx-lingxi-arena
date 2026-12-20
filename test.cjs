@@ -567,18 +567,17 @@ test('全房最低真人数取最大值，人数不足会取消倒计时，满�
   assert.ok(canLaunch(r.config));
 });
 
-test('匹配超时补齐未选真人，先广播最终阵容，再开战并释放匹配入口', () => {
+test('匹配超时补齐未选真人，先广播最终阵容，再开战', () => {
   const events = [];
   const guest = { open: true, send(raw) { events.push(JSON.parse(raw)); } };
   const room = {
     host: true, ready: true, quick: true, deadline: 5, links: new Map([[guest, 1]]),
     config: { minimum: 2, seats: [{ p: 0 }, { p: null }, null] },
-    peer: { disconnect() { events.push({ type: 'release' }); } },
   };
   const net = networkContext({ room, performance: { now: () => 6 }, $: () => ({}), start() {} });
   net.updateQueue(room);
   net.updateQueue(room);
-  assert.deepEqual(events.map((m) => m.type), ['roster', 'release', 'begin']);
+  assert.deepEqual(events.map((m) => m.type), ['roster', 'begin']);
   const { seats } = events[0].config;
   assert.ok(seats[1].p > 0 && seats[1].p < POWERS.length);
   assert.equal(seats[2], null);
@@ -607,34 +606,30 @@ test('聊天按连接识别玩家，过滤控制字符、空白和过长消息�
   assert.equal(sent.length, 2);
 });
 
-test('人数统计连接只计算已连接的页面，关闭后不再广播', () => {
-  const { EventEmitter } = require('node:events');
-  let peer;
-  class Peer extends EventEmitter {
-    constructor() { super(); peer = this; }
-    destroy() { this.emit('disconnected'); }
+test('在线统计通过 Render 汇总，兼容原房间协议，关闭后停止广播', () => {
+  const sockets = [];
+  class WebSocket {
+    constructor(url) { assert.match(url,/onrender.com\/rooms\/v1$/); sockets.push(this); }
+    send(msg) { this.last=msg; }
+    close() { this.onclose({code:1000}); }
   }
-  const net = networkContext({ Peer, window: new EventEmitter(), setTimeout, clearTimeout });
-  net.window.addEventListener = net.window.on;
+  const net = networkContext({ WebSocket, window:{addEventListener(){}}, setTimeout, clearTimeout,crypto:require('node:crypto').webcrypto });
   require('node:vm').runInContext(require('node:fs').readFileSync(require.resolve('./presence.js'), 'utf8'), net);
   const counted = [];
-  const stop = net.joinPresence((n) => counted.push(n));
-  peer.emit('open');
-  const c = Object.assign(new EventEmitter(), {
-    peer: 'lxarena-v8-online-test',
-    serialization: 'raw',
-    open: true,
-    send(n) {
-      assert.equal(n, '2');
-    },
-  });
-  peer.emit('connection', c);
-  assert.deepEqual(counted, [null, 1]);
-  c.emit('open');
-  c.emit('close');
+  const stop = net.joinPresence(n => counted.push(n));
+  sockets[0].onopen();
+  assert.equal(JSON.parse(sockets[0].last).role,'presence');
+  sockets[0].onclose({code:4000});
+  const host=sockets[1];
+  host.onopen();
+  assert.equal(JSON.parse(host.last).role,'host');
+  host.onmessage({data:'ready'});
+  host.onmessage({data:'1|+'});
+  assert.equal(host.last,'1|{"count":2}');
+  host.onmessage({data:'1|-'});
   stop();
-  c.emit('open');
-  assert.deepEqual(counted, [null, 1, 2, 1]);
+  host.onmessage({data:'2|+'});
+  assert.deepEqual(counted,[null,1,2,1]);
 });
 
 test('好友进房丢失第一份选人名单后，可补请求且不会占用第二个席位', () => {
@@ -660,17 +655,33 @@ test('好友进房丢失第一份选人名单后，可补请求且不会占用�
   assert.equal(replies.length, 1);
 });
 
-test('中继保留默认连接并增加 TCP 选项，不改写 PeerJS 自带配置', () => {
-  const turn = { urls: ['turn:example.org:3478'], username: 'test', credential: 'test' };
-  const defaultConfig = { iceServers: [turn] };
-  class Peer {
-    constructor(id, options) { this.options = options; }
-  }
-  const net = networkContext({ Peer, window: { peerjs: { util: { defaultConfig } } } });
-  const { iceServers } = net.createPeer('demo').options.config;
-  assert.deepEqual(Array.from(iceServers[0].urls), ['turn:example.org:3478', 'turn:example.org:3478?transport=tcp']);
-  assert.equal(iceServers[0].username, turn.username);
-  assert.equal(turn.urls.length, 1);
+test('Render 匹配分离各模式、规模和并发对局，保留八位服务器房间码', () => {
+  const net=networkContext();
+  const codes = new Set();
+  for (const [mode,sizes] of [['solo',[3]],['spy',[5,6,7,8,9,10]],['tower',[3,5]],['bomb',[3,5]]])
+    for (const size of sizes) for (let lane=0;lane<16;lane++) {
+      const code=net.queueCode(mode,size,lane);
+      assert.match(code,/^[A-Z2-9]{8}$/);
+      assert.ok(net.reservedCode(code) && !codes.has(code));
+      codes.add(code);
+    }
+  assert.equal(net.queueCode('solo',3,0),net.queueCode('solo',5,0));
+});
+
+test('Debug 统计超时只计一次，未发送和迟到的探测包不重复计算', () => {
+  const net=networkContext();
+  const server={open:true,relay:true,send(){},dataChannel:{bufferedAmount:0}};
+  const r={server};
+  net.measurePing(r,100);
+  assert.match(net.debugNetwork(r,101),/丢包率 —/);
+  net.measurePing(r,3100);
+  net.handlePing(server,{type:'pong',stamp:100},3101);
+  net.handlePing(server,{type:'pong',stamp:3100},3150);
+  server.dataChannel.bufferedAmount=9000;
+  net.measurePing(r,4200);
+  assert.match(net.debugNetwork(r,4200),/50.0% \(1\/2\)/);
+  for(let i=0;i<30;i++)net.recordProbe(server,60);
+  assert.match(net.debugNetwork(r,4300),/0.0% \(0\/30\)/);
 });
 
 test('八张大图的出生点和目标无障碍，不同地图独立生成掩体和补给', () => {

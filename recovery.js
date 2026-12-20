@@ -117,7 +117,7 @@ function offerReturn() {
     '</p>' + button('returnGame',saved.host ? '恢复房间' : '回到原席位') + button('back','先回大厅','secondary'));
   return true;
 }
-// 已开战的房主只重开本房重连入口，绝不占用正在匹配的公共队列。
+// 房主用原令牌恢复 Render 线路，已开战的房间只接受原有票据。
 function resumeGame(saved=readReturn()) {
   if (!saved) {
     $('#returnGame').hidden=true;
@@ -154,12 +154,10 @@ function resumeGame(saved=readReturn()) {
       r.config.seats[slot].away=true;
       r.holds.set(ticket,{slot,minimum,until:performance.now()+guest.expires-Date.now()});
     }
-    if (!r.quick) hostRelay(r);
-    openRecovery(r);
+    hostRelay(r);
     if (r.active) match.hint('战局已恢复 · 等待队友重连',3);
     else {
       showSeats();
-      if (window.Peer && window.RTCPeerConnection) reopenLobby(r);
     }
     saveReturn(r,true);
   } catch {
@@ -167,25 +165,4 @@ function resumeGame(saved=readReturn()) {
     netFail('未能恢复这场对局，请重新建房。');
   }
   return true;
-}
-function reopenLobby(r) {
-  if (r !== room || r.active) return;
-  const retry = () => {
-    if (r !== room || r.active) return;
-    clearTimeout(r.reconnect);
-    r.reconnect = setTimeout(() => {
-      if (r !== room || r.active) return;
-      r.peer?.destroy();
-      reopenLobby(r);
-    },2500);
-  };
-  try {
-    const peer = r.peer = createPeer(protocolPrefix + r.code);
-    peer.on('connection', c => {
-      if (room !== r || c.serialization !== 'raw') c.close();
-      else attach(c,r);
-    });
-    peer.on('error', () => { if (!peer.open) retry(); });
-    peer.on('disconnected',retry);
-  } catch { retry(); }
 }
