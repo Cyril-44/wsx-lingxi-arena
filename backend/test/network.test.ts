@@ -35,16 +35,33 @@ const input: Input = {
   casts: {},
 };
 
-test('基础输入占 8 字节，动作去重，单独携带瞄准点', () => {
+test('键盘移动带瞄准占 5 字节，动作去重，单独携带瞄准点', () => {
   const bytes = packInput(input);
-  assert.equal(bytes.length, 8);
+  assert.equal(bytes.length, 5);
   assert.deepEqual(unpackInput(bytes), input);
   const msg = unpackInput(packInput({ ...input, keys: ['q', 'q', 'buy999', 'trick5'], casts: { q: input.aim } }));
   assert.deepEqual(msg.keys, ['q', 'trick5']);
   assert.deepEqual(msg.casts.q, input.aim);
 });
+test('九种键盘方向和触屏摇杆按需携带坐标与动作', () => {
+  for (const mx of [-1, 0, 1]) for (const my of [-1, 0, 1]) {
+    const value = { ...input, mx, my, aim: null, attack: true, interact: true };
+    const bytes = packInput(value);
+    assert.equal(bytes.length, 1);
+    assert.deepEqual(unpackInput(bytes), value);
+  }
+  const stick = { ...input, mx: -45/127, my: 31/127 };
+  assert.equal(packInput(stick).length, 7);
+  assert.equal(packInput({ ...stick, aim:null }).length, 3);
+  const mixed = { ...stick, keys: [' ', 'e', 'ready'], casts: { ' ': null, e: { x: -4400, y: 0 }, ready: null } };
+  const data = packInput(mixed);
+  assert.equal(data.length, 14);
+  assert.deepEqual(unpackInput(Buffer.concat([Buffer.of(0), data]).subarray(1)), mixed);
+});
 test('拒绝残缺输入、未定义操作码与超长消息', () => {
-  assert.throws(() => unpackInput(new Uint8Array(7)));
+  for (const packet of [[], [0xf0], [0x90, 128, 1], [0x90, 1], [8, 0, 0], [0, 128, 1], [0, 127], [0, 0, 0], [8, 127, 255, 0, 0]]) {
+    assert.throws(() => unpackInput(Uint8Array.from(packet)));
+  }
   assert.throws(() => unpackInput(Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0)));
   assert.equal(chatText('x'.repeat(81)), '');
   assert.equal(chatText(' 一\n二 '), '一 二');

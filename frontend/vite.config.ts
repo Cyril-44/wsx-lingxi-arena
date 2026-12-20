@@ -1,3 +1,4 @@
+import { path as roomsPath } from '../shared/protocol.ts';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { viteSingleFile } from 'vite-plugin-singlefile';
@@ -28,7 +29,7 @@ export default defineConfig({
     proxy: {
       '/cards': 'http://127.0.0.1:8080',
       '/profile': 'http://127.0.0.1:8080',
-      '/rooms/v2': { target: 'ws://127.0.0.1:8080', ws: true },
+      [roomsPath]: { target: 'ws://127.0.0.1:8080', ws: true },
     },
   },
 });

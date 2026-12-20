@@ -1,5 +1,5 @@
 import { deflateSync, inflateSync } from 'fflate';
-import { changes, applyChanges } from './snapshot.ts';
+import { encodeDelta, decodeDelta } from './delta.ts';
 import { equipment } from './tactics.ts';
 
 export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight';
@@ -37,9 +37,8 @@ export const chatText = (s: unknown) =>
     ? s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
     : '';
 export const holdMs = 180_000;
-export const path = '/rooms/v2';
-export const InputID = 1,
-  FullID = 2,
+export const path = '/rooms/v3';
+export const FullID = 2,
   DeltaID = 3;
 type Point = { x: number; y: number };
 export interface Input {
@@ -72,68 +71,77 @@ const actions = [
   'deal1',
   'deal2',
 ];
+if (actions.length > 128) throw Error('Action codes must fit seven bits');
 const axis = (v: number) => Math.round(Math.min(1, Math.max(-1, v || 0)) * 127);
-function putPoint(view: DataView, offset: number, point?: Point | null) {
-  for (const value of [point?.x, point?.y]) {
-    view.setInt16(offset, value == null ? -32768 : Math.round(Math.max(-4400, Math.min(4400, value)) * 4));
+function putPoint(view: DataView, offset: number, target: Point) {
+  for (const value of [target.x, target.y]) {
+    view.setInt16(offset, Math.round(Math.max(-4400, Math.min(4400, value)) * 4));
     offset += 2;
   }
 }
 function point(view: DataView, offset: number) {
   const x = view.getInt16(offset),
     y = view.getInt16(offset + 2);
-  if (x === -32768 && y === -32768) return null;
   if (Math.abs(x) > 17600 || Math.abs(y) > 17600) throw Error('Invalid point');
   return { x: x / 4, y: y / 4 };
 }
-// One ordered WebSocket message per input. Each extra action has its own optional target.
+// Client binary packets are always input. High nibble 0..8 covers the nine
+// keyboard vectors (including idle), 9 adds two signed analog axes.
+const analog = 9;
 export function packInput(input: Input) {
   const keys = [...new Set(input.keys)].filter((k) => actions.includes(k));
-  const data = new Uint8Array(8 + 5 * keys.length),
+  const x = axis(input.mx),
+    y = axis(input.my);
+  const dir = x % 127 || y % 127 ? analog : 4 + x / 127 + 3 * (y / 127);
+  let offset = dir === analog ? 3 : 1;
+  const length = offset + (input.aim ? 4 : 0) + keys.reduce((n, k) => n + (input.casts[k] ? 5 : 1), 0);
+  const data = new Uint8Array(length),
     v = new DataView(data.buffer);
-  data.set([
-    InputID,
-    +input.attack | (+input.sprint << 1) | (+input.interact << 2),
-    axis(input.mx),
-    axis(input.my),
-  ]);
-  putPoint(v, 4, input.aim);
-  keys.forEach((k, i) => {
-    data[8 + 5 * i] = actions.indexOf(k);
-    putPoint(v, 9 + 5 * i, input.casts[k]);
-  });
+  data[0] = (dir << 4) | +input.attack | (+input.sprint << 1) | (+input.interact << 2) | (+!!input.aim << 3);
+  if (dir === analog) {
+    v.setInt8(1, x);
+    v.setInt8(2, y);
+  }
+  if (input.aim) {
+    putPoint(v, offset, input.aim);
+    offset += 4;
+  }
+  for (const key of keys) {
+    const target = input.casts[key];
+    data[offset++] = actions.indexOf(key) | (target ? 128 : 0);
+    if (target) {
+      putPoint(v, offset, target);
+      offset += 4;
+    }
+  }
   return data;
 }
 export function unpackInput(data: Uint8Array): Input {
   const v = new DataView(data.buffer, data.byteOffset, data.length);
-  if (
-    data[0] !== InputID ||
-    data.length < 8 ||
-    data.length > 8 + actions.length * 5 ||
-    (data.length - 8) % 5 ||
-    data[1] > 7 ||
-    data[2] === 128 ||
-    data[3] === 128
-  )
-    throw Error('Invalid input');
+  const flags = data[0],
+    dir = flags >>> 4;
+  if (!data.length || data.length > 7 + actions.length * 5 || dir > analog) throw Error('Invalid input');
+  let offset = 1;
+  let mx = (dir % 3) - 1,
+    my = Math.floor(dir / 3) - 1;
+  if (dir === analog) {
+    mx = v.getInt8(offset++) / 127;
+    my = v.getInt8(offset++) / 127;
+    if (mx < -1 || my < -1) throw Error('Invalid axis');
+  }
+  const aim = flags & 8 ? point(v, offset) : null;
+  if (aim) offset += 4;
   const keys: string[] = [],
     casts: Input['casts'] = {};
-  for (let i = 8; i < data.length; i += 5) {
-    const k = actions[data[i]];
-    if (!k || keys.includes(k)) throw Error('Invalid action');
-    keys.push(k);
-    casts[k] = point(v, i + 1);
+  while (offset < data.length) {
+    const action = data[offset++],
+      key = actions[action & 127];
+    if (!key || keys.includes(key)) throw Error('Invalid action');
+    keys.push(key);
+    casts[key] = action & 128 ? point(v, offset) : null;
+    if (action & 128) offset += 4;
   }
-  return {
-    mx: v.getInt8(2) / 127,
-    my: v.getInt8(3) / 127,
-    attack: !!(data[1] & 1),
-    sprint: !!(data[1] & 2),
-    interact: !!(data[1] & 4),
-    aim: point(v, 4),
-    keys,
-    casts,
-  };
+  return { mx, my, attack: !!(flags & 1), sprint: !!(flags & 2), interact: !!(flags & 4), aim, keys, casts };
 }
 
 export type Frame = { type: 'frame'; people: unknown[][]; state: { time: number }; result: number[] | null };
@@ -166,9 +174,11 @@ export class FrameEncoder {
     return data;
   }
   private packet(frame: Frame, tick: number, delta: boolean) {
-    const raw = encoder.encode(JSON.stringify(delta ? (changes(this.last, frame) ?? []) : frame));
+    const raw = delta ? encodeDelta(this.last!, frame) : encoder.encode(JSON.stringify(frame));
     if (raw.length > maxFrame) throw Error('Oversized world');
-    const payload = deflateSync(raw, { level: 1 });
+    // Equal payload and raw lengths identify an uncompressed packet.
+    const compressed = raw.length < 96 ? raw : deflateSync(raw, { level: delta ? 1 : 4 });
+    const payload = compressed.length < raw.length ? compressed : raw;
     const data = new Uint8Array(payload.length + 13),
       v = new DataView(data.buffer);
     data[0] = delta ? DeltaID : FullID;
@@ -189,11 +199,13 @@ export class FrameDecoder {
       size = v.getUint32(9);
     if (size > maxFrame || !size || data.length > maxFrame + 1024) throw Error('Invalid size');
     if (data[0] === DeltaID && (!this.last || base !== this.tick)) return;
-    if (![FullID, DeltaID].includes(data[0]) || (data[0] === FullID && base !== 0)) throw Error('Invalid opcode');
-    const bytes = inflateSync(data.subarray(13), { out: new Uint8Array(size) });
+    if (![FullID, DeltaID].includes(data[0]) || (data[0] === FullID && base !== 0))
+      throw Error('Invalid opcode');
+    const payload = data.subarray(13);
+    if (payload.length > size) throw Error('Invalid payload');
+    const bytes = payload.length === size ? payload : inflateSync(payload, { out: new Uint8Array(size + 1) });
     if (bytes.length !== size) throw Error('Truncated frame');
-    const value = JSON.parse(decoder.decode(bytes));
-    const frame = data[0] === FullID ? value : applyChanges(this.last, value);
+    const frame = data[0] === FullID ? JSON.parse(decoder.decode(bytes)) : decodeDelta(this.last!, bytes);
     if (frame?.type !== 'frame' || !Array.isArray(frame.people) || !Number.isFinite(frame.state?.time))
       throw Error('Invalid world');
     this.last = frame;

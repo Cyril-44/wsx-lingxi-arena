@@ -112,44 +112,4 @@ function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: numb
     (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v),
   );
 }
-// 可靠有序通道。路径只允许修改上一帧已有的自有键，数组长度变化时替换整段。
-function changes(old: unknown, next: unknown): unknown[] | undefined {
-  if (old === next) return undefined;
-  const array = Array.isArray(next);
-  if (
-    !old ||
-    !next ||
-    typeof old !== 'object' ||
-    typeof next !== 'object' ||
-    Array.isArray(old) !== array ||
-    (array
-      ? !Array.isArray(old) || old.length !== next.length
-      : Object.keys(old).length !== Object.keys(next).length)
-  )
-    return [next];
-  const patch = [];
-  for (const k of Object.keys(next)) {
-    if (!Object.prototype.hasOwnProperty.call(old, k)) return [next];
-    const diff = changes(Reflect.get(old, k), Reflect.get(next, k));
-    if (diff) patch.push(array ? Number(k) : k, diff);
-  }
-  if (patch.length) return patch;
-}
-function applyChanges(base: unknown, patch: unknown, depth = 0): unknown {
-  if (!Array.isArray(patch) || depth > 12) throw Error();
-  if (patch.length === 1) return patch[0];
-  if (patch.length % 2 || !base || typeof base !== 'object') throw Error();
-  for (let n = 0; n < patch.length; n += 2) {
-    const k = patch[n];
-    if (
-      !['number', 'string'].includes(typeof k) ||
-      ['__proto__', 'constructor', 'prototype', 'length'].includes(k) ||
-      !Object.prototype.hasOwnProperty.call(base, k)
-    )
-      throw Error();
-    const record = base as Record<string, unknown>;
-    record[k] = applyChanges(record[k], patch[n + 1], depth + 1);
-  }
-  return base;
-}
-export { worldFields, fighterFields, publicCase, encodeWorld, changes, applyChanges };
+export { worldFields, fighterFields, publicCase, encodeWorld };
