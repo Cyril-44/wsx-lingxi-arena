@@ -15,7 +15,6 @@ import {
   packInput,
   unpackInput,
   chatText,
-  path,
   type Frame,
   type Input,
   type Mode,
@@ -176,10 +175,13 @@ test('卧底密聊仅发送给存活卧底，按连接限频', () => {
 test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连和在线统计', { timeout: 8000 }, async (t) => {
   const adminToken='test'.repeat(10);
   const app = createServer({ file: ':memory:', origins: [origin],adminToken });
-  const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + path;
+  const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + '/rooms';
   t.after(async () => {
     await app.close();
   });
+  const invalid = new WebSocket(url + '/extra', { origin });
+  await once(invalid, 'error');
+  assert.notEqual(invalid.readyState, WebSocket.OPEN);
   async function client() {
     const ws = new WebSocket(url, { origin });
     const queue: (Notice | Buffer)[] = [];

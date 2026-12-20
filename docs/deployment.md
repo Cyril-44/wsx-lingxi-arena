@@ -17,12 +17,10 @@ DATABASE_PATH=data/arena.sqlite
 
 - 默认也允许本地 Vite 开发来源。来源包含协议、域名及非默认端口，不带路径或末尾斜线。多项用逗号分隔。环境变量变更需要重启，重启会中断对局。管理台保存的来源优先于环境变量。
 - 花生壳客户端与后端运行在同一网络环境时，将 `https://13xd40rk12307.vicp.fun` 映射到 `http://127.0.0.1:8080`。跨主机、虚拟机或 WSL 使用时，先确认运行花生壳的环境能访问本地目标。公网入口需支持 HTTPS 和 WSS，保留浏览器 Origin、请求体和 WebSocket 升级头。
-- 转发整个服务，包括 `GET /healthz`、`POST /profile`、`GET/POST /cards`、预检 OPTIONS 和 `/rooms/v3` 的 WebSocket 连接。无需发布数据库、源码目录或后端静态文件。
+- 转发整个服务，包括 `GET /healthz`、`POST /profile`、`GET/POST /cards`、预检 OPTIONS 和 `/rooms` 的 WebSocket 连接。无需发布数据库、源码目录或后端静态文件。
 - 先确认本机 `http://127.0.0.1:8080/healthz` 返回 `{"ok":true}`。接通映射后再从外网检查 `https://13xd40rk12307.vicp.fun/healthz`，从正式网页验证登录、两个账号进房和断线重连。健康检查只验证 HTTP 路由。
 
-### 联机协议更新
-
-当前联机使用 `/rooms/v3`。升级时等待对局结束，再从同一提交构建并更新本机后端与 Pages 静态包，重启后端并刷新旧网页。v2 客户端无法连接 v3 服务。花生壳整站转发可沿用原域名与端口。按路径转发时，更新 WebSocket 规则为 `/rooms/v3`。
+联机入口固定为 `/rooms`，不提供其他路径别名。按路径转发时只需为该路径开启 WebSocket。更新协议时等待对局结束，再从同一提交构建并更新本机后端与 Pages 静态包，重启后端并刷新网页。
 
 ## 服务器管理台
 

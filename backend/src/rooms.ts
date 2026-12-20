@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
+import { routes } from '../../shared/routes.ts';
 import { freightSide } from '../../shared/freight.ts';
 import { Battle, shoppingSeconds } from '../../shared/battle.ts';
 import { POWERS, LEVELS, CAST } from '../../shared/powers.ts';
@@ -11,7 +12,6 @@ import {
   chatText,
   FrameEncoder,
   holdMs,
-  path,
   unpackInput,
   type Frame,
   type Command,
@@ -288,7 +288,7 @@ export function listenRooms(server: Server, origins: Set<string>, consume: (toke
     presence = new Set<WebSocket>();
   const hub = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== path || !origins.has(req.headers.origin ?? '') || hub.clients.size >= 360)
+    if (req.url !== routes.rooms || !origins.has(req.headers.origin ?? '') || hub.clients.size >= 360)
       return socket.destroy();
     hub.handleUpgrade(req, socket, head, (ws) => hub.emit('connection', ws));
   });

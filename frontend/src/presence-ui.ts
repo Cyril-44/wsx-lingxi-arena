@@ -1,7 +1,7 @@
 import { $, setState, show, button } from './app.ts';
 import { joinPresence } from './presence.ts';
 import { endpoints } from './config';
-const presenceId = 'lx-presence-v2.' + endpoints.rooms;
+const presenceId = 'lx.presence.' + endpoints.rooms;
 let leavePresence: (() => void) | null = null;
 function renderPresence(count: number | false | null | '13+') {
   const el = $('#presence');

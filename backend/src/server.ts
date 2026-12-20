@@ -1,3 +1,4 @@
+import { routes } from '../../shared/routes.ts';
 import { registerAdmin } from './admin';
 import Fastify from 'fastify';
 import { openDatabase } from './database';
@@ -20,7 +21,7 @@ export function createServer(options: { file: string; origins: string[]; adminId
   app.addHook('onClose', async () => db.raw.close());
   app.get('/healthz', async () => ({ ok: true }));
   app.addHook('onRequest', async (req, reply) => {
-    if (req.routeOptions.url !== '/profile' && req.routeOptions.url !== '/cards') return;
+    if (req.routeOptions.url !== routes.profile && req.routeOptions.url !== routes.cards) return;
     if (req.method === 'GET' && !req.headers.origin) return;
     const origin = req.headers.origin;
     if (!origin || !allowed.has(origin)) return reply.code(403).send({ error: '请从游戏主页重新打开后登录。' });
@@ -32,16 +33,15 @@ export function createServer(options: { file: string; origins: string[]; adminId
       'Access-Control-Allow-Headers': 'Content-Type',
     });
   });
-  app.options('/profile', async (_, reply) => reply.code(204).send());
-  app.options('/cards', async (_, reply) => reply.code(204).send());
-  app.get<{ Querystring: { since?: string } }>('/cards', async (req, reply) => {
+  app.get<{ Querystring: { since?: string } }>(routes.cards, async (req, reply) => {
     const since = Number(req.query.since || 0);
     if (!Number.isSafeInteger(since) || since < 0) return reply.code(400).send({ error: '无效版本' });
     const cards = db.many('SELECT p,alias,ability,image,revision FROM character_cards WHERE revision>? ORDER BY revision', since);
     return reply.header('Cache-Control', 'no-store').send({ cards });
   });
-  for (const path of ['/profile', '/cards']) {
-    app.post<{ Body: Parameters<typeof profile>[1] }>(path, { bodyLimit: path === '/cards' ? 222000 : 8192 }, async (req, reply) => {
+  for (const path of [routes.profile, routes.cards]) {
+    app.options(path, async (_, reply) => reply.code(204).send());
+    app.post<{ Body: Parameters<typeof profile>[1] }>(path, { bodyLimit: path === routes.cards ? 222000 : 8192 }, async (req, reply) => {
       let body = req.body;
       if (typeof body === 'string') {
         try {
@@ -50,7 +50,7 @@ export function createServer(options: { file: string; origins: string[]; adminId
           return reply.code(400).send({ error: '格式错误' });
         }
       }
-      if ((path === '/cards') !== (body?.action === 'publish'))
+      if ((path === routes.cards) !== (body?.action === 'publish'))
         return reply.code(400).send({ error: '无效请求' });
       const r = await profile(
         env,

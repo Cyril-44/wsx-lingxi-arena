@@ -1,4 +1,4 @@
-import { path } from '../../shared/protocol';
+import { routes } from '../../shared/routes';
 import { backendOrigin } from './backend-address';
 
 const key = 'lx.backend.' + new URL('.', location.href).pathname;
@@ -29,8 +29,8 @@ export const recommended = await recommendation();
 export const custom = override();
 export const current = custom || recommended;
 export const endpoints = {
-  profile: current ? current + '/profile' : '',
-  rooms: current ? current.replace(/^http/, 'ws') + path : '',
+  profile: current ? current + routes.profile : '',
+  rooms: current ? current.replace(/^http/, 'ws') + routes.rooms : '',
 };
 
 export function selectBackend(value: string | null) {

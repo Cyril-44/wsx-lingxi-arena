@@ -1,3 +1,4 @@
+import { routes } from '../../shared/routes';
 import { validCard, type Card } from '../../shared/cards.ts';
 import { endpoints } from './config.ts';
 import { CAST, POWERS } from '../../shared/powers.ts';
@@ -167,7 +168,7 @@ async function syncCards() {
   if (!endpoints.profile || syncing || document.hidden) return;
   syncing = true;
   try {
-    const response = await fetch(new URL('/cards?since=' + since, endpoints.profile), {
+    const response = await fetch(new URL(routes.cards + '?since=' + since, endpoints.profile), {
       credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) return;

@@ -37,7 +37,6 @@ export const chatText = (s: unknown) =>
     ? s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
     : '';
 export const holdMs = 180_000;
-export const path = '/rooms/v3';
 export const FullID = 2,
   DeltaID = 3;
 type Point = { x: number; y: number };

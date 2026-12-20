@@ -1,3 +1,4 @@
+import { routes } from '../../shared/routes';
 import type { Action, Score, HistoryPage, AdminReply } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
 type Entry = { name: string; pass: string };
@@ -64,7 +65,7 @@ export function createAccountClient(
     action: K,
     data: Omit<Action, 'name' | 'key' | 'action'> = {},
   ): Promise<Replies[K]> {
-    const target = action === 'publish' ? new URL('/cards', endpoint).href : endpoint;
+    const target = action === 'publish' ? new URL(routes.cards, endpoint).href : endpoint;
     const controller = new AbortController(),
       timer = setTimeout(() => controller.abort(), 15000);
     try {

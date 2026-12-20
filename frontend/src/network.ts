@@ -11,10 +11,10 @@ import {
 import { endpoints } from './config';
 
 type Ticket = { code: string; ticket: string; expires: number; quick: boolean };
-const key = () => 'lx.v2.' + endpoints.rooms;
+const ticketKey = 'lx.room.' + endpoints.rooms;
 export function readReturn(): Ticket | null {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key()) || 'null');
+    const saved = JSON.parse(sessionStorage.getItem(ticketKey) || 'null');
     if (saved && saved.expires > Date.now() && typeof saved.ticket === 'string') return saved;
   } catch {}
   return null;
@@ -148,7 +148,7 @@ export class Session {
     if (!this.ticket) return;
     this.ticket.expires = Date.now() + holdMs;
     try {
-      sessionStorage.setItem(key(), JSON.stringify(this.ticket));
+      sessionStorage.setItem(ticketKey, JSON.stringify(this.ticket));
     } catch {}
   }
   private disconnected(code: number) {
@@ -213,7 +213,7 @@ export class Session {
     if (leave) {
       this.send({ type: 'leave' });
       try {
-        sessionStorage.removeItem(key());
+        sessionStorage.removeItem(ticketKey);
       } catch {}
     } else if (!this.deadline) this.save();
     const ws = this.ws;
