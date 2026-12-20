@@ -263,44 +263,6 @@ function playTone(kind: string) {
   osc.start();
   osc.stop(now + duration);
 }
-let monochrome = false;
-function refreshMonoWorkspace() {
-  if (!monochrome) return;
-  const mode = match?.mode || format;
-  const modeText = modeNames[mode] || '大厅';
-  const mapText = match ? arenas[match.map]?.name || '未知地图' : chosenMap >= 0 ? arenas[chosenMap]?.name || '随机地图' : '随机地图';
-  const roleText = match ? abilityLabel(match.me.p) : displayName(selected);
-  const set = (id: string, value: string) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
-  set('monoMode', modeText);
-  set('monoModeSide', modeText);
-  set('monoMap', mapText);
-  set('monoRole', roleText);
-  set('monoHp', match ? Math.max(0, Math.ceil(match.me.hp)) + ' / ' + match.me.max : '—');
-  set('monoEnergy', match ? Math.round(match.me.energy) + ' / 100' : '—');
-  set('monoKills', match ? String(match.me.kills) : '—');
-  set('monoTime', match ? timeText(match.me.eliminatedAt ?? match.time) : '—');
-  set('monoStatus', match ? (state === 'paused' ? '对局已暂停' : match.me.dead ? '已淘汰' : '对局运行中') : '本地界面主题 · 就绪');
-}
-function toggleWorkspace() {
-  monochrome = !monochrome;
-  document.documentElement.classList.toggle('monochrome', monochrome);
-  document.querySelectorAll<HTMLElement>('[data-action=monochrome]').forEach((button) => {
-    button.textContent = monochrome ? '工作台：开' : '工作台主题';
-    button.title = monochrome ? '关闭工作台主题' : '开启工作台主题';
-    button.setAttribute('aria-pressed', String(monochrome));
-  });
-  const lobby = $('#lobby');
-  const game = $('#game');
-  if (monochrome) {
-    const template = document.querySelector<HTMLTemplateElement>('#workspace')!;
-    lobby.before(template.content.cloneNode(true));
-    $('#monoCanvasSlot').append(lobby, game);
-    refreshMonoWorkspace();
-  } else {
-    $('#monoShell').replaceWith(lobby, game);
-  }
-}
-
 function showSound() {
   document.querySelectorAll<HTMLElement>('[data-action=sound]').forEach((b) => {
     b.innerHTML = icon(sound ? 'sound' : 'mute');
@@ -1418,9 +1380,6 @@ document.addEventListener('click', async (e) => {
     case 'resume':
       resume();
       break;
-    case 'monochrome':
-      toggleWorkspace();
-      break;
     case 'sound':
       sound = !sound;
       save('sound', +sound);
@@ -1431,9 +1390,6 @@ document.addEventListener('click', async (e) => {
       await toggleScreen();
       break;
   }
-});
-document.addEventListener('click', () => {
-  if (monochrome && !match) requestAnimationFrame(refreshMonoWorkspace);
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.repeat && state === 'lobby' && !modal.open) navigation.back();
@@ -1881,7 +1837,6 @@ function frame(now: number) {
   if (!match) return;
   if (state !== 'battle' && !(state === 'paused' && match?.online)) return;
   updateMetrics(now);
-  if (monochrome) refreshMonoWorkspace();
   const elapsed = Math.max(0, (now - lastTick) / 1000);
   let dt = Math.min(0.1, elapsed);
   lastTick = now;

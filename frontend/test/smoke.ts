@@ -50,10 +50,6 @@ try {
   await checkTouch(browser, url);
   console.log('mobile touch controls ok');
   const offline = await open(html.href);
-  await click(offline, 'monochrome');
-  await offline.waitForSelector('#monoCanvasSlot #lobby');
-  await click(offline, 'monochrome');
-  assert.equal(await offline.locator('#monoShell').count(), 0);
   await click(offline, 'notice');
   assert.match(await offline.locator('#modal').innerText(), /和好友联机前/);
   await offline.locator('#modal .close').click();
@@ -84,9 +80,6 @@ try {
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
-  await click(offline, 'monochrome');
-  await offline.waitForSelector('#monoCanvasSlot #field');
-  await click(offline, 'monochrome');
   await offline.waitForSelector('body > #game #field');
   await offline.keyboard.down('Tab');
   await offline.waitForSelector('#liveBoard');
