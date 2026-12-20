@@ -232,7 +232,7 @@ function finishCase(won: boolean) {
     '<p id="caseOutcome"></p><div id="caseRoster"></div>' +
       '<details class="caseReport" open><summary>作案与行动记录</summary><p></p></details>' +
       (b.online ? '' : button('start', '再来一局')) +
-      button('home', '返回大厅', 'secondary'),
+      button('home', '返回主页面', 'secondary'),
   );
   $('#caseOutcome').textContent = outcome + ' · ' + b.reason + '　真件 ' + b.score[0] + ' / 假件 ' + b.score[1];
   for (const f of b.fighters) {

@@ -64,7 +64,7 @@ function presenceMenu() {
     '<p>仅统计已开启在线状态的玩家，含正在对战的玩家。网络变动时人数可能有延迟。</p>' +
       '<p>统计不传输头像、名称或聊天记录。关闭此页面后自动退出统计。</p>' +
       (leavePresence ? button('offline', '关闭在线状态') : button('presenceOn', '开启在线状态')) +
-      button('back', '返回大厅', 'secondary'),
+      button('back', '返回', 'secondary'),
   );
 }
 window.addEventListener('pagehide', disablePresence);

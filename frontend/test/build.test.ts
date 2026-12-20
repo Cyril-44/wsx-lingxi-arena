@@ -6,7 +6,10 @@ import { CAST } from '../../shared/powers.ts';
 test('离线包只包含游戏和必要的字体许可，项目文档留在 docs 目录', () => {
   const html = release();
   assert.match(html, /id="font-license"/);
-  assert.match(html, /data-action="help"/);
+  assert.match(html, /id="settingsPanel"/);
+  assert.match(html, /操作说明/);
+  assert.match(html, /键位设置/);
+  assert.match(html, /高级设置/);
   assert.doesNotMatch(html, /原著对照|readingNotes|sourceList|data-action=["']source["']|读者讨论|持有者待核实/);
   assert.doesNotMatch(html, /weread\.qq\.com|tieba\.baidu\.com|search\.dangdang\.com|\bdocs\/|\.md\b/i);
   for (const card of CAST) {

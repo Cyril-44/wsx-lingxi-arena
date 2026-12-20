@@ -76,7 +76,7 @@ function requireLogin() {
       '<p>请先注册并登录游戏账号，再进入服务器房间或快速匹配。游客可单机练习或使用好友直连。</p>' +
       button('register', '注册账号') +
       button('signIn', '已有账号，登录', 'secondary') +
-      button('back', '返回大厅', 'secondary'),
+      button('back', '返回', 'secondary'),
   );
   return false;
 }
@@ -96,7 +96,7 @@ function quickMenu() {
       '<p>匹配房间公开可见。匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
       '<p>掉线后 AI 暂时接管，3 分钟内可返回对局。</p>' +
       button('match', '开始匹配') +
-      button('back', '返回大厅', 'secondary'),
+      button('back', '返回', 'secondary'),
   );
   bindMinimum($('#minimum'), capacity, queueKey(format, size));
 }
@@ -283,7 +283,7 @@ function netFail(msg: string) {
       button('start', '先和 AI 对战') +
       (direct ? '' : quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
       button('manualRoutes', '手动连接', 'secondary') +
-      button('back', '返回大厅', 'secondary'),
+      button('back', '返回', 'secondary'),
   );
   $('#netProblem').textContent = msg;
 }

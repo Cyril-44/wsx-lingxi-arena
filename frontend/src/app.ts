@@ -452,7 +452,7 @@ function showBulletin(page?: number) {
       '<p>房主负责选图和开战。开战后即使房主离开，其他人也能继续对战。</p>' +
       '<p>临时断网时请保留页面，游戏会尝试重连。掉线席位保留 3 分钟，期间由 AI 暂时接管。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 3</div><div class="betaTitle">查看<br>在线人数</div></div>' +
-      '<p><strong>在大厅点「在线人数」可开启或关闭在线状态。</strong></p>' +
+      '<p><strong>在主页面点「在线人数」可开启或关闭在线状态。</strong></p>' +
       '<p>开启后可以看到有多少玩家也开启了在线状态。其他玩家看不到你的昵称。</p>' +
       '<p>邀请好友不需要开启在线状态。创建服务器房间后，点「复制邀请」把链接发给好友即可。</p>' +
       '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>',
@@ -463,11 +463,11 @@ function showBulletin(page?: number) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 5</div><div class="betaTitle">卧底模式<br>绝密快递</div></div>' +
       '<p><strong>八张地图，5–10 人。你身边的护送者，也可能刚刚调换了包裹。</strong></p>' +
       '<p>送件匿名。快递员要在 12 分钟内送够真件或淘汰全部卧底。卧底靠送够假件、人数追平或拖到超时获胜。目标分数见场上计分牌。</p>' +
-      '<p>在大厅选择「卧底」，可单人练习或邀请好友。按住 ' +
+      '<p>在主页面选择「卧底」，可单人练习或邀请好友。按住 ' +
       keyLabel('f') +
       ' 取件、验货和救援，到中央站开会投票。别忘了，倒地后只有 15 秒可以获救！</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 6</div><div class="betaTitle">亡命快递<br>双线争夺</div></div>' +
-      '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。大厅选择「亡命快递」即可挑选阵营练习。</strong></p>' +
+      '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。主页面选择「亡命快递」即可挑选阵营练习。</strong></p>' +
       '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 7</div><div class="betaTitle">和好友<br>联机对战</div></div>' +
@@ -902,7 +902,7 @@ function refreshStory(reset = false) {
 function start(config: (Config & { openingCarrier?: number }) | null = null, practice?: 'tower' | 'bomb') {
   if (config) clearInterval(room!.countdown);
   closeMenu();
-  // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
+  // 关闭对话框会把焦点还给主页面按钮，避免回车再次打开匹配。
   (document.activeElement as HTMLElement)?.blur();
   clearInput();
   mouse = null;
@@ -1067,7 +1067,7 @@ function finish() {
         '</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
-        button('home', '返回大厅', online ? 'primary' : 'secondary'),
+        button('home', '返回主页面', online ? 'primary' : 'secondary'),
     );
     showMedal();
     $('#summary').textContent =
@@ -1103,7 +1103,7 @@ function finish() {
       Math.round(f.total) +
       '</b>伤害</div></section>' +
       button('start', '再来一局') +
-      button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
+      button('home', match.online ? '离开对局' : '返回主页面', 'secondary'),
   );
   showMedal();
 }
@@ -1177,7 +1177,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'localHistory':
       setState('help');
-      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回大厅'));
+      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回主页面'));
       localHistory($('#matchHistory'));
       break;
     case 'accounts':
