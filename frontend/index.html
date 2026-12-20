@@ -187,6 +187,7 @@
     <section id="game" hidden>
       <canvas id="field"></canvas>
       <div class="controls">
+        <button id="gameFull" data-action="full" aria-label="全屏"><svg><use href="#full" /></svg></button>
         <button data-action="chat" id="chatToggle" aria-label="全房聊天" aria-expanded="false" aria-controls="chat" title="全房聊天 (Enter)" hidden>
           <svg><use href="#message" /></svg>聊天
         </button>
@@ -248,14 +249,16 @@
       </aside>
       <div id="touch">
         <button id="interact" data-input="f" hidden>长按互动</button>
-        <div id="stick"><i></i></div>
+        <div id="stick" aria-label="移动摇杆"><i></i></div>
+        <div id="cancelCast" hidden>取消</div>
         <div id="pad">
           <button data-input="q">Q</button><button data-input="e">E</button><button data-input="r">R</button
           ><button data-input="t">觉醒</button><button data-input=" ">闪避</button
-          ><button data-input="attack">攻击</button>
+          ><button data-input="attack">普攻</button>
         </div>
       </div>
     </section>
+    <div id="screenNotice" role="status" hidden></div>
     <dialog id="modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="menuTitle"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

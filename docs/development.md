@@ -8,11 +8,11 @@
 | `npm run dev -w frontend` | 只启动前端，开发代理默认转到 127.0.0.1:8080 |
 | `npm run dev -w backend` | 监听后端变更，重启时清空运行中的房间 |
 | `npm run check` | 用 vue-tsc 严格检查前后端、Vue、共享模块、脚本和测试，不生成文件 |
-| `npm run build` | 运行类型检查，输出 `backend/dist/main.mjs` 和前端 `gh-pages/` |
+| `npm run build` | 运行类型检查，输出 `backend/dist/main.mjs`、管理台脚本 `backend/dist/panel.js` 和前端 `gh-pages/` |
 | `npm run build -w frontend` | 仅重新构建前端 |
 | `npm start` | 从构建产物启动常驻后端 |
 | `npm test` | 测试战斗、账号、真实 WebSocket 连接和协议。测试会在内存中重新构建并比对发布页，先构建再测试 |
-| `npm run smoke` | 用本机 Chrome 和 Playwright 测试发布版。临时启动不同端口的静态站与内存数据库后端，验证注册和会话恢复、五种模式开局、刷新返房和建房者离开后的战局推进 |
+| `npm run smoke` | 用本机 Chrome 和 Playwright 测试发布版。临时启动静态站和两个独立的测试后端，验证手机双指移动与普攻、取消施法、触控中断、全屏降级、管理台、自定义地址、恢复推荐、账号隔离、延迟入场、注册和会话恢复、五种模式开局、刷新返房和建房者离开后的战局推进 |
 | `npm run bench` | 同一批对局的逐帧解码校验和应用层字节统计 |
 | `npm run balance -- solo 240 1` | 固定种子模拟 240 局普通难度乱斗，模式还可选 free、tower、bomb、duel |
 | `npm run balance -- spy 160 1 6 1000` | 普通难度 6 人房，从第 1000 局起模拟 160 局。省略人数和起始局号时，分别测试 5–10 人房，每组从第 0 局起跑 |

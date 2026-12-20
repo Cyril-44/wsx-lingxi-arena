@@ -34,7 +34,7 @@ export function editor(v: (typeof players)[number]) {
         .join('') +
       '</div>' +
       '<p id="editorMsg">发布后所有玩家都能看到新称呼和裁剪后的头像。原图不会上传。</p>' +
-      '<div class="editActions"><button id="resetCard">恢复默认</button><button id="keepCard" class="primary">发布到全站</button></div>',
+      '<div class="editActions"><button id="resetCard">恢复默认</button><button id="keepCard" class="primary">发布到当前服务器</button></div>',
   );
   const preview = () => {
     $('#framing').hidden = !draft.custom;

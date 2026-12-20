@@ -1,28 +1,45 @@
 import { path } from '../../shared/protocol';
-export const endpoints = { profile: '', rooms: '' };
-export async function configure() {
-  if (location.protocol === 'file:') return;
-  const response = await fetch('./config.json', { cache: 'no-store' });
-  if (!response.ok) throw Error('无法读取 config.json');
-  const { backend, accountOrigins } = await response.json();
-  if (typeof backend !== 'string') throw Error('backend 地址配置无效');
-  const base = new URL(backend || location.origin);
-  if (
-    !['http:', 'https:'].includes(base.protocol) ||
-    base.username ||
-    base.password ||
-    (location.protocol === 'https:' && base.protocol !== 'https:')
-  )
-    throw Error('请检查后端地址和 HTTPS 配置');
-  const accountBase = new URL(accountOrigins?.[location.origin] || base.origin);
-  if (accountBase.origin !== base.origin && (accountBase.protocol !== 'https:' || accountBase.username || accountBase.password))
-    throw Error('账号地址配置无效');
-  endpoints.profile = accountBase.origin + '/profile';
-  endpoints.rooms = base.origin.replace(/^http/, 'ws') + path;
-}
+import { backendOrigin } from './backend-address';
 
-try {
-  await configure();
-} catch (error) {
-  console.warn('联机配置不可用，仍可离线练习', error);
+const key = 'lx.backend.' + new URL('.', location.href).pathname;
+const normalize = (value: unknown) => backendOrigin(value, location.protocol === 'https:');
+async function recommendation() {
+  if (location.protocol === 'file:') return '';
+  if (import.meta.env.DEV) return location.origin;
+  try {
+    const response = await fetch('./config.json', {
+      cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(3000),
+    });
+    if (response.ok) return normalize((await response.json()).backend);
+  } catch {
+    // 静态配置不可用时，仍然允许自定义连接和单机对战。
+  }
+  return '';
+}
+function override() {
+  if (location.protocol === 'file:') return '';
+  try {
+    const saved = localStorage.getItem(key);
+    return saved ? normalize(saved) : '';
+  } catch {
+    return '';
+  }
+}
+export const recommended = await recommendation();
+export const custom = override();
+export const current = custom || recommended;
+export const endpoints = {
+  profile: current ? current + '/profile' : '',
+  rooms: current ? current.replace(/^http/, 'ws') + path : '',
+};
+
+export function selectBackend(value: string | null) {
+  const next = value === null ? '' : normalize(value);
+  try {
+    if (next) localStorage.setItem(key, next);
+    else localStorage.removeItem(key);
+  } catch {
+    throw Error('浏览器无法保存设置，请允许本站保存数据。');
+  }
+  location.reload();
 }

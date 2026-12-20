@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>灵犀宇宙 · 服务器管理</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="panel.js"></script>
+  </head>
+  <body>
+    <header><i>✦</i> 灵犀宇宙 <small>服务器管理</small><button id="exit" hidden>退出管理</button></header>
+    <main>
+      <form id="login">
+        <small>LINGXI / ADMIN</small>
+        <h1>连接管理台</h1>
+        <label
+          >管理密钥<input type="password" id="token" required autocomplete="off" placeholder="输入本机管理密钥"
+        /></label>
+        <button class="primary">进入管理台 →</button>
+        <p>密钥仅在本页使用。刷新页面后需重新输入。</p>
+      </form>
+      <div hidden id="panel">
+        <nav>
+          <button data-tab="rooms">在线对局</button><button data-tab="players">账号管理</button
+          ><button data-tab="origins">CORS 来源</button>
+        </nav>
+        <section id="rooms">
+          <div class="bar">
+            <h1>在线对局</h1>
+            <span id="time"></span><button id="refresh">刷新</button>
+          </div>
+          <div class="stats">
+            <article>活跃房间<b id="total"></b></article>
+            <article>已连接席位<b id="connected"></b></article>
+            <article>开启在线状态<b id="presence"></b></article>
+            <article>注册账号<b id="accounts"></b></article>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>房间码</th>
+                  <th>模式</th>
+                  <th>地图</th>
+                  <th>状态</th>
+                  <th>已连接 / 容量</th>
+                  <th>离线席位</th>
+                  <th>局内时间</th>
+                </tr>
+              </thead>
+              <tbody id="games"></tbody>
+            </table>
+          </div>
+          <p id="uptime"></p>
+        </section>
+        <section id="players" hidden>
+          <h1>账号管理</h1>
+          <form class="bar" id="search">
+            <input id="query" type="search" placeholder="按昵称查找" aria-label="账号昵称" /><button
+              class="primary"
+            >
+              查询
+            </button>
+          </form>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>编号</th>
+                  <th>昵称</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="users"></tbody>
+            </table>
+          </div>
+          <button id="more" hidden>加载更多</button>
+          <p>停用会阻止登录和重新进房，保留历史数据。已有的对局连接将在断开后失效。</p>
+        </section>
+        <section id="origins" hidden>
+          <h1>CORS 来源</h1>
+          <article>
+            <label
+              >允许访问游戏的网页来源，每行一项
+              <textarea
+                id="list"
+                rows="7"
+                placeholder="https://example.github.io"
+                spellcheck="false"
+              ></textarea>
+            </label>
+            <p>
+              地址仅包含协议、域名和可选端口。保存后立即应用于新的网页请求和 WebSocket
+              连接。管理台独立验证密钥。
+            </p>
+            <button id="apply" class="primary">保存来源</button> <button id="reset">恢复启动配置</button>
+          </article>
+        </section>
+      </div>
+      <p id="message" role="status"></p>
+      <dialog>
+        <h2>临时重置码</h2>
+        <code id="code"></code>
+        <p>仅限使用一次，15 分钟内有效。请核实身份后私下交付。</p>
+        <form method="dialog"><button>关闭并清除</button></form>
+      </dialog>
+    </main>
+  </body>
+</html>

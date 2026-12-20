@@ -1,3 +1,5 @@
+import { checkTouch } from './touch.ts';
+import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
 import { chromium, type Page } from 'playwright-core';
@@ -21,7 +23,9 @@ const browser = await chromium.launch({
 web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const app = createServer({ file: ':memory:', origins: [url], adminName: 'tpbl543', adminId: '2' });
+const adminToken=crypto.randomUUID();
+const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
+const alternative = createServer({ file: ':memory:', origins: [url] });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -34,12 +38,22 @@ async function open(address: string) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
   await page.locator('#lobby').waitFor();
-  await page.locator('#modal [data-action=back]').last().click();
+  await page.locator('[data-action=single]').waitFor();
+  assert.equal(await page.locator('#powers').isVisible(), false);
   return page;
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  await checkTouch(browser, url);
+  console.log('mobile touch controls ok');
   const offline = await open(html.href);
+  await click(offline, 'multi');
+  await click(offline, 'previous');
+  await click(offline, 'single');
+  await offline.click('[data-format=solo]');
+  await click(offline, 'previous');
+  await offline.click('[data-format=solo]');
+  assert.equal(await offline.locator('[data-action=quick]').isVisible(), false);
   assert.equal(await offline.locator('#changePage').isVisible(), false);
   assert.equal(await offline.locator('[data-action=edit],input[type=file]').count(), 0);
   await click(offline, 'mode');
@@ -58,8 +72,30 @@ try {
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
+  await offline.keyboard.down('Tab');
+  await offline.waitForSelector('#liveBoard');
+  assert.ok(await offline.locator('#liveBoard header').evaluate((header) =>
+    header.getBoundingClientRect().bottom <= document.querySelector('#liveBoard table')!.getBoundingClientRect().top));
+  assert.match(await offline.locator('#liveBoard').evaluate((el) => getComputedStyle(el).backdropFilter), /blur/);
+  await offline.keyboard.up('Tab');
+  await offline.waitForSelector('#liveBoard', { state: 'hidden' });
+  await offline.keyboard.press('Escape');
+  await offline.waitForSelector('#modal[open]');
+  assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
+  await offline.setViewportSize({ width: 844, height: 390 });
+  await offline.waitForFunction(() => {
+    const title = document.querySelector('#menuTitle')!.getBoundingClientRect();
+    const menu = document.querySelector('#modal')!.getBoundingClientRect();
+    const exit = document.querySelector('#modal [data-action=home]')!.getBoundingClientRect();
+    return title.top >= menu.top && exit.bottom <= menu.bottom;
+  });
+  await offline.keyboard.press('Escape');
+  await offline.waitForSelector('#modal', { state: 'hidden' });
   await offline.close();
   const profile = await open(url);
+  await click(profile, 'multi');
+  await profile.click('[data-format=solo]');
+  assert.equal(await profile.locator('[data-action=start]').isVisible(), false);
   await click(profile, 'quick');
   assert.match(await profile.locator('#modal').innerText(), /联机对战需要登录/);
   await click(profile, 'back');
@@ -71,14 +107,46 @@ try {
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
+  const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
+  const requests: string[] = [];
+  profile.on('request', request => {
+    if (request.url().endsWith('/profile')) requests.push(request.url());
+  });
+  await click(profile, 'advanced');
+  assert.equal(await profile.inputValue('#backendAddress'), backend);
+  await profile.fill('#backendAddress', 'https://invalid.test/path');
+  await profile.click('#backendForm [type=submit]');
+  await profile.locator('#backendError').waitFor();
+  await profile.fill('#backendAddress', other);
+  await Promise.all([profile.waitForEvent('load'), profile.click('#backendForm [type=submit]')]);
+  await click(profile, 'advanced');
+  assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
+  assert.deepEqual(requests, []);
+  await click(profile, 'back');
+  await click(profile, 'accounts');
+  await profile.fill('#gameName', '本地测试');
+  await profile.fill('#gamePass', 'another-test-' + Date.now());
+  await profile.click('#accountForm [type=submit]');
+  await profile.locator('#recoveryCode').waitFor();
+  assert.deepEqual(requests, [other + '/profile']);
+  await click(profile, 'back');
+  await click(profile, 'advanced');
+  await Promise.all([profile.waitForEvent('load'), profile.click('#backendReset')]);
+  await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
+  assert.equal(requests.at(-1), backend + '/profile');
+  console.log('backend override, account isolation and reset ok');
   await profile.close();
+  await checkPanel(browser,backend,adminToken);
+  console.log('admin panel ok');
   const owner = await open(url);
   await click(owner, 'accounts');
-  await owner.fill('#gameName', 'tpbl543');
+  await owner.fill('#gameName', '本地管理');
   await owner.fill('#gamePass', 'smoke-' + Date.now());
   await owner.click('#accountForm [type=submit]');
   await owner.locator('#recoveryCode').waitFor();
   await owner.locator('#modal [data-action=back]').last().click();
+  await click(owner, 'single');
+  await owner.click('[data-format=solo]');
   await owner.click('[data-power="23"]');
   await click(owner, 'edit');
   await owner.fill('#nameInput', '新乌冬');
@@ -89,6 +157,8 @@ try {
   await owner.click('#keepCard');
   await owner.locator('#callSign', { hasText: '新乌冬' }).waitFor();
   const guest = await open(url);
+  await click(guest, 'single');
+  await guest.click('[data-format=solo]');
   await guest.click('[data-power="23"]');
   await guest.locator('#callSign', { hasText: '新乌冬' }).waitFor();
   assert.equal(await guest.locator('#signature').textContent(), '影分身');
@@ -132,7 +202,19 @@ try {
       await page.locator('#recoveryCode').waitFor();
       await page.locator('#modal [data-action=back]').last().click();
     }
-    await a.click('[data-format=' + mode + ']');
+    if (mode === 'solo') {
+      // 延迟超过心跳间隔，验证首包始终带入场票，刷新返房同样适用。
+      for (const page of [a, b]) {
+        await page.route('**/profile', async route => {
+          if (route.request().postDataJSON()?.action === 'admit') await page.waitForTimeout(1250);
+          await route.continue();
+        });
+      }
+    }
+    for (const page of [a,b]) {
+      await click(page, 'multi');
+      await page.click('[data-format=' + mode + ']');
+    }
     await click(a, 'online');
     await click(a, 'create');
     const code = await a.locator('.invite strong').innerText();
@@ -181,5 +263,6 @@ try {
 } finally {
   await browser.close();
   web.close();
+  await alternative.close();
   await app.close();
 }

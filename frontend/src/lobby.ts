@@ -23,3 +23,15 @@ export function modeTitle(mode: Mode, n: number) {
   if (mode === 'freight') return '亡命快递 · 4/4/2';
   return mode === 'spy' ? n + ' 人卧底' : mode === 'solo' ? formats.solo : n + 'v' + n + ' ' + formats[mode];
 }
+
+export const navigation = reactive({
+  step: 'home' as 'home' | 'modes' | 'ready',
+  multi: false,
+  enter(multi: boolean) {
+    this.multi = multi;
+    this.step = 'modes';
+  },
+  back() {
+    this.step = this.step === 'ready' ? 'modes' : 'home';
+  },
+});

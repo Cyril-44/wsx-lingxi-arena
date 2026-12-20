@@ -1,0 +1,32 @@
+import type { Browser } from 'playwright-core';
+import assert from 'node:assert/strict';
+export async function checkPanel(browser: Browser, address: string, token: string) {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+  page.setDefaultTimeout(5000);
+  try {
+    await page.goto(address + '/admin/');
+    await page.fill('#token', token);
+    await page.click('#login button');
+    await page.waitForSelector('#total');
+    await page.click('[data-tab=origins]');
+    await page.waitForFunction(() => !!document.querySelector<HTMLTextAreaElement>('#list')?.value);
+    const original = await page.inputValue('#list');
+    page.on('dialog', (dialog) => dialog.accept());
+    await page.fill('#list', original + '\nhttps://example.org');
+    await page.click('#apply');
+    await page.waitForSelector('#message:visible');
+    await page.click('#reset');
+    await page.waitForFunction(
+      (v) => document.querySelector<HTMLTextAreaElement>('#list')?.value === v,
+      original,
+    );
+    await page.click('[data-tab=players]');
+    await page.waitForSelector('#users tr');
+    assert.ok((await page.innerText('#users')).includes('本地测试'));
+    await page.click('#exit');
+    await page.waitForSelector('#token');
+    assert.equal(await page.inputValue('#token'), '');
+  } finally {
+    await page.close();
+  }
+}

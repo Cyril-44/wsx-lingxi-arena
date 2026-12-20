@@ -4,7 +4,7 @@ import type { Database } from './database';
 import { POWERS } from '../../shared/powers.ts';
 import { arenas } from '../../shared/maps.ts';
 type Player = { id: number; name: string; disabled: number; salt: string; verifier: string };
-type Env = { DB: Database; ADMIN_PLAYER_NAME?: string; ADMIN_PLAYER_ID?: string };
+export type Env = { DB: Database; ADMIN_PLAYER_NAME?: string; ADMIN_PLAYER_ID?: string };
 const json = (value: object, status = 200) => ({ value, status });
 const fail = (error: string, status = 400) => json({ error }, status);
 const encoder = new TextEncoder();
@@ -32,7 +32,7 @@ const newCode = () => crypto.randomUUID().replaceAll('-', '').toUpperCase();
 function isManager(env: Env, player: Player) {
   return String(player.id) === env.ADMIN_PLAYER_ID && player.name === env.ADMIN_PLAYER_NAME;
 }
-async function manage(env: Env, body: Action) {
+export async function manage(env: Env, body: Pick<Action, 'id'|'cursor'|'disabled'|'issue'>, search = '') {
   const db = env.DB;
   if (body.id !== undefined) {
     if (!within(body.id, Number.MAX_SAFE_INTEGER)) return fail('无效编号');
@@ -43,12 +43,13 @@ async function manage(env: Env, body: Action) {
       if (target.disabled) return fail('请先恢复账号');
       const code = newCode(),
         until = Date.now() + 15 * 60000;
-      db.run(
+      const changed = db.run(
         'UPDATE players SET reset_hash=?,reset_until=? WHERE id=? AND disabled=0',
         await digest(code),
         until,
         target.id,
       );
+      if (!changed.changes) return fail('账号状态已变更，请刷新后重试',409);
       return json({ code, until });
     }
     if (!within(body.disabled, 1)) return fail('无效请求');
@@ -57,8 +58,8 @@ async function manage(env: Env, body: Action) {
   }
   if (!within(body.cursor, Number.MAX_SAFE_INTEGER)) return fail('无效请求');
   const results = db.many<Player>(
-    'SELECT id,name,disabled FROM players WHERE id>? ORDER BY id LIMIT 50',
-    body.cursor,
+    'SELECT id,name,disabled FROM players WHERE id>? AND instr(lower(name),lower(?))>0 ORDER BY id LIMIT 50',
+    body.cursor, search,
   );
   return json({ players: results.map((p) => (isManager(env, p) ? { ...p, manager: true } : p)) });
 }
@@ -77,7 +78,8 @@ export async function profile(env: Env, body: Action, ip: string) {
     return fail('请检查昵称、密码和操作');
   const time = Date.now(),
     period = Math.floor(time / 60000);
-  const bucket = await digest(period + ':' + ip + ':' + (action === 'register' ? 'signup' : name.toLowerCase()));
+  const scope = action === 'register' ? 'signup' : (action === 'suggestion' ? 'feedback:' : 'account:') + name.toLowerCase();
+  const bucket = await digest(period + ':' + ip + ':' + scope);
   const hits = db.one<{ count: number }>(
     'INSERT INTO throttle(key,count,expires) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count',
     bucket,
@@ -101,7 +103,7 @@ export async function profile(env: Env, body: Action, ip: string) {
     );
     if (!added) return fail('昵称已被注册，请更换昵称或登录', 409);
   }
-  let player = db.one<Player>('SELECT * FROM players WHERE name=?', name);
+  let player = db.one<Player>('SELECT id,name,disabled,salt,verifier FROM players WHERE name=?', name);
   if (action === 'reset' || action === 'change') {
     const next = action === 'reset' ? key : body.nextKey;
     if (typeof next !== 'string' || !/^[a-f0-9]{64}$/.test(next)) return fail('无效的新密码');
@@ -138,13 +140,15 @@ export async function profile(env: Env, body: Action, ip: string) {
     if (!player) return fail('找回码无效、已使用或已过期，或账号已停用', 401);
   } else {
     const proof = await verifyKey(key, player?.salt || crypto.randomUUID());
-    if (!player || !equal(proof, player.verifier) || player.disabled)
+    // 密码校验期间可能已停用账号或修改密码，使用最新的 SQL 状态。
+    if (!player || !equal(proof, player.verifier) || player.disabled ||
+        !db.one('SELECT 1 FROM players WHERE id=? AND verifier=? AND disabled=0', player.id, player.verifier))
       return fail('昵称或密码不正确，或账号已停用', 401);
   }
   const id = player.id,
     manager = isManager(env, player);
   if (action === 'admit') return json({ playerId: id });
-  const cardEditor = manager && player.name === 'tpbl543';
+  const cardEditor = manager;
   if (action === 'suggestion') {
     const s = body.suggestion;
     if (

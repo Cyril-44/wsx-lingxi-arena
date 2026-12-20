@@ -505,7 +505,6 @@ dialog:not([open]) {
 .menuOpen #lobby,
 .menuOpen #game {
   pointer-events: none;
-  visibility: hidden;
 }
 .menuOpen dialog[open] {
   display: block;
@@ -519,7 +518,7 @@ dialog:not([open]) {
 }
 dialog {
   color: white;
-  background: linear-gradient(130deg, #20253b, #0d0e1d);
+  background: var(--panel-glass);
   border: 1px solid #515574;
   border-radius: 14px;
   width: min(92vw, 465px);
@@ -528,9 +527,74 @@ dialog {
   max-height: 92vh;
   max-height: 92svh;
 }
+/* Keep the field visible behind menus. Only blur the backdrop, never the text. */
+:root {
+  --panel-glass: linear-gradient(135deg, #202740f5, #0b1023ed);
+  --panel-blur: blur(16px) saturate(135%);
+  --scrim: #05091b66;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :root {
+    --panel-glass: linear-gradient(135deg, #202740b8, #080c21a6);
+    --scrim: #03071938;
+  }
+}
+dialog[open],
+#game :is(#liveBoard, #debate, #store, #chat) {
+  -webkit-backdrop-filter: var(--panel-blur);
+  backdrop-filter: var(--panel-blur);
+}
 dialog::backdrop {
-  background: #040715bf;
-  backdrop-filter: blur(6px);
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.menuOpen::after,
+#game:has(#liveBoard:not([hidden]))::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+dialog[open]:has(.pauseSkills) {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+}
+.pauseSkills {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #b6cdf477 transparent;
+  padding-right: 8px;
+}
+.pauseSkills .moveNote { padding-top: 8px; }
+.pauseSkills p { margin: 6px 0; }
+.pauseSkills:focus-visible {
+  outline: 1px solid #b6cdf477;
+  outline-offset: 2px;
+}
+@media (max-height: 550px) and (min-width: 560px) {
+  dialog[open]:has(.pauseSkills) {
+    width: min(94vw, 800px);
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto auto 1fr auto auto;
+    column-gap: 22px;
+    padding: 18px;
+    font-size: 13px;
+  }
+  .pauseSkills {
+    grid-column: 2;
+    grid-row: 1 / 6;
+    max-height: calc(92svh - 40px);
+    border-left: 1px solid #ffffff24;
+    padding-left: 18px;
+  }
+  dialog:has(.pauseSkills) > :is(h2, p) { margin: 0 0 8px; }
+  dialog:has(.pauseSkills) > button { margin-top: 8px; font-size: 16px; }
 }
 dialog h2 {
   margin-bottom: 0.8em;
@@ -648,56 +712,6 @@ dialog .secondary {
 }
 @media (max-width: 520px) {
   #metrics.online { top: 185px; }
-}
-#touch {
-  display: none;
-}
-
-.touchScreen #touch {
-  display: block;
-}
-.touchScreen #stick,
-.touchScreen #pad {
-  position: absolute;
-  bottom: 20px;
-  opacity: 0.84;
-}
-.touchScreen #stick {
-  left: 22px;
-  bottom: 26px;
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
-  background: #13163688;
-  border: 2px solid #ffffff55;
-  display: grid;
-  place-items: center;
-}
-.touchScreen #stick i {
-  background: white;
-  width: 38%;
-  height: 38%;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.touchScreen #pad {
-  right: 14px;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 7px;
-}
-.touchScreen #pad button {
-  border-radius: 50%;
-  height: 49px;
-  width: 49px;
-  background: #121529cf;
-  border: 1px solid #fff9;
-  font-size: 14px;
-  font-weight: bold;
-}
-.touchScreen #pad button:last-child {
-  color: var(--lime);
-  border-color: var(--lime);
 }
 @media (max-width: 1050px) and (min-width: 801px) {
   #art {
@@ -1758,7 +1772,7 @@ dialog.picker h2 {
   top: 56px;
   right: 16px;
   width: min(340px, 92vw);
-  background: #0b1023f5;
+  background: var(--panel-glass);
   box-shadow: 0 6px 28px #0006;
   font-size: 14px;
   z-index: 2;
@@ -1994,7 +2008,7 @@ dialog.picker h2 {
   top: 50%;
   transform: translateY(-50%);
   padding: 18px;
-  background: linear-gradient(145deg, #20243dfc, #0c1123fc);
+  background: var(--panel-glass);
   border: 1px solid #69769b;
   box-shadow: 0 12px 50px #0009;
   border-radius: 14px;
@@ -2318,9 +2332,8 @@ nav [data-action='bindings'] {
 nav [data-action="notice"] { color:var(--lime); }
 dialog.bulletin {
   width:min(92vw,480px); padding:0; border:1px solid #8d8dc28c; border-radius:20px;
-  background:#13152a; box-shadow:0 24px 100px #030519bc; text-align:left;
+  background:var(--panel-glass); box-shadow:0 24px 100px #030519bc; text-align:left;
 }
-dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
 .bulletin #menuTitle { display:none; }
 .bulletin .close { top:12px; right:12px; background:#13132e99; border-radius:50%; }
 .bulletin .close:hover { background:#17182e; }
@@ -2419,7 +2432,7 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
 #tricks {display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;}
 #tricks button {font-size:13px;padding:6px 1px;border-color:#954f78;background:#462540;}
 #tricks button:disabled {opacity:.58;}
-#debate {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(510px,92vw);padding:20px;max-height:80vh;overflow:auto;z-index:3;box-shadow:0 0 0 200vmax #070923a6}
+#debate {background:var(--panel-glass);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(510px,92vw);padding:20px;max-height:80vh;overflow:auto;z-index:3;box-shadow:0 0 0 200vmax var(--scrim)}
 #debate h2 {font-size:26px;letter-spacing:.02em;margin:5px 0;}
 #debate p {color:#bfc8e5}
 .caseSeal {color:var(--lime);letter-spacing:.15em;font-weight:800;}
@@ -2445,6 +2458,14 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
   #chatToggle { padding-inline:7px; }
 }
 
+#game :is(#metrics, #storyHud, #casePanel, #freightPanel, #gearHud button:not(#readyButton)),
+#game .controls button:not(:hover) {
+  background: linear-gradient(#35456499, #15223d9e);
+  border-color: #e2edff55;
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+#game #freightPanel { border-left-color: var(--side); }
 #metrics { z-index: 4; }
 #debugButton {
   pointer-events: auto;
@@ -2486,14 +2507,14 @@ dialog.bulletin::backdrop { background:#030519b0; backdrop-filter:blur(7px); }
   padding: clamp(8px, 2vw, 20px);
   border: 1px solid #596585;
   border-top: 3px solid #dbff34;
-  background: #0e1126f7;
+  background: var(--panel-glass);
   box-shadow: 0 16px 60px #0009;
   color: #f3f6ff;
   font-size: clamp(11px, 1.7vw, 15px);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-#liveBoard header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1vh; }
+#liveBoard header { position:static; display:flex; justify-content:space-between; align-items:center; margin-bottom:1vh; }
 #liveBoard strong { font-size:1.3em; color:#dbff34; }
 #liveBoard small, #liveBoard th { color:#bec9de; }
 #liveBoard table { width:100%; border-collapse:collapse; table-layout:fixed; text-align:center; }
@@ -2907,3 +2928,11 @@ html.monochrome dialog[open]{position:fixed;z-index:60;}
 /* Ensure fallback dialogs remain above the optional workspace shell. */
 html.monochrome .menuOpen #monoShell{pointer-events:none}
 html.monochrome .menuOpen dialog[open]{z-index:100;position:fixed}
+
+#backendForm { display:grid; gap:14px; text-align:left; }
+#backendForm p { margin:0; overflow-wrap:anywhere; }
+#backendForm label { font-weight:700; color:var(--lime); }
+#backendAddress { width:100%; min-width:0; padding:12px; font:inherit; color:inherit; background:#101327; border:1px solid #7983aa; border-radius:8px; }
+#backendError { color:#ff9e9e; }
+#backendError:empty { display:none; }
+#backendReset:disabled { opacity:.5; }

@@ -1,3 +1,4 @@
+import './panel.ts';
 import { build } from 'esbuild';
 await build({
   entryPoints: ['src/main.ts'],

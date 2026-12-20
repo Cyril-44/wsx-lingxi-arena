@@ -1,19 +1,22 @@
+import { registerAdmin } from './admin';
 import Fastify from 'fastify';
 import { openDatabase } from './database';
 import { profile } from './accounts';
 import { listenRooms } from './rooms';
-export function createServer(options: { file: string; origins: string[]; adminId?: string; adminName?: string }) {
+export function createServer(options: { file: string; origins: string[]; adminId?: string; adminName?: string; adminToken?:string }) {
   const app = Fastify({ bodyLimit: 4096 });
   const db = openDatabase(options.file);
   const allowed = new Set(options.origins.filter((origin) => origin && origin !== 'null'));
   const admissions = new Map<string, { playerId: number; expires: number }>();
-  const stop = listenRooms(app.server, allowed, token => {
+  const live = listenRooms(app.server, allowed, token => {
     const pass = admissions.get(token);
     admissions.delete(token);
     if (!pass || pass.expires <= Date.now()) return;
     return db.one<{ id: number }>('SELECT id FROM players WHERE id=? AND disabled=0', pass.playerId)?.id;
   });
-  app.addHook('preClose', async () => stop());
+  const env = { DB: db, ADMIN_PLAYER_ID: options.adminId, ADMIN_PLAYER_NAME: options.adminName };
+  registerAdmin(app, env, live, allowed, options.adminToken);
+  app.addHook('preClose', async () => live.stop());
   app.addHook('onClose', async () => db.raw.close());
   app.get('/healthz', async () => ({ ok: true }));
   app.addHook('onRequest', async (req, reply) => {
@@ -50,7 +53,7 @@ export function createServer(options: { file: string; origins: string[]; adminId
       if ((path === '/cards') !== (body?.action === 'publish'))
         return reply.code(400).send({ error: '无效请求' });
       const r = await profile(
-        { DB: db, ADMIN_PLAYER_ID: options.adminId, ADMIN_PLAYER_NAME: options.adminName },
+        env,
         body,
         req.ip,
       );

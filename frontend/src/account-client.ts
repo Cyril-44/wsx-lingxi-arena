@@ -38,7 +38,7 @@ export function createAccountClient(
       await crypto.subtle.deriveBits(
         {
           name: 'PBKDF2',
-          salt: enc.encode('lx.game.v1/' + name.toLowerCase()),
+          salt: enc.encode('lx.game.v2/' + new URL(endpoint).origin + '/' + name.toLowerCase()),
           hash: 'SHA-256',
           iterations: 600000,
         },
@@ -54,7 +54,7 @@ export function createAccountClient(
       aesKey,
       secret,
       queue: [],
-      prefix: 'lx.sync.' + endpoint + '.' + name.toLowerCase() + '.',
+      prefix: 'lx.sync.v2.' + endpoint + '.' + name.toLowerCase() + '.',
     };
   }
   const nickname = (raw: string) =>

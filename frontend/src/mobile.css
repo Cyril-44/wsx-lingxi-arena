@@ -1,0 +1,303 @@
+#touch,
+#gameFull {
+  display: none;
+}
+#screenNotice {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  width: max-content;
+  max-width: 88vw;
+  padding: 10px 18px;
+  border-radius: 16px;
+  color: white;
+  background: #101532ef;
+  pointer-events: none;
+}
+.touchScreen #game {
+  --unit: clamp(46px, min(7.2vw, 14svh), 74px);
+  --edge: max(13px, env(safe-area-inset-bottom));
+  --right: max(14px, env(safe-area-inset-right));
+  --left: max(14px, env(safe-area-inset-left));
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+.touchScreen #game .controls {
+  right: var(--right);
+  top: max(6px, env(safe-area-inset-top));
+  gap: 5px;
+}
+.touchScreen #gameFull {
+  display: inline-flex;
+}
+.touchScreen #touch {
+  display: block;
+}
+#touch > * {
+  position: absolute;
+  bottom: var(--edge);
+  touch-action: none;
+}
+#touch #stick {
+  left: calc(var(--left) + 4vw);
+  bottom: calc(var(--edge) + 0.45 * var(--unit));
+  width: calc(2.22 * var(--unit));
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(#0b0e264d 40%, #12183ab8 70%);
+  border: 2px solid #c3deff99;
+  box-shadow:
+    inset 0 0 0 7px #aecaff22,
+    0 3px 12px #05072244;
+}
+#stick:before {
+  content: '︽';
+  position: absolute;
+  top: 4%;
+  color: #fff9;
+  font-weight: 900;
+}
+#stick i {
+  width: 38%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  background: linear-gradient(#fff, #b0ccfa);
+  box-shadow:
+    0 0 0 4px #9fcaff40,
+    0 3px 12px #09111eaa;
+}
+#touch #stick.sprinting {
+  border-color: var(--lime);
+  box-shadow: 0 0 16px #d6ff3644;
+}
+#stick.sprinting i {
+  background: var(--lime);
+}
+#stick.sprinting:before {
+  content: '冲刺';
+  color: var(--lime);
+  font-size: 12px;
+  top: -22%;
+  text-shadow: 1px 1px 3px black;
+}
+#touch #pad {
+  right: var(--right);
+  font-size: var(--unit);
+}
+#touch #pad button {
+  position: absolute;
+  bottom: calc(var(--y) * var(--unit));
+  right: calc(var(--x) * var(--unit));
+  border-radius: 50%;
+  width: var(--unit);
+  height: var(--unit);
+  touch-action: none;
+  border: 2px solid #acbaffbd;
+  box-shadow:
+    inset 0 0 0 3px #181936,
+    0 2px 6px #070d28a8;
+  background: radial-gradient(at 50% 20%, #454972ef, #101533e6 76%);
+  font:
+    800 clamp(11px, calc(var(--unit) * 0.22), 15px) / 1.08 system-ui,
+    sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 4px;
+  letter-spacing: 0;
+  text-shadow: 0 1px 3px #07071b;
+}
+#pad [data-input='q'] {
+  --x: 2.98;
+  --y: 0.09;
+}
+#pad [data-input='e'] {
+  --x: 2.44;
+  --y: 1.16;
+}
+#pad [data-input='r'] {
+  --x: 1.39;
+  --y: 1.89;
+}
+#touch #pad [data-input='t'] {
+  --x: 0.12;
+  --y: 2;
+  border-color: #ffce65;
+}
+#pad [data-input=' '] {
+  --x: 1.8;
+  --y: 0;
+}
+#touch #pad [data-input='attack'] {
+  --x: 0.12;
+  --y: 0.22;
+  width: calc(var(--unit) * 1.45);
+  height: calc(var(--unit) * 1.45);
+  color: var(--lime);
+  border-color: var(--lime);
+  font-size: calc(var(--unit) * 0.31);
+  background: radial-gradient(#4a5635ef, #15202bf5);
+  box-shadow:
+    inset 0 0 0 5px #15182b,
+    0 0 0 4px #d6ff3633;
+}
+#touch #pad button.cooling {
+  background: #10132ad9;
+  border-color: #777d95;
+}
+#touch #pad button.aiming,
+#touch #pad button:active {
+  border-color: #fff;
+  box-shadow:
+    0 0 0 5px #c9deff55,
+    0 0 22px #6dcbfd88;
+}
+#pad .aiming:after {
+  content: '';
+  position: absolute;
+  width: 44%;
+  height: 44%;
+  background: #f4f8ff66;
+  border: 1px solid white;
+  border-radius: 50%;
+  transform: translate(var(--dx), var(--dy));
+  pointer-events: none;
+}
+#touch #cancelCast,
+#touch #interact {
+  right: calc(var(--right) + 2.7 * var(--unit));
+  bottom: calc(var(--edge) + 2.38 * var(--unit));
+  border-radius: 28px;
+  text-align: center;
+  font: bold 14px/1.2 system-ui;
+}
+#touch #cancelCast {
+  pointer-events: none;
+  color: white;
+  background: #812141cf;
+  border: 2px solid #ff809d;
+  padding: 14px 19px;
+  z-index: 4;
+}
+#touch #cancelCast.armed {
+  background: #ff3b62;
+  box-shadow: 0 0 0 5px #ff567966;
+}
+#touch #interact {
+  padding: 12px;
+  white-space: nowrap;
+}
+@media (orientation: portrait) {
+  .touchScreen #game {
+    --unit: clamp(42px, 12.5vw, 60px);
+    --edge: max(26px, env(safe-area-inset-bottom));
+  }
+  #touch #stick {
+    left: var(--left);
+  }
+  .touchScreen #game .controls {
+    top: max(70px, env(safe-area-inset-top));
+    gap: 3px;
+  }
+}
+@media (max-width: 360px) {
+  #lobby .entryTools #accountBtn {
+    max-width: 6em;
+    padding: 0 4px;
+  }
+  #lobby .entryBar .brand {
+    font-size: 14px;
+  }
+}
+.touchScreen #game .controls button {
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+  padding: 0;
+}
+.touchScreen #game .controls #chatToggle {
+  font-size: 0;
+}
+.touchScreen #chatToggle svg {
+  width: 19px;
+  height: 19px;
+}
+.touchScreen #game .controls [data-action='monochrome'] {
+  font-size: 0;
+}
+.touchScreen #game .controls [data-action='monochrome']:before {
+  content: '◐';
+  font-size: 21px;
+}
+.touchScreen #game #gearHud {
+  left: var(--left);
+}
+.touchScreen #game #gearHud #readyButton {
+  position: absolute;
+  left: 106%;
+  top: 0;
+  bottom: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  .touchScreen #game #gearHud {
+    top: 83px;
+    font-size: 12px;
+  }
+  .touchScreen #game #belt {
+    max-width: 230px;
+    flex-wrap: nowrap;
+  }
+  .touchScreen #game #belt button {
+    font-size: 11px;
+    padding: 5px;
+  }
+  .touchScreen #game #storyHud {
+    top: 158px;
+    left: var(--left);
+    max-height: calc(100svh - 165px - 2.7 * var(--unit) - var(--edge));
+  }
+  .touchScreen #game #storyHud[open] {
+    z-index: 3;
+    max-height: 45svh;
+  }
+  .touchScreen #game #freightPanel,
+  .touchScreen #game #casePanel {
+    left: var(--left);
+    max-height: calc(100svh - 130px - 2.7 * var(--unit) - var(--edge));
+  }
+  .touchScreen #game #casePanel {
+    top: 84px;
+    max-height: calc(100svh - 88px - 2.7 * var(--unit) - var(--edge));
+  }
+  #touch #cancelCast {
+    right: calc(var(--right) + 4 * var(--unit));
+    bottom: calc(var(--edge) + 2.1 * var(--unit));
+  }
+}
+@media (orientation: portrait) {
+  .touchScreen #game .controls {
+    top: max(78px, env(safe-area-inset-top));
+    right: var(--right);
+  }
+  .touchScreen #game #gearHud {
+    top: 128px;
+  }
+  .touchScreen #game #storyHud {
+    top: 230px;
+  }
+  .touchScreen #game #metrics {
+    top: 120px;
+  }
+  .touchScreen #game #casePanel {
+    top: 136px;
+  }
+  .touchScreen #game #freightPanel {
+    top: 178px;
+  }
+}

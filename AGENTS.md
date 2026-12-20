@@ -18,6 +18,7 @@
 | `frontend/src/` | Vue 大厅、Canvas 渲染、输入、音效、浏览器存储、账号界面、连接与预测 |
 | `frontend/index.html`、`frontend/style.css` | 页面入口和样式。页面行为放在 TS 模块中 |
 | `frontend/public/` | 需要原样发布的公开文件，如 `config.json`。需打包的素材随使用它的前端模块存放，保留字体许可 |
+| `backend/admin/` | 后端同源管理台的 HTML、CSS 和 TypeScript。管理接口和鉴权放在 `backend/src/admin.ts`，管理密钥不得写入静态资源或游戏前端 |
 | `backend/src/` | 服务入口、房间、席位、匹配、服务端模拟、鉴权、限流与数据库访问 |
 | `backend/migrations/` | 按编号追加 SQL 迁移，已经应用的迁移保留原意 |
 | `shared/` | 双端共用的规则、地图、能力、AI、协议、快照和账号数据类型 |
