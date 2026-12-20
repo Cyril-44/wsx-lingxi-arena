@@ -1,8 +1,10 @@
 # 灵犀宇宙 · 超能力大作战
 
-八张地图，支持个人乱斗、3v3 / 5v5 爆破与推塔、5–10 人卧底和 10 人亡命快递。游客可以离线练习。注册并登录后可以在配置了游戏服务器的站点上快速匹配或邀请好友。
+八张地图，支持个人乱斗、3v3 / 5v5 爆破与推塔、5–10 人卧底和 10 人亡命快递。游客可以离线练习或好友直连。注册并登录后可以使用快速匹配和服务器房间。
 
-网页默认连接推荐后端 `https://13xd40rk12307.vicp.fun`。点大厅齿轮进入「高级设置」，可以切换服务器或恢复推荐。账号和战绩按服务器隔离。后端在本机运行，花生壳转发 HTTP 和 WebSocket，详见[部署说明](docs/deployment.md)。
+游戏后端不可用时，仍可单机练习或通过「多人游戏 → 选择玩法 → 好友直连」和朋友开房。房主逐一发送邀请，好友返回回执。详见[好友直连](docs/play.md#好友直连)。
+
+网页默认连接推荐后端 `https://13xd40rk12307.vicp.fun`。点大厅齿轮进入「高级设置」，可以切换服务器或恢复推荐。账号和正式战绩按服务器隔离。单人和直连战绩只存本机，卧底不计战绩。后端在本机运行，花生壳转发 HTTP 和 WebSocket，详见[部署说明](docs/deployment.md)。
 
 首页先选单人或多人，再选玩法、角色和难度。本机后端启动后，可在 [服务器管理台](http://127.0.0.1:8080/admin/) 查看对局、管理账号和调整 CORS。管理密钥默认生成在 `backend/data/admin.token`，详见[服务器管理台说明](docs/deployment.md#服务器管理台)。
 
@@ -25,7 +27,7 @@ npm test
 npm start
 ```
 
-`npm start` 只启动常驻后端。将 [gh-pages/](gh-pages/) 的内容放到静态站点，跨域部署时设置 [config.json](frontend/public/config.json) 中的后端地址和后端的 `FRONTEND_ORIGINS`。直接双击 [gh-pages/index.html](gh-pages/index.html) 可离线练习。
+`npm start` 只启动常驻后端。将 [gh-pages/](gh-pages/) 的内容放到静态站点，跨域部署时设置 [config.json](frontend/public/config.json) 中的后端地址和后端的 `FRONTEND_ORIGINS`。直接双击 [gh-pages/index.html](gh-pages/index.html) 可离线练习或使用直连邀请文本。
 
 | 目录 | 职责 |
 | --- | --- |
