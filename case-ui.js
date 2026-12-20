@@ -90,7 +90,7 @@ function refreshCase() {
   put('#caseRole','P'+(f.id+1)+'　'+(info.agent?'卧底':'快递员')+(partners?' · 同伴 '+partners:''));
   const q=c.pack,a=undercover.task(b,f),down=c.down[f.id];
   const tip=info.tip?.until>b.time?info.tip.text:'';
-  const goal=q.owner==null?'前往金色信封取件':q.owner===f.id?'前往青色签收站':'P'+(q.owner+1)+' 持件 · 前往签收站';
+  const goal=q.owner==null?'前往金色信封取件':q.owner===f.id?'前往青色签收站':'运输中 · 前往签收站';
   put('#caseGoal',down?'倒地 · '+Math.ceil(down.until-b.time)+' 秒内等待救援':f.dead?'已出局 · 观战中':goal+
       (info.altered?' · 已调包':q.checked?' · 已验真':q.owner===f.id?' · 可到中央验货':''));
   put('#caseClue',[tip,info.intel,c.jam>b.time?'信号中断':'',c.black>b.time?'停电':'',c.event,
@@ -153,7 +153,7 @@ function paintCase(c,b,mini=0) {
     }
   }
   pin(s.to,'签收站','#67ffe2',96,'收');
-  pin(q,q.owner==null?'绝密快递 · 取件':'P'+(q.owner+1)+' 持件','#ffcf55',q.owner==null?68:38,'✉');
+  pin(q,q.owner==null?'绝密快递 · 取件':'运输中','#ffcf55',q.owner==null?68:38,'✉');
   if(!mini && q.owner==null){
     rect(c,q.x-26,q.y-17,52,34,'#ffcf55');
     path(c,[q.x-26,q.y-17,q.x,q.y+3,q.x+26,q.y-17],null,INK,4);

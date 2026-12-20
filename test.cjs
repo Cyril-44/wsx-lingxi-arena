@@ -1642,6 +1642,10 @@ test('卧底取件、调包、验货、投递与假件获胜，普通玩家不�
   Object.assign(s,{x:f.x+12,y:f.y});
   hold(38);
   assert.equal(c.pack.owner,0);
+  assert.doesNotMatch(c.feed[0],/P[0-9]/);
+  const net=networkContext({undercover,CAST,players:CAST});
+  assert.equal(JSON.parse(net.encodeWorld(b,0,1)).caseFile.pack.owner,-1);
+  assert.equal(JSON.parse(net.encodeWorld(b,0,0)).caseFile.pack.owner,0);
   undercover.sabotage(b,f,0,s);assert.equal(b.secret.fake,false);
   undercover.sabotage(b,s,0,f);assert.equal(b.secret.fake,true);
   Object.assign(f,c.meeting);advance(b,1);hold(80);
@@ -1651,6 +1655,10 @@ test('卧底取件、调包、验货、投递与假件获胜，普通玩家不�
   b.score[1]=2;c.pack.owner=0;b.secret.fake=true;
   Object.assign(f,c.to);advance(b,1);hold(63);
   assert.equal(b.winner,1);
+  assert.equal(c.feed[0],'假件已送达 +1');
+  assert.ok(b.secret.log.some(msg=>msg.endsWith('假件已送达 +1') && !/P[0-9]/.test(msg)));
+  assert.equal(b.secret.suspicion[0],0);
+  assert.equal(f.objectives,1);
   assert.equal(f.rank,2);
 });
 test('倒地可救援，15 秒未获救后可报告，平票不驱逐，投出最后卧底获胜',()=>{

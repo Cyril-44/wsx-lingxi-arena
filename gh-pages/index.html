@@ -4061,17 +4061,17 @@ const undercover = (() => {
       Object.assign(v,{dead:false,hp:v.max*0.5,ghost:2,burn:0,stun:0,root:0,interact:false});
       note(b,who+' 救起 '+tag(id)); log(b,who+' 救起 '+tag(id)); f.assists++;
     } else if(name==='取件') {
-      q.owner=f.id; note(b,who+' 取件 · 可经中央站验货');
+      q.owner=f.id; note(b,'已取件 · 可经中央站验货');
     } else if(name==='验货') {
       q.checked=true;
       note(b,s.fake?'验出假件 · 已换回真件':'验货完毕 · 真件');
       s.fake=false;
     } else if(name==='交付') {
       const value=!s.fake && c.urgent===c.serial ? 2 : 1;
-      b.score[+s.fake]+=value; f.objectives++;
-      const msg=who+' 送达'+(s.fake?'假件':'真件')+' +'+value;
+      b.score[+s.fake]+=value;
+      if(!s.fake) f.objectives++;
+      const msg=(s.fake?'假件已送达':who+' 送达真件')+' +'+value;
       note(b,msg);log(b,msg);
-      if(s.fake) s.suspicion[f.id]+=1.5;
       parcel(b);check(b);
     } else if(name==='调查') {
       if(s.scanned.includes(f.id)) return tell(b,f.id,'本次已调查');
@@ -9376,7 +9376,7 @@ function switchTeam() {
 }
 async function copyRoom() {
   const invite = new URL(location.href);
-  invite.searchParams.set('v',room.config.mode==='spy'?'undercover1':'rooms1');
+  invite.searchParams.set('v',room.config.mode==='spy'?'undercover2':'rooms1');
   invite.hash = 'room=' + room.code;
   const text = location.protocol.startsWith('http') ? invite.href : room.code;
   const status = $('#netStatus');
@@ -9455,6 +9455,12 @@ const worldFields =
   'time radius score timer round pauseRound fastForward roundWinner roundMvp roundSilver reason attacking bomb winner delivery wave camps clouds grenades towerReward'.split(
     ' ',
   );
+function publicCase(c,slot) {
+  if(!c?.pack) return c;
+  const owner=c.pack.owner;
+  return {...c,pack:{...c.pack,owner:owner==null || owner===slot ? owner : -1},
+    progress:c.progress.map((v,i)=>i===slot?v:0)};
+}
 function encodeWorld(b, clock, slot) {
   const state = { readySeats: b.readySeats };
   for (const k of worldFields) state[k] = b[k];
@@ -9484,7 +9490,7 @@ function encodeWorld(b, clock, slot) {
   return JSON.stringify(
     {
       type: 'frame',
-      caseFile:b.caseFile,
+      caseFile:publicCase(b.caseFile,slot),
       personal:b.caseFile && slot!=null ? undercover.brief(b,slot) : undefined,
       clock,
       state,
@@ -9543,7 +9549,7 @@ function sendWorld(now) {
     if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
         (c.rtt > 240 && now - c.sentAt < 110))) continue;
     // 公开快照可复用，身份、投票和线索只能与本连接上一帧比较。
-    const next=match.caseFile ? {...base,personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
+    const next=match.caseFile ? {...base,caseFile:JSON.parse(JSON.stringify(publicCase(match.caseFile,room.links.get(c)))),personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
     const full=match.caseFile ? JSON.stringify(next) : shared;
     let data = full;
     if (!match.rank && c.baseline && now - c.keyAt < 3000) {
@@ -10614,7 +10620,7 @@ function refreshCase() {
   put('#caseRole','P'+(f.id+1)+'　'+(info.agent?'卧底':'快递员')+(partners?' · 同伴 '+partners:''));
   const q=c.pack,a=undercover.task(b,f),down=c.down[f.id];
   const tip=info.tip?.until>b.time?info.tip.text:'';
-  const goal=q.owner==null?'前往金色信封取件':q.owner===f.id?'前往青色签收站':'P'+(q.owner+1)+' 持件 · 前往签收站';
+  const goal=q.owner==null?'前往金色信封取件':q.owner===f.id?'前往青色签收站':'运输中 · 前往签收站';
   put('#caseGoal',down?'倒地 · '+Math.ceil(down.until-b.time)+' 秒内等待救援':f.dead?'已出局 · 观战中':goal+
       (info.altered?' · 已调包':q.checked?' · 已验真':q.owner===f.id?' · 可到中央验货':''));
   put('#caseClue',[tip,info.intel,c.jam>b.time?'信号中断':'',c.black>b.time?'停电':'',c.event,
@@ -10677,7 +10683,7 @@ function paintCase(c,b,mini=0) {
     }
   }
   pin(s.to,'签收站','#67ffe2',96,'收');
-  pin(q,q.owner==null?'绝密快递 · 取件':'P'+(q.owner+1)+' 持件','#ffcf55',q.owner==null?68:38,'✉');
+  pin(q,q.owner==null?'绝密快递 · 取件':'运输中','#ffcf55',q.owner==null?68:38,'✉');
   if(!mini && q.owner==null){
     rect(c,q.x-26,q.y-17,52,34,'#ffcf55');
     path(c,[q.x-26,q.y-17,q.x,q.y+3,q.x+26,q.y-17],null,INK,4);

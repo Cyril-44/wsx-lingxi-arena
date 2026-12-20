@@ -209,17 +209,17 @@ const undercover = (() => {
       Object.assign(v,{dead:false,hp:v.max*0.5,ghost:2,burn:0,stun:0,root:0,interact:false});
       note(b,who+' 救起 '+tag(id)); log(b,who+' 救起 '+tag(id)); f.assists++;
     } else if(name==='取件') {
-      q.owner=f.id; note(b,who+' 取件 · 可经中央站验货');
+      q.owner=f.id; note(b,'已取件 · 可经中央站验货');
     } else if(name==='验货') {
       q.checked=true;
       note(b,s.fake?'验出假件 · 已换回真件':'验货完毕 · 真件');
       s.fake=false;
     } else if(name==='交付') {
       const value=!s.fake && c.urgent===c.serial ? 2 : 1;
-      b.score[+s.fake]+=value; f.objectives++;
-      const msg=who+' 送达'+(s.fake?'假件':'真件')+' +'+value;
+      b.score[+s.fake]+=value;
+      if(!s.fake) f.objectives++;
+      const msg=(s.fake?'假件已送达':who+' 送达真件')+' +'+value;
       note(b,msg);log(b,msg);
-      if(s.fake) s.suspicion[f.id]+=1.5;
       parcel(b);check(b);
     } else if(name==='调查') {
       if(s.scanned.includes(f.id)) return tell(b,f.id,'本次已调查');

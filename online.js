@@ -936,7 +936,7 @@ function switchTeam() {
 }
 async function copyRoom() {
   const invite = new URL(location.href);
-  invite.searchParams.set('v',room.config.mode==='spy'?'undercover1':'rooms1');
+  invite.searchParams.set('v',room.config.mode==='spy'?'undercover2':'rooms1');
   invite.hash = 'room=' + room.code;
   const text = location.protocol.startsWith('http') ? invite.href : room.code;
   const status = $('#netStatus');
@@ -1015,6 +1015,12 @@ const worldFields =
   'time radius score timer round pauseRound fastForward roundWinner roundMvp roundSilver reason attacking bomb winner delivery wave camps clouds grenades towerReward'.split(
     ' ',
   );
+function publicCase(c,slot) {
+  if(!c?.pack) return c;
+  const owner=c.pack.owner;
+  return {...c,pack:{...c.pack,owner:owner==null || owner===slot ? owner : -1},
+    progress:c.progress.map((v,i)=>i===slot?v:0)};
+}
 function encodeWorld(b, clock, slot) {
   const state = { readySeats: b.readySeats };
   for (const k of worldFields) state[k] = b[k];
@@ -1044,7 +1050,7 @@ function encodeWorld(b, clock, slot) {
   return JSON.stringify(
     {
       type: 'frame',
-      caseFile:b.caseFile,
+      caseFile:publicCase(b.caseFile,slot),
       personal:b.caseFile && slot!=null ? undercover.brief(b,slot) : undefined,
       clock,
       state,
@@ -1103,7 +1109,7 @@ function sendWorld(now) {
     if (!match.rank && (c.dataChannel?.bufferedAmount > 8192 ||
         (c.rtt > 240 && now - c.sentAt < 110))) continue;
     // 公开快照可复用，身份、投票和线索只能与本连接上一帧比较。
-    const next=match.caseFile ? {...base,personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
+    const next=match.caseFile ? {...base,caseFile:JSON.parse(JSON.stringify(publicCase(match.caseFile,room.links.get(c)))),personal:JSON.parse(JSON.stringify(undercover.brief(match,room.links.get(c))))} : base;
     const full=match.caseFile ? JSON.stringify(next) : shared;
     let data = full;
     if (!match.rank && c.baseline && now - c.keyAt < 3000) {
