@@ -1,3 +1,4 @@
+import { validCard } from '../../shared/cards.ts';
 import type { Action, Score } from '../../shared/accounts.ts';
 import type { Database } from './database';
 import { POWERS } from '../../shared/powers.ts';
@@ -69,7 +70,7 @@ export async function profile(env: Env, body: Action, ip: string) {
     !/^[一-鿿a-zA-Z0-9]{2,12}$/.test(name) ||
     typeof key !== 'string' ||
     !/^[a-f0-9]{64}$/.test(key) ||
-    !['register', 'history', 'save', 'manage', 'recovery', 'reset', 'change'].includes(action) ||
+    !['register', 'history', 'save', 'manage', 'recovery', 'reset', 'change', 'publish'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -141,6 +142,23 @@ export async function profile(env: Env, body: Action, ip: string) {
   }
   const id = player.id,
     manager = isManager(env, player);
+  const cardEditor = manager && player.name === 'tpbl543';
+  if (action === 'publish') {
+    if (!cardEditor) return fail('没有角色发布权限', 403);
+    if (!validCard(body.card)) return fail('请检查头像和称呼');
+    const { p, alias, ability, image, revision } = body.card;
+    const saved = db.one<{ revision: number }>(
+      `INSERT INTO character_cards(p, alias, ability, image, revision)
+         SELECT ?, ?, ?, ?, (SELECT COALESCE(MAX(revision),0)+1 FROM character_cards)
+         WHERE COALESCE((SELECT revision FROM character_cards WHERE p=?),0)=?
+           AND EXISTS(SELECT 1 FROM players WHERE id=? AND verifier=? AND disabled=0)
+         ON CONFLICT(p) DO UPDATE SET alias=excluded.alias, ability=excluded.ability,
+           image=excluded.image, revision=excluded.revision
+         RETURNING revision`,
+      p, alias, ability, image, p, revision, id, player.verifier,
+    );
+    return saved ? json(saved) : fail('资料已更新，请重新打开角色编辑器', 409);
+  }
   if (action === 'manage') return manager ? manage(env, body) : fail('需要管理员权限', 403);
   if (action === 'recovery') {
     const code = newCode();
@@ -205,6 +223,7 @@ export async function profile(env: Env, body: Action, ip: string) {
   return json({
     name: player.name,
     manager,
+    cardEditor,
     recovery,
     ...stats,
     more: results.length > 20,

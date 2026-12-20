@@ -2,7 +2,8 @@ import { arenas } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
-import { players, fillCanvas } from './portraits.ts';
+import { editor } from './card-editor.ts';
+import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
 import {
   toggleChat,
@@ -47,15 +48,20 @@ type Elements = {
   '[data-action=switchTeam]': HTMLButtonElement;
   '#modal': HTMLDialogElement;
   '#field': HTMLCanvasElement;
+  '#sample': HTMLCanvasElement;
   '#chatForm': HTMLFormElement;
   '#accountForm': HTMLFormElement;
   '#batchForm': HTMLFormElement;
   '#chatInput': HTMLInputElement;
+  '#nameInput': HTMLInputElement;
+  '#abilityInput': HTMLInputElement;
+  '#pickFile': HTMLInputElement;
   '#roomCode': HTMLInputElement;
   '#recoveryCode': HTMLInputElement;
   '#minimum': HTMLSelectElement;
   '#liveRows': HTMLTableSectionElement;
   '#chatForm button': HTMLButtonElement;
+  '#keepCard': HTMLButtonElement;
   '#storySupply': HTMLButtonElement;
   '#readyButton': HTMLButtonElement;
   '#suggestName': HTMLButtonElement;
@@ -278,8 +284,10 @@ function roster(extra: boolean) {
   $('#lobby').classList.toggle('characterMode', storyMode);
   $('#modeBtn').textContent = storyMode ? '自由模式' : '角色模式';
   $('#pickTitle').textContent = storyMode ? '选择出战角色' : '选择超能力';
-  $('#changePage').hidden = storyMode;
-  if (!storyMode) $('#changePage').innerHTML = (extra ? '返回第一页' : '更多能力') + icon('arrow');
+  const change = $('#changePage');
+  change.hidden = storyMode && !gameProfiles.canEdit();
+  change.dataset.action = storyMode && gameProfiles.canEdit() ? 'edit' : 'roster';
+  change.innerHTML = storyMode ? (gameProfiles.canEdit() ? '编辑角色' : '') : (extra ? '返回第一页' : '更多能力') + icon('arrow');
   grid.textContent = '';
   if (storyMode) {
     for (const card of players) {
@@ -1036,6 +1044,7 @@ function finish() {
 }
 function back() {
   closeRoom();
+  if (match) void syncCards();
   $('#returnGame').hidden = !readReturn();
   closeMenu();
   state = 'lobby';
@@ -1159,6 +1168,11 @@ document.addEventListener('click', async (e) => {
       save('roster', storyMode ? 'cards' : 'free');
       choose(selection(), difficulty, true);
       break;
+    case 'edit': {
+      const v = cardFor(selected);
+      if (v) editor(v);
+      break;
+    }
     case 'roster':
       choose(selected < 8 ? 8 : 0, difficulty);
       break;
@@ -1569,6 +1583,14 @@ function frame(now: number) {
   else if (match.upgrade) evolve();
 }
 function boot() {
+  const refresh = () => choose(selected, difficulty, true);
+  window.addEventListener('card-access', refresh);
+  window.addEventListener('cards-updated', refresh);
+  const syncLobby = () => { if (!match && !room) void syncCards(); };
+  document.addEventListener('visibilitychange', syncLobby);
+  window.addEventListener('online', syncLobby);
+  window.setInterval(syncLobby, 15000);
+  syncLobby();
   gameProfiles.update();
   gameProfiles.restore().catch(() => {});
   bindChat();

@@ -1,4 +1,6 @@
-import { CAST } from '../../shared/powers.ts';
+import { validCard, type Card } from '../../shared/cards.ts';
+import { endpoints } from './config.ts';
+import { CAST, POWERS } from '../../shared/powers.ts';
 // 双色版画风剪影，用同一张图绘制选手卡、战斗头像和必杀技横幅。
 const inkLayers = [
   // 每项是头部剪影、亮色块、面部装饰，以及衣装。
@@ -100,11 +102,18 @@ function printPortrait(index: number, color: string) {
 type Portrait = (typeof CAST)[number] & {
   image: HTMLImageElement;
   index: number;
+  url: string;
+  custom?: boolean;
+  revision: number;
+  zoom: number;
+  cx: number;
+  cy: number;
 };
 const players: Portrait[] = CAST.map((data, index) => {
+  const url = printPortrait(index, data.color);
   const image = new Image();
-  image.src = printPortrait(index, data.color);
-  return { ...data, index, image };
+  image.src = url;
+  return { ...data, index, image, url, revision: 0, zoom: 1, cx: 50, cy: 50 };
 });
 function paintPortrait(
   c: CanvasRenderingContext2D,
@@ -117,8 +126,10 @@ function paintPortrait(
 ) {
   const img = card.image;
   if (!img.naturalWidth) return;
-  const sx = 0.49, sy = closeUp ? 0.31 : 0.38;
-  const scale = Math.min(img.naturalWidth / w, img.naturalHeight / h) * (closeUp ? 0.59 : 1);
+  const cut = card.custom ? 1 : closeUp ? 0.59 : 1;
+  const sx = card.custom ? card.cx / 100 : 0.49,
+    sy = card.custom ? card.cy / 100 : closeUp ? 0.31 : 0.38;
+  const scale = (Math.min(img.naturalWidth / w, img.naturalHeight / h) * cut) / card.zoom;
   c.drawImage(
     img,
     (img.naturalWidth - w * scale) * sx,
@@ -136,5 +147,41 @@ function fillCanvas(canvas: HTMLCanvasElement, card: Portrait, closeUp = false) 
   if (card.image.complete) render();
   else card.image.addEventListener('load', render, { once: true });
 }
-
-export { players, fillCanvas, paintPortrait };
+function cardLabel(p: number) {
+  const c = players.find(v => v.p === p);
+  return c ? [c.alias, c.ability].filter(Boolean).join(' · ') : POWERS[p].name;
+}
+async function applyCard(card: Card) {
+  if (!validCard(card)) throw Error('角色资料无效');
+  const target = players.find(v => v.p === card.p)!;
+  if (target.revision >= card.revision) return;
+  const image = new Image();
+  image.src = card.image || target.url;
+  await image.decode();
+  if (target.revision >= card.revision) return;
+  Object.assign(target, { image, custom: !!card.image, revision: card.revision, alias: card.alias, ability: card.ability });
+  window.dispatchEvent(new Event('cards-updated'));
+}
+let since = 0, syncing = false;
+async function syncCards() {
+  if (!endpoints.profile || syncing || document.hidden) return;
+  syncing = true;
+  try {
+    const response = await fetch(new URL('/cards?since=' + since, endpoints.profile), {
+      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) return;
+    const { cards } = await response.json();
+    if (!Array.isArray(cards) || cards.length > players.length) return;
+    for (const card of cards) {
+      if (!validCard(card) || card.revision <= since) return;
+      await applyCard(card);
+      since = card.revision;
+    }
+  } catch {
+    // Keep the most recent working portraits during a network outage.
+  } finally {
+    syncing = false;
+  }
+}
+export { players, fillCanvas, paintPortrait, syncCards, applyCard, cardLabel };

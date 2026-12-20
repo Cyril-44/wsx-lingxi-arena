@@ -21,7 +21,7 @@ const browser = await chromium.launch({
 web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const app = createServer({ file: ':memory:', origins: [url] });
+const app = createServer({ file: ':memory:', origins: [url], adminName: 'tpbl543', adminId: '2' });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -67,7 +67,41 @@ try {
   await profile.locator('#recoveryCode').waitFor();
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
+  assert.equal(await profile.locator('[data-action=edit]').count(), 0);
   await profile.close();
+  const owner = await open(url);
+  await click(owner, 'accounts');
+  await owner.fill('#gameName', 'tpbl543');
+  await owner.fill('#gamePass', 'smoke-' + Date.now());
+  await owner.click('#accountForm [type=submit]');
+  await owner.locator('#recoveryCode').waitFor();
+  await owner.locator('#modal [data-action=back]').last().click();
+  await owner.click('[data-power="23"]');
+  await click(owner, 'edit');
+  await owner.fill('#nameInput', '新乌冬');
+  await owner.fill('#abilityInput', '影分身');
+  const buffer = await owner.locator('#sample').screenshot();
+  await owner.setInputFiles('#pickFile', { name: 'test.png', mimeType: 'image/png', buffer });
+  await owner.locator('#framing').waitFor();
+  await owner.click('#keepCard');
+  await owner.locator('#callSign', { hasText: '新乌冬' }).waitFor();
+  const guest = await open(url);
+  await guest.click('[data-power="23"]');
+  await guest.locator('#callSign', { hasText: '新乌冬' }).waitFor();
+  assert.equal(await guest.locator('#signature').textContent(), '影分身');
+  assert.equal(await guest.locator('[data-action=edit]').count(), 0);
+  await click(owner, 'edit');
+  await owner.click('#resetCard');
+  await owner.click('#keepCard');
+  await owner.locator('#signature', { hasText: /^分身$/ }).waitFor();
+  await guest.evaluate(() => window.dispatchEvent(new Event('online')));
+  await guest.locator('#signature', { hasText: /^分身$/ }).waitFor();
+  await click(owner, 'accounts');
+  await click(owner, 'logout');
+  assert.equal(await owner.locator('[data-action=edit]').count(), 0);
+  await guest.close();
+  await owner.close();
+  console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
   for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
     const a = await open(url + '?debug=1'),

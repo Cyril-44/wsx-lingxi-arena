@@ -30,6 +30,6 @@ DATABASE_PATH=data/arena.sqlite
 - 后端相对路径以 `backend/` 为工作目录。默认 SQLite 文件在 `backend/data/arena.sqlite`，启动时按编号应用 `backend/migrations/` 中尚未执行的 SQL。数据目录要持久化，使用 SQLite 在线备份或停止服务后备份完整数据目录。
 - 账号注册、登录、找回、游戏内管理和战绩查询统一走 `/profile`。若需要管理员，先注册账号，再设置匹配同一用户的 `ADMIN_PLAYER_ID` 和 `ADMIN_PLAYER_NAME`。未配置时没有游戏管理员。原站点管理页面已移除。
 - 只运行一个后端实例。房间、聊天转发、重连票据和进行中的战局依赖进程内存，数据库只保存账号、战绩、限流数据和迁移记录。
-- 本版不接入旧网关、WebRTC 或托管 Worker，不读取旧账号库。升级时同时更新两端并重新建房。未迁移线上数据。
+- 正式 Pages 通过 config.json 的 accountOrigins 按页面来源连接原账号服务，保留既有账号和战绩。房间地址仍由 backend 决定。自托管反向代理还需转发 /cards 的 GET、POST 和 OPTIONS。自托管编辑权限要求已配置的管理员为游戏账号 tpbl543。
 
 [开发与打包](development.md) · [返回文档库](README.md)

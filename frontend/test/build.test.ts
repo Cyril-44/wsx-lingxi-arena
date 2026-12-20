@@ -14,8 +14,8 @@ test('离线包只包含游戏和必要的字体许可，项目文档留在 docs
   }
 });
 
-test('发布页移除角色编辑和旧头像存储的读取入口', () => {
-  assert.doesNotMatch(release(), /编辑角色|保存角色|arena-portraits|pickFile|nameInput|abilityInput|keepCard/);
+test('全站角色资料不读取浏览器里的旧自定义头像', () => {
+  assert.doesNotMatch(release(), /arena-portraits/);
 });
 
 function release() {

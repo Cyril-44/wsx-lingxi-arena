@@ -16,7 +16,7 @@ import {
 } from './app.ts';
 import { undercover } from '../../shared/undercover.ts';
 import { offset, distance, angle } from '../../shared/battle.ts';
-import { POWERS } from '../../shared/powers.ts';
+import { cardLabel } from './portraits.ts';
 import { circle, label, path, INK, rect, panel, timeText } from './draw.ts';
 import type { Battle, Point } from '../../shared/battle.ts';
 function updateChannel() {
@@ -143,7 +143,7 @@ function refreshCase() {
       if (!f.dead && talking && !m.ready.includes(f.id)) add('准备投票', 'skipTalk');
       if (!f.dead && !talking && info.vote == null) {
         for (const o of b.fighters)
-          if (o !== f && !o.dead) add('P' + (o.id + 1) + ' ' + POWERS[o.p].name, 'vote' + o.id);
+          if (o !== f && !o.dead) add('P' + (o.id + 1) + ' ' + cardLabel(o.p), 'vote' + o.id);
         add('弃票', 'abstain');
       }
       add(f.dead ? '查看聊天' : '打开聊天');
@@ -245,7 +245,7 @@ function finishCase(won: boolean) {
       '　' +
       (spy ? '卧底' : '快递员') +
       '　' +
-      POWERS[f.p].name +
+      cardLabel(f.p) +
       (f === b.me ? '（你）' : '') +
       '　' +
       f.kills +

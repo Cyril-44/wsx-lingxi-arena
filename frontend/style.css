@@ -1064,6 +1064,63 @@ nav button[data-action='help'] {
     width: 1.16em;
   }
 }
+.editor,
+.editActions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+#sample {
+  width: 42%;
+  border: 1px solid var(--accent);
+}
+.editor label {
+  display: block;
+  font-size: 14px;
+  color: #cacfe1;
+}
+.editor input {
+  margin: 5px 0;
+  width: 100%;
+  padding: 7px;
+  background: #121426;
+  border: 1px solid #515771;
+  border-radius: 4px;
+  color: #fff;
+  font: inherit;
+}
+.filePick {
+  display: block;
+  text-align: center;
+  border: 1px dashed #939cb9;
+  padding: 9px;
+  cursor: pointer;
+  margin: 12px 0;
+  color: var(--accent);
+}
+.filePick input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+#framing label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0;
+}
+#framing input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+#resetCard {
+  width: 36%;
+  font-size: 14px;
+}
+#keepCard {
+  margin: 0;
+}
 @media (max-width: 1050px) {
   .characterMode #art {
     width: 53%;
@@ -1116,6 +1173,9 @@ nav button[data-action='help'] {
   nav button[data-action='help'] svg {
     width: 18px;
     height: 18px;
+  }
+  .editor {
+    font-size: 12px;
   }
 }
 @media (min-width: 701px) and (max-height: 550px) {

@@ -26,6 +26,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
+      '/cards': 'http://127.0.0.1:8080',
       '/profile': 'http://127.0.0.1:8080',
       '/rooms/v2': { target: 'ws://127.0.0.1:8080', ws: true },
     },

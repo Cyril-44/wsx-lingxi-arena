@@ -12,13 +12,14 @@ export function accountError(error: unknown): Error & { status?: number; tempora
   return error instanceof Error ? error : Error(String(error));
 }
 type Replies = {
+  publish: { revision: number };
   register: HistoryPage;
   history: HistoryPage;
   manage: AdminReply;
   save: object;
   recovery: { recovery: string };
-  reset: { name: string; recovery: string };
-  change: { name: string; recovery: string };
+  reset: { name: string; recovery: string; cardEditor?: boolean };
+  change: { name: string; recovery: string; cardEditor?: boolean };
 };
 export function createAccountClient(
   endpoint: string,
@@ -60,7 +61,7 @@ export function createAccountClient(
     action: K,
     data: Omit<Action, 'name' | 'key' | 'action'> = {},
   ): Promise<Replies[K]> {
-    const target = endpoint;
+    const target = action === 'publish' ? new URL('/cards', endpoint).href : endpoint;
     const controller = new AbortController(),
       timer = setTimeout(() => controller.abort(), 15000);
     try {

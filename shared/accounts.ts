@@ -14,6 +14,7 @@ export type Action = {
   name: string;
   key: string;
   action: string;
+  card?: import('./cards.ts').Card;
   record?: Score;
   cursor?: number;
   id?: number;
@@ -26,6 +27,7 @@ export type Action = {
 export type HistoryPage = {
   name: string;
   manager: boolean;
+  cardEditor?: boolean;
   games: number;
   wins: number;
   mvp: number;

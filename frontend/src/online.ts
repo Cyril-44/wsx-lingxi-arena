@@ -1,6 +1,6 @@
-import { readDoubles, UDON } from '../../shared/doubles.ts';
-import { CAST, POWERS, LEVELS } from '../../shared/powers.ts';
-import { players, fillCanvas } from './portraits.ts';
+import { readDoubles } from '../../shared/doubles.ts';
+import { POWERS, LEVELS } from '../../shared/powers.ts';
+import { players, fillCanvas, cardLabel as abilityLabel } from './portraits.ts';
 import {
   format,
   setState,
@@ -63,7 +63,6 @@ type ClientRoom = Motion & {
 };
 type LocalChat = { local: true; slot: number; config: { mode: Mode }; muted?: boolean; lastSent?: number };
 let room: ClientRoom | null = null;
-const abilityLabel = (p: number) => p === UDON ? '乌冬 · 分身' : CAST.find((v) => v.p === p)?.ability || POWERS[p].name;
 const validPower = (p: number | null) => p != null && Number.isInteger(p) && p >= 0 && p < POWERS.length;
 function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
   return Number.isInteger(n) && n >= 2 && n <= seatCount(config);

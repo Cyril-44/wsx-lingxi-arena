@@ -5,12 +5,19 @@ type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
 import { $, button, icon, show, state, save, setState, pref, groupInvite, match, back } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
-import { POWERS } from '../../shared/powers.ts';
+import type { Card } from '../../shared/cards.ts';
+import { cardLabel } from './portraits.ts';
 import { endpoints } from './config.ts';
 const gameProfiles = (() => {
   const modes: Record<string, string> = { solo: '个人乱斗', bomb: '爆破', tower: '推塔', freight: '亡命快递' };
   const { credential, nickname, call, enterAccount, registerBatch, batchEntries, validName, random, hex } =
     createAccountClient(endpoints.profile);
+  let editor: Account | null = null;
+  function signedIn(u: Account, page: { name: string; cardEditor?: boolean }) {
+    user = u;
+    editor = page.cardEditor === true ? u : null;
+    window.dispatchEvent(new Event('card-access'));
+  }
   let user: Account | null = null,
     saving = Promise.resolve(),
     running: Battle | null = null;
@@ -88,7 +95,7 @@ const gameProfiles = (() => {
         if (page.name?.toLowerCase() !== u.name.toLowerCase())
           throw Object.assign(Error('账号校验失败'), { status: 401 });
         await recover(u);
-        user = u;
+        signedIn(u, page);
         update();
         return true;
       } catch (caught) {
@@ -201,7 +208,7 @@ const gameProfiles = (() => {
           : await call(next, 'reset', { code: fields.code.value.trim() });
         if (!form.isConnected || state !== 'help') return;
         next.name = page.name;
-        user = next;
+        signedIn(next, page);
         save('hasAccount', '1');
         update();
         showCode(page.recovery);
@@ -481,7 +488,7 @@ const gameProfiles = (() => {
         u.name = page.name;
         await recover(u);
         if (!attached()) return;
-        user = u;
+        signedIn(u, page);
         try {
           const session = JSON.stringify({ name: u.name, key: u.key, aesKey: u.aesKey });
           localStorage.setItem(sessionKey, session);
@@ -572,7 +579,7 @@ const gameProfiles = (() => {
         row.append(
           title,
           document.createTextNode(
-            POWERS[r.power].name +
+            cardLabel(r.power) +
               '　' +
               r.kills +
               ' 击败 / ' +
@@ -661,8 +668,14 @@ const gameProfiles = (() => {
     menu,
     record,
     restore,
+    canEdit: () => !!user && editor === user,
+    publish(card: Card) {
+      if (!user || editor !== user) throw Error('请先登录有发布权限的账号。');
+      return call(user, 'publish', { card });
+    },
     logout() {
-      user = null;
+      editor = user = null;
+      window.dispatchEvent(new Event('card-access'));
       running = null;
       try {
         sessionStorage.removeItem(sessionKey);
