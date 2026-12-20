@@ -230,7 +230,7 @@ test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'lx-test-'));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   for (const action of ['register', 'history']) {
-    const app = createServer({ file: join(tmp, 'store.sqlite'), origins: [origin] });
+    const app = createServer({ file: join(tmp, 'store.sqlite'), origins: [origin], adminName: '本地测试', adminId: '1' });
     try {
       const payload = { name: '本地测试', action, key: 'a'.repeat(64) };
       const req = { method: 'POST' as const, url: '/profile', payload };
@@ -238,6 +238,21 @@ test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
       const res = await app.inject({ ...req, headers: { origin } });
       assert.equal(res.statusCode, 200);
       assert.equal(res.json().name, payload.name);
+      assert.equal(res.json().cardEditor, true);
+      const send = (action: string, data: object = {}) => app.inject({
+        method: 'POST', headers: { origin }, url: action === 'publish' ? '/cards' : '/profile',
+        payload: { ...payload, action, ...data },
+      });
+      if (action === 'register') {
+        for (let i = 0; i < 5; i++) assert.equal((await send('admit')).statusCode, 200);
+        const suggestion = { category: '其他', title: '测试', content: '这是一条测试建议', mode: 'solo', arena: 0 };
+        assert.equal((await send('suggestion', { suggestion })).statusCode, 200);
+        const card = { p: 23, alias: '测试', ability: '分身', image: '', revision: 0 };
+        assert.equal((await send('publish', { card })).statusCode, 200);
+      } else {
+        assert.equal((await send('suggestions')).json().suggestions[0].content, '这是一条测试建议');
+        assert.equal((await app.inject({ method: 'GET', url: '/cards' })).json().cards[0].alias, '测试');
+      }
       assert.equal(res.headers['access-control-allow-origin'], origin);
     } finally {
       await app.close();

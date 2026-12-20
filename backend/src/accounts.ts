@@ -77,7 +77,8 @@ export async function profile(env: Env, body: Action, ip: string) {
     return fail('请检查昵称、密码和操作');
   const time = Date.now(),
     period = Math.floor(time / 60000);
-  const bucket = await digest(period + ':' + ip + ':' + (action === 'register' ? 'signup' : name.toLowerCase()));
+  const scope = action === 'register' ? 'signup' : (action === 'suggestion' ? 'feedback:' : 'account:') + name.toLowerCase();
+  const bucket = await digest(period + ':' + ip + ':' + scope);
   const hits = db.one<{ count: number }>(
     'INSERT INTO throttle(key,count,expires) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count',
     bucket,
@@ -101,7 +102,7 @@ export async function profile(env: Env, body: Action, ip: string) {
     );
     if (!added) return fail('昵称已被注册，请更换昵称或登录', 409);
   }
-  let player = db.one<Player>('SELECT * FROM players WHERE name=?', name);
+  let player = db.one<Player>('SELECT id,name,disabled,salt,verifier FROM players WHERE name=?', name);
   if (action === 'reset' || action === 'change') {
     const next = action === 'reset' ? key : body.nextKey;
     if (typeof next !== 'string' || !/^[a-f0-9]{64}$/.test(next)) return fail('无效的新密码');
@@ -138,13 +139,15 @@ export async function profile(env: Env, body: Action, ip: string) {
     if (!player) return fail('找回码无效、已使用或已过期，或账号已停用', 401);
   } else {
     const proof = await verifyKey(key, player?.salt || crypto.randomUUID());
-    if (!player || !equal(proof, player.verifier) || player.disabled)
+    // 密码校验期间可能已停用账号或修改密码，使用最新的 SQL 状态。
+    if (!player || !equal(proof, player.verifier) || player.disabled ||
+        !db.one('SELECT 1 FROM players WHERE id=? AND verifier=? AND disabled=0', player.id, player.verifier))
       return fail('昵称或密码不正确，或账号已停用', 401);
   }
   const id = player.id,
     manager = isManager(env, player);
   if (action === 'admit') return json({ playerId: id });
-  const cardEditor = manager && player.name === 'tpbl543';
+  const cardEditor = manager;
   if (action === 'suggestion') {
     const s = body.suggestion;
     if (
