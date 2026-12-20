@@ -34,12 +34,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Keep existing /gh-pages/ game links working
+      - name: Verify the static site
         run: |
           test -s gh-pages/index.html
           test -s gh-pages/config.json
-          mkdir -p gh-pages/gh-pages
-          cp gh-pages/index.html gh-pages/config.json gh-pages/gh-pages/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ./gh-pages
