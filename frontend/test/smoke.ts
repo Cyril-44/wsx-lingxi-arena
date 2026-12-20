@@ -256,7 +256,7 @@ try {
       await b.waitForTimeout(100);
     assert.ok(latest && latest.state.time > 0.4, 'Server clock must advance through countdown');
     assert.ok(frames - start >= 5);
-    assert.equal(latest.people[0][fighterFields.indexOf('human')], false);
+    assert.equal(latest.people[0][latest.people[0][0]===null?2:fighterFields.indexOf('human')], false);
     assert.equal(latest.people[1][fighterFields.indexOf('human')], true);
     assert.ok(await b.locator('#game').isVisible());
     await b.keyboard.up('d');

@@ -20,7 +20,8 @@ import {
   type Mode,
   type Notice,
 } from '../../shared/protocol.ts';
-import { encodeWorld, fighterFields } from '../../shared/snapshot.ts';
+import { visibleFrame } from '../src/visibility';
+import { fighterFields } from '../../shared/snapshot.ts';
 const origin = 'http://localhost:5173';
 const options = { mode: 'solo' as const, size: 3, level: 1, map: 0 };
 const input: Input = {
@@ -110,7 +111,7 @@ for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight'] as const) {
     const { r, a, b } = game(mode);
     const clients = [a, b].map(({ sent }, slot) => {
       const dec = new FrameDecoder();
-      assert.deepEqual(dec.decode(sent.at(-1) as Uint8Array), JSON.parse(encodeWorld(r.game!, r.clock, slot)));
+      assert.deepEqual(dec.decode(sent.at(-1) as Uint8Array), visibleFrame(r.game!, r.clock, slot));
       return dec;
     });
     r.clock = 0;
@@ -124,7 +125,7 @@ for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight'] as const) {
           continue;
         }
         const packet = c.sent.at(-1) as Uint8Array;
-        assert.deepEqual(clients[slot].decode(packet), JSON.parse(encodeWorld(r.game!, r.clock, slot)));
+        assert.deepEqual(clients[slot].decode(packet), visibleFrame(r.game!, r.clock, slot));
       }
     }
   });
@@ -242,7 +243,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   await once(a.ws, 'close');
   b.send({ type: 'resync' });
   const world = dec.decode(await b.packet(FullID))!;
-  assert.equal(world.people[0][fighterFields.indexOf('human')], false);
+  assert.equal(world.people[0][world.people[0][0]===null?2:fighterFields.indexOf('human')], false);
   b.ws.close();
   await once(b.ws, 'close');
   const c = await client();

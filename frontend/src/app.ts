@@ -479,7 +479,7 @@ function showBulletin(page?: number) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 3</div><div class="betaTitle">查看<br>在线人数</div></div>' +
       '<p><strong>在大厅点「在线人数」可开启或关闭在线状态。</strong></p>' +
       '<p>开启后可以看到有多少玩家也开启了在线状态。其他玩家看不到你的昵称。</p>' +
-      '<p>邀请好友不需要开启在线状态。创建联机房间后，点「复制邀请」把链接发给好友即可。</p>' +
+      '<p>邀请好友不需要开启在线状态。创建服务器房间后，点「复制邀请」把链接发给好友即可。</p>' +
       '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 4</div><div class="betaTitle">主线任务<br>探索八张地图</div></div>' +
       '<p><strong>个人乱斗、爆破、推塔都新增了主线任务！</strong></p>' +
@@ -554,8 +554,8 @@ function showTutorial(page = 0) {
       '<div class="tutorialMapGrid">' + maps + '</div>' +
       '<p>个人乱斗：活到最后。爆破：进攻方安放装置，防守方拆除。推塔：配合兵线摧毁防御塔和水晶。卧底：辨别真假包裹并完成目标。亡命快递：不同阵营争夺货物与撤离。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 07</div><div class="betaTitle">准备好<br>和朋友开黑了吗？</div></div>' +
-      '<p><strong>联机：</strong>注册并登录游戏账号后，点击「联机房间」创建房间，把房间码或邀请链接发给朋友；也可以使用「快速匹配」。</p>' +
-      '<p><strong>断线：</strong>临时断网时先保留游戏页面，游戏会尝试重连；席位保留期间 AI 会暂时接管。</p>' +
+      '<p><strong>联机：</strong>登录后可使用「服务器房间」或「快速匹配」。不登录也能选「好友直连」，房主发邀请，好友返回回执。</p>' +
+      '<p><strong>断线：</strong>服务器对局断线时保留页面等待重连。好友直连断开后，请房主从暂停菜单重新邀请你。</p>' +
       '<p><strong>手机：</strong>点全屏后横握手机。左摇杆移动，推到圈外冲刺。按住普攻连续攻击，拖动调整方向。轻点技能自动选敌，拖动瞄准、松手施放，拖到「取消」松手撤回。</p>' +
       '<p>电脑玩家可以在大厅「键位」中自定义按键。本教程会跟随当前键位设置更新。随时可以回到大厅重新打开新手教程或顶部的「操作说明」。祝你玩得开心！</p>' +
       button('tutorialPracticeStart', '进入实地操作训练', 'primary') + '</div>',

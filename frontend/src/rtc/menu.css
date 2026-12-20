@@ -40,3 +40,34 @@
 .launch [data-action='direct'] {
   color: var(--lime);
 }
+
+.rtcActions {
+  display: flex;
+  gap: 10px;
+}
+#modal .rtcActions button {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(14px, 2.4vw, 19px);
+}
+@media (max-height: 480px) {
+  #modal:has(#rtcOffer),
+  #exchange {
+    padding: 12px 18px;
+    max-height: 95dvh;
+  }
+  #modal:has(#rtcOffer) p,
+  #exchange p {
+    margin: 6px 0;
+    font-size: 13px;
+  }
+  .rtcText {
+    height: 48px;
+    margin: 8px 0;
+  }
+  #exchange button {
+    margin: 3px 0;
+    height: 36px;
+    font-size: 14px;
+  }
+}

@@ -74,10 +74,14 @@ function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
 function requireLogin() {
   if (gameProfiles.loggedIn()) return true;
   setState('help');
-  show('联机对战需要登录', button('back', icon('cross'), 'close') +
-    '<p>请先注册并登录游戏账号，再创建房间、加入好友或快速匹配。游客仍可单机练习。</p>' +
-    button('register', '注册账号') + button('signIn', '已有账号，登录', 'secondary') +
-    button('back', '返回大厅', 'secondary'));
+  show(
+    '联机对战需要登录',
+    button('back', icon('cross'), 'close') +
+      '<p>请先注册并登录游戏账号，再进入服务器房间或快速匹配。游客可单机练习或使用好友直连。</p>' +
+      button('register', '注册账号') +
+      button('signIn', '已有账号，登录', 'secondary') +
+      button('back', '返回大厅', 'secondary'),
+  );
   return false;
 }
 function quickMenu() {
@@ -86,7 +90,13 @@ function quickMenu() {
   const options = Array.from(
     { length: capacity - 1 },
     (_, i) =>
-      '<option value="' + (i + 2) + '">' + (i + 2) + ' 人' + (i + 2 === capacity ? ' · 全真人' : '') + '</option>',
+      '<option value="' +
+      (i + 2) +
+      '">' +
+      (i + 2) +
+      ' 人' +
+      (i + 2 === capacity ? ' · 全真人' : '') +
+      '</option>',
   ).join('');
   setState('room');
   show(
@@ -172,7 +182,10 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
   const sender = document.createElement('b');
   sender.textContent = (secret ? '[密聊] ' : '') + (slot === r.slot ? '你 · ' : '') + 'P' + (slot + 1);
   if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
-  const team = r.config.mode === 'freight' ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide) : slot % 2;
+  const team =
+    r.config.mode === 'freight'
+      ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide)
+      : slot % 2;
   sender.style.color = ['solo', 'spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
   row.append(sender, document.createTextNode(text));
   log.append(row);
@@ -238,7 +251,7 @@ function onlineMenu(invite = '') {
   setState('room');
   const code = invite || (/^#room=[A-Z0-9]{8}$/.test(location.hash) ? location.hash.slice(6) : '');
   show(
-    '联机房间',
+    '服务器房间',
     button('back', icon('cross'), 'close') +
       '<p>创建房间　·　' +
       modeTitle(format, size) +
@@ -281,7 +294,7 @@ function closeRoom() {
   updateChannel();
 }
 function netFail(msg: string) {
-  const direct=!!room?.direct;
+  const direct = !!room?.direct;
   const quick = room?.quick;
   closeRoom();
   clearInput();
@@ -293,7 +306,8 @@ function netFail(msg: string) {
     '联机提示',
     '<p id="netProblem" role="alert"></p>' +
       button('start', '先和 AI 对战') +
-      (direct?'':quick ? button('quick', '重新匹配') : button('online', '重新连接')) + button('direct','好友直连','secondary')+
+      (direct ? '' : quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
+      button('direct', '好友直连', 'secondary') +
       button('back', '返回大厅', 'secondary'),
   );
   $('#netProblem').textContent = msg;
@@ -303,30 +317,49 @@ function canLaunch(config: Config) {
   return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
 }
 
-function directMenu(offer=''){
+function directMenu(offer = '') {
   closeRoom();
   setState('room');
-  if(!window.RTCPeerConnection)return show('好友直连','<p>此浏览器不支持好友直连，请更换浏览器。</p>'+button('back','返回'));
-  show('好友直连',button('back',icon('cross'),'close')+directHelp+button('rtcJoin','接受邀请')+button('rtcHost','创建直连房间','secondary'));
+  if (!window.RTCPeerConnection)
+    return show('好友直连', '<p>此浏览器不支持好友直连，请更换浏览器。</p>' + button('back', '返回'));
+  show(
+    '好友直连',
+    button('back', icon('cross'), 'close') +
+      directHelp +
+      '<div class="rtcActions">' +
+      button('rtcJoin', '接受邀请') +
+      button('rtcHost', '创建直连房间', 'secondary') +
+      '</div>',
+  );
   settings(offer);
 }
-function inviteFriend(){
-  if(room?.direct?.host)exchange(room.direct);
+function inviteFriend() {
+  if (room?.direct?.host) exchange(room.direct);
 }
-function connectRoom(code = '', minimum: number | null = null, saved: ReturnType<typeof readReturn> = null, direct?:'host'|'guest') {
-  if (!direct&&!requireLogin()) return;
-  const offer=direct==='guest'?document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value:'';
-  if(direct)disablePresence();
+function connectRoom(
+  code = '',
+  minimum: number | null = null,
+  saved: ReturnType<typeof readReturn> = null,
+  direct?: 'host' | 'guest',
+) {
+  if (!direct && !requireLogin()) return;
+  const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
+  if (direct) disablePresence();
   closeRoom();
   const quick = saved?.quick ?? minimum !== null;
   const options: Options = { mode: format, size, level: difficulty, map: resolveMap() };
   if (format === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
-  show(quick ? '快速匹配' : '联机房间', '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'));
-  const events:Events={
+  show(
+    quick ? '快速匹配' : '服务器房间',
+    '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'),
+  );
+  const events: Events = {
     admission: gameProfiles.admission,
-    error:msg=>{if(r===room)netFail(msg)},
+    error: (msg) => {
+      if (r === room) netFail(msg);
+    },
     status(retrying) {
       r.rejoining = retrying;
       if (retrying) {
@@ -375,9 +408,9 @@ function connectRoom(code = '', minimum: number | null = null, saved: ReturnType
       }
     },
   };
-  const server = direct?new DirectSession(events):new Session(events);
+  const server = direct ? new DirectSession(events) : new Session(events);
   const r: ClientRoom = {
-    direct:server instanceof DirectSession?server:undefined,
+    direct: server instanceof DirectSession ? server : undefined,
     quick,
     active: false,
     ready: false,
@@ -388,9 +421,9 @@ function connectRoom(code = '', minimum: number | null = null, saved: ReturnType
     motionMs: 67,
   };
   room = r;
-  if(server instanceof DirectSession){
-    if(direct==='host')server.create(options);
-    else exchange(server,offer);
+  if (server instanceof DirectSession) {
+    if (direct === 'host') server.create(options);
+    else exchange(server, offer);
     return;
   }
   server.connect(
@@ -425,15 +458,18 @@ function buildPicker(r: ClientRoom) {
   if (!r.config) return;
   const conf = r.config;
   show(
-    r.direct?'好友直连':r.quick ? '快速匹配' : '联机房间',
+    r.direct ? '好友直连' : r.quick ? '快速匹配' : '服务器房间',
     button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
       '<div class="roomPanel">' +
       (r.quick
         ? '<strong id="queueStatus"></strong>'
-        : r.direct?'<div class="invite">'+(r.slot===0?button('rtcInvite','邀请好友'):'好友直连')+'</div><small id="roomRoute" role="status"></small>'
-        : '<div class="invite"><strong>' +
-          r.code +
-          '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
+        : r.direct
+          ? '<div class="invite">' +
+            (r.slot === 0 ? button('rtcInvite', '邀请好友') : '好友直连') +
+            '</div><small id="roomRoute" role="status"></small>'
+          : '<div class="invite"><strong>' +
+            r.code +
+            '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
       '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
       '<h3>其他超能力</h3><div id="extraPicks"></div></section>' +
       '<section class="teamList"><h3>' +
@@ -484,12 +520,16 @@ function showSeats() {
   const conf = r.config,
     solo = ['solo', 'spy'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
-  if (!r.quick) $('#roomRoute').textContent = r.direct?'请保持页面在前台，房主离开将结束对局。':'掉线后保留席位 3 分钟';
+  if (!r.quick)
+    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : '掉线后保留席位 3 分钟';
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;
-  const team = (i: number) => conf.mode === 'freight' ? freightSide(i, conf.firstSide) : i % 2;
-  const seatName = (i: number) => (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : i % 2 ? '红 · ' : '蓝 · ') + 'P' + (i + 1);
+  const team = (i: number) => (conf.mode === 'freight' ? freightSide(i, conf.firstSide) : i % 2);
+  const seatName = (i: number) =>
+    (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : i % 2 ? '红 · ' : '蓝 · ') +
+    'P' +
+    (i + 1);
   $('.seats').innerHTML = conf.seats
     .map(
       (s, i) =>
@@ -531,7 +571,9 @@ function showSeats() {
     mine === null
       ? '点击可用的选项，开战前可改选。'
       : count < 2
-        ? r.direct?'点击邀请好友，等待加入。':'复制邀请，等好友加入。'
+        ? r.direct
+          ? '点击邀请好友，等待加入。'
+          : '复制邀请，等好友加入。'
         : waiting
           ? '等待其他玩家选好。'
           : r.slot === 0
@@ -571,7 +613,13 @@ function readWorld(m: Frame) {
   )
     throw Error();
   if (b.mode === 'freight' && (!validFreight(m.state.freight) || m.state.score.length !== 3)) throw Error();
-  if (b.mode === 'bomb' && m.state.bomb?.owner != null && !b.fighters[m.state.bomb.owner]) throw Error();
+  if (
+    b.mode === 'bomb' &&
+    m.state.bomb?.owner != null &&
+    m.state.bomb.owner !== -1 &&
+    !b.fighters[m.state.bomb.owner]
+  )
+    throw Error();
   const now = performance.now(),
     gap = now - (room.motionAt ?? now);
   const step = (m.state.time - b.time) * 1000;
@@ -614,7 +662,8 @@ function readWorld(m: Frame) {
   }
   if (b.freight) b.storyEnabled = false;
   if (b.mode === 'spy') {
-    if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds)) throw Error();
+    if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds))
+      throw Error();
     b.caseFile = m.caseFile;
     b.personal = m.personal;
     b.storyEnabled = false;
@@ -623,9 +672,42 @@ function readWorld(m: Frame) {
   const oldUlt = b.me.ultTime,
     oldHP = b.me.hp,
     oldAttack = b.me.attack;
+  b.screened = !room.direct && !m.result;
   m.people.forEach((values, id) => {
     const f = b.fighters[id],
       n = fighterFields.length;
+    if (values[0] === null) {
+      if (!b.screened || f.team === b.me.team || values.length !== 8) throw Error();
+      const [, p, human, dead, kills, deaths, assists, total] = values;
+      if (!validPower(Number(p))) throw Error();
+      Object.assign(f, {
+        hidden: true,
+        p,
+        human,
+        dead,
+        kills,
+        deaths,
+        assists,
+        total,
+        x: -10000,
+        y: -10000,
+        vx: 0,
+        vy: 0,
+        hp: 0,
+        energy: 0,
+        cd: [],
+        history: [],
+        windup: null,
+        aim: null,
+        from: null,
+        to: null,
+        drift: null,
+        name: (human || b.caseFile ? 'P' + (id + 1) : 'AI') + '·' + abilityLabel(Number(p)),
+        profile: players.find((v) => v.p === p),
+      });
+      return;
+    }
+    f.hidden = false;
     const prev = { x: f.x, y: f.y },
       last = f.to,
       alive = !f.dead;
@@ -653,7 +735,9 @@ function readWorld(m: Frame) {
     f.from = moving && alive && !f.dead && last && distance(prev, f) < 100 ? prev : null;
     // 只按实际位移短暂推算，撞墙、停步或瞬移不继续向前滑。
     f.drift =
-      f.from && distance(last, f) <= step * 0.48 ? { x: (f.x - last.x) / step, y: (f.y - last.y) / step } : null;
+      f.from && distance(last, f) <= step * 0.48
+        ? { x: (f.x - last.x) / step, y: (f.y - last.y) / step }
+        : null;
     f.to = { x: f.x, y: f.y };
   });
   readDoubles(b, m.doubles, moving);
@@ -706,7 +790,8 @@ function smoothGuests(now: number, input: Input) {
 }
 
 export {
-  directMenu,inviteFriend,
+  directMenu,
+  inviteFriend,
   toggleChat,
   room,
   startBattleChat,

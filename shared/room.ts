@@ -124,8 +124,9 @@ export class ArenaRoom {
     this.next = performance.now();
     for (const seat of this.members.values()) this.begin(seat);
   }
+  carrier(_s:Seat):number|undefined{return this.game?.bomb?.owner}
   begin(s: Seat) {
-    send(s.ws, { type: 'begin', config: this.config, slot: s.slot, openingCarrier: this.game?.bomb?.owner });
+    send(s.ws, { type: 'begin', config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
     s.encoder.reset();
     this.snapshot(s);
   }

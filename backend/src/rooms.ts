@@ -3,16 +3,41 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, readInput, type Command, type Notice } from '../../shared/protocol.ts';
+import { capacity, readInput, type Command, type Frame, type Notice } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
 import { settle } from './results';
+import type { Battle } from '../../shared/battle';
+import { encodeWorld } from '../../shared/snapshot';
+import { visibleFrame } from './visibility';
 import { audit } from './security';
 
 export class Room extends ArenaRoom {
   readonly players = new Map<number, number>();
   readonly matchId = crypto.randomUUID();
+  override carrier(s: Seat) {
+    const b = this.game!;
+    return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
+  }
+  override snapshot(s: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
+    super.snapshot(s, frame ?? visibleFrame(this.game!, this.clock, s.slot), cache);
+  }
+  override publish(b: Battle) {
+    // Serialize once per tick. The private case file is always generated for its recipient.
+    const common = b.mode === 'spy' ? undefined : encodeWorld(b, this.clock);
+    const groups = new Map<number, { frame: Frame; cache: Map<Frame | null, Uint8Array> }>();
+    for (const seat of this.members.values()) {
+      if (!seat.ws) continue;
+      const team = b.fighters[seat.slot].team;
+      let group = groups.get(team);
+      if (!group) {
+        group = { frame: visibleFrame(b, this.clock, seat.slot, common), cache: new Map() };
+        groups.set(team, group);
+      }
+      this.snapshot(seat, group.frame, group.cache);
+    }
+  }
   override launch() {
     if (this.game) return;
     super.launch();
