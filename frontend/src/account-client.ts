@@ -1,5 +1,5 @@
 import { routes } from '../../shared/routes';
-import type { Action, Score, HistoryPage, AdminReply, InboxItem } from '../../shared/accounts.ts';
+import { validKey, validName, type Action, type Score, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
 type Entry = { name: string; pass: string };
 export type Account = Credentials & {
@@ -48,8 +48,7 @@ export function createAccountClient(
   function restoreAccount(saved: unknown) {
     if (!saved || typeof saved !== 'object') return null;
     const { name, key, aesKey } = saved as Partial<Account>;
-    const validKey = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s);
-    if (typeof name !== 'string' || !validName(name) || !validKey(key) || !validKey(aesKey)) return null;
+    if (!validName(name) || !validKey(key) || !validKey(aesKey)) return null;
     return openAccount(
       name,
       key,
@@ -146,7 +145,6 @@ export function createAccountClient(
       return call(u, action);
     }
   }
-  const validName = (name: string) => /^[一-鿿a-zA-Z0-9]{2,12}$/.test(name);
   function batchEntries(rows: Entry[]) {
     const seen = new Set();
     return rows.map(({ name: raw, pass }, i) => {
@@ -192,7 +190,6 @@ export function createAccountClient(
     enterAccount,
     registerBatch,
     batchEntries,
-    validName,
     random,
     hex,
   };

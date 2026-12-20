@@ -1,7 +1,7 @@
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
-import type { HistoryPage, Suggestion } from '../../shared/accounts.ts';
+import { validName, type HistoryPage, type Suggestion } from '../../shared/accounts.ts';
 import type { Battle } from '../../shared/battle.ts';
 type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
@@ -11,7 +11,7 @@ import type { Card } from '../../shared/cards.ts';
 import { cardLabel } from './portraits.ts';
 import { endpoints } from './config.ts';
 const gameProfiles = (() => {
-  const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, validName, random, hex } =
+  const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile);
   function signedIn(u: Account, page: HistoryPage) {
     u.manager = page.manager === true;

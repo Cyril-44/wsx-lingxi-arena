@@ -1,5 +1,13 @@
 import type { Mode } from './protocol.ts';
 
+export function validName(value: unknown): value is string {
+  return typeof value === 'string' && /^[一-鿿a-zA-Z0-9]{2,12}$/.test(value);
+}
+
+export function validKey(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+}
+
 export type Suggestion = { category: string; title: string; content: string; mode: Mode; arena: number };
 export type InboxItem = Suggestion & { id: number; name: string; created: number; status: string };
 

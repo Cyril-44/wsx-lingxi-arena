@@ -1,6 +1,6 @@
 import { isMode } from '../../shared/modes';
 import { validCard } from '../../shared/cards.ts';
-import type { Action, Score, InboxItem } from '../../shared/accounts.ts';
+import { validName, validKey, type Action, type Score, type InboxItem } from '../../shared/accounts.ts';
 import type { Database } from './database';
 import { POWERS } from '../../shared/powers.ts';
 import { supportsMap } from '../../shared/maps.ts';
@@ -69,10 +69,8 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   if (!body || typeof body !== 'object') return fail('无效请求');
   const { name, key, action, record: r, cursor = 0 } = body;
   if (
-    typeof name !== 'string' ||
-    !/^[一-鿿a-zA-Z0-9]{2,12}$/.test(name) ||
-    typeof key !== 'string' ||
-    !/^[a-f0-9]{64}$/.test(key) ||
+    !validName(name) ||
+    !validKey(key) ||
     !['register', 'history', 'save', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
@@ -107,7 +105,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   let player = db.one<Player>('SELECT id,name,disabled,salt,verifier FROM players WHERE name=?', name);
   if (action === 'reset' || action === 'change') {
     const next = action === 'reset' ? key : body.nextKey;
-    if (typeof next !== 'string' || !/^[a-f0-9]{64}$/.test(next)) return fail('无效的新密码');
+    if (!validKey(next)) return fail('无效的新密码');
     const salt = crypto.randomUUID(),
       proof = await verifyKey(next, salt);
     recovery = newCode();
