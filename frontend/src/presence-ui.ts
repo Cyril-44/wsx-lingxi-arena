@@ -1,7 +1,6 @@
 import { $, setState, show, button } from './app.ts';
 import { joinPresence } from './presence.ts';
 import { endpoints } from './config';
-const presenceId = 'lx.presence.' + endpoints.rooms;
 let leavePresence: (() => void) | null = null;
 function renderPresence(count: number | false | null | '13+') {
   const el = $('#presence');
@@ -10,6 +9,7 @@ function renderPresence(count: number | false | null | '13+') {
     Number.isInteger(count) || count === '13+' ? count + ' 人在线' : count === null ? '统计中…' : '统计暂不可用';
 }
 function enablePresence() {
+  const presenceId = 'lx.presence.' + endpoints.rooms;
   if (leavePresence) return;
   if (!navigator.locks || !window.BroadcastChannel) {
     leavePresence = joinPresence(renderPresence);

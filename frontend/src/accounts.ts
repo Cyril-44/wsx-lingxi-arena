@@ -8,8 +8,8 @@ import { $, button, icon, show, state, setState, groupInvite, back } from './app
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { cardLabel } from './portraits.ts';
-import { endpoints } from './config.ts';
-const gameProfiles = (() => {
+import { endpoints,configReady } from './config.ts';
+function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile);
   function signedIn(u: Account, page: HistoryPage) {
@@ -620,6 +620,7 @@ const gameProfiles = (() => {
       back();
     },
   };
-})();
-
+}
+let gameProfiles=profiles();
+void configReady.then(()=>{gameProfiles=profiles()});
 export { gameProfiles };

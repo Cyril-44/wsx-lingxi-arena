@@ -1,0 +1,105 @@
+import { chromium, type Page } from 'playwright-core';
+import assert from 'node:assert/strict';
+
+const browser = await chromium.launch(
+  process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH }
+    : { channel: process.env.CHROME_CHANNEL || 'chrome' },
+);
+const errors: string[] = [];
+const url = new URL('../../gh-pages/index.html', import.meta.url).href;
+const click = (p: Page, id: string) =>
+  p
+    .locator('[data-action=' + id + ']:visible')
+    .first()
+    .click();
+async function open(mode: string) {
+  const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  p.setDefaultTimeout(9000);
+  p.on('pageerror', (e) => {
+    if (!errors.length) console.log(e.stack?.slice(0, 350));
+    errors.push(e.message);
+  });
+  p.on('websocket', () => errors.push('unexpected WebSocket'));
+  p.on('request', (req) => {
+    if (req.url().startsWith('http')) errors.push('external HTTP');
+  });
+  await p.goto(url);
+  await click(p, 'multi');
+  await p.click('[data-format=' + mode + ']');
+  await click(p, 'direct');
+  await p.uncheck('#useStun');
+  return p;
+}
+async function text(p: Page) {
+  try {
+    await p.waitForSelector('#rtcCopy:enabled');
+  } catch (e) {
+    console.log(
+      await p
+        .locator('body')
+        .innerText()
+        .then((x) => x.slice(-240)),
+    );
+    throw e;
+  }
+  return p.inputValue('#rtcOut');
+}
+async function handshake(a: Page, b: Page) {
+  await click(a, 'rtcInvite');
+  const offer = await text(a);
+  assert.ok(offer.startsWith('#rtc='));
+  await b.fill('#rtcOffer', offer);
+  await click(b, 'rtcJoin');
+  const answer = await text(b);
+  await a.fill('#rtcAnswer', answer);
+  await a.click('#rtcAccept');
+  await b.waitForSelector('#castPicks');
+  await a.waitForSelector('#exchange', { state: 'detached' });
+}
+try {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
+    const a = await open(mode),
+      b = await open(mode);
+    await click(a, 'rtcHost');
+    await handshake(a, b);
+    await a.click('[data-pick="0"]');
+    await b.click('[data-pick="23"]');
+    if (mode === 'solo') {
+      const c = await open(mode);
+      await handshake(a, c);
+      await c.click('[data-pick="4"]');
+    }
+    await click(a, 'launch');
+    await b.waitForSelector('#game');
+    if (['bomb', 'tower', 'freight'].includes(mode)) {
+      await click(a, 'ready');
+      await click(b, 'ready');
+    }
+    await b.keyboard.down('d');
+    await b.waitForTimeout(mode === 'solo' ? 3700 : 600);
+    await b.keyboard.up('d');
+    assert.ok(await b.isVisible('#game'));
+    assert.ok(await a.isVisible('#game'));
+    assert.deepEqual(errors, []);
+    if (mode === 'solo') {
+      await b.close();
+      await a.keyboard.press('Escape');
+      await a.waitForTimeout(500);
+      const d = await open(mode);
+      await handshakeResume(a, d);
+    }
+    console.log('Direct RTC', mode, 'ok');
+    for (const c of browser.contexts()) await c.close();
+  }
+} finally {
+  await browser.close();
+}
+async function handshakeResume(a: Page, b: Page) {
+  await click(a, 'rtcInvite');
+  await b.fill('#rtcOffer', await text(a));
+  await click(b, 'rtcJoin');
+  await a.fill('#rtcAnswer', await text(b));
+  await a.click('#rtcAccept');
+  await b.waitForSelector('#game');
+}

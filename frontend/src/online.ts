@@ -38,19 +38,22 @@ import { baseHealth, distance, clamp, angle } from '../../shared/battle.ts';
 import { worldFields, fighterFields } from '../../shared/snapshot.ts';
 import { equipment, gearLimit } from '../../shared/tactics.ts';
 import { gameProfiles } from './accounts.ts';
-import { Session, readReturn } from './network.ts';
+import { directHelp, settings, exchange } from './rtc/menu';
+import { DirectSession } from './rtc/session';
+import { disablePresence } from './presence-ui';
+import { Session, readReturn, type Events } from './network.ts';
 import { capacity as seatCount, chatText as cleanChat } from '../../shared/protocol.ts';
 import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.ts';
 import { isWorldFrame } from '../../shared/snapshot.ts';
 import { predictWalk, type Motion } from './prediction.ts';
 type ClientRoom = Motion & {
-  direct?:boolean;
+  direct?: DirectSession;
   quick: boolean;
   active: boolean;
   ready: boolean;
   waitSince: number;
   slot: number;
-  server: Session;
+  server: Session | DirectSession;
   config?: Config;
   code?: string;
   deadline?: number;
@@ -278,6 +281,7 @@ function closeRoom() {
   updateChannel();
 }
 function netFail(msg: string) {
+  const direct=!!room?.direct;
   const quick = room?.quick;
   closeRoom();
   clearInput();
@@ -289,7 +293,7 @@ function netFail(msg: string) {
     '联机提示',
     '<p id="netProblem" role="alert"></p>' +
       button('start', '先和 AI 对战') +
-      (quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
+      (direct?'':quick ? button('quick', '重新匹配') : button('online', '重新连接')) + button('direct','好友直连','secondary')+
       button('back', '返回大厅', 'secondary'),
   );
   $('#netProblem').textContent = msg;
@@ -299,8 +303,20 @@ function canLaunch(config: Config) {
   return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
 }
 
-function connectRoom(code = '', minimum: number | null = null, saved: ReturnType<typeof readReturn> = null) {
-  if (!requireLogin()) return;
+function directMenu(offer=''){
+  closeRoom();
+  setState('room');
+  if(!window.RTCPeerConnection)return show('好友直连','<p>此浏览器不支持好友直连，请更换浏览器。</p>'+button('back','返回'));
+  show('好友直连',button('back',icon('cross'),'close')+directHelp+button('rtcJoin','接受邀请')+button('rtcHost','创建直连房间','secondary'));
+  settings(offer);
+}
+function inviteFriend(){
+  if(room?.direct?.host)exchange(room.direct);
+}
+function connectRoom(code = '', minimum: number | null = null, saved: ReturnType<typeof readReturn> = null, direct?:'host'|'guest') {
+  if (!direct&&!requireLogin()) return;
+  const offer=direct==='guest'?document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value:'';
+  if(direct)disablePresence();
   closeRoom();
   const quick = saved?.quick ?? minimum !== null;
   const options: Options = { mode: format, size, level: difficulty, map: resolveMap() };
@@ -308,9 +324,9 @@ function connectRoom(code = '', minimum: number | null = null, saved: ReturnType
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
   show(quick ? '快速匹配' : '联机房间', '<p id="netProgress">正在连接…</p>' + button('back', '取消', 'secondary'));
-  const server = new Session({
+  const events:Events={
     admission: gameProfiles.admission,
-    error: netFail,
+    error:msg=>{if(r===room)netFail(msg)},
     status(retrying) {
       r.rejoining = retrying;
       if (retrying) {
@@ -358,8 +374,10 @@ function connectRoom(code = '', minimum: number | null = null, saved: ReturnType
           break;
       }
     },
-  });
+  };
+  const server = direct?new DirectSession(events):new Session(events);
   const r: ClientRoom = {
+    direct:server instanceof DirectSession?server:undefined,
     quick,
     active: false,
     ready: false,
@@ -370,7 +388,12 @@ function connectRoom(code = '', minimum: number | null = null, saved: ReturnType
     motionMs: 67,
   };
   room = r;
-  r.server.connect(
+  if(server instanceof DirectSession){
+    if(direct==='host')server.create(options);
+    else exchange(server,offer);
+    return;
+  }
+  server.connect(
     saved
       ? { type: 'resume', code: saved.code, ticket: saved.ticket }
       : minimum !== null
@@ -402,11 +425,12 @@ function buildPicker(r: ClientRoom) {
   if (!r.config) return;
   const conf = r.config;
   show(
-    r.quick ? '快速匹配' : '联机房间',
+    r.direct?'好友直连':r.quick ? '快速匹配' : '联机房间',
     button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
       '<div class="roomPanel">' +
       (r.quick
         ? '<strong id="queueStatus"></strong>'
+        : r.direct?'<div class="invite">'+(r.slot===0?button('rtcInvite','邀请好友'):'好友直连')+'</div><small id="roomRoute" role="status"></small>'
         : '<div class="invite"><strong>' +
           r.code +
           '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
@@ -460,7 +484,7 @@ function showSeats() {
   const conf = r.config,
     solo = ['solo', 'spy'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
-  if (!r.quick) $('#roomRoute').textContent = '掉线后保留席位 3 分钟';
+  if (!r.quick) $('#roomRoute').textContent = r.direct?'请保持页面在前台，房主离开将结束对局。':'掉线后保留席位 3 分钟';
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;
@@ -507,7 +531,7 @@ function showSeats() {
     mine === null
       ? '点击可用的选项，开战前可改选。'
       : count < 2
-        ? '复制邀请，等好友加入。'
+        ? r.direct?'点击邀请好友，等待加入。':'复制邀请，等好友加入。'
         : waiting
           ? '等待其他玩家选好。'
           : r.slot === 0
@@ -682,6 +706,7 @@ function smoothGuests(now: number, input: Input) {
 }
 
 export {
+  directMenu,inviteFriend,
   toggleChat,
   room,
   startBattleChat,

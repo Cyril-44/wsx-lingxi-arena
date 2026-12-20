@@ -141,7 +141,8 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <button :hidden="!nav.multi" data-action="quick" class="secondary">
         <svg><use href="#people" /></svg>快速匹配
       </button>
-      <button :hidden="!nav.multi" data-action="online" class="secondary">联机房间</button>
+      <button :hidden="!nav.multi" data-action="online" class="secondary">服务器房间</button>
+      <button :hidden="!nav.multi" data-action="direct" class="secondary">好友直连</button>
     </div>
   </section>
   <button id="returnGame" data-action="returnGame" hidden>返回房间</button>

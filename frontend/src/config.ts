@@ -8,7 +8,10 @@ async function recommendation() {
   if (import.meta.env.DEV) return location.origin;
   try {
     const response = await fetch('./config.json', {
-      cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(3000),
+      cache: 'no-store',
+      redirect: 'error',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(3000),
     });
     if (response.ok) return normalize((await response.json()).backend);
   } catch {
@@ -25,12 +28,20 @@ function override() {
     return '';
   }
 }
-export const recommended = await recommendation();
+export let recommended = '';
 export const custom = override();
-export const current = custom || recommended;
+export let current = custom;
+export const configReady = recommendation().then((value) => {
+  recommended = value;
+  current = custom || recommended;
+});
 export const endpoints = {
-  profile: current ? current + routes.profile : '',
-  rooms: current ? current.replace(/^http/, 'ws') + routes.rooms : '',
+  get profile() {
+    return current ? current + routes.profile : '';
+  },
+  get rooms() {
+    return current ? current.replace(/^http/, 'ws') + routes.rooms : '';
+  },
 };
 
 export function selectBackend(value: string | null) {

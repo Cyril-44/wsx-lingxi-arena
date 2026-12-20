@@ -1,3 +1,4 @@
+import { configReady } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
@@ -11,7 +12,7 @@ import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
 import {
-  toggleChat,
+  toggleChat,directMenu,inviteFriend,
   room,
   startBattleChat,
   abilityLabel,
@@ -495,7 +496,7 @@ function showBulletin(page?: number) {
       '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 7</div><div class="betaTitle">和好友<br>联机对战</div></div>' +
-      '<p><strong>联机对战需要注册并登录游戏账号。</strong>游客可以单机练习。和好友联机前，请在「高级设置」中选择同一服务器。</p>' +
+      '<p><strong>服务器对战需要注册并登录游戏账号。</strong>游客也可以单机练习或使用好友直连。和好友联机前，如果选择服务器房间，请在「高级设置」中选择同一服务器。</p>' +
       (gameProfiles.loggedIn() ? '' : '<div class="betaActions">' + button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录') + '</div>') +
       '</div>',
   ];
@@ -993,13 +994,19 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   if (!renderer) renderer = new View(canvas);
   touchDevice = renderer.touch;
   const opts = config ? { ...config, client: true } : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
-  match = new Battle(
+  const hosted=room?.direct?.host?.game;
+  match = hosted ?? new Battle(
     config ? config.seats[0]!.p! : selected,
     config ? config.level : difficulty,
     beep,
     config || storyMode ? players : null,
     opts,
   );
+  if(hosted){
+    hosted.play=beep;
+    hosted.castList=players;
+    for(const f of hosted.fighters) f.profile=players.find(c=>c.p===f.p);
+  }
   if (config) match.me = match.fighters[room!.slot];
   startBattleChat(!!config);
   clock = match.teamGame ? shoppingSeconds : 3;
@@ -1043,6 +1050,7 @@ function pause() {
       ' 闪避，' +
       keyLabel('t') +
       ' 觉醒。</p>') +
+      (room?.direct?.host?button('rtcInvite','邀请掉线好友返房','secondary'):'')+
       button('resume', '继续对战') +
       button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
   );
@@ -1231,6 +1239,7 @@ document.addEventListener('click', async (e) => {
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
+  if(['accounts','signIn','register','advanced','quick','online','presence'].includes(action)){const before=state;await configReady;if(state!==before)return}
   switch (action) {
     case 'tutorialPracticeStart':
       beginTutorialPractice();
@@ -1336,6 +1345,14 @@ document.addEventListener('click', async (e) => {
     case 'returnGame':
       resumeGame();
       break;
+    case 'direct':
+      directMenu();break;
+    case 'rtcHost':
+      connectRoom('',null,null,'host');break;
+    case 'rtcJoin':
+      connectRoom('',null,null,'guest');break;
+    case 'rtcInvite':
+      inviteFriend();break;
     case 'online':
       onlineMenu(el.dataset.invite);
       break;
@@ -1882,7 +1899,7 @@ function frame(now: number) {
     room.server.input(input, now);
     queue = [];
     casts = {};
-    smoothGuests(now, input);
+    if(room.direct?.host)clock=room.direct.host.clock;else smoothGuests(now, input);
   } else if (clock > 0) {
     const prev = Math.ceil(clock);
     clock = match.teamGame ? match.shoppingStep(clock, elapsed, input, {}) : Math.max(0, clock - dt);
@@ -1931,14 +1948,22 @@ function boot() {
   document.addEventListener('visibilitychange', syncLobby);
   window.addEventListener('online', syncLobby);
   window.setInterval(syncLobby, 15000);
-  syncLobby();
+
   gameProfiles.update();
-  const restored = gameProfiles.restore().catch(() => false);
+
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   requestAnimationFrame(frame);
-  if (location.hash === '#register' || location.hash === '#login') {
+  if(location.hash.startsWith('#rtc=')){
+    const offer=location.hash;
+    try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+    directMenu(offer);
+  }else void configReady.then(()=>{
+    if(state!=='lobby')return;
+    syncLobby();
+    const restored=gameProfiles.restore().catch(()=>false);
+    if (location.hash === '#register' || location.hash === '#login') {
     gameProfiles.menu(location.hash === '#register');
     try {
       history.replaceState(null, '', location.pathname + location.search);
@@ -1949,6 +1974,7 @@ function boot() {
       if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
     });
   }
+  });
   window.addEventListener('pagehide', () => room?.server.close(false));
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) location.reload();
