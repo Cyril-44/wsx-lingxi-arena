@@ -49,10 +49,11 @@ export function isWorldFrame(frame: Frame): frame is WorldFrame {
 }
 function publicCase(c: import('./battle.ts').Battle['caseFile'], slot?: number) {
   if (!c?.pack) return c;
-  const owner = c.pack.owner;
+  const hidden = c.pack.owner != null && c.pack.owner !== slot;
   return {
     ...c,
-    pack: { ...c.pack, owner: owner == null || owner === slot ? owner : -1 },
+    // 携带时其他席位只收到签收站位置，避免用包裹坐标对照玩家坐标。
+    pack: hidden ? { ...c.pack, x: c.to.x, y: c.to.y, owner: -1 } : c.pack,
     progress: c.progress.map((v: number, i: number) => (i === slot ? v : 0)),
   };
 }

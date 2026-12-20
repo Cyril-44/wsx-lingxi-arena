@@ -2,9 +2,20 @@ import type { Battle, Point, Fighter, Entity } from './battle.ts';
 import type { Input } from './protocol.ts';
 // 服务端维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
 const undercover = (() => {
-  const sizes = [5, 6, 7, 8, 9, 10];
   const skills = ['偷梁换柱', '信号干扰', '断电', '伪造证据', '封锁', '虚假警报'];
-  const delays = [32, 45, 50, 42, 35, 50];
+  // 按开局人数固定，倒地、退房和投票不改变本局规则。调包由整队共用，其余破坏独立计时。
+  const rooms: Record<number, { spies: number; real: number; fake: number; swap: number }> = {
+    5: { spies: 1, real: 5, fake: 2, swap: 24 },
+    6: { spies: 1, real: 5, fake: 2, swap: 15 },
+    7: { spies: 2, real: 5, fake: 3, swap: 48 },
+    8: { spies: 2, real: 5, fake: 3, swap: 40 },
+    9: { spies: 2, real: 5, fake: 3, swap: 35 },
+    10: { spies: 3, real: 4, fake: 3, swap: 44 },
+  };
+  const sizes = Object.keys(rooms).map(Number);
+  const delays = [0, 45, 50, 42, 35, 50];
+  const soloAttack = 15,
+    soloDefense = 10;
   const events = ['全城停电', '紧急快递', '能力失控', '身份调查', '神秘入侵'];
   const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
   const choose = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -12,6 +23,12 @@ const undercover = (() => {
   const tag = (id: number) => 'P' + (id + 1);
   const alive = (b: Battle) => b.fighters.filter((f: Fighter) => !f.dead);
   const spy = (b: Battle, id: number) => b.secret!.spies.includes(id);
+  function combatScale(b: Battle, attacker: Fighter, victim: Fighter) {
+    if (b.secret?.spies.length !== 1 || attacker.id === victim.id) return 1;
+    if (spy(b, attacker.id)) return 1 + soloAttack / 100;
+    if (spy(b, victim.id)) return 1 - soloDefense / 100;
+    return 1;
+  }
   function note(b: Battle, msg: string) {
     const c = b.caseFile!;
     c.feed.unshift(msg);
@@ -92,7 +109,7 @@ const undercover = (() => {
     if (client) return;
     const ids = b.fighters.map((f) => f.id),
       spies = [];
-    while (spies.length < (n === 10 ? 3 : n >= 7 ? 2 : 1))
+    while (spies.length < rooms[n].spies)
       spies.push(ids.splice(Math.floor(Math.random() * ids.length), 1)[0]);
     b.secret = {
       spies,
@@ -132,8 +149,9 @@ const undercover = (() => {
   function check(b: Battle) {
     if (b.rank) return;
     const c = b.caseFile!;
-    if (b.score[0] >= 5) return end(b, 0, '真件全部送达');
-    if (b.score[1] >= 3) return end(b, 1, '三件假件流入目的地');
+    const rules = rooms[b.size];
+    if (b.score[0] >= rules.real) return end(b, 0, '真件全部送达');
+    if (b.score[1] >= rules.fake) return end(b, 1, rules.fake + ' 件假件流入目的地');
     if (b.timer <= 0) return end(b, 1, '配送超时');
     const live = alive(b),
       agents = live.filter((f) => spy(b, f.id)).length;
@@ -295,8 +313,8 @@ const undercover = (() => {
     } else if (name === '交付') {
       const value = !s.fake && c.urgent === c.serial ? 2 : 1;
       b.score[+s.fake] += value;
-      if (!s.fake) f.objectives++;
-      const msg = (s.fake ? '假件已送达' : who + ' 送达真件') + ' +' + value;
+      // 只计阵营分，个人目标分也会随快照发送，不能用它标记送件人。
+      const msg = (s.fake ? '假件已送达' : '真件已送达') + ' +' + value;
       note(b, msg);
       log(b, msg);
       parcel(b);
@@ -356,7 +374,9 @@ const undercover = (() => {
     } else if (i === 5)
       c.alert = { ...choose<Point>(c.nodes.filter((o: Entity) => dist(o, q) > 500)), until: b.time + 16 };
     else return;
-    s.cds[f.id][i] = b.time + delays[i];
+    if (i === 0) {
+      for (const id of s.spies) s.cds[id][0] = b.time + rooms[b.size].swap;
+    } else s.cds[f.id][i] = b.time + delays[i];
     tell(b, f.id, skills[i] + '成功');
     log(b, tag(f.id) + ' 使用' + skills[i] + detail);
     if (monitored(b, f) && i !== 2) {
@@ -515,6 +535,9 @@ const undercover = (() => {
       if (c.poll || b.rank) break;
     }
   }
-  return { sizes, skills, sites, init, brief, bot, task, tick, hit, down, meetingStep, sabotage, check };
+  return {
+    sizes, rooms, soloAttack, soloDefense, combatScale, skills, sites, init, brief, bot, task, tick, hit, down,
+    meetingStep, sabotage, check,
+  };
 })();
 export { undercover };

@@ -53,13 +53,18 @@ function setupCase() {
   $('#game').classList.toggle('undercover', !!match.caseFile);
   updateChannel();
   if (!match.caseFile) return;
+  const rule = undercover.rooms[match.size];
   panel.innerHTML =
     '<details open><summary id="caseRole"></summary><div id="caseBody">' +
     '<div id="caseGoal"></div><div id="caseClue"></div><div id="caseFeed"></div>' +
     '<button id="caseUse" hidden></button><div id="tricks"></div>' +
     '<details><summary>规则与记录</summary><div id="caseRules"></div><div id="caseHistory"></div></details></div></details>';
   $('#caseRules').textContent =
-    '12 分钟内送达 5 件真件或淘汰卧底。假件达到 3 件、卧底人数追平或超时，卧底获胜。可自由攻击，倒地 15 秒内可救。到中央站验货或开会，每人一次紧急会议。遗体旁可报告。';
+    `12 分钟内真件达到 ${rule.real} 分或淘汰全部卧底，快递员获胜。送达 ${rule.fake} 件假件、卧底人数追平或超时，卧底获胜。送件匿名。倒地后 15 秒内可救。中央站可验货，每人可在此召集一次会议，也可到遗体旁报告。` +
+    (rule.spies === 1
+      ? `单人卧底对快递员造成的伤害提高 ${undercover.soloAttack}%，受到快递员的伤害降低 ${undercover.soloDefense}%。`
+      : '卧底共用调包冷却。') +
+    `调包冷却 ${rule.swap} 秒。`;
   const use = $('#caseUse');
   use.onpointerdown = (e) => {
     if (state !== 'battle') return;
@@ -68,7 +73,7 @@ function setupCase() {
   };
   use.onpointerup = use.onpointercancel = use.onlostpointercapture = () => held.delete('f');
   const tips = [
-    '距未验包裹 135 内调包',
+    `距未验包裹 135 内调包，${rule.spies > 1 ? '全队共用' : ''}冷却 ${rule.swap} 秒`,
     '屏蔽小地图 10 秒',
     '关闭监控并缩小视野 9 秒',
     '伪造离准星最近者的痕迹',
@@ -279,7 +284,8 @@ function paintCase(c: CanvasRenderingContext2D, b: Battle, mini = 0) {
     }
   }
   pin(s.to, '签收站', '#67ffe2', 96, '收');
-  pin(q, q.owner == null ? '绝密快递 · 取件' : '运输中', '#ffcf55', q.owner == null ? 68 : 38, '✉');
+  if (q.owner == null || q.owner === b.me.id)
+    pin(q, q.owner == null ? '绝密快递 · 取件' : '运输中', '#ffcf55', q.owner == null ? 68 : 38, '✉');
   if (!mini && q.owner == null) {
     rect(c, q.x - 26, q.y - 17, 52, 34, '#ffcf55');
     path(c, [q.x - 26, q.y - 17, q.x, q.y + 3, q.x + 26, q.y - 17], null, INK, 4);
@@ -316,10 +322,11 @@ function paintCase(c: CanvasRenderingContext2D, b: Battle, mini = 0) {
     }
 }
 function caseHud(c: CanvasRenderingContext2D, b: Battle, mid: number) {
+  const rule = undercover.rooms[b.size];
   panel(c, mid - 108, 15, 216, 56, '#10162df5', '#9284ef');
   label(
     c,
-    '真件 ' + b.score[0] + '/5     ' + timeText(Math.ceil(b.timer)) + '     假件 ' + b.score[1] + '/3',
+    `真件 ${b.score[0]}/${rule.real}     ${timeText(Math.ceil(b.timer))}     假件 ${b.score[1]}/${rule.fake}`,
     mid,
     33,
     15,

@@ -1416,6 +1416,7 @@ class Battle extends combat.tacticalRules({
     const armor =
       (1 - 0.14 * combat.gearPower(v, 1)) * (v.hp < v.max * 0.35 ? 1 - 0.15 * combat.gearPower(v, 18) : 1);
     if (f) {
+      if (this.caseFile) amount *= covert.combatScale(this, f, v);
       amount *= 0.69 * f.dmg * (f.awake ? 1.26 : 1) * (!f.human && v.human ? this.ai.damage : 1);
       const defense = v.block ? 0.44 : v.fury ? 0.72 : 1;
       if (f.fury) amount *= 1.3;

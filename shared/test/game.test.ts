@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arenas, layout, WORLD, HALF, spawns, laneY } from '../maps.ts';
-import { Battle, distance } from '../battle.ts';
+import { Battle, baseHealth, distance } from '../battle.ts';
 import { POWERS, LEVELS, CAST } from '../powers.ts';
 import { undercover } from '../undercover.ts';
 import { equipment } from '../tactics.ts';
 import { capacity, packInput, unpackInput, type Input } from '../protocol.ts';
-import { encodeWorld } from '../snapshot.ts';
+import { encodeWorld, fighterFields } from '../snapshot.ts';
 function cleanInput(keys: string[]) {
   return unpackInput(
     packInput({ keys, casts: {}, mx: 0, my: 0, attack: false, sprint: false, interact: false, aim: null }),
@@ -1217,8 +1217,12 @@ test('卧底取件、调包、验货、投递与假件获胜，普通玩家不�
   hold(38);
   assert.equal(c.pack.owner, 0);
   assert.doesNotMatch(c.feed[0], /P[0-9]/);
-  assert.equal(JSON.parse(encodeWorld(b, 0, 1)).caseFile.pack.owner, -1);
-  assert.equal(JSON.parse(encodeWorld(b, 0, 0)).caseFile.pack.owner, 0);
+  const masked = JSON.parse(encodeWorld(b, 0, 1)).caseFile.pack;
+  assert.equal(masked.owner, -1);
+  assert.deepEqual([masked.x, masked.y], [c.to.x, c.to.y]);
+  const own = JSON.parse(encodeWorld(b, 0, 0)).caseFile.pack;
+  assert.equal(own.owner, 0);
+  assert.deepEqual([own.x, own.y], [c.pack.x, c.pack.y]);
   undercover.sabotage(b, f, 0, s);
   assert.equal(b.secret.fake, false);
   undercover.sabotage(b, s, 0, f);
@@ -1231,7 +1235,8 @@ test('卧底取件、调包、验货、投递与假件获胜，普通玩家不�
   advance(b, 1);
   hold(63);
   assert.deepEqual(b.score, [1, 0]);
-  b.score[1] = 2;
+  assert.equal(c.feed[0], '真件已送达 +1');
+  b.score[1] = 1;
   c.pack.owner = 0;
   b.secret.fake = true;
   Object.assign(f, c.to);
@@ -1241,8 +1246,78 @@ test('卧底取件、调包、验货、投递与假件获胜，普通玩家不�
   assert.equal(c.feed[0], '假件已送达 +1');
   assert.ok(b.secret.log.some((msg: string) => msg.endsWith('假件已送达 +1') && !/P[0-9]/.test(msg)));
   assert.equal(b.secret.suspicion[0], 0);
-  assert.equal(f.objectives, 1);
+  assert.equal(f.objectives, 0);
   assert.equal(f.rank, 2);
+});
+test('真件、双倍真件与假件对所有席位匿名，结算也不记录送件人', () => {
+  for (const [fake, urgent, message] of [
+    [false, false, '真件已送达 +1'],
+    [false, true, '真件已送达 +2'],
+    [true, false, '假件已送达 +1'],
+  ] as const) {
+    const b = spyGame(8), c = b.caseFile;
+    const carrier = b.fighters[3];
+    c.pack.owner = carrier.id;
+    b.secret.fake = fake;
+    if (urgent) c.urgent = c.serial;
+    Object.assign(carrier, c.to);
+    b.score[+fake] = fake ? 2 : urgent ? 3 : 4;
+    for (let i = 0; i < 65 && !b.rank; i++) b.step(1 / 60, {}, { 3: { interact: true } });
+    assert.equal(b.winner, +fake);
+    for (const f of b.fighters) {
+      const view = JSON.parse(encodeWorld(b, 0, f.id));
+      assert.equal(view.caseFile.feed[0], message);
+      assert.deepEqual(view.personal.log.filter((s: string) => s.includes('已送达')), ['1秒　' + message]);
+      assert.doesNotMatch(JSON.stringify([view.caseFile.feed, view.personal.log]), /P4/);
+      assert.equal(view.people[3][fighterFields.indexOf('objectives')], 0);
+    }
+  }
+});
+test('单人卧底只在与快递员交手时有加成，不改变血量、野怪伤害和多人房伤害', () => {
+  for (const size of undercover.sizes) {
+    const b = spyGame(size);
+    const spy = b.fighters[b.secret.spies[0]];
+    const [a, v] = b.fighters.filter((f) => !b.secret.spies.includes(f.id));
+    const hit = (target: typeof a, attacker: typeof a | null, damage: number) => {
+      const before = target.hp;
+      b.hit(target, attacker, 20);
+      assert.ok(Math.abs(before - target.hp - damage) < 1e-6);
+    };
+    assert.equal(spy.max, baseHealth(spy.p, 'solo'));
+    hit(v, spy, 13.8 * (size <= 6 ? 1.15 : 1));
+    hit(spy, a, 13.8 * (size <= 6 ? 0.9 : 1));
+    hit(v, a, 13.8);
+    hit(spy, null, 20);
+  }
+});
+test('各房型的目标、调包共享冷却及独立破坏冷却', () => {
+  for (const [size, real, fake, swap] of [
+    [5, 5, 2, 24], [6, 5, 2, 15], [7, 5, 3, 48], [8, 5, 3, 40], [9, 5, 3, 35], [10, 4, 3, 44],
+  ]) {
+    const b = spyGame(size), s = b.secret, q = b.caseFile.pack;
+    const [first, second = first] = s.spies.map((id) => b.fighters[id]);
+    for (const f of [first, second]) Object.assign(f, { x: q.x, y: q.y });
+    undercover.sabotage(b, first, 0, q);
+    assert.ok(s.fake);
+    s.fake = false;
+    b.time = swap - 0.1;
+    undercover.sabotage(b, second, 0, q);
+    assert.equal(s.fake, false);
+    undercover.sabotage(b, first, 2, q);
+    if (first !== second) assert.equal(s.cds[second.id][2], 0);
+    b.time = swap;
+    undercover.sabotage(b, second, 0, q);
+    assert.ok(s.fake);
+    for (const side of [0, 1]) {
+      const round = spyGame(size);
+      round.score = [real - 1, fake - 1];
+      undercover.check(round);
+      assert.equal(round.winner, null);
+      round.score[side]++;
+      undercover.check(round);
+      assert.equal(round.winner, side);
+    }
+  }
 });
 test('倒地可救援，15 秒未获救后可报告，平票不驱逐，投出最后卧底获胜', () => {
   const b = spyGame(),
