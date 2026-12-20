@@ -1889,6 +1889,31 @@ dialog.picker h2 {
   .setup .small { gap: 0.25em; }
 }
 
+/* 局内剧情日志独立于商店，不挡住核心 HUD；小屏默认折叠。 */
+#storyHud {
+  position: absolute; left: 16px; top: 250px; z-index: 2;
+  width: 236px; max-width: 45vw; color: #e4ebff;
+  background: #10182bea; border: 1px solid #54718c; border-radius: 8px;
+  font: 12px/1.4 system-ui, sans-serif;
+  max-height: 43vh; overflow: auto; touch-action: pan-y;
+}
+#storyHud summary { padding: 8px 10px; cursor: pointer; color: #9defff; font-weight: 700; }
+#storyList { padding: 0 9px; }
+#storyList section { border-top: 1px solid #44536c; padding: 7px 0; }
+#storyList b, #storyList small, #storyList span { display: block; }
+#storyList b { color: #f5d788; font-size: 13px; }
+#storyList small { color: #cad4ed; margin: 2px 0 5px; }
+#storyList span { color: #b4d7e8; font-size: 11px; }
+#storyList progress { width: 100%; height: 6px; accent-color: #7be5ee; display: block; margin: 4px 0; }
+#storyList .complete b, #storyList .complete span { color: #8ff1ba; }
+#storySupply { display: block; margin: 4px 9px 9px; padding: 6px; width: calc(100% - 18px); font-size: 12px; }
+#storySupply[hidden] { display: none; }
+.storyResult { color: #9defff; }
+@media (max-width: 700px), (max-height: 620px) {
+  #storyHud { left: 10px; top: 192px; width: 188px; max-height: 39vh; font-size: 11px; }
+  #storyHud summary { padding: 6px; }
+}
+@media (max-height: 430px) { #storyHud { top: 156px; max-height: 32vh; } }
 /* 局内装备与快捷键 */
 #gearHud {
   position: absolute;

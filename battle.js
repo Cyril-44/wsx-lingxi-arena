@@ -107,6 +107,7 @@ function fighter(id, p, pos, mode) {
     level: mode === 'solo' ? 0 : 1,
     gold: mode === 'bomb' ? 850 : mode === 'tower' ? 500 : 0,
     xp: 0,
+    story: { visited: 0, safe: 0, actions: 0, done: 0 },
     gear: combat.equipment.map(() => 0),
     windup: null,
     route: null,
@@ -295,6 +296,7 @@ class Battle extends combat.tacticalRules({
       level: f.level,
       xp: f.xp,
       gold: f.gold,
+      story: f.story,
       gear: f.gear,
       nextPlan: 0,
       nextRotate: 0,
@@ -428,6 +430,8 @@ class Battle extends combat.tacticalRules({
       if (f.action + 1e-9 < task.duration) continue;
       f.action = 0;
       f.objectives += 2;
+      f.story.actions++;
+      this.tickStory(f, 0);
       this.reward(f, 280, 55);
       if (b.site >= 0) return this.endRound(def, '拆除成功');
       Object.assign(b, this.sites[task.site], { site: task.site, owner: null });
@@ -964,6 +968,55 @@ class Battle extends combat.tacticalRules({
     this.blocks = blocks;
     if (this.mode === 'bomb') this.sites = sites;
     for (const p of supplies) this.drop(p, p.kind);
+  }
+  // 三项独立可完成的本局任务，每人仅结算一次；爆破换边、推塔复活不重置。
+  storyMissions() {
+    const [a, ad, b, bd, c] = arenas[this.map].chapter;
+    const third = this.mode === 'solo'
+      ? ['在安全区内存活 35 秒', 35]
+      : this.mode === 'tower'
+        ? ['对敌方建筑造成 180 点伤害', 180]
+        : ['完成一次装置操作，或累计 2 次击败/助攻', 2];
+    return [
+      { title: a, text: ad + ' 到达任意青色菱形联络站。', target: 1, gold: 80, xp: 30, hp: 25 },
+      { title: b, text: bd + ' 对敌方英雄造成 160 点伤害。', target: 160, gold: 100, xp: 40, hp: 35 },
+      { title: c, text: third[0], target: third[1], gold: 120, xp: 50, hp: 45 },
+    ];
+  }
+  storyProgress(f) {
+    return [f.story.visited, f.total, this.mode === 'solo' ? f.story.safe :
+      this.mode === 'tower' ? f.siegeDamage : f.story.actions ? 2 : f.kills + f.assists];
+  }
+  tickStory(f, dt) {
+    if (f.dead || f.story.done === 7) return;
+    if (!f.story.visited && this.stations.some(p => distance(f, p) <= 90)) f.story.visited = 1;
+    if (this.mode === 'solo' && distance(f, CENTER) <= this.radius)
+      f.story.safe = Math.min(35, f.story.safe + dt);
+    const progress = this.storyProgress(f);
+    this.storyMissions().forEach((q, i) => {
+      if ((f.story.done & (1 << i)) || progress[i] + 1e-6 < q.target) return;
+      f.story.done |= 1 << i;
+      if (this.teamGame) this.reward(f, q.gold, q.xp);
+      else {
+        f.gold += q.gold;
+        // 乱斗经验用于原有两阶段进化，不套用团战的等级公式。
+        f.xp += q.xp;
+      }
+      this.heal(f, q.hp);
+      this.text(f, '任务完成 +' + q.gold + '金 +' + q.xp + '经验', '#a3f9ff');
+      if (f === this.me) {
+        this.hint('剧情任务完成 · ' + q.title, 2.5);
+        this.play('item');
+      }
+    });
+  }
+  buyStorySupply(f) {
+    if (this.teamGame || this.rank || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100)) return false;
+    f.gold -= 100;
+    this.heal(f, 35);
+    f.energy = Math.min(100, f.energy + 25);
+    this.text(f, '剧情补给', '#a3f9ff');
+    return true;
   }
   tickDelivery() {
     const q = this.delivery;
@@ -2164,6 +2217,7 @@ class Battle extends combat.tacticalRules({
       if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
       if (key === 'g') this.dropBomb(f);
+      if (key === 'storySupply') this.buyStorySupply(f);
       if (combat.utilityKeys.includes(key))
         this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
       if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
@@ -2218,6 +2272,7 @@ class Battle extends combat.tacticalRules({
     this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
+    for (const f of this.fighters) this.tickStory(f, dt);
     if (this.mode === 'bomb') return this.tickBomb(dt);
     if (this.mode === 'tower') return this.tickTower(dt);
     const lives = this.fighters.filter((f) => !f.dead);
@@ -2228,7 +2283,7 @@ class Battle extends combat.tacticalRules({
       return;
     }
     for (const f of this.fighters) {
-      if (!f.dead && f.level < 2 && f.total + this.time * 2 >= [130, 370][f.level]) {
+      if (!f.dead && f.level < 2 && f.total + f.xp + this.time * 2 >= [130, 370][f.level]) {
         if (f.id || this.online) this.evolve(f, Math.floor(Math.random() * 3));
         else this.upgrade = true;
       }

@@ -965,7 +965,7 @@ function cleanInput(m, previous, now) {
   if (Array.isArray(m.keys))
     for (const k of m.keys)
       if (
-        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready'].includes(k) ||
+        (['q', 'e', 'r', 't', ' ', 'g', '1', '2', '3', 'ready', 'storySupply'].includes(k) ||
           (typeof k === 'string' && /^buy(?:0|[1-9]\d?)$/.test(k) && Number(k.slice(3)) < equipment.length)) &&
         !input.keys.includes(k)
       ) {
@@ -1034,6 +1034,7 @@ function encodeWorld(b, clock) {
       clock,
       state,
       people,
+      stories: b.fighters.map(f => f.story),
       shots,
       fx,
       blocks,
@@ -1113,6 +1114,15 @@ function readWorld(m) {
   for (const k of worldFields) b[k] = m.state[k];
   if (b.teamGame && Array.isArray(m.state.readySeats)) {
     b.readySeats = m.state.readySeats.filter((i) => Number.isInteger(i) && i >= 0 && i < b.fighters.length);
+  }
+  // 独立可选字段：旧版客户端仍能读普通战斗帧，不改变原有匹配协议。
+  b.storyEnabled = Array.isArray(m.stories) && m.stories.length === b.fighters.length;
+  if (b.storyEnabled) {
+    if (!m.stories.every(q => q && [0,1].includes(q.visited) &&
+      Number.isFinite(q.safe) && q.safe >= 0 && q.safe <= 35 &&
+      Number.isSafeInteger(q.actions) && q.actions >= 0 &&
+      Number.isInteger(q.done) && q.done >= 0 && q.done <= 7)) throw Error();
+    b.fighters.forEach((f,i) => { f.story = m.stories[i]; });
   }
   clock = m.clock;
   const cards = onlineCards();

@@ -24,7 +24,8 @@ function unpackBattle(b, world) {
   Object.assign(b,snapshot,{fx:[],grid:null,special:null});
   const cards = onlineCards();
   b.fighters = fighters.map(({camp,...f}) => ({
-    ...f, farm:b.camps[camp] || null, profile:cards.find(c => c.p === f.p),
+    ...f, story:f.story || { visited:0, safe:0, actions:0, done:0 },
+    farm:b.camps[camp] || null, profile:cards.find(c => c.p === f.p),
     shooting:false, sprint:false, interact:false, mx:0, my:0,
   }));
   b.me = b.fighters[0];

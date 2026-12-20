@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#090c18" />
     <title>超能力大作战 · 灵犀宇宙</title>
-    <link rel="stylesheet" href="style.css?v=e59acbd6fffb" />
+    <link rel="stylesheet" href="style.css?v=8562111f66b3" />
   </head>
   <body>
     <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -290,6 +290,11 @@
           <button data-action="drop" id="dropPack"></button>
         </div>
       </div>
+      <details id="storyHud">
+        <summary id="storyTitle">剧情任务</summary>
+        <div id="storyList"></div>
+        <button id="storySupply" data-action="storySupply" hidden>兑换补给 · 100 金</button>
+      </details>
       <aside id="store" aria-label="装备商店" hidden>
         <div class="storeTitle"><b>装备商店</b><span><span id="currencyName"></span> <strong id="balance"></strong></span>
           <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
@@ -315,18 +320,18 @@
       })();
     </script>
     <script src="powers.js?v=b66e9e268104"></script>
-    <script src="maps.js?v=970949329800"></script>
+    <script src="maps.js?v=f6cd47998fff"></script>
     <script src="tactics.js?v=ac04d6cbf8b3"></script>
-    <script src="battle.js?v=f5ffbe7078a6"></script>
+    <script src="battle.js?v=958087366a5a"></script>
     <script src="portraits.js?v=840c86dc5f1f"></script>
-    <script src="draw.js?v=768900785d44"></script>
+    <script src="draw.js?v=baca7b63ecb2"></script>
     <script src="peerjs.js?v=358409d331fe"></script>
     <script src="relay.js?v=1d3068adb84a"></script>
-    <script src="online.js?v=4f632a4463f2"></script>
-    <script src="recovery.js?v=113ea98b9793"></script>
+    <script src="online.js?v=69243d18e9e5"></script>
+    <script src="recovery.js?v=28c6ac14d4e8"></script>
     <script src="presence.js?v=d8a7cd46c4b6"></script>
     <script src="accounts.js?v=0d7bfecf47e6"></script>
-    <script src="app.js?v=1a96862bb670"></script>
+    <script src="app.js?v=908120fce97d"></script>
     <script>
       if (document.getElementById('bootStatus')) {
         document.querySelector('#bootStatus p').textContent =

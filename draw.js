@@ -1268,6 +1268,12 @@ class View {
         }
       }
     }
+    if (b.storyEnabled !== false && !b.me.dead && !(b.me.story.done & 1)) {
+      for (const p of b.stations) {
+        path(c, [p.x,p.y-24,p.x+24,p.y,p.x,p.y+24,p.x-24,p.y], '#183b4caa', '#76eaff', 3);
+        label(c, '剧情联络站', p.x, p.y + 39, 15, '#a3f9ff', 'center', 4);
+      }
+    }
     for (const b1 of b.blocks)
       if (Math.abs(b1.x - x) < w / s / 2 + b1.w / 2 + 16 && Math.abs(b1.y - y) < h / s / 2 + b1.h / 2 + 16)
         block(c, b1, b.map);
@@ -1569,6 +1575,12 @@ class View {
     if (!b.delivery.done) {
       const p = b.delivery.owner == null ? b.delivery : b.stations[b.delivery.to];
       label(c, '✉', p.x * unit, p.y * unit, 15, '#ffda73', 'center', 2);
+    }
+    if (b.storyEnabled !== false && !b.me.dead && !(b.me.story.done & 1)) {
+      for (const p of b.stations) {
+        const px = p.x * unit, py = p.y * unit;
+        path(c, [px,py-5,px+5,py,px,py+5,px-5,py], '#19334a', '#76eaff', 1.5);
+      }
     }
     for (const g of b.brush) circle(c, g.x * unit, g.y * unit, 3, '#438569');
     for (const u of b.camps)

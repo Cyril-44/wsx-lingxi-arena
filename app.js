@@ -562,7 +562,7 @@ function mapMenu() {
     '<b>' + a.name + '</b><small>' + a.detail + '</small></button>');
   show('选择地图', button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
     '<p>' + rule[format] + '</p><div class="mapGrid">' + cards.join('') +
-    '</div><p>联机跟随房主。支线任务可选，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>');
+    '</div><p>联机跟随房主。每人有三项地图剧情任务，完成自动获得经验、金币和生命；青色菱形是联络站。另有共享支线，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>');
   const note = modal.querySelector('.mapGrid + p');
   const guide = note.textContent;
   for (const btn of modal.querySelectorAll('[data-map]')) {
@@ -705,6 +705,48 @@ function refreshShop() {
     if (o.r) put(btn.querySelector('b'), o.name + ' · ' + keyLabel(String(i - 3)) + (m.gear[i] ? ' ×' + m.gear[i] : ''));
   }
 }
+function storySummary(b) {
+  if (b.storyEnabled === false) return '房主使用旧版，剧情任务未启用';
+  const tasks = b.storyMissions().filter((q, i) => b.me.story.done & (1 << i));
+  return '剧情任务 ' + tasks.length + '/3 · +' + tasks.reduce((n,q) => n+q.xp,0) +
+    ' 经验 · +' + tasks.reduce((n,q) => n+q.gold,0) + ' 金币';
+}
+function refreshStory(reset = false) {
+  const b = match, f = b.me, hud = $('#storyHud'), list = $('#storyList');
+  if (reset) {
+    hud.open = innerWidth >= 950 && innerHeight >= 620;
+    list.textContent = '';
+    for (const q of b.storyMissions()) {
+      const row = document.createElement('section');
+      row.innerHTML = '<b></b><small></small><progress></progress><span></span>';
+      row.querySelector('b').textContent = q.title;
+      row.querySelector('small').textContent = q.text;
+      list.append(row);
+    }
+  }
+  const enabled = b.storyEnabled !== false;
+  list.hidden = !enabled;
+  const progress = b.storyProgress(f);
+  const quests = b.storyMissions();
+  const count = quests.filter((q,i) => f.story.done & (1 << i)).length;
+  const heading = enabled ? '剧情任务 ' + count + '/3' + (!b.teamGame ? ' · ' + f.gold + ' 金' : '') : '剧情任务 · 房主需刷新';
+  if ($('#storyTitle').textContent !== heading) $('#storyTitle').textContent = heading;
+  quests.forEach((q,i) => {
+    const row = list.children[i], done = !!(f.story.done & (1 << i));
+    const current = done ? q.target : Math.min(q.target, Math.floor(progress[i]));
+    row.classList.toggle('complete', done);
+    const bar = row.querySelector('progress');
+    if (bar.max !== q.target) bar.max = q.target;
+    if (bar.value !== current) bar.value = current;
+    const message = (done ? '已领取' : current + '/' + q.target) +
+      ' · +' + q.xp + '经验 · +' + q.hp + '生命 · +' + q.gold + '金';
+    const line = row.querySelector('span');
+    if (line.textContent !== message) line.textContent = message;
+  });
+  const supply = $('#storySupply');
+  supply.hidden = b.teamGame || !enabled;
+  supply.disabled = !!clock || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100);
+}
 function start(config = null) {
   if (config) {
     clearInterval(room.countdown);
@@ -734,6 +776,7 @@ function start(config = null) {
   if (config) match.me = match.fighters[room.slot];
   clock = match.teamGame ? shoppingSeconds : 3;
   setupShop();
+  refreshStory(true);
   resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
   renderer.draw(match, null, clock);
@@ -809,7 +852,7 @@ function finish() {
   const gold = match.fighters[match.mvpId] || match.bestPlayer();
   const silver = match.fighters[match.silverId] || match.bestPlayer(false, true);
   gameProfiles.record(won, gold === f, silver === f);
-  const medal = '<div id="medal"></div>';
+  const medal = '<div id="medal"></div><p class="storyResult">' + storySummary(match) + '</p>';
   function showMedal() {
     for (const star of [gold, silver]) {
       if (!star) continue;
@@ -1008,6 +1051,9 @@ document.addEventListener('click', async (e) => {
       break;
     case 'shop':
       showShop($('#store').hidden);
+      break;
+    case 'storySupply':
+      if (state === 'battle' && !clock) queue.push('storySupply');
       break;
     case 'drop':
       if (state === 'battle' && !clock) queue.push('g');
@@ -1381,6 +1427,7 @@ function frame(now) {
     if (task) $('#interact').textContent = task.name + ' · 长按 ' + (task.duration - match.me.action).toFixed(1) + ' 秒';
   }
   refreshShop();
+  refreshStory();
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   if (match.rank) finish();
   else if (match.upgrade) evolve();

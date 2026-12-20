@@ -1550,3 +1550,67 @@ test('中继房主按访客连接识别输入，不能指定其他玩家席位',
   assert.equal(room.inputs[1].mx,1);
   assert.equal(room.inputs[2],undefined);
 });
+
+test('八张地图三种玩法均提供三项剧情任务，奖励即时且每人每局只发一次', () => {
+  for (const mode of ['solo','bomb','tower']) for (let map=0;map<arenas.length;map++) {
+    const b = new Battle(0,1,()=>{},null,{mode,map});
+    const f = b.me, other = b.fighters[1];
+    const q = b.storyMissions();
+    assert.equal(q.length,3);
+    assert.equal(q[0].title,arenas[map].chapter[0]);
+    const startGold = f.gold, otherGold = other.gold;
+    Object.assign(f,b.stations[0]);
+    f.hp = 20;
+    b.tickStory(f,0);
+    assert.equal(f.story.done,1);
+    assert.equal(f.gold,startGold+q[0].gold);
+    assert.ok(f.hp >= 20+q[0].hp);
+    for (let i=0;i<10;i++) b.tickStory(f,0);
+    assert.equal(f.gold,startGold+q[0].gold);
+    f.total=160;
+    if (mode==='solo') {
+      Object.assign(f,{x:HALF,y:HALF});
+      b.tickStory(f,35);
+    } else if (mode==='bomb') {
+      f.kills=1; f.assists=1;
+    } else f.siegeDamage=180;
+    b.tickStory(f,0);
+    assert.equal(f.story.done,7);
+    assert.equal(f.gold,startGold+300);
+    assert.equal(other.gold,otherGold);
+    assert.equal(other.story.done,0);
+    if (mode==='solo') {
+      assert.equal(f.xp,120);
+      f.hp=10; f.energy=10;
+      assert.ok(b.buyStorySupply(f));
+      assert.equal(f.gold,200);
+      assert.equal(f.hp,45); assert.equal(f.energy,35);
+      f.dead=true;
+      assert.equal(b.buyStorySupply(f),false);
+    } else {
+      assert.equal(f.level,2); assert.equal(f.xp,20);
+      b.revive(f,true);
+      b.tickStory(f,0);
+      assert.equal(f.story.done,7);
+      assert.equal(f.gold,startGold+300);
+      if (mode==='bomb') {
+        b.initTeams(); b.tickStory(f,0);
+        assert.equal(f.story.done,7);
+        assert.equal(f.gold,startGold+300);
+      }
+    }
+  }
+});
+test('剧情任务由真实装置操作推进，且联机帧和返房记录保留结算状态', () => {
+  const b = new Battle(0,1,()=>{},null,{mode:'bomb',online:true,openingCarrier:0});
+  const f = b.me;
+  Object.assign(f,b.sites[0],{interact:true,action:99,mx:0,my:0});
+  b.tickBomb(1/60);
+  assert.equal(f.story.actions,1);
+  assert.ok(f.story.done & 4);
+  const net=networkContext();
+  const frame=JSON.parse(net.encodeWorld(b,0));
+  assert.deepEqual(frame.stories[0],f.story);
+  assert.deepEqual(JSON.parse(JSON.stringify(net.packBattle(b))).fighters[0].story,f.story);
+  assert.deepEqual([...networkContext({clamp:(x,a,b)=>Math.max(a,Math.min(x,b))}).cleanInput({keys:['storySupply','storySupply']},null,1).keys],['storySupply']);
+});
