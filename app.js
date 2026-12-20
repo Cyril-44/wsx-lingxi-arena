@@ -330,6 +330,7 @@ let queue = [],
   clock = 0,
   lastTick = 0;
 function clearInput() {
+  $('#liveBoard').hidden = true;
   held.clear();
   previewKey = '';
   fingerAim = null;
@@ -610,6 +611,7 @@ function help() {
         [keyLabel('shift'), '冲刺'],
         [keyLabel(' '), '闪避'],
         [keyLabel('t'), '满能量觉醒'],
+        ['Tab', '按住查看本局战绩'],
         ['Esc', '取消 / 菜单'],
       ]
         .map(([a, b]) => '<span><kbd>' + a + '</kbd>' + b + '</span>')
@@ -1204,6 +1206,32 @@ const gameKey = (e) => {
   if (state !== 'battle' || !allowedBinding(k)) return k;
   return keyOrder.find((a) => bindings[a] === k) || '';
 };
+function refreshBoard() {
+  const b = match, tower = b.mode === 'tower', bomb = b.mode === 'bomb';
+  const kills = team => b.fighters.reduce((sum, f) => sum + (f.team === team ? f.kills : 0), 0);
+  $('#liveScore').textContent = b.teamGame
+    ? (bomb ? '局分 ' : '击败 ') + '蓝 ' + (bomb ? b.score[0] : kills(0)) + ' ∶ ' + (bomb ? b.score[1] : kills(1)) + ' 红'
+    : b.caseFile ? '真件 ' + b.score[0] + ' / 假件 ' + b.score[1]
+    : '存活 ' + b.fighters.filter(f => !f.dead).length + ' / ' + b.fighters.length;
+  $('#liveExtra').textContent = tower ? '攻城伤害' : bomb ? '目标分' : '状态';
+  const rows = $('#liveRows');
+  rows.replaceChildren();
+  const order = b.fighters.slice();
+  if (b.teamGame) order.sort((a, z) => a.team - z.team);
+  else if (!b.caseFile) order.sort((a, z) => z.kills - a.kills || z.total - a.total);
+  for (const f of order) {
+    const row = rows.insertRow();
+    const mine = f === b.me;
+    if (mine) row.className = 'mine';
+    if (b.teamGame) row.dataset.team = f.team;
+    const name = b.caseFile ? 'P' + (f.id + 1) : f.name === '你' ? POWERS[f.p].name : f.name;
+    row.insertCell().textContent = (mine ? '你 · ' : '') + name;
+    row.insertCell().textContent = [f.kills,f.deaths,f.assists].join(' / ');
+    row.insertCell().textContent = Math.round(f.total);
+    row.insertCell().textContent = tower ? Math.round(f.siegeDamage) : bomb ? f.objectives :
+      b.caseFile?.down[f.id] ? '倒地' : f.dead ? '出局' : '存活';
+  }
+}
 window.addEventListener('keydown', (e) => {
   if (state === 'bindings' && recording) return recordKey(e);
   const key = gameKey(e);
@@ -1221,6 +1249,15 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state === 'battle') {
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !e.target.closest('input, textarea, select, [contenteditable]')) {
+      e.preventDefault();
+      if (!e.repeat) {
+        refreshBoard();
+        $('#liveBoard').hidden = false;
+      }
+      return;
+    }
     if (key === 'enter' && !e.repeat && !e.target.closest('#game button')) {
       e.preventDefault();
       toggleChat(true);
@@ -1267,6 +1304,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', (e) => {
+  if (e.key === 'Tab') $('#liveBoard').hidden = true;
   if (e.target === $('#chatInput')) return;
   const key = gameKey(e);
   held.delete(key);
@@ -1367,6 +1405,7 @@ function updateMetrics(now) {
   const elapsed = now - sampleStart;
   frameCount++;
   if (elapsed < 500) return;
+  if (!$('#liveBoard').hidden) refreshBoard();
   const fps = Math.round(frameCount * 1000 / elapsed);
   fpsNode.textContent = 'FPS ' + fps;
   fpsNode.classList.toggle('slow', fps < 30);

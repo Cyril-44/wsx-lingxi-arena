@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#090c18" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23090c18'/%3E%3Cpath d='M17 3 4 19h10l-3 10L28 11H18l5-8Z' fill='%23d8ff33'/%3E%3C/svg%3E" />
     <title>超能力大作战 · 灵犀宇宙</title>
-    <link rel="stylesheet" href="style.css?v=9c2ca9574a62" />
+    <link rel="stylesheet" href="style.css?v=cc24fb460aaa" />
   </head>
   <body>
     <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -273,6 +273,11 @@
         <button id="debugButton" data-action="netDebug" aria-controls="netDebug" aria-expanded="false" hidden>Debug</button>
         <aside id="netDebug" aria-label="网络诊断" hidden></aside>
       </div>
+      <aside id="liveBoard" aria-label="本局战绩" hidden>
+        <header><strong>本局战绩</strong><span id="liveScore"></span><small>松开 Tab 收起</small></header>
+        <table><thead><tr><th>选手</th><th>击败 / 阵亡 / 助攻</th><th>伤害</th><th id="liveExtra"></th></tr></thead>
+          <tbody id="liveRows"></tbody></table>
+      </aside>
       <aside id="casePanel" hidden></aside>
       <section id="debate" hidden></section>
       <aside id="chat" aria-label="全房聊天" hidden>
@@ -340,7 +345,7 @@
     <script src="presence.js?v=fa1c8a574657"></script>
     <script src="accounts.js?v=0d7bfecf47e6"></script>
     <script src="case-ui.js?v=76eea3c5abf3"></script>
-    <script src="app.js?v=6473074bfd69"></script>
+    <script src="app.js?v=22269fc472a7"></script>
     <script>
       if (document.getElementById('bootStatus')) {
         document.querySelector('#bootStatus p').textContent =
