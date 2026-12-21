@@ -35,6 +35,7 @@ export type Action = {
   nextKey?: string;
   code?: string;
   suggestion?: Suggestion;
+  progress?: import('./training').Checkpoint[];
 };
 
 export type HistoryPage = {

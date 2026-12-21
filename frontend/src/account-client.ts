@@ -9,6 +9,7 @@ export function accountError(error: unknown): Error & { status?: number; tempora
   return error instanceof Error ? error : Error(String(error));
 }
 type Replies = {
+  training: { progress: import('../../shared/training').Checkpoint[] };
   admit: { admission: string };
   publish: { revision: number };
   register: HistoryPage;

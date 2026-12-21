@@ -597,6 +597,17 @@ function profiles() {
     menu,
     restore,
     loggedIn: () => !!user,
+    trainingAccount() {
+      const current = user;
+      if (!current) return null;
+      return {
+        scope: endpoints.profile + '/' + current.name.toLowerCase(),
+        async sync(progress: import('../../shared/training').Checkpoint[]) {
+          if (current !== user) throw Error('请重新登录');
+          return (await call(current, 'training', { progress })).progress;
+        },
+      };
+    },
     submitSuggestion(suggestion: Suggestion) {
       if (!user) throw Error('请先登录游戏账号。');
       return call(user, 'suggestion', { suggestion });
