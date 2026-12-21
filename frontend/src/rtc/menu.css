@@ -16,7 +16,7 @@
   gap: 10px;
   font-size: 14px;
 }
-#useStun {
+#iceSettings input[type='checkbox'] {
   width: 18px;
   height: 18px;
   accent-color: var(--lime);
@@ -69,5 +69,105 @@
     margin: 3px 0;
     height: 36px;
     font-size: 14px;
+  }
+}
+
+#iceSettings {
+  border-block: 1px solid #bac8fa35;
+  padding: 12px 0;
+  margin-block: 12px;
+  text-align: left;
+}
+.iceRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+#iceSettings :is(select, input:not([type='checkbox'])) {
+  background: #10142b;
+  border: 1px solid #bcc4e354;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 14px;
+  color: white;
+  padding: 8px;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 135px;
+}
+#iceSettings select:disabled {
+  opacity: 0.45;
+}
+#iceSettings summary {
+  cursor: pointer;
+  font-size: 14px;
+  padding: 10px 0;
+  color: #c9d6ff;
+}
+#iceSettings .rtcChoice {
+  min-height: 34px;
+  gap: 6px;
+}
+#iceSettings small {
+  color: #b7c6ea;
+}
+#iceCheck {
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #333d61;
+  font-size: 14px;
+  font-weight: 700;
+}
+#iceResult {
+  white-space: pre-line;
+  font-size: 13px;
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+#iceResult:empty {
+  display: none;
+}
+dialog[open]:has(#iceSettings) {
+  width: min(94vw, 550px);
+  overflow: auto;
+  max-height: 94dvh;
+}
+
+@media (max-height: 480px) and (min-width: 700px) {
+  dialog[open]:has(#iceSettings) {
+    width: min(94vw, 820px);
+    padding: 12px 18px;
+  }
+  #iceSettings {
+    margin: 6px 0;
+    padding: 6px 0;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    align-items: center;
+  }
+  #iceSettings > :is(details, textarea, p) {
+    grid-column: 1/-1;
+  }
+  #iceCheck {
+    grid-area: 1/2;
+  }
+  #iceSettings summary {
+    padding: 5px 0;
+  }
+  #relayFields:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    align-items: center;
+  }
+  #turnUrls {
+    margin: 0;
+  }
+  dialog:has(#iceSettings) .primary {
+    margin-top: 4px;
+    height: 40px;
   }
 }

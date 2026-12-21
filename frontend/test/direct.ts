@@ -1,3 +1,4 @@
+import { parseSignal } from '../src/rtc/signaling';
 import { chromium, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 
@@ -7,6 +8,7 @@ const browser = await chromium.launch(
     : { channel: process.env.CHROME_CHANNEL || 'chrome' },
 );
 const errors: string[] = [];
+const { TEST_TURN_URL, TEST_TURN_USER, TEST_TURN_PASSWORD } = process.env;
 const url = new URL('../../gh-pages/index.html', import.meta.url).href;
 const click = (p: Page, id: string) =>
   p
@@ -39,7 +41,36 @@ async function open(mode: string, host = false) {
     await click(p, 'direct');
   }
   assert.ok(await p.isChecked('#useStun'));
+  assert.equal(await p.inputValue('#stunGroup'), 'cn');
   await p.uncheck('#useStun');
+  if (TEST_TURN_URL) {
+    assert.ok(TEST_TURN_USER && TEST_TURN_PASSWORD);
+    await p.click('#relayOptions summary');
+    await p.check('#useTurn');
+    await p.fill('#turnUrls', TEST_TURN_URL);
+    await p.fill('#turnUser', TEST_TURN_USER);
+    await p.fill('#turnPass', TEST_TURN_PASSWORD);
+    await p.check('#relayOnly');
+    assert.equal(
+      await p.evaluate(
+        (secret) => JSON.stringify([localStorage, sessionStorage]).includes(secret),
+        TEST_TURN_PASSWORD,
+      ),
+      false,
+    );
+    if (mode === 'solo' && host) {
+      await p.click('#iceCheck');
+      await p.locator('#iceResult', { hasText: '中继可用' }).waitFor();
+    }
+  } else if (mode === 'solo' && host) {
+    await p.click('#iceCheck');
+    assert.match(await p.innerText('#iceResult'), /局域网/);
+    await p.click('#relayOptions summary');
+    await p.check('#useTurn');
+    await click(p, 'rtcHost');
+    assert.match(await p.innerText('#iceResult'), /TURN 地址/);
+    await p.uncheck('#useTurn');
+  }
   return p;
 }
 async function text(p: Page) {
@@ -63,6 +94,12 @@ async function handshake(a: Page, b: Page) {
   await b.fill('#rtcOffer', offer);
   await click(b, 'rtcJoin');
   const answer = await text(b);
+  if (TEST_TURN_URL) {
+    for (const { sdp } of [parseSignal(offer, 'offer'), parseSignal(answer, 'answer')]) {
+      assert.ok(sdp.includes(' typ relay') && !/ typ (host|srflx)/.test(sdp));
+      assert.ok(!sdp.includes(TEST_TURN_PASSWORD!));
+    }
+  }
   await a.fill('#rtcAnswer', offer);
   await a.click('#rtcAccept');
   await a.getByText('请粘贴好友返回的完整回执。').waitFor();
@@ -107,7 +144,11 @@ try {
       await b.keyboard.press('Enter');
       await b.fill('#chatInput', '房主黑屏时转发');
       await b.press('#chatInput', 'Enter');
-      await a.locator('#chatLog').getByText('房主黑屏时转发', { exact: false }).first().waitFor({state: 'attached'});
+      await a
+        .locator('#chatLog')
+        .getByText('房主黑屏时转发', { exact: false })
+        .first()
+        .waitFor({ state: 'attached' });
       await a.keyboard.press('F8');
       await b.close();
       await a.keyboard.press('Escape');
