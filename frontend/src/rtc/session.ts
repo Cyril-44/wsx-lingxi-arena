@@ -8,7 +8,7 @@ import {
   type Options,
   type Frame,
 } from '../../../shared/protocol';
-import { createPeer, describe, parseSignal } from './signaling';
+import { describe, parseSignal } from './signaling';
 import { InputStream, type Events } from '../network';
 
 // The host renders its own simulation directly. Only guests need serialized frames.
@@ -34,7 +34,7 @@ export class DirectSession {
   progress = (text: string) => {
     void text;
   };
-  constructor(private events: Events) {}
+  constructor(private events: Events, private ice: RTCConfiguration) {}
   create(o: Options) {
     this.host = new Host('DIRECT', o, false);
     this.host.join({
@@ -48,7 +48,7 @@ export class DirectSession {
     });
   }
   private peer() {
-    const pc = createPeer();
+    const pc = new RTCPeerConnection(this.ice);
     this.peers.add(pc);
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'failed') this.drop(pc);

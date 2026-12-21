@@ -1,19 +1,13 @@
-import { useStun, setStun } from './signaling';
-import { save } from '../preferences';
+import { bindIceSettings, iceSettings } from './ice-settings';
 import type { DirectSession } from './session';
 import './menu.css';
 
 export const directHelp = (hosting: boolean) => `<p>房主为每位好友单独发邀请。好友粘贴邀请，生成回执发给房主。</p>
 <p>仅与信任的好友连接。直连可能向对方透露网络地址，房主离开将结束对局。双方请保持页面在前台。</p>
-<label class="rtcChoice"><input type="checkbox" id="useStun"> 使用公共 STUN 辅助跨网直连（Google / Cloudflare）</label>
+${iceSettings}
 ${hosting ? '' : '<textarea class="rtcText" id="rtcOffer" placeholder="粘贴好友的邀请链接或文本" aria-label="好友邀请"></textarea>'}`;
 export function settings(offer: string) {
-  const toggle = document.querySelector<HTMLInputElement>('#useStun')!;
-  toggle.checked = useStun;
-  toggle.onchange = () => {
-    setStun(toggle.checked);
-    save('stun', Number(toggle.checked));
-  };
+  bindIceSettings();
   const field = document.querySelector<HTMLTextAreaElement>('#rtcOffer');
   if (field) field.value = offer;
 }
@@ -57,7 +51,7 @@ export function exchange(session: DirectSession, offer?: string) {
     if (!dialog.isConnected) return;
     status.textContent = '等待连接…';
     wait = window.setTimeout(() => {
-      status.textContent = '仍未连通，请确认房主已接受回执。若网络不支持直连，可尝试同一局域网或服务器房间。';
+      status.textContent = '仍未连通，请确认房主已接受回执。可返回检测节点、配置 TURN 中继或改用服务器房间。';
     }, 20000);
   }
   dialog.oncancel = (e) => {

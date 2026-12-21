@@ -1,18 +1,7 @@
 import { deflateSync, inflateSync } from 'fflate';
-import { pref } from '../preferences';
+import { gatherLimit } from './ice';
 
 export type Signal = { id: string; type: 'offer' | 'answer'; sdp: string };
-export let useStun = pref('stun', '1') === '1';
-export function setStun(enabled: boolean) {
-  useStun = enabled;
-}
-export function createPeer() {
-  const iceServers = useStun
-    ? [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }]
-    : [];
-  return new RTCPeerConnection({ iceServers });
-}
-
 export async function describe(peer: RTCPeerConnection, id: string) {
   await peer.setLocalDescription();
   // Non-trickle ICE. Never block a LAN invitation on an unreachable public STUN service.
@@ -26,12 +15,16 @@ export async function describe(peer: RTCPeerConnection, id: string) {
       const check = () => {
         if (peer.iceGatheringState === 'complete') finish();
       };
-      const timer = setTimeout(finish, 4000);
+      const timer = setTimeout(finish, gatherLimit(peer.getConfiguration()));
       peer.addEventListener('icegatheringstatechange', check);
       check();
     });
   const local = peer.localDescription;
-  if (!local?.sdp.includes('a=candidate:')) throw Error('未找到可用连接，请检查网络并重新生成。');
+  if (!local?.sdp.includes('a=candidate:')) {
+    if (peer.getConfiguration().iceTransportPolicy === 'relay')
+      throw Error('未获得中继地址，请检查 TURN 节点和凭据，或关闭「仅用中继」。');
+    throw Error('未找到可用连接，请检查网络并重新生成。');
+  }
   const data = deflateSync(new TextEncoder().encode(JSON.stringify({ id, type: local.type, sdp: local.sdp })));
   const code = btoa(String.fromCharCode(...data))
     .replaceAll('+', '-')

@@ -37,6 +37,7 @@ import { baseHealth, distance, clamp, angle } from '../../shared/battle.ts';
 import { worldFields, fighterFields } from '../../shared/snapshot.ts';
 import { equipment, gearLimit } from '../../shared/tactics.ts';
 import { gameProfiles } from './accounts.ts';
+import { readIceSettings } from './rtc/ice-settings';
 import { directHelp, settings, exchange } from './rtc/menu';
 import { DirectSession } from './rtc/session';
 import { disablePresence } from './presence-ui';
@@ -315,6 +316,8 @@ function connectRoom(
   direct?: 'host' | 'guest',
 ) {
   if (!direct && !requireLogin()) return;
+  const ice = direct ? readIceSettings() : null;
+  if (direct && !ice) return;
   const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
   if (direct) disablePresence();
   closeRoom();
@@ -381,7 +384,7 @@ function connectRoom(
       }
     },
   };
-  const server = direct ? new DirectSession(events) : new Session(events);
+  const server = ice ? new DirectSession(events, ice) : new Session(events);
   const r: ClientRoom = {
     direct: server instanceof DirectSession ? server : undefined,
     quick,
