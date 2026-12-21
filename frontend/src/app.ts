@@ -1,3 +1,5 @@
+import { Course } from './course';
+import type { Mode } from '../../shared/protocol';
 import { installTheme, themeSettings, bindTheme } from './render/theme';
 import { display } from './render/display';
 import { Training, Lesson, canPractice } from './training';
@@ -152,11 +154,7 @@ function openSettings(tab: SettingsTab = 'settings') {
       '</div><p role="status" id="keyNote"></p>' + button('resetKeys', '恢复默认', 'secondary');
   } else {
     content = '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
-      button('full', '切换全屏', 'secondary') +
-      (match ? button('resume', '继续对战') +
-        (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
-        button('home', match.online ? '离开对局' : '返回主页面', 'secondary')
-        : button('tutorialPracticeStart', '新手教程')) + themeSettings();
+      (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
   show('设置', settingsView(tab, content));
   if (tab === 'bindings') renderBindings();
@@ -915,14 +913,15 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
   const opts = config ? { ...config, client: true }
+    : trial ? { mode: trial, size: trial === 'spy' ? 6 : 3, map: trial === 'freight' ? 8 : 0, firstSide: 0 }
     : practice ? { mode: practice, size: 3, map: 0 }
     : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
   const hosted = room?.direct?.host?.game;
   match = hosted ?? new Battle(
-    config ? config.seats[0]!.p! : practice ? 0 : selected,
-    config ? config.level : practice ? 0 : difficulty,
+    config ? config.seats[0]!.p! : practice || trial ? 0 : selected,
+    config ? config.level : practice || trial ? 0 : difficulty,
     beep,
-    !practice && (config || storyMode) ? players : null,
+    !practice && !trial && (config || storyMode) ? players : null,
     opts,
   );
   if (hosted) {
@@ -931,6 +930,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
     for (const f of hosted.fighters) f.profile = players.find((c) => c.p === f.p);
   }
   if (config) match.me = match.fighters[room!.slot];
+  if (trial) $('#game').dataset.trial = trial;
   startBattleChat(!!config);
   clock = practice ? 0 : match.teamGame ? shoppingSeconds : 3;
   setupShop();
@@ -948,10 +948,19 @@ function pause() {
   toggleChat(false);
   showShop(false);
   state = 'paused';
+  pauseMenu();
+}
+function pauseMenu() {
+  if (!match) return;
   show(
     match.online ? '联机对战仍在进行' : '对战暂停',
-    button('resume', icon('cross') + '<span class="sr">继续对战</span>', 'close') +
-      button('settings', '设置'),
+    '<div id="pauseMenu">' +
+      button('resume', '继续对战') +
+      button('full', '切换全屏', 'secondary') +
+      button('settings', '设置', 'secondary') +
+      (trial || tutorialPractice ? button('courseTree', '返回教程章节', 'secondary') : '') +
+      (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
+      button('home', match.online ? '离开对局' : '返回主页面', 'secondary') + '</div>',
   );
 }
 function resume() {
@@ -988,14 +997,16 @@ function pickUpgrade(i: number) {
   beep('start');
 }
 function finish() {
-  if (tutorialPractice) return back();
+  if (tutorialPractice) return course?.menu();
   if (!match || match.rank == null) return;
   const finished = match;
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
-  if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
-  if (match.caseFile) return finishCase(won);
+  if (trial) course?.played(trial);
+  else if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
+  const trialExit = trial ? button('courseTree', '体验赛结束 · 返回教程章节', 'secondary') : '';
+  if (match.caseFile) return finishCase(won, trialExit);
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   const medal = '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
@@ -1026,7 +1037,7 @@ function finish() {
     }
   }
   beep(won ? 'win' : 'lose');
-  if (match.teamGame || match.online) {
+  if (match.teamGame || match.online || trial) {
     const m = match;
     const result = m.teamGame ? (won ? '团队胜利' : '团队失利') : won ? '对战胜利' : '本局第 ' + m.rank + ' 名';
     const summary = m.freight ? m.reason + '　' + freightSummary(m) :
@@ -1061,7 +1072,7 @@ function finish() {
     if (online) closeRoom();
     show(
       result,
-      medal +
+      trialExit + medal +
         '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
         '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' +
@@ -1069,7 +1080,7 @@ function finish() {
         '</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
-        button('home', '返回主页面', online ? 'primary' : 'secondary'),
+        (trial ? '' : button('home', '返回主页面', online ? 'primary' : 'secondary')),
     );
     showMedal();
     $('#summary').textContent =
@@ -1114,6 +1125,8 @@ watch(() => directory.status, (status) => {
   if (modal.open && modal.querySelector('#minimum, #roomCode')) back();
 });
 function back() {
+  trial = null;
+  delete $('#game').dataset.trial;
   stopTutorialPractice();
   closeRoom();
   if (match) void syncCards();
@@ -1149,13 +1162,22 @@ document.addEventListener('click', async (e) => {
   }
   switch (action) {
     case 'tutorialPracticeStart':
-      beginTutorialPractice();
+      await openCourse();
+      break;
+    case 'courseTree':
+      course?.menu();
+      break;
+    case 'courseSkip':
+      course?.skip();
+      break;
+    case 'courseNext':
+      course?.next();
       break;
     case 'tutorialPracticeNext':
       nextTutorialPractice();
       break;
     case 'tutorialPracticeExit':
-      back();
+      course?.menu();
       break;
     case 'tutorialPracticeScore':
       if (tutorialPractice?.step === Lesson.Board) {
@@ -1228,7 +1250,7 @@ document.addEventListener('click', async (e) => {
       openSettings(action);
       break;
     case 'closeSettings':
-      if (match) resume();
+      if (match) pauseMenu();
       else back();
       break;
     case 'resetKeys':
@@ -1343,7 +1365,11 @@ document.addEventListener('keydown', (event) => {
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
-  if (state === 'paused') resume();
+  if (state === 'paused') {
+    if (modal.querySelector('#settingsPanel')) pauseMenu();
+    else resume();
+  }
+  else if ((state === 'end' && trial) || modal.querySelector('#courseScene,#courseDone')) course?.menu();
   else if (['help', 'end', 'room'].includes(state)) back();
 });
 function aimPoint() {
@@ -1644,36 +1670,57 @@ function practiceField(step: Lesson) {
     refreshShop();
   }
 }
-function beginTutorialPractice() {
+let course: Course | null = null;
+let trial: Mode | null = null;
+let restoring = Promise.resolve(false);
+async function openCourse() {
   if (room || match) return;
-  tutorialPractice = new Training(keyLabel);
-  practiceField(Lesson.Map);
-  renderTutorialPractice();
+  await configReady;
+  if (room || match) return;
+  if (!gameProfiles.loggedIn()) {
+    state = 'help';
+    show('新手教程', '<p id="courseLoading">正在读取进度…</p>' +
+      '<button id="guestTraining" class="secondary">先以游客身份练习</button>' + button('back', '返回', 'secondary'));
+    const pending = $('#courseLoading');
+    $('#guestTraining').onclick = () => startCourse(true);
+    await restoring;
+    if (!pending.isConnected || !modal.open) return;
+  }
+  startCourse(false);
+}
+function startCourse(guest: boolean) {
+  course = new Course(guest ? null : gameProfiles.trainingAccount(), {
+    show(title, content) {
+      if (match) back();
+      state = 'help';
+      show(title, content);
+    },
+    practice(step) {
+      const fresh = !tutorialPractice;
+      const coach = tutorialPractice ??= new Training(keyLabel);
+      clearInput();
+      coach.step = step;
+      coach.complete = step < Lesson.Move;
+      coach.moved.clear();
+      if (fresh || step >= Lesson.Drop) practiceField(step);
+      if (!match) return;
+      match.me.energy = match.me.charge = 100;
+      match.me.cd.fill(0);
+      match.me.dash = match.me.awake = match.me.over = 0;
+      renderTutorialPractice();
+    },
+    trial(mode) {
+      trial = mode;
+      start();
+    },
+  });
 }
 function stopTutorialPractice() {
   tutorialPractice?.close();
   tutorialPractice = null;
 }
 function nextTutorialPractice() {
-  const practice = tutorialPractice;
-  if (!practice?.complete || !match) return;
-  if (practice.step === Lesson.Plant) {
-    back();
-    state = 'help';
-    show('训练完成', '<p>你已完成从移动到安放装置的全部练习。</p>' +
-      button('tutorialPracticeStart', '再次练习') + button('home', '返回主页面', 'secondary'));
-    return;
-  }
-  clearInput();
-  practice.step++;
-  practice.complete = practice.step < Lesson.Move;
-  practice.moved.clear();
-  if (practice.step >= Lesson.Drop) practiceField(practice.step);
-  match.me.energy = 100;
-  match.me.charge = 100;
-  match.me.cd.fill(0);
-  match.me.dash = match.me.awake = match.me.over = 0;
-  renderTutorialPractice();
+  if (tutorialPractice?.complete && match) course?.next();
 }
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -1797,14 +1844,14 @@ function boot() {
     void configReady.then(() => {
       if (state !== 'lobby') return;
       syncLobby();
-      const restored = gameProfiles.restore().catch(() => false);
+      restoring = gameProfiles.restore().catch(() => false);
       if (location.hash === '#register' || location.hash === '#login') {
         gameProfiles.menu(location.hash === '#register');
         try {
           history.replaceState(null, '', location.pathname + location.search);
         } catch {}
       } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
-        void restored.then(() => {
+        void restoring.then(() => {
           if (state !== 'lobby' || offerReturn()) return;
           if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
         });

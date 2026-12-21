@@ -130,7 +130,7 @@ function layer(c: Brush, root: HTMLElement) {
       if (p === root) break;
     }
     if (el.matches(controls)) drawControl(c, el, box, index);
-    else if (el instanceof HTMLProgressElement) {
+    else if (el instanceof HTMLProgressElement && !el.closest('button')) {
       border(c, box, 2, ink, '#999');
       c.fillStyle = paper;
       c.fillRect(box.x + 1, box.y + 1, (box.width - 2) * el.position, box.height - 2);

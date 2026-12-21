@@ -17,11 +17,13 @@ export async function checkTouch(browser: Browser, url: string) {
       await page.waitForFunction(() => !document.fullscreenElement);
     }
     await page.tap('[data-action=tutorialPracticeStart]');
+    await page.tap('[data-chapter=basics]');
     assert.equal(await page.isVisible('#stick'), false);
     for (let i = 0; i < 3; i++) await page.tap('[data-action=tutorialPracticeNext]');
     await page.waitForSelector('#stick');
     assert.equal(await page.isVisible('#pad [data-input=attack]'), false);
     await page.tap('[data-action=tutorialPracticeExit]');
+    await page.tap('#modal .close');
     assert.equal(await page.locator('#trainingHalo, .trainingHidden').count(), 0);
     await page.tap('[data-action=single]');
     await page.tap('[data-format=solo]');

@@ -111,7 +111,6 @@ try {
       await a.keyboard.press('F8');
       await b.close();
       await a.keyboard.press('Escape');
-      await click(a, 'settings');
       await a.waitForTimeout(500);
       const d = await open(mode);
       await handshakeResume(a, d);

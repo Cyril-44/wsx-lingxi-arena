@@ -1,5 +1,5 @@
 // Single-stroke marks in a 24×24 view box. Keys match the UI action, never its translated text.
-const outlines: Record<string, string> = {
+export const outlines: Record<string, string> = {
   single: 'M12 3a4 4 0 1 0 .01 0M4 21v-2a8 6 0 0 1 16 0v2z',
   multi: 'M8 4a3 3 0 1 0 .01 0M2 20v-2a6 5 0 0 1 12 0v2zM15 4a3 3 0 1 1 0 6m1 3q6 0 6 6v1h-4',
   sound: 'M3 9v6h4l5 4V5L7 9zM16 9q2.5 3 0 6m3-9q5 6 0 12',
@@ -43,6 +43,9 @@ const outlines: Record<string, string> = {
 const aliases: Record<string, string> = {
   accounts: 'single',
   tutorialPracticeStart: 'help',
+  courseTree: 'previous',
+  courseSkip: 'browseQuick',
+  courseNext: 'next',
   tutorialPracticeNext: 'next',
   tutorialPracticeExit: 'close',
   back: 'previous',
