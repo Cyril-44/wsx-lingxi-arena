@@ -111,7 +111,6 @@ try {
       await a.keyboard.press('F8');
       await b.close();
       await a.keyboard.press('Escape');
-      await a.waitForTimeout(500);
       const d = await open(mode);
       await handshakeResume(a, d);
     }
@@ -122,7 +121,14 @@ try {
   await browser.close();
 }
 async function handshakeResume(a: Page, b: Page) {
+  // The dialog lists seats at open time. WebRTC can take several seconds to notice a closed tab.
+  const deadline = Date.now() + 45000;
   await click(a, 'rtcInvite');
+  while (!(await a.locator('#rtcSlot option').count()) && Date.now() < deadline) {
+    await a.click('#rtcCancel');
+    await a.waitForTimeout(1000);
+    await click(a, 'rtcInvite');
+  }
   await b.fill('#rtcOffer', await text(a));
   await click(b, 'rtcJoin');
   await a.fill('#rtcAnswer', await text(b));
