@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import type { Browser, Page } from 'playwright-core';
+
+// Sample the composited page (including the native dialog), never just the field canvas.
+async function pixels(page: Page, radius = 0) {
+  const png = await page.screenshot();
+  return page.evaluate(
+    async ({ src, radius }) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const data = ctx.getImageData(0, 0, image.width, image.height).data;
+      let lit = 0,
+        inside = 0,
+        outside = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i],
+          g = data[i + 1],
+          b = data[i + 2];
+        if (r || g || b) lit++;
+        if (r === g && g === b) continue;
+        const px = i / 4;
+        if (
+          radius &&
+          Math.hypot((px % image.width) - image.width / 2, Math.floor(px / image.width) - image.height / 2) <=
+            radius + 2
+        )
+          inside++;
+        else outside++;
+      }
+      return { lit, inside, outside };
+    },
+    { src: 'data:image/png;base64,' + png.toString('base64'), radius },
+  );
+}
+
+export async function checkTheme(browser: Browser, url: string) {
+  const page = await browser.newPage({ viewport: { width: 1120, height: 720 } });
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(6000);
+  const click = (id: string) =>
+    page
+      .locator('[data-action=' + id + ']:visible')
+      .first()
+      .click();
+  const flag = (name: string) => page.locator('html').evaluate((el, n) => el.hasAttribute('data-' + n), name);
+  const mono = async () => {
+    const { lit, outside } = await pixels(page);
+    assert.ok(lit > 1000);
+    assert.equal(outside, 0);
+  };
+  const lens = async (key: string, radius: number) => {
+    await page.mouse.move(560, 360);
+    await page.keyboard.down(key);
+    assert.equal(
+      await page.locator('html').evaluate((el) => el.style.getPropertyValue('--lens-size')),
+      radius + 'px',
+    );
+    const { inside, outside } = await pixels(page, radius);
+    assert.ok(inside > 1000);
+    assert.equal(outside, 0);
+    await page.keyboard.up(key);
+    await mono();
+  };
+  await page.goto(url);
+  await click('settings');
+  await page.click('#themeToggle');
+  await lens('Backquote', 110);
+  await page.keyboard.down('Backquote');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  assert.ok(!(await flag('observe')));
+  await page.keyboard.up('Backquote');
+  await page.click('#themeKey');
+  await page.press('#themeRadius', 'End');
+  await page.reload();
+  await page.waitForSelector('#wireUI');
+  await mono();
+  await click('single');
+  await page.click('[data-format=solo]');
+  await mono();
+  await click('start');
+  await page.waitForSelector('#game');
+  await page.waitForTimeout(3300);
+  await mono();
+  await lens('Backslash', 200);
+  await page.keyboard.down('Backslash');
+  await page.keyboard.press('F8');
+  assert.ok(await flag('black'));
+  assert.ok(!(await flag('observe')));
+  const field = () => page.locator('#field').evaluate((el) => (el as HTMLCanvasElement).toDataURL());
+  const frozen = await field();
+  await page.keyboard.up('Backslash');
+  await page.keyboard.press('Escape');
+  await page.mouse.click(560, 360);
+  await page.waitForTimeout(200);
+  assert.equal(await pixels(page).then((p) => p.lit), 0);
+  assert.ok(frozen === (await field()));
+  await page.keyboard.press('F8');
+  await mono();
+  assert.ok(!(await page.isVisible('#modal')));
+  await page.keyboard.press('Escape');
+  await click('settings');
+  await page.click('#themeToggle');
+  assert.ok(!(await flag('wire')));
+  assert.equal(await page.locator('#wireUI').count(), 0);
+  assert.ok((await pixels(page)).outside > 1000);
+  assert.deepEqual(errors, []);
+  await page.close();
+
+  const touch = await browser.newPage({ hasTouch: true, viewport: { width: 844, height: 390 } });
+  await touch.addInitScript(() => localStorage.setItem('lx.theme', 'wire'));
+  await touch.goto(url);
+  await touch.locator('[data-action=settings]:visible').first().click();
+  assert.equal(await touch.locator('#themeControls, #wireUI').count(), 0);
+  assert.equal(await touch.evaluate(() => localStorage.getItem('lx.theme')), 'wire');
+  await touch.close();
+}

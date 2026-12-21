@@ -24,6 +24,7 @@ async function open(mode: string, host = false) {
   p.on('request', (req) => {
     if (req.url().startsWith('http')) errors.push('external HTTP');
   });
+  if (mode === 'solo' && host) await p.addInitScript(() => localStorage.setItem('lx.theme', 'wire'));
   await p.goto(url);
   await click(p, 'multi');
   assert.ok(await p.isDisabled('[data-action=browseQuick]'));
@@ -92,6 +93,10 @@ try {
       await click(a, 'ready');
       await click(b, 'ready');
     }
+    if (mode === 'solo') {
+      await a.keyboard.press('F8');
+      assert.equal(await a.locator('html[data-black]').count(), 1);
+    }
     await b.keyboard.down('d');
     await b.waitForTimeout(mode === 'solo' ? 3700 : 600);
     await b.keyboard.up('d');
@@ -99,6 +104,11 @@ try {
     assert.ok(await a.isVisible('#game'));
     assert.deepEqual(errors, []);
     if (mode === 'solo') {
+      await b.keyboard.press('Enter');
+      await b.fill('#chatInput', '房主黑屏时转发');
+      await b.press('#chatInput', 'Enter');
+      await a.locator('#chatLog').getByText('房主黑屏时转发', { exact: false }).first().waitFor({state: 'attached'});
+      await a.keyboard.press('F8');
       await b.close();
       await a.keyboard.press('Escape');
       await click(a, 'settings');

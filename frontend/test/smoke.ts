@@ -1,3 +1,4 @@
+import { checkTheme } from './theme.ts';
 import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
@@ -46,6 +47,8 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  await checkTheme(browser, html.href);
+  console.log('wire theme and blackout ok');
   await checkTraining(browser, html.href);
   console.log('guided training ok');
   await checkRuleSlider(browser, url);
@@ -298,6 +301,11 @@ try {
         });
       }
     }
+    if (mode === 'tower') {
+      await click(b, 'settings');
+      await b.click('#themeToggle');
+      await click(b, 'closeSettings');
+    }
     for (const page of [a,b]) {
       await click(page, 'multi');
     }
@@ -329,6 +337,14 @@ try {
     await b.reload();
     await b.locator('#game').waitFor();
     assert.ok(restored);
+    if (mode === 'tower') {
+      const before = frames;
+      await b.keyboard.press('F8');
+      assert.equal(await b.locator('html[data-black]').count(), 1);
+      await b.waitForTimeout(650);
+      assert.ok(frames > before, 'room snapshots continue during blackout');
+      await b.keyboard.press('F8');
+    }
     await a.close();
     const start = frames;
     await b.keyboard.down('d');
