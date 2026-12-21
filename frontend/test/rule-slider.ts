@@ -33,7 +33,7 @@ export async function checkRuleSlider(browser: Browser, url: string) {
   }
   try {
     await page.goto(url);
-    await page.tap('[data-action=multi]');
+    await page.tap('[data-action=single]');
     await page.tap('[data-format=tower]');
     assert.equal(await value(), '3v3');
     await swipe(-55);

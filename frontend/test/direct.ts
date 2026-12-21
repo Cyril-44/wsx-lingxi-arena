@@ -13,7 +13,7 @@ const click = (p: Page, id: string) =>
     .locator('[data-action=' + id + ']:visible')
     .first()
     .click();
-async function open(mode: string) {
+async function open(mode: string, host = false) {
   const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   p.setDefaultTimeout(9000);
   p.on('pageerror', (e) => {
@@ -24,10 +24,20 @@ async function open(mode: string) {
   p.on('request', (req) => {
     if (req.url().startsWith('http')) errors.push('external HTTP');
   });
+  if (mode === 'solo' && host) await p.addInitScript(() => localStorage.setItem('lx.theme', 'wire'));
   await p.goto(url);
   await click(p, 'multi');
-  await p.click('[data-format=' + mode + ']');
-  await click(p, 'direct');
+  assert.ok(await p.isDisabled('[data-action=browseQuick]'));
+  if (host) {
+    await click(p, 'host');
+    await p.click('[data-format=' + mode + ']');
+    assert.ok(await p.isDisabled('[data-policy=public]'));
+    await click(p, 'prepareDirect');
+  } else {
+    await click(p, 'manual');
+    assert.ok(await p.isDisabled('[data-action=online]'));
+    await click(p, 'direct');
+  }
   assert.ok(await p.isChecked('#useStun'));
   await p.uncheck('#useStun');
   return p;
@@ -63,7 +73,7 @@ async function handshake(a: Page, b: Page) {
 }
 try {
   for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
-    const a = await open(mode),
+    const a = await open(mode, true),
       b = await open(mode);
     await click(a, 'rtcHost');
     await handshake(a, b);
@@ -83,6 +93,10 @@ try {
       await click(a, 'ready');
       await click(b, 'ready');
     }
+    if (mode === 'solo') {
+      await a.keyboard.press('F8');
+      assert.equal(await a.locator('html[data-black]').count(), 1);
+    }
     await b.keyboard.down('d');
     await b.waitForTimeout(mode === 'solo' ? 3700 : 600);
     await b.keyboard.up('d');
@@ -90,8 +104,14 @@ try {
     assert.ok(await a.isVisible('#game'));
     assert.deepEqual(errors, []);
     if (mode === 'solo') {
+      await b.keyboard.press('Enter');
+      await b.fill('#chatInput', '房主黑屏时转发');
+      await b.press('#chatInput', 'Enter');
+      await a.locator('#chatLog').getByText('房主黑屏时转发', { exact: false }).first().waitFor({state: 'attached'});
+      await a.keyboard.press('F8');
       await b.close();
       await a.keyboard.press('Escape');
+      await click(a, 'settings');
       await a.waitForTimeout(500);
       const d = await open(mode);
       await handshakeResume(a, d);

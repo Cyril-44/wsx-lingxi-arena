@@ -9,11 +9,18 @@ export type Config = Options & {
   seats: ({ p: number | null; away?: boolean } | null)[];
   minimum: number;
 };
+export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
+  code: string;
+  players: number;
+  quick: boolean;
+  minimum: number;
+};
 export type Hello =
-  | { type: 'create'; options: Options }
+  | { type: 'create'; options: Options; listed?: boolean }
   | { type: 'queue'; options: Options; minimum: number; p: number }
   | { type: 'join'; code: string }
   | { type: 'resume'; code: string; ticket: string }
+  | { type: 'directory' }
   | { type: 'presence' };
 export type Command =
   | (Hello & { admission?: string })
@@ -22,7 +29,8 @@ export type Command =
   | { type: 'ping'; stamp: number }
   | { type: 'chat'; text: string; secret: boolean };
 export type Notice =
-  | { type: 'roster'; code: string; ticket: string; slot: number; config: Config; remaining: number }
+  | { type: 'directory'; rooms: PublicRoom[] }
+  | { type: 'roster'; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
   | { type: 'begin'; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
   | { type: 'error'; message: string }

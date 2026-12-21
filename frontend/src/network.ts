@@ -136,7 +136,7 @@ export class Session {
             code: m.code,
             ticket: m.ticket,
             expires: 0,
-            quick: hello.type === 'queue' || !!this.ticket?.quick,
+            quick: m.quick,
           };
         this.save();
         this.events.status(false);

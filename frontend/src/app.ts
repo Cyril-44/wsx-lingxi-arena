@@ -1,13 +1,17 @@
+import { installTheme, themeSettings, bindTheme } from './render/theme';
+import { display } from './render/display';
+import { Training, Lesson, canPractice } from './training';
+import { directory } from './directory';
 import { configReady } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
-import { advancedSettings } from './advanced';
+import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
-import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
+import { baseHealth, Battle, bombRules, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
@@ -15,7 +19,6 @@ import {
   toggleChat,directMenu,inviteFriend,
   room,
   startBattleChat,
-  abilityLabel,
   closeRoom,
   quickMenu,
   connectRoom,
@@ -64,7 +67,7 @@ type Elements = {
   '#pickFile': HTMLInputElement;
   '#roomCode': HTMLInputElement;
   '#recoveryCode': HTMLInputElement;
-  '#minimum': HTMLSelectElement;
+  '#minimum': HTMLInputElement;
   '#liveRows': HTMLTableSectionElement;
   '#chatForm button': HTMLButtonElement;
   '#keepCard': HTMLButtonElement;
@@ -132,20 +135,33 @@ try {
 } catch {}
 const keyLabel = (k: string) => keySymbols[bindings[k]] || bindings[k].toUpperCase();
 const keyGroup = (keys: string) => Array.from(keys, keyLabel).join(' ');
-function bindingsMenu() {
-  state = 'bindings';
+let stopSettings: (() => void) | undefined;
+function disposeSettings() {
+  stopSettings?.();
+  stopSettings = undefined;
   recording = null;
-  show(
-    '自定义键位',
-    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-      '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
+}
+function openSettings(tab: SettingsTab = 'settings') {
+  state = match ? 'paused' : 'help';
+  let content: string;
+  if (tab === 'advanced') content = serverSettings;
+  else if (tab === 'help') content = helpText();
+  else if (tab === 'bindings') {
+    content = '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
       keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
-      '</div><p role="status" id="keyNote"></p><div class="keyOptions">' +
-      button('resetKeys', '恢复默认', 'secondary') +
-      button('back', '完成') +
-      '</div>',
-  );
-  renderBindings();
+      '</div><p role="status" id="keyNote"></p>' + button('resetKeys', '恢复默认', 'secondary');
+  } else {
+    content = '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
+      button('full', '切换全屏', 'secondary') +
+      (match ? button('resume', '继续对战') +
+        (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
+        button('home', match.online ? '离开对局' : '返回主页面', 'secondary')
+        : button('tutorialPracticeStart', '新手教程')) + themeSettings();
+  }
+  show('设置', settingsView(tab, content));
+  if (tab === 'bindings') renderBindings();
+  if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
+  if (tab === 'settings') { showSound(); bindTheme(); }
 }
 function renderBindings(message = '更改自动保存在本机') {
   modal.querySelectorAll<HTMLButtonElement>('[data-bind]').forEach((b) => {
@@ -223,10 +239,9 @@ function selectFormat() {
 selectFormat();
 let state = 'lobby',
   match: Battle | null = null,
-  renderer: View,
-  touchDevice = false;
+  renderer: View;
 function beep(kind: string) {
-  if (!sound) return;
+  if (!sound || display.black) return;
   try {
     playTone(kind);
   } catch {
@@ -263,47 +278,9 @@ function playTone(kind: string) {
   osc.start();
   osc.stop(now + duration);
 }
-let monochrome = false;
-function refreshMonoWorkspace() {
-  if (!monochrome) return;
-  const mode = match?.mode || format;
-  const modeText = modeNames[mode] || '大厅';
-  const mapText = match ? arenas[match.map]?.name || '未知地图' : chosenMap >= 0 ? arenas[chosenMap]?.name || '随机地图' : '随机地图';
-  const roleText = match ? abilityLabel(match.me.p) : displayName(selected);
-  const set = (id: string, value: string) => { const el = document.getElementById(id); if (el && el.textContent !== value) el.textContent = value; };
-  set('monoMode', modeText);
-  set('monoModeSide', modeText);
-  set('monoMap', mapText);
-  set('monoRole', roleText);
-  set('monoHp', match ? Math.max(0, Math.ceil(match.me.hp)) + ' / ' + match.me.max : '—');
-  set('monoEnergy', match ? Math.round(match.me.energy) + ' / 100' : '—');
-  set('monoKills', match ? String(match.me.kills) : '—');
-  set('monoTime', match ? timeText(match.me.eliminatedAt ?? match.time) : '—');
-  set('monoStatus', match ? (state === 'paused' ? '对局已暂停' : match.me.dead ? '已淘汰' : '对局运行中') : '本地界面主题 · 就绪');
-}
-function toggleWorkspace() {
-  monochrome = !monochrome;
-  document.documentElement.classList.toggle('monochrome', monochrome);
-  document.querySelectorAll<HTMLElement>('[data-action=monochrome]').forEach((button) => {
-    button.textContent = monochrome ? '工作台：开' : '工作台主题';
-    button.title = monochrome ? '关闭工作台主题' : '开启工作台主题';
-    button.setAttribute('aria-pressed', String(monochrome));
-  });
-  const lobby = $('#lobby');
-  const game = $('#game');
-  if (monochrome) {
-    const template = document.querySelector<HTMLTemplateElement>('#workspace')!;
-    lobby.before(template.content.cloneNode(true));
-    $('#monoCanvasSlot').append(lobby, game);
-    refreshMonoWorkspace();
-  } else {
-    $('#monoShell').replaceWith(lobby, game);
-  }
-}
-
 function showSound() {
   document.querySelectorAll<HTMLElement>('[data-action=sound]').forEach((b) => {
-    b.innerHTML = icon(sound ? 'sound' : 'mute');
+    b.innerHTML = b.closest('.settingRow') ? (sound ? '开启' : '关闭') : icon(sound ? 'sound' : 'mute');
     b.title = sound ? '关闭音效' : '开启音效';
     b.setAttribute('aria-pressed', String(sound));
   });
@@ -470,14 +447,14 @@ function showBulletin(page?: number) {
       '<p>点击「注册账号」即可自行注册。<br>使用联网版本时可查看个人战绩。</p>' +
       '<div class="betaActions">' +
       button('register', '注册账号', 'betaRegister') +
-      button('tutorial0', '新手教程', 'secondary') +
+      button('tutorialPracticeStart', '新手教程', 'secondary') +
       button('back', '进入游戏' + icon('arrow'), 'primary') +
       '</div></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 2</div><div class="betaTitle">联机对战<br>断线可重连</div></div>' +
       '<p>房主负责选图和开战。开战后即使房主离开，其他人也能继续对战。</p>' +
       '<p>临时断网时请保留页面，游戏会尝试重连。掉线席位保留 3 分钟，期间由 AI 暂时接管。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 3</div><div class="betaTitle">查看<br>在线人数</div></div>' +
-      '<p><strong>在大厅点「在线人数」可开启或关闭在线状态。</strong></p>' +
+      '<p><strong>在主页面点「在线人数」可开启或关闭在线状态。</strong></p>' +
       '<p>开启后可以看到有多少玩家也开启了在线状态。其他玩家看不到你的昵称。</p>' +
       '<p>邀请好友不需要开启在线状态。创建服务器房间后，点「复制邀请」把链接发给好友即可。</p>' +
       '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>',
@@ -488,11 +465,11 @@ function showBulletin(page?: number) {
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 5</div><div class="betaTitle">卧底模式<br>绝密快递</div></div>' +
       '<p><strong>八张地图，5–10 人。你身边的护送者，也可能刚刚调换了包裹。</strong></p>' +
       '<p>送件匿名。快递员要在 12 分钟内送够真件或淘汰全部卧底。卧底靠送够假件、人数追平或拖到超时获胜。目标分数见场上计分牌。</p>' +
-      '<p>在大厅选择「卧底」，可单人练习或邀请好友。按住 ' +
+      '<p>在主页面选择「卧底」，可单人练习或邀请好友。按住 ' +
       keyLabel('f') +
       ' 取件、验货和救援，到中央站开会投票。别忘了，倒地后只有 15 秒可以获救！</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 6</div><div class="betaTitle">亡命快递<br>双线争夺</div></div>' +
-      '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。大厅选择「亡命快递」即可挑选阵营练习。</strong></p>' +
+      '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。主页面选择「亡命快递」即可挑选阵营练习。</strong></p>' +
       '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
       '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
     '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 7</div><div class="betaTitle">和好友<br>联机对战</div></div>' +
@@ -516,65 +493,6 @@ function showBulletin(page?: number) {
       button('back', icon('cross') + '<span class="sr">关闭公告</span>', 'close'),
   );
 }
-function showTutorial(page = 0) {
-  state = 'help';
-  const maps = arenas.map((a, i) =>
-    '<article class="tutorialMapCard"><canvas data-tutorial-map="' + i + '" width="180" height="180"></canvas><strong>' +
-    a.name + '</strong><small>' + a.detail + '</small></article>',
-  ).join('');
-  const pages = [
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 01</div><div class="betaTitle">先认识<br>你的战场</div></div>' +
-      '<p>教学直接使用游戏内置地图、角色和操作配置。建议第一次先选择「个人乱斗」，难度选「入门」或「新手」，再点击「开始对战」。单人练习不需要注册，也不必等待其他玩家。</p>' +
-      '<div class="tutorialPreview"><canvas id="tutorialHero" width="220" height="220"></canvas><canvas data-tutorial-map="' + (chosenMap < 0 ? 0 : chosenMap) + '" width="320" height="320"></canvas></div>' +
-      '<p>左侧是你当前选择的角色，右侧是游戏中的真实地图预览。进入实战后，中央是战场，右上角小地图帮助你判断自己、敌人和安全区的位置。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 02</div><div class="betaTitle">移动、瞄准<br>与普通攻击</div></div>' +
-      '<p><strong>移动：</strong> ' + keyLabel('w') + ' 向上，' + keyLabel('a') + ' 向左，' + keyLabel('s') + ' 向下，' + keyLabel('d') + ' 向右。可以同时按两个方向键斜向移动。</p>' +
-      '<p><strong>瞄准：</strong>移动鼠标改变瞄准方向；手机玩家拖动右侧普攻或技能键。</p>' +
-      '<p><strong>普通攻击：</strong>按住鼠标左键或 ' + keyLabel('j') + ' 连续攻击。练习时先移动，再对准目标持续攻击，熟悉边走边打。</p>' +
-      '<div class="tutorialKeyRow"><kbd>' + keyGroup('wasd') + '</kbd><span>移动</span><kbd>鼠标</kbd><span>瞄准</span><kbd>' + keyLabel('j') + '</kbd><span>普攻</span></div></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 03</div><div class="betaTitle">技能要领<br>按住瞄准，松开施放</div></div>' +
-      '<p><strong>' + keyLabel('q') + ' · 技能一：</strong>按住查看技能范围，移动鼠标调整落点，松开施放。</p>' +
-      '<p><strong>' + keyLabel('e') + ' · 技能二：</strong>同样按住瞄准，松开施放。注意技能的范围、体力消耗和冷却。</p>' +
-      '<p><strong>' + keyLabel('r') + ' · 大招：</strong>按住查看范围并瞄准，松开施放。大招需要蓄力，受到强控制可能被打断。</p>' +
-      '<p><strong>记住：</strong>' + keyGroup('qer') + ' 不是点一下就结束，而是「按住预览 → 调整方向 → 松开释放」。每个角色的技能效果不同，可以点击大厅技能栏旁的「技能详解」查看当前角色说明。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 04</div><div class="betaTitle">生存、闪避<br>与战场资源</div></div>' +
-      '<p><strong>' + keyLabel('shift') + ' · 冲刺：</strong>移动时按住冲刺，加快移动速度，但会消耗体力。</p>' +
-      '<p><strong>' + keyLabel(' ') + ' · 闪避：</strong>快速改变位置，躲避敌方攻击。原地闪避时朝瞄准方向移动。</p>' +
-      '<p><strong>' + keyLabel('t') + ' · 觉醒：</strong>能量充满后使用，重置技能冷却并获得短暂强化。</p>' +
-      '<p><strong>补给：</strong>打破箱子获取补给；绿色十字恢复生命，蓝色闪电补充体力和觉醒能量。留意安全区提示，及时回到圈内。</p>' +
-      '<p>练习目标：冲刺接近目标、闪避离开危险区域，收集补给，再等待能量充满使用觉醒。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 05</div><div class="betaTitle">其他常用键<br>与模式交互</div></div>' +
-      '<p><strong>' + keyLabel('f') + ' · 互动：</strong>根据模式执行安放/拆除装置、取件、验货、救援、送货、偷盗等操作；需要靠近对应目标，部分交互必须按住。</p>' +
-      '<p><strong>' + keyLabel('g') + ' · 辅助交互：</strong>根据模式用于丢下炸药包、交接或开摊等操作。</p>' +
-      '<p><strong>' + keyLabel('b') + ' · 装备商店：</strong>在团队玩法中打开或关闭装备商店。</p>' +
-      '<p><strong>' + keyGroup('123') + '：</strong>爆破模式使用投掷道具；个人乱斗进化时用于选择升级。<strong>Tab：</strong>按住查看本局战绩。<strong>Esc：</strong>取消瞄准或打开菜单。</p>' +
-      '<p>不同模式的交互规则不同，屏幕上的提示和操作说明会告诉你当前可以做什么。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 06</div><div class="betaTitle">认识你的<br>八张地图</div></div>' +
-      '<p>下面全部来自游戏内置地图数据，由游戏自己的地图绘制程序生成，不是外部示意图。选择地图时可以查看地图名称与介绍。</p>' +
-      '<div class="tutorialMapGrid">' + maps + '</div>' +
-      '<p>个人乱斗：活到最后。爆破：进攻方安放装置，防守方拆除。推塔：配合兵线摧毁防御塔和水晶。卧底：辨别真假包裹并完成目标。亡命快递：不同阵营争夺货物与撤离。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　新手训练营 07</div><div class="betaTitle">准备好<br>和朋友开黑了吗？</div></div>' +
-      '<p><strong>联机：</strong>登录后可使用「服务器房间」或「快速匹配」。不登录也能选「好友直连」，房主发邀请，好友返回回执。</p>' +
-      '<p><strong>断线：</strong>服务器对局断线时保留页面等待重连。好友直连断开后，请房主从暂停菜单重新邀请你。</p>' +
-      '<p><strong>手机：</strong>点全屏后横握手机。左摇杆移动，推到圈外冲刺。按住普攻连续攻击，拖动调整方向。轻点技能自动选敌，拖动瞄准、松手施放，拖到「取消」松手撤回。</p>' +
-      '<p>电脑玩家可以在大厅「键位」中自定义按键。本教程会跟随当前键位设置更新。随时可以回到大厅重新打开新手教程或顶部的「操作说明」。祝你玩得开心！</p>' +
-      button('tutorialPracticeStart', '进入实地操作训练', 'primary') + '</div>',
-  ];
-  page = Math.max(0, Math.min(pages.length - 1, page));
-  const prev = page > 0 ? button('tutorial' + (page - 1), '上一课', 'secondary') : '<span></span>';
-  const next = page < pages.length - 1 ? button('tutorial' + (page + 1), '下一课') : button('back', '完成教程');
-  show(
-    '新手教程 · ' + (page + 1) + '/' + pages.length,
-    '<div class="betaPages">' + pages[page] + '<div class="betaActions">' + prev + next + '</div></div>' +
-      button('back', icon('cross') + '<span class="sr">关闭教程</span>', 'close'),
-  );
-  const hero = modal.querySelector<HTMLCanvasElement>('#tutorialHero');
-  if (hero) fillCanvas(hero, cardFor(selected) || players[selected % players.length]);
-  modal.querySelectorAll<HTMLCanvasElement>('[data-tutorial-map]').forEach((tile) => {
-    const id = Number(tile.dataset.tutorialMap);
-    if (arenas[id]) mapPreview(tile, id, format);
-  });
-}
 async function copyGroup(btn: HTMLElement) {
   try {
     await navigator.clipboard.writeText(betaGroup);
@@ -592,6 +510,7 @@ async function copyGroup(btn: HTMLElement) {
   }, 2200);
 }
 function show(title: string, html: string) {
+  disposeSettings();
   clearInput();
   modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
   modal.classList.toggle('bulletin', !!modal.querySelector('.betaNotice'));
@@ -610,6 +529,7 @@ function show(title: string, html: string) {
   modal.focus();
 }
 function closeMenu() {
+  disposeSettings();
   if (!modal.hasAttribute('open')) return;
   if (!document.body.classList.contains('menuOpen')) return modal.close();
   document.body.classList.remove('menuOpen');
@@ -772,12 +692,8 @@ function mapMenu() {
     if (arenas[id]) mapPreview(tile, id, format);
   });
 }
-function help() {
-  state = 'help';
-  show(
-    '操作说明',
-    button('back', icon('cross'), 'close') +
-      '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
+function helpText() {
+  return '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
       keyGroup('12') + ' 使用阵营技能，' + keyLabel('g') + ' 交接或开摊。阵亡后 12 秒复活。</p>' +
       '<p><strong>卧底</strong>　12 分钟内真件达标或淘汰全部卧底，快递员获胜。假件达标、人数追平或超时，卧底获胜。真件和假件均匿名，目标分数见计分牌。单人卧底攻防增强，多人卧底共用调包冷却。按住 ' +
       keyLabel('f') +
@@ -810,13 +726,19 @@ function help() {
       '<p><strong>' +
       LEVELS[difficulty].name +
       '模式</strong>　' +
-      LEVELS[difficulty].desc +
-      '</p>' +
-      button('back', '知道了'),
-  );
+      LEVELS[difficulty].desc + '</p>';
 }
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
+  const lesson = tutorialPractice;
+  if (open && lesson && (lesson.step < Lesson.Shop || lesson.step === Lesson.Plant)) return;
+  if (lesson?.step === Lesson.Shop && !lesson.complete) {
+    if (open) lesson.moved.add('opened');
+    else if (lesson.moved.has('opened')) {
+      lesson.complete = true;
+      renderTutorialPractice();
+    }
+  }
   $('#store').hidden = !open;
   (open ? $('#store') : $('#gearHud')).append($('#readyButton'));
   $('#shopToggle').setAttribute('aria-expanded', String(open));
@@ -892,7 +814,7 @@ function refreshShop() {
       btn.classList.toggle('empty', !m.gear[i]);
       const usage = m.gear[i] ? '按住瞄准，松手投掷' : '点击打开商店';
       const title = equipment[i].name + ' · ' + usage;
-      if (btn.title !== title) btn.title = title;
+      if ((btn.dataset.wireTitle ?? btn.title) !== title) btn.title = title;
     }
     $('#dropPack').hidden = match.bomb.owner !== m.id || m.dead;
     put($('#dropPack'), keyLabel('g') + ' 丢包');
@@ -936,7 +858,7 @@ function refreshStory(reset = false) {
     hud = $('#storyHud'),
     list = $('#storyList');
   if (reset) {
-    hud.open = innerWidth >= 950 && innerHeight >= 620;
+    hud.open = !display.wire && innerWidth >= 950 && innerHeight >= 620;
     list.textContent = '';
     for (const q of b.storyMissions()) {
       const row = document.createElement('section');
@@ -979,10 +901,10 @@ function refreshStory(reset = false) {
   supply.hidden = b.teamGame || !enabled;
   supply.disabled = !!clock || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100);
 }
-function start(config: (Config & { openingCarrier?: number }) | null = null) {
+function start(config: (Config & { openingCarrier?: number }) | null = null, practice?: 'tower' | 'bomb') {
   if (config) clearInterval(room!.countdown);
   closeMenu();
-  // 关闭对话框会把焦点还给大厅按钮，避免回车再次打开匹配。
+  // 关闭对话框会把焦点还给主页面按钮，避免回车再次打开匹配。
   (document.activeElement as HTMLElement)?.blur();
   clearInput();
   mouse = null;
@@ -992,14 +914,15 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   $('#game').hidden = false;
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
-  touchDevice = renderer.touch;
-  const opts = config ? { ...config, client: true } : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
+  const opts = config ? { ...config, client: true }
+    : practice ? { mode: practice, size: 3, map: 0 }
+    : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
   const hosted = room?.direct?.host?.game;
   match = hosted ?? new Battle(
-    config ? config.seats[0]!.p! : selected,
-    config ? config.level : difficulty,
+    config ? config.seats[0]!.p! : practice ? 0 : selected,
+    config ? config.level : practice ? 0 : difficulty,
     beep,
-    config || storyMode ? players : null,
+    !practice && (config || storyMode) ? players : null,
     opts,
   );
   if (hosted) {
@@ -1009,7 +932,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
   }
   if (config) match.me = match.fighters[room!.slot];
   startBattleChat(!!config);
-  clock = match.teamGame ? shoppingSeconds : 3;
+  clock = practice ? 0 : match.teamGame ? shoppingSeconds : 3;
   setupShop();
   setupCase();
   setupFreight(match);
@@ -1021,38 +944,14 @@ function start(config: (Config & { openingCarrier?: number }) | null = null) {
 }
 function pause() {
   if (!match) return;
-  if (state !== 'battle') return;
+  if (display.black || state !== 'battle') return;
   toggleChat(false);
   showShop(false);
   state = 'paused';
   show(
     match.online ? '联机对战仍在进行' : '对战暂停',
-    '<p><strong>' +
-      arenas[match.map].name +
-      ' · ' +
-      LEVELS[match.level].name +
-      ' · ' +
-      (match.online ? abilityLabel(match.me.p) : displayName(selected)) +
-      '</strong>　生存 ' +
-      timeText(match.me.eliminatedAt ?? match.time) +
-      '　击败 ' +
-      match.me.kills +
-      '</p>' +
-      '<div class="pauseSkills" tabindex="0" aria-label="技能说明">' +
-      moves(match.me.p) +
-      '</div>' +
-      (touchDevice ? '<p>左摇杆移动，推远冲刺。拖动普攻调整方向，拖动技能瞄准、松手施放，拖至取消区松手撤回。</p>' : '<p>按住左键攻击。按住 ' +
-      keyGroup('qer') +
-      ' 瞄准，松开施放。' +
-      keyLabel('shift') +
-      ' 冲刺，' +
-      keyLabel(' ') +
-      ' 闪避，' +
-      keyLabel('t') +
-      ' 觉醒。</p>') +
-      (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
-      button('resume', '继续对战') +
-      button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
+    button('resume', icon('cross') + '<span class="sr">继续对战</span>', 'close') +
+      button('settings', '设置'),
   );
 }
 function resume() {
@@ -1089,6 +988,7 @@ function pickUpgrade(i: number) {
   beep('start');
 }
 function finish() {
+  if (tutorialPractice) return back();
   if (!match || match.rank == null) return;
   const finished = match;
   state = 'end';
@@ -1169,7 +1069,7 @@ function finish() {
         '</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
-        button('home', '返回大厅', online ? 'primary' : 'secondary'),
+        button('home', '返回主页面', online ? 'primary' : 'secondary'),
     );
     showMedal();
     $('#summary').textContent =
@@ -1205,10 +1105,14 @@ function finish() {
       Math.round(f.total) +
       '</b>伤害</div></section>' +
       button('start', '再来一局') +
-      button('home', match.online ? '离开对局' : '返回大厅', 'secondary'),
+      button('home', match.online ? '离开对局' : '返回主页面', 'secondary'),
   );
   showMedal();
 }
+watch(() => directory.status, (status) => {
+  if (status !== 'offline' || !directory.browsing || room) return;
+  if (modal.open && modal.querySelector('#minimum, #roomCode')) back();
+});
 function back() {
   stopTutorialPractice();
   closeRoom();
@@ -1226,7 +1130,6 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const { action = '', power, level, evolve } = el.dataset;
   if (/^bulletin\d+$/.test(action)) return showBulletin(Number(action.slice(8)));
-  if (/^tutorial\d+$/.test(action)) return showTutorial(Number(action.slice(8)));
   if (el.dataset.bind !== undefined) {
     recording = keyOrder[Number(el.dataset.bind)];
     renderBindings('按下新的按键，按 Esc 取消');
@@ -1254,13 +1157,10 @@ document.addEventListener('click', async (e) => {
     case 'tutorialPracticeExit':
       back();
       break;
-    case 'tutorialPracticeDrop':
-      if (tutorialPractice?.step === 8) queue.push('g');
-      break;
     case 'tutorialPracticeScore':
-      if (tutorialPractice?.step === 7) {
+      if (tutorialPractice?.step === Lesson.Board) {
         refreshBoard();
-        $('#liveBoard').hidden = false;
+        $('#liveBoard').hidden = !$('#liveBoard').hidden;
         tutorialPractice.complete = true;
         renderTutorialPractice();
       }
@@ -1279,7 +1179,7 @@ document.addEventListener('click', async (e) => {
       break;
     case 'localHistory':
       setState('help');
-      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回大厅'));
+      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回主页面'));
       localHistory($('#matchHistory'));
       break;
     case 'accounts':
@@ -1321,14 +1221,15 @@ document.addEventListener('click', async (e) => {
     case 'chat':
       toggleChat($('#chat').hidden);
       break;
+    case 'settings':
     case 'advanced':
-      if (!room && !match) {
-        setState('help');
-        advancedSettings(show);
-      }
-      break;
     case 'bindings':
-      bindingsMenu();
+    case 'help':
+      openSettings(action);
+      break;
+    case 'closeSettings':
+      if (match) resume();
+      else back();
       break;
     case 'resetKeys':
       bindings = defaultBindings();
@@ -1348,6 +1249,17 @@ document.addEventListener('click', async (e) => {
       break;
     case 'returnGame':
       resumeGame();
+      break;
+    case 'publicJoin':
+      if (el.dataset.code) connectRoom(el.dataset.code);
+      break;
+    case 'manualRoutes':
+      back();
+      navigation.multi = true;
+      navigation.step = 'manual';
+      break;
+    case 'prepareDirect':
+      directMenu('', true);
       break;
     case 'direct':
       directMenu();
@@ -1399,9 +1311,6 @@ document.addEventListener('click', async (e) => {
     case 'roster':
       choose(selected < 8 ? 8 : 0, difficulty);
       break;
-    case 'help':
-      help();
-      break;
     case 'home':
       navigation.step = 'home';
       back();
@@ -1418,9 +1327,6 @@ document.addEventListener('click', async (e) => {
     case 'resume':
       resume();
       break;
-    case 'monochrome':
-      toggleWorkspace();
-      break;
     case 'sound':
       sound = !sound;
       save('sound', +sound);
@@ -1432,16 +1338,13 @@ document.addEventListener('click', async (e) => {
       break;
   }
 });
-document.addEventListener('click', () => {
-  if (monochrome && !match) requestAnimationFrame(refreshMonoWorkspace);
-});
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !event.repeat && state === 'lobby' && !modal.open) navigation.back();
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
   if (state === 'paused') resume();
-  else if (['help', 'end', 'room', 'bindings'].includes(state)) back();
+  else if (['help', 'end', 'room'].includes(state)) back();
 });
 function aimPoint() {
   if (!match) return null;
@@ -1554,7 +1457,7 @@ function refreshBoard() {
   }
 }
 window.addEventListener('keydown', (e) => {
-  if (state === 'bindings' && recording) return recordKey(e);
+  if (recording) return recordKey(e);
   const key = gameKey(e);
   if (e.target === $('#chatInput')) {
     if (key === 'escape' && !e.isComposing) {
@@ -1571,6 +1474,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (state === 'battle') {
     if (
+      (!tutorialPractice || tutorialPractice.step >= Lesson.Board) &&
       e.key === 'Tab' &&
       !e.altKey &&
       !e.ctrlKey &&
@@ -1581,14 +1485,14 @@ window.addEventListener('keydown', (e) => {
       if (!e.repeat) {
         refreshBoard();
         $('#liveBoard').hidden = false;
-        if (tutorialPractice?.step === 7 && !tutorialPractice.complete) {
+        if (tutorialPractice?.step === Lesson.Board && !tutorialPractice.complete) {
           tutorialPractice.complete = true;
           renderTutorialPractice();
         }
       }
       return;
     }
-    if (key === 'enter' && !e.repeat && !(e.target as HTMLElement).closest('#game button')) {
+    if (!tutorialPractice && key === 'enter' && !e.repeat && !(e.target as HTMLElement).closest('#game button')) {
       e.preventDefault();
       toggleChat(true);
       return;
@@ -1600,7 +1504,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
   if (state === 'evolve' && ['1', '2', '3'].includes(key)) pickUpgrade(+key - 1);
-  if (state === 'lobby' && key === 'enter' && e.target === document.body) {
+  if (state === 'lobby' && navigation.step === 'ready' && !navigation.multi && key === 'enter' && e.target === document.body) {
     start();
     return;
   }
@@ -1617,19 +1521,12 @@ window.addEventListener('keydown', (e) => {
     } else pause();
     return;
   }
+  if (!canPractice(key)) return;
   if (!keyOrder.includes(key) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (key === 'b') {
     e.preventDefault();
     if (!e.repeat && match?.teamGame) {
-      const opening = $('#store').hidden;
-      showShop(opening);
-      if (tutorialPractice?.step === 6) {
-        if (opening) tutorialPractice.moved.add('opened');
-        else if (tutorialPractice.moved.has('opened')) {
-          tutorialPractice.complete = true;
-          renderTutorialPractice();
-        }
-      }
+      showShop($('#store').hidden);
     }
     return;
   }
@@ -1722,59 +1619,14 @@ function updateMetrics(now: number) {
   pingNode.textContent = prefix + (ms == null ? '—' : ms + ' ms');
   pingNode.classList.toggle('slow', ms != null && ms >= 150);
 }
-type TutorialPractice = {
-  step: number;
-  complete: boolean;
-  moved: Set<string>;
-  oldMode: typeof preferences.mode;
-  oldDifficulty: number;
-  oldSelected: number;
-};
-let tutorialPractice: TutorialPractice | null = null;
-const tutorialPracticeSteps = [
-  { title: '移动训练', task: '实际移动角色向上、向下、向左、向右。', detail: '依次按下 ' + keyGroup('wasd') + '，让角色在原地图上朝四个方向移动。' },
-  { title: '普通攻击', task: '按住鼠标左键或 ' + keyLabel('j') + ' 发起攻击。', detail: '对准附近的敌人，持续攻击，直到游戏实际发出一次普攻。' },
-  { title: '技能一：' + keyLabel('q'), task: '按住 ' + keyLabel('q') + ' 瞄准，再松开施放。', detail: '观察真实技能范围，移动鼠标调整落点，然后松开按键。' },
-  { title: '技能二：' + keyLabel('e') + ' 与大招：' + keyLabel('r'), task: '分别成功施放技能二和大招。', detail: '每个技能都要完成按住瞄准、松开施放；大招可能需要蓄力。' },
-  { title: '冲刺与闪避', task: '移动时按住 ' + keyLabel('shift') + ' 冲刺，再使用 ' + keyLabel(' ') + ' 闪避。', detail: '需要观察角色实际移动；闪避会消耗体力并产生短暂位移。' },
-  { title: '觉醒训练', task: '按下 ' + keyLabel('t') + ' 触发觉醒。', detail: '训练场已准备好觉醒能量。请亲自按键，观察角色的觉醒效果。' },
-  { title: '装备商店', task: '按 ' + keyLabel('b') + ' 打开装备商店，再按一次关闭。', detail: '训练场使用团队玩法，实际打开并关闭游戏内装备商店。' },
-  { title: '战绩面板', task: '按住 Tab 打开本局战绩，再松开关闭。', detail: '观察真实战绩面板出现，并在松开 Tab 后自动收起。' },
-  { title: 'G · 丢下炸药包', task: '按 ' + keyLabel('g') + ' 将手中的炸药包主动丢下。', detail: '在爆破训练场中亲自按键，确认炸药包从角色身上掉落。' },
-  { title: 'F · 安放装置', task: '走到 A/B 点附近，按住 ' + keyLabel('f') + ' 完成安放。', detail: '保持站定并持续按住互动键，直到游戏提示安放成功。' },
-];
+let tutorialPractice: Training | null = null;
 function renderTutorialPractice() {
-  if (!tutorialPractice) return;
-  let panel = document.querySelector<HTMLElement>('#tutorialCoach');
-  if (!panel) {
-    panel = document.createElement('aside');
-    panel.id = 'tutorialCoach';
-    panel.setAttribute('aria-live', 'polite');
-    $('#game').append(panel);
-  }
-  const step = tutorialPracticeSteps[tutorialPractice.step];
-  const done = tutorialPractice.complete;
-  const movement = tutorialPractice.step === 0
-    ? '<p class="tutorialProgress">' + ['w','a','s','d'].map((k) => '<span class="' + (tutorialPractice!.moved.has(k) ? 'done' : '') + '">' + keyLabel(k) + (tutorialPractice!.moved.has(k) ? ' ✓' : '') + '</span>').join('') + '</p>'
-    : '';
-  panel.innerHTML =
-    '<div class="tutorialCoachTop"><span>实地训练 · ' + (tutorialPractice.step + 1) + '/' + tutorialPracticeSteps.length + '</span>' +
-    '<button data-action="tutorialPracticeExit" aria-label="退出训练">×</button></div>' +
-    '<h3>' + (done ? '训练完成！' : step.title) + '</h3>' +
-    '<p>' + (done ? '这项操作已在真实对局中完成。点击下一项继续。' : step.task) + '</p>' +
-    '<small>' + (done ? '很好，继续保持。' : (tutorialPractice.step === 4 && touchDevice ? '把左摇杆推到圈外冲刺，再点右侧闪避。' : step.detail)) + '</small>' + movement +
-    (tutorialPractice.step === 8 && renderer?.touch ? '<button data-action="tutorialPracticeDrop">触屏：丢下炸药包</button>' : '') +
-    '<div class="tutorialCoachActions">' +
-    '<button data-action="tutorialPracticeNext" ' + (done ? '' : 'disabled') + '>' +
-    (tutorialPractice.step === tutorialPracticeSteps.length - 1 ? '完成训练' : '下一项') + '</button>' +
-    '<button data-action="tutorialPracticeExit" class="secondary">退出训练</button></div>';
+  tutorialPractice?.render(renderer.touch);
 }
-function prepareBombPractice(plant = false) {
-  if (preferences.mode !== 'bomb') preferences.mode = 'bomb';
-  choose(0, 4);
-  start();
+function practiceField(step: Lesson) {
+  const bomb = step >= Lesson.Drop;
+  start(null, bomb ? 'bomb' : 'tower');
   if (!match) return;
-  clock = 0;
   for (const bot of match.fighters) {
     if (bot === match.me) continue;
     bot.stun = 3600;
@@ -1782,121 +1634,77 @@ function prepareBombPractice(plant = false) {
     bot.shooting = false;
     bot.mx = bot.my = 0;
   }
-  if (plant) {
-    const site = match.sites[0];
-    match.me.x = site.x;
-    match.me.y = site.y;
-    Object.assign(match.bomb, { site: -1, owner: 0, x: site.x, y: site.y });
-  } else {
-    Object.assign(match.bomb, { site: -1, owner: 0, x: match.me.x, y: match.me.y });
+  if (bomb) {
+    match.attacking = match.me.team;
+    if (step === Lesson.Plant) {
+      match.me.x = match.sites[0].x;
+      match.me.y = match.sites[0].y;
+    }
+    Object.assign(match.bomb, { site: -1, owner: match.me.id, x: match.me.x, y: match.me.y });
+    refreshShop();
   }
-  match.me.energy = 100;
-  match.me.cd.fill(0);
-  lastTick = performance.now();
 }
 function beginTutorialPractice() {
-  if (room) return;
-  const oldMode = preferences.mode, oldDifficulty = difficulty, oldSelected = selected;
-  tutorialPractice = { step: 0, complete: false, moved: new Set(), oldMode, oldDifficulty, oldSelected };
-  preferences.mode = 'tower';
-  choose(0, 4);
-  start();
-  if (match) {
-    match.me.energy = 100;
-    match.me.charge = 100;
-    match.me.cd.fill(0);
-    clock = 0;
-    shoppingRound = 0;
-    showShop(false);
-    for (const bot of match.fighters) {
-      if (bot === match.me) continue;
-      bot.stun = 3600;
-      bot.hp = bot.max = 1000000;
-      bot.shooting = false;
-      bot.mx = bot.my = 0;
-    }
-  }
+  if (room || match) return;
+  tutorialPractice = new Training(keyLabel);
+  practiceField(Lesson.Map);
   renderTutorialPractice();
 }
 function stopTutorialPractice() {
-  if (!tutorialPractice) return;
-  const previous = tutorialPractice;
+  tutorialPractice?.close();
   tutorialPractice = null;
-  document.querySelector('#tutorialCoach')?.remove();
-  preferences.mode = previous.oldMode;
-  choose(previous.oldSelected, previous.oldDifficulty);
 }
 function nextTutorialPractice() {
-  if (!tutorialPractice?.complete) return;
-  if (tutorialPractice.step === tutorialPracticeSteps.length - 1) {
-    stopTutorialPractice();
+  const practice = tutorialPractice;
+  if (!practice?.complete || !match) return;
+  if (practice.step === Lesson.Plant) {
     back();
-    show('训练完成', '<p>恭喜完成实地训练！你已经在真实战场中练习了移动、攻击、技能、冲刺、闪避和觉醒。</p>' +
-      button('tutorial0', '重新查看新手教程') + button('back', '返回大厅', 'secondary'));
+    state = 'help';
+    show('训练完成', '<p>你已完成从移动到安放装置的全部练习。</p>' +
+      button('tutorialPracticeStart', '再次练习') + button('home', '返回主页面', 'secondary'));
     return;
   }
-  tutorialPractice.step++;
-  tutorialPractice.complete = false;
-  tutorialPractice.moved.clear();
-  if (tutorialPractice.step === 8) prepareBombPractice(false);
-  else if (tutorialPractice.step === 9) prepareBombPractice(true);
+  clearInput();
+  practice.step++;
+  practice.complete = practice.step < Lesson.Move;
+  practice.moved.clear();
+  if (practice.step >= Lesson.Drop) practiceField(practice.step);
+  match.me.energy = 100;
+  match.me.charge = 100;
+  match.me.cd.fill(0);
+  match.me.dash = match.me.awake = match.me.over = 0;
   renderTutorialPractice();
-}
-function tickTutorialPractice(input: Input, before: { x: number; y: number; attack: number; cd: number[]; dash: number }, keys: string[]) {
-  const p = tutorialPractice;
-  if (!p || !match || room || state !== 'battle' || clock > 0 || p.complete) return;
-  const f = match.me;
-  const dx = f.x - before.x, dy = f.y - before.y;
-  const step = p.step;
-  const previousProgress = p.moved.size;
-  if (step === 0) {
-    if (input.my < -0.1 && dy < -0.1) p.moved.add('w');
-    if (input.mx < -0.1 && dx < -0.1) p.moved.add('a');
-    if (input.my > 0.1 && dy > 0.1) p.moved.add('s');
-    if (input.mx > 0.1 && dx > 0.1) p.moved.add('d');
-    if (p.moved.size === 4) p.complete = true;
-  } else if (step === 1) {
-    if (f.attack > before.attack + 0.01) p.complete = true;
-  } else if (step === 2) {
-    if (f.cd[0] > before.cd[0] + 0.1) p.complete = true;
-  } else if (step === 3) {
-    if (f.cd[1] > before.cd[1] + 0.1) p.moved.add('e');
-    if (f.cd[2] > before.cd[2] + 0.1) p.moved.add('r');
-    if (p.moved.has('e') && p.moved.has('r')) p.complete = true;
-  } else if (step === 4) {
-    if (input.sprint && f.sprint && Math.hypot(dx, dy) > 0.15) p.moved.add('shift');
-    if (f.dash > before.dash + 0.1) p.moved.add('space');
-    if (p.moved.has('shift') && p.moved.has('space')) p.complete = true;
-  } else if (step === 5 && f.awake > 0 && keys.includes('t')) {
-    p.complete = true;
-  } else if (step === 8 && match.mode === 'bomb' && keys.includes('g') && match.bomb.owner == null) {
-    p.complete = true;
-  } else if (step === 9 && match.mode === 'bomb' && input.interact && match.bomb.site >= 0) {
-    p.complete = true;
-  }
-  if (p.complete || p.moved.size !== previousProgress) renderTutorialPractice();
 }
 function frame(now: number) {
   requestAnimationFrame(frame);
   if (!match) return;
+  if (display.black && !room) return;
   if (state !== 'battle' && !(state === 'paused' && match?.online)) return;
   updateMetrics(now);
-  if (monochrome) refreshMonoWorkspace();
   const elapsed = Math.max(0, (now - lastTick) / 1000);
   let dt = Math.min(0.1, elapsed);
   lastTick = now;
   const aim = aimPoint();
+  if (tutorialPractice) {
+    if (tutorialPractice.step < Lesson.Move || (tutorialPractice.step >= Lesson.Drop && tutorialPractice.complete)) {
+      renderer.draw(match, null, 0);
+      tutorialPractice.spotlight(renderer, match);
+      return;
+    }
+    match.me.hp = match.me.max;
+    if (match.mode === 'bomb') match.timer = bombRules.round;
+  }
   const practiceBefore = tutorialPractice ? { x: match.me.x, y: match.me.y, attack: match.me.attack || 0, cd: match.me.cd.slice(), dash: match.me.dash || 0 } : null;
   const practiceKeys = tutorialPractice ? [...queue] : [];
   if (clock > 0 || room) match.noticeTime -= dt;
   const input = {
     mx: +held.has('d') - +held.has('a') + touch.move.x,
     my: +held.has('s') - +held.has('w') + touch.move.y,
-    sprint: held.has('shift') || touch.move.sprint,
+    sprint: canPractice('shift') && (held.has('shift') || touch.move.sprint),
     keys: queue,
     casts,
     interact: held.has('f') || touch.interacting,
-    attack: touch.attack() || shooting || held.has('j'),
+    attack: canPractice('attack') && (touch.attack() || shooting || held.has('j')),
     aim,
   };
   if (room?.rejoining) {
@@ -1930,7 +1738,7 @@ function frame(now: number) {
       }
     }
   }
-  if (practiceBefore && tutorialPractice) tickTutorialPractice(input, practiceBefore, practiceKeys);
+  if (practiceBefore) tutorialPractice?.track(match, input, practiceBefore, practiceKeys, renderer.touch);
   if (match.me.dead || match.pauseRound) {
     previewKey = '';
     touch.resetCast();
@@ -1946,6 +1754,7 @@ function frame(now: number) {
   if (match.caseFile) refreshCase();
   if (match.freight) refreshFreight(match);
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
+  tutorialPractice?.spotlight(renderer, match);
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }
@@ -1963,6 +1772,20 @@ function boot() {
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
+  installTheme(() => {
+    if (match && !$('#game').hidden) {
+      renderer.draw(match, aimPoint(), clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
+    }
+  }, (hidden) => {
+    clearInput();
+    mouse = null;
+    lastTick = performance.now();
+    resetMetrics();
+    if (hidden && audio) {
+      void audio.close().catch(() => {});
+      audio = undefined;
+    }
+  });
   requestAnimationFrame(frame);
   if (location.hash.startsWith('#rtc=')) {
     const offer = location.hash;

@@ -1,3 +1,5 @@
+import { basic } from './render/brush';
+import { dots, meter } from './render/basic';
 import { $, queue, held, keyLabel, clock, state } from './app.ts';
 import { type HudPanel, circle, label, panel, rect, path, TEAM_COLORS, INK, WHITE, LIME, timeText } from './draw.ts';
 import { distance, angle, type Battle, type Point } from '../../shared/battle.ts';
@@ -164,6 +166,17 @@ export function paintFreight(c: Brush, b: Battle, unit = 0) {
     q = cargo(b, f);
   const stops: { p: Point; name: string; color: string }[] = [];
   const pin = (p: Point, name: string, color: string, r: number) => {
+    if (basic(c)) {
+      const x = p.x * (unit || 1), y = p.y * (unit || 1), d = unit ? 4 : 15;
+      if (!unit) circle(c, x, y, r, null, WHITE, 2);
+      if (p === s.market) path(c, [x-d,y,x,y-d,x+d,y,x,y+d], INK, WHITE, 2);
+      else if (p === s.garage) rect(c, x-d, y-d, d*2, d*2, WHITE);
+      else {
+        const dy = color === gold ? d : -d;
+        path(c, [x-d, y+dy, x, y-dy, x+d, y+dy], INK, WHITE, 2);
+      }
+      return;
+    }
     if (unit) {
       circle(c, p.x * unit, p.y * unit, 4, color, INK, 1.4);
       return;
@@ -196,7 +209,10 @@ export function paintFreight(c: Brush, b: Battle, unit = 0) {
       }
       if (unit) rect(c, signal.x * unit - 4, signal.y * unit - 4, 8, 8, tint);
       else if (p.owner == null) parcel(c, p, tint);
-      else if (signal !== p) label(c, '上次信号', signal.x, signal.y, 16, tint, 'center', 4);
+      else if (signal !== p) {
+        if (basic(c)) circle(c, signal.x, signal.y, 12, null, WHITE);
+        else label(c, '上次信号', signal.x, signal.y, 16, tint, 'center', 4);
+      }
       else if (b.visible(b.fighters[p.owner], f)) parcel(c, { x: p.x, y: p.y - 73 }, tint);
     }
     if (q || (f.team === 2 && p.sampled)) continue;
@@ -258,8 +274,15 @@ export function freightHud(c: Brush, b: Battle, width: number, glass: HudPanel) 
   const s = b.freight!,
     mid = width / 2,
     y = 16;
+  if (basic(c)) {
+    glass(mid - 150, y, 300, 54);
+    for (const i of [0, 1, 2]) dots(c, mid + (i - 1) * 90, y + 20, goal(i), b.score[i]);
+    const action = job(b, b.me);
+    if (action) meter(c, mid - 64, y + 34, 128, 10, b.me.action / action.duration);
+    if (threatened(b, b.me)) path(c, [mid-9, y+78, mid, y+62, mid+9, y+78], INK, WHITE, 2);
+    return;
+  }
   if (width < 890) {
-    $('#frCompact').hidden = false;
     const message = s.truck
       ? '运输车剩余 ' + Math.ceil((s.truck.hp * 100) / s.truck.max) + '%'
       : s.until > b.time
@@ -268,7 +291,6 @@ export function freightHud(c: Brush, b: Battle, width: number, glass: HudPanel) 
     if (message) label(c, message, mid, 187, 14, LIME, 'center', 4);
     return;
   }
-  $('#frCompact').hidden = true;
   glass(mid - 180, y, 360, 54);
   for (const [i, name] of factions.entries()) {
     const x = mid + (i - 1) * 113;

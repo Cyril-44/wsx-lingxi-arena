@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, readInput, type Command, type Frame, type Notice } from '../../shared/protocol.ts';
+import { capacity, readInput, type Command, type Frame, type Notice, type PublicRoom } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
@@ -14,6 +14,7 @@ import { visibleFrame } from './visibility';
 import { audit } from './security';
 
 export class Room extends ArenaRoom {
+  listed = false;
   readonly players = new Map<number, number>();
   readonly matchId = crypto.randomUUID();
   override carrier(s: Seat) {
@@ -72,6 +73,30 @@ export function listenRooms(
   function broadcast() {
     for (const ws of presence) send(ws, { type: 'count', count: presence.size });
   }
+  // Expose only joinable rooms. Seats, tickets, account IDs and private rooms never enter this feed.
+  const browsers = new Map<WebSocket, string>();
+  function directory(): Notice {
+    const entries: PublicRoom[] = [];
+    for (const r of rooms.values()) {
+      if ((!r.quick && !r.listed) || r.game || !r.members.size || r.members.size >= capacity(r.config)) continue;
+      if ([...r.members.values()].some((s) => s.ws?.readyState !== WebSocket.OPEN)) continue;
+      const { mode, size, level, map, minimum } = r.config;
+      entries.push({ code: r.code, mode, size, level, map, minimum, players: r.members.size, quick: r.quick });
+    }
+    return { type: 'directory', rooms: entries };
+  }
+  const publishRooms = setInterval(() => {
+    if (!browsers.size) return;
+    const current = JSON.stringify(directory());
+    for (const [ws, previous] of browsers) {
+      if (current === previous) continue;
+      if (ws.bufferedAmount > 65536) ws.terminate();
+      else if (ws.readyState === WebSocket.OPEN) {
+        ws.send(current);
+        browsers.set(ws, current);
+      }
+    }
+  }, 1500);
   const loop = setInterval(() => {
     const now = performance.now();
     for (const [key, r] of rooms) {
@@ -109,6 +134,7 @@ export function listenRooms(
     ws.on('close', () => {
       clearInterval(heartbeat);
       clearTimeout(timer);
+      browsers.delete(ws);
       if (presence.delete(ws)) broadcast();
       if (seat?.ws === ws) room?.drop(seat, false);
     });
@@ -124,6 +150,12 @@ export function listenRooms(
           log.report(seat?.playerId, '发包过频');
           log.strike(seat?.playerId);
           return ws.close(4013);
+        }
+        if (browsers.has(ws)) {
+          if (binary) return ws.close(4000);
+          const request = JSON.parse(raw.toString());
+          if (request.type !== 'ping' || !Number.isFinite(request.stamp)) return ws.close(4000);
+          return send(ws, { type: 'pong', stamp: request.stamp });
         }
         if (binary) {
           if (!seat || seat.ws !== ws || !Buffer.isBuffer(raw)) return ws.close(4000);
@@ -170,6 +202,11 @@ export function listenRooms(
           return room.command(seat, m, now);
         }
         clearTimeout(timer);
+        if (m.type === 'directory') {
+          const list = JSON.stringify(directory());
+          browsers.set(ws, list);
+          return ws.send(list);
+        }
         if (m.type === 'presence') {
           presence.add(ws);
           broadcast();
@@ -194,7 +231,7 @@ export function listenRooms(
         }
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
-          if (!room || (room.quick && m.type === 'join')) throw Error('房间不存在或已关闭');
+          if (!room) throw Error('房间不存在或已关闭');
           seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.join(ws);
           seat.playerId = playerId;
           return;
@@ -219,6 +256,7 @@ export function listenRooms(
           let key = code();
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
+          room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);
         }
         seat = m.type === 'queue' ? room.join(ws, m.minimum, m.p) : room.join(ws);
@@ -275,6 +313,7 @@ export function listenRooms(
   function stop() {
     log.stop();
     clearInterval(loop);
+    clearInterval(publishRooms);
     for (const ws of hub.clients) ws.terminate();
     hub.close();
   }

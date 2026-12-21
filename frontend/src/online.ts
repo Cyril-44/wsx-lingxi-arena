@@ -1,4 +1,4 @@
-import { pref, save } from './preferences';
+import { bindMinimum, minimumPicker } from './match-minimum';
 import { readDoubles } from '../../shared/doubles.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
 import { players, fillCanvas, cardLabel as abilityLabel } from './portraits.ts';
@@ -15,7 +15,6 @@ import {
   state,
   showShop,
   clearInput,
-  mapLabel,
   clearMatch,
   difficulty,
   resolveMap,
@@ -29,7 +28,7 @@ import {
   aimPoint,
 } from './app.ts';
 import { factions, freightSide, validFreight } from '../../shared/freight.ts';
-import { modeTitle, preferences } from './lobby.ts';
+import { modeTitle, preferences, navigation } from './lobby.ts';
 import { WHITE, TEAM_COLORS } from './draw.ts';
 import { undercover } from '../../shared/undercover.ts';
 import { updateChannel } from './case-ui.ts';
@@ -68,9 +67,6 @@ type ClientRoom = Motion & {
 type LocalChat = { local: true; slot: number; config: { mode: Mode }; muted?: boolean; lastSent?: number };
 let room: ClientRoom | null = null;
 const validPower = (p: number | null) => p != null && Number.isInteger(p) && p >= 0 && p < POWERS.length;
-function validMinimum(n: number, config: Pick<Options, 'mode' | 'size'>) {
-  return Number.isInteger(n) && n >= 2 && n <= seatCount(config);
-}
 function requireLogin() {
   if (gameProfiles.loggedIn()) return true;
   setState('help');
@@ -80,24 +76,13 @@ function requireLogin() {
       '<p>请先注册并登录游戏账号，再进入服务器房间或快速匹配。游客可单机练习或使用好友直连。</p>' +
       button('register', '注册账号') +
       button('signIn', '已有账号，登录', 'secondary') +
-      button('back', '返回大厅', 'secondary'),
+      button('back', '返回', 'secondary'),
   );
   return false;
 }
 function quickMenu() {
   if (!requireLogin()) return;
   const capacity = seatCount({ mode: format, size });
-  const options = Array.from(
-    { length: capacity - 1 },
-    (_, i) =>
-      '<option value="' +
-      (i + 2) +
-      '">' +
-      (i + 2) +
-      ' 人' +
-      (i + 2 === capacity ? ' · 全真人' : '') +
-      '</option>',
-  ).join('');
   setState('room');
   show(
     '快速匹配',
@@ -107,18 +92,13 @@ function quickMenu() {
       '</strong>　·　优先选择' +
       abilityLabel(selected) +
       '</p>' +
-      '<label class="minimum">开局最低真人数<select id="minimum">' +
-      options +
-      '</select></label>' +
-      '<p>匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
+      minimumPicker +
+      '<p>匹配房间公开可见。匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
       '<p>掉线后 AI 暂时接管，3 分钟内可返回对局。</p>' +
       button('match', '开始匹配') +
-      button('back', '返回大厅', 'secondary'),
+      button('back', '返回', 'secondary'),
   );
-  const key = queueKey(format, size);
-  const saved = Number(pref(key, 2));
-  $('#minimum').value = String(validMinimum(saved, { mode: format, size }) ? saved : 2);
-  $('#minimum').onchange = (e) => save(key, (e.target as HTMLSelectElement).value);
+  bindMinimum($('#minimum'), capacity, queueKey(format, size));
 }
 // 匹配偏好按玩法与规模保存，服务器房间采用 8 位码。
 function queueKey(mode: Mode, size: number) {
@@ -251,14 +231,8 @@ function onlineMenu(invite = '') {
   setState('room');
   const code = invite || (/^#room=[A-Z0-9]{8}$/.test(location.hash) ? location.hash.slice(6) : '');
   show(
-    '服务器房间',
+    '邀请码连接',
     button('back', icon('cross'), 'close') +
-      '<p>创建房间　·　' +
-      modeTitle(format, size) +
-      ' · ' +
-      mapLabel() +
-      '</p>' +
-      button('create', '创建房间') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
       '<p>仅与信任的朋友分享房间码。</p><p id="netStatus" role="status"></p>',
   );
@@ -289,6 +263,7 @@ function closeRoom() {
     clearInterval(room.countdown);
     room.server.close();
     room = null;
+    navigation.connected = false;
   }
   resetChat();
   updateChannel();
@@ -307,8 +282,8 @@ function netFail(msg: string) {
     '<p id="netProblem" role="alert"></p>' +
       button('start', '先和 AI 对战') +
       (direct ? '' : quick ? button('quick', '重新匹配') : button('online', '重新连接')) +
-      button('direct', '好友直连', 'secondary') +
-      button('back', '返回大厅', 'secondary'),
+      button('manualRoutes', '手动连接', 'secondary') +
+      button('back', '返回', 'secondary'),
   );
   $('#netProblem').textContent = msg;
 }
@@ -317,7 +292,7 @@ function canLaunch(config: Config) {
   return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
 }
 
-function directMenu(offer = '') {
+function directMenu(offer = '', hosting = false) {
   closeRoom();
   setState('room');
   if (!window.RTCPeerConnection)
@@ -325,11 +300,8 @@ function directMenu(offer = '') {
   show(
     '好友直连',
     button('back', icon('cross'), 'close') +
-      directHelp +
-      '<div class="rtcActions">' +
-      button('rtcJoin', '接受邀请') +
-      button('rtcHost', '创建直连房间', 'secondary') +
-      '</div>',
+      directHelp(hosting) +
+      (hosting ? button('rtcHost', '创建直连房间') : button('rtcJoin','接受邀请')),
   );
   settings(offer);
 }
@@ -379,6 +351,7 @@ function connectRoom(
           const changedLeader = r.slot !== m.slot && (m.slot === 0 || r.slot === 0);
           Object.assign(r, {
             ready: true,
+            quick: m.quick,
             config: m.config,
             code: m.code,
             slot: m.slot,
@@ -421,6 +394,7 @@ function connectRoom(
     motionMs: 67,
   };
   room = r;
+  navigation.connected = true;
   if (server instanceof DirectSession) {
     if (direct === 'host') server.create(options);
     else exchange(server, offer);
@@ -433,7 +407,7 @@ function connectRoom(
         ? { type: 'queue', options, minimum, p: selected }
         : code
           ? { type: 'join', code }
-          : { type: 'create', options },
+          : { type: 'create', options, listed: navigation.hosting === 'public' },
   );
 }
 function resumeGame() {
@@ -533,7 +507,7 @@ function showSeats() {
   $('.seats').innerHTML = conf.seats
     .map(
       (s, i) =>
-        '<div class="seat ' +
+        '<div data-slot="' + (!s ? 'empty' : s.away ? 'away' : s.p === null ? 'picking' : 'ready') + '" class="seat ' +
         (i === r.slot ? 'current' : '') +
         '"><span style="color:' +
         (solo ? WHITE : TEAM_COLORS[team(i)]) +

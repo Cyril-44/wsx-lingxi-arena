@@ -367,9 +367,9 @@ function profiles() {
       show(
         '游戏账号',
         close() +
-          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回大厅选择单人游戏或好友直连。</p>' :
+          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回主页面选择单人游戏或好友直连。</p>' :
             '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
-          button('back', '返回大厅', 'secondary'),
+          button('back', '返回', 'secondary'),
       );
       return;
     }

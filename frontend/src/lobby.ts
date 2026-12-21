@@ -1,6 +1,7 @@
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 import type { Mode } from '../../shared/protocol';
 import { modeNames, isMode } from '../../shared/modes';
+import { directory } from './directory';
 import { pref } from './preferences';
 
 const mode = pref('format', '');
@@ -18,17 +19,46 @@ export const preferences = reactive({
 });
 export function modeTitle(mode: Mode, n: number) {
   if (mode === 'freight') return '亡命快递 · 4/4/2';
-  return mode === 'spy' ? n + ' 人卧底' : mode === 'solo' ? modeNames.solo : n + 'v' + n + ' ' + modeNames[mode];
+  return mode === 'spy'
+    ? n + ' 人卧底'
+    : mode === 'solo'
+      ? modeNames.solo
+      : n + 'v' + n + ' ' + modeNames[mode];
 }
 
 export const navigation = reactive({
-  step: 'home' as 'home' | 'modes' | 'ready',
+  step: 'home' as 'home' | 'servers' | 'manual' | 'modes' | 'ready',
   multi: false,
+  intent: 'host' as 'host' | 'quick',
+  hosting: 'private' as 'private' | 'public' | 'direct',
+  connected: false,
   enter(multi: boolean) {
     this.multi = multi;
+    this.step = multi ? 'servers' : 'modes';
+  },
+  configure(intent: 'host' | 'quick') {
+    this.intent = intent;
+    this.hosting = directory.status === 'offline' ? 'direct' : 'private';
     this.step = 'modes';
   },
   back() {
-    this.step = this.step === 'ready' ? 'modes' : 'home';
+    if (this.step === 'ready') this.step = 'modes';
+    else if (this.multi && (this.step === 'manual' || this.step === 'modes')) this.step = 'servers';
+    else this.step = 'home';
   },
 });
+watch(
+  () => navigation.multi && navigation.step !== 'home' && !navigation.connected,
+  (open) => {
+    directory.browsing = open;
+  },
+);
+watch(
+  () => directory.status,
+  (status) => {
+    if (status !== 'offline' || !directory.browsing) return;
+    if (navigation.intent === 'quick' && ['ready', 'modes'].includes(navigation.step))
+      navigation.step = 'servers';
+    navigation.hosting = 'direct';
+  },
+);

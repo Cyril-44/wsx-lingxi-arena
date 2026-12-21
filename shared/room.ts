@@ -104,6 +104,7 @@ export class ArenaRoom {
     for (const s of seats)
       send(s.ws, {
         type: 'roster',
+        quick: this.quick,
         slot: s.slot,
         code: this.code,
         ticket: s.ticket,

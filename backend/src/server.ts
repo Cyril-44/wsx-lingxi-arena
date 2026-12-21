@@ -48,7 +48,7 @@ export function createServer(options: {
     if (req.routeOptions.url !== routes.profile && req.routeOptions.url !== routes.cards) return;
     if (req.method === 'GET' && !req.headers.origin) return;
     const origin = req.headers.origin;
-    if (!origin || !allowed.has(origin)) return reply.code(403).send({ error: '请从游戏主页重新打开后登录。' });
+    if (!origin || !allowed.has(origin)) return reply.code(403).send({ error: '请从游戏主页面重新打开后登录。' });
     reply.headers({
       'Access-Control-Allow-Origin': origin,
       Vary: 'Origin',

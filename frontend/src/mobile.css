@@ -226,13 +226,6 @@
   width: 19px;
   height: 19px;
 }
-.touchScreen #game .controls [data-action='monochrome'] {
-  font-size: 0;
-}
-.touchScreen #game .controls [data-action='monochrome']:before {
-  content: '◐';
-  font-size: 21px;
-}
 .touchScreen #game #gearHud {
   left: var(--left);
 }

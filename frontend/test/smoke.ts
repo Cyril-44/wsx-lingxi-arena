@@ -1,3 +1,5 @@
+import { checkTheme } from './theme.ts';
+import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
@@ -45,15 +47,15 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  await checkTheme(browser, html.href);
+  console.log('wire theme and blackout ok');
+  await checkTraining(browser, html.href);
+  console.log('guided training ok');
   await checkRuleSlider(browser, url);
   console.log('lobby rule slider ok');
   await checkTouch(browser, url);
   console.log('mobile touch controls ok');
   const offline = await open(html.href);
-  await click(offline, 'monochrome');
-  await offline.waitForSelector('#monoCanvasSlot #lobby');
-  await click(offline, 'monochrome');
-  assert.equal(await offline.locator('#monoShell').count(), 0);
   await click(offline, 'notice');
   assert.match(await offline.locator('#modal').innerText(), /和好友联机前/);
   await offline.locator('#modal .close').click();
@@ -84,9 +86,6 @@ try {
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
-  await click(offline, 'monochrome');
-  await offline.waitForSelector('#monoCanvasSlot #field');
-  await click(offline, 'monochrome');
   await offline.waitForSelector('body > #game #field');
   await offline.keyboard.down('Tab');
   await offline.waitForSelector('#liveBoard');
@@ -98,6 +97,13 @@ try {
   await offline.keyboard.press('Escape');
   await offline.waitForSelector('#modal[open]');
   assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
+  assert.equal(await offline.locator('#modal button:not(.close)').count(), 1);
+  await click(offline, 'settings');
+  await click(offline, 'help');
+  await offline.locator('.help-grid').waitFor();
+  await click(offline, 'bindings');
+  await offline.locator('.bindingGrid').waitFor();
+  await offline.locator('#settingsPanel [data-action=settings]').click();
   await offline.setViewportSize({ width: 844, height: 390 });
   await offline.waitForFunction(() => {
     const title = document.querySelector('#menuTitle')!.getBoundingClientRect();
@@ -108,8 +114,38 @@ try {
   await offline.keyboard.press('Escape');
   await offline.waitForSelector('#modal', { state: 'hidden' });
   await offline.close();
+  const directory = await open(url);
+  // Lose the server with a public room configured. Reconnecting must preserve private direct play.
+  let disconnect!: () => Promise<void>;
+  let deny = false;
+  await directory.routeWebSocket('**/rooms', (socket) => {
+    if (deny) return socket.close();
+    const upstream = socket.connectToServer();
+    disconnect = () => socket.close().then(() => upstream.close());
+  });
+  await click(directory, 'multi');
+  await directory.locator('[data-action=browseQuick]:enabled').waitFor();
+  await click(directory, 'host');
+  await directory.click('[data-format=tower]');
+  await directory.click('[data-policy=public]');
+  await directory.locator('[data-action=create]').waitFor();
+  deny = true;
+  await disconnect();
+  await directory.locator('[data-action=prepareDirect]').waitFor();
+  assert.ok(await directory.isDisabled('[data-policy=public]'));
+  deny = false;
+  await click(directory, 'settings');
+  await click(directory, 'advanced');
+  await directory.click('#checkServer');
+  await directory.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
+  await click(directory, 'closeSettings');
+  await directory.locator('[data-policy=public]:enabled').waitFor();
+  assert.equal(await directory.getAttribute('[data-policy=direct]', 'aria-pressed'), 'true');
+  await directory.close();
+  console.log('server outage and recovery ok');
   const profile = await open(url);
   await click(profile, 'multi');
+  await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');
   assert.equal(await profile.locator('[data-action=start]').isVisible(), false);
   await click(profile, 'quick');
@@ -123,22 +159,58 @@ try {
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
+  await click(profile, 'multi');
+  await click(profile, 'browseQuick');
+  await profile.click('[data-format=solo]');
+  await click(profile, 'quick');
+  const minimum = profile.getByRole('slider', { name: '开局最低真人数' });
+  assert.equal(await minimum.inputValue(), '2');
+  await profile.locator('.countWheel').hover();
+  await profile.mouse.wheel(0, 100);
+  await profile.waitForFunction(() => document.querySelector<HTMLInputElement>('#minimum')?.value === '3');
+  await minimum.press('End');
+  assert.equal(await minimum.inputValue(), '8');
+  assert.equal(await profile.innerText('.minimum small'), '全真人');
+  await minimum.press('Home');
+  await profile.setViewportSize({ width: 844, height: 390 });
+  assert.ok(await profile.locator('#modal').evaluate((el) => el.scrollHeight <= el.clientHeight));
+  const wheel = await profile.locator('.countWheel').boundingBox();
+  assert.ok(wheel);
+  const x = wheel.x + wheel.width / 2, y = wheel.y + wheel.height / 2;
+  const touch = await profile.context().newCDPSession(profile);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - wheel.height * 2 / 3 }] });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touch.detach();
+  assert.equal(await minimum.inputValue(), '4');
+  await click(profile, 'back');
+  await profile.setViewportSize({ width: 1440, height: 960 });
+  await click(profile, 'quick');
+  assert.equal(await minimum.inputValue(), '4');
+  await click(profile, 'match');
+  await profile.locator('#netStatus', { hasText: '至少 4 名真人开战' }).waitFor();
+  await profile.click('.picker [data-action=back].secondary');
+  console.log('quick match minimum ok');
   const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
   const requests: string[] = [];
   profile.on('request', request => {
     if (request.url().endsWith('/profile')) requests.push(request.url());
   });
+  await click(profile, 'settings');
   await click(profile, 'advanced');
+  await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.equal(await profile.inputValue('#backendAddress'), backend);
   await profile.fill('#backendAddress', 'https://invalid.test/path');
   await profile.click('#backendForm [type=submit]');
   await profile.locator('#backendError').waitFor();
   await profile.fill('#backendAddress', other);
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendForm [type=submit]')]);
+  await click(profile, 'settings');
   await click(profile, 'advanced');
+  await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
   assert.deepEqual(requests, []);
-  await click(profile, 'back');
+  await click(profile, 'closeSettings');
   await click(profile, 'accounts');
   await profile.fill('#gameName', '本地测试');
   await profile.fill('#gamePass', 'another-test-' + Date.now());
@@ -146,7 +218,9 @@ try {
   await profile.locator('#recoveryCode').waitFor();
   assert.deepEqual(requests, [other + '/profile']);
   await click(profile, 'back');
+  await click(profile, 'settings');
   await click(profile, 'advanced');
+  await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendReset')]);
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(requests.at(-1), backend + '/profile');
@@ -227,16 +301,31 @@ try {
         });
       }
     }
+    if (mode === 'tower') {
+      await click(b, 'settings');
+      await b.click('#themeToggle');
+      await click(b, 'closeSettings');
+    }
     for (const page of [a,b]) {
       await click(page, 'multi');
-      await page.click('[data-format=' + mode + ']');
     }
-    await click(a, 'online');
+    await click(a, 'host');
+    await a.click('[data-format=' + mode + ']');
+    if (mode === 'tower') await a.click('[data-policy=public]');
     await click(a, 'create');
     const code = await a.locator('.invite strong').innerText();
-    await click(b, 'online');
-    await b.fill('#roomCode', code);
-    await click(b, 'join');
+    if (mode === 'tower') {
+      const card = b.locator('[data-code="' + code + '"]');
+      await card.waitFor();
+      assert.match(await card.innerText(), /推塔/);
+      assert.match(await card.innerText(), /1 \/ 6 人/);
+      await card.click();
+    } else {
+      await click(b, 'manual');
+      await click(b, 'online');
+      await b.fill('#roomCode', code);
+      await click(b, 'join');
+    }
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="23"]');
     await click(a, 'launch');
@@ -248,6 +337,14 @@ try {
     await b.reload();
     await b.locator('#game').waitFor();
     assert.ok(restored);
+    if (mode === 'tower') {
+      const before = frames;
+      await b.keyboard.press('F8');
+      assert.equal(await b.locator('html[data-black]').count(), 1);
+      await b.waitForTimeout(650);
+      assert.ok(frames > before, 'room snapshots continue during blackout');
+      await b.keyboard.press('F8');
+    }
     await a.close();
     const start = frames;
     await b.keyboard.down('d');
