@@ -1,3 +1,5 @@
+import { basic, WHITE } from './render/brush';
+import { dots, meter } from './render/basic';
 import { localChat, room, toggleChat, closeRoom } from './online.ts';
 import {
   match,
@@ -259,6 +261,21 @@ function paintCase(c: CanvasRenderingContext2D, b: Battle, mini = 0) {
     q = s.pack;
   if (!q) return;
   const pin = (p: Point, txt: string, color: string, r = 75, mark = '●') => {
+    if (basic(c)) {
+      const x = p.x * (mini || 1), y = p.y * (mini || 1), d = mini ? 3 : 14;
+      circle(c, x, y, mini ? 6 : r, null, WHITE, 1.5);
+      if (mark === '+' || mark === '×') {
+        c.save();
+        c.translate(x, y);
+        if (mark === '×') c.rotate(Math.PI / 4);
+        path(c, [-d, 0, d, 0], null, WHITE, 2);
+        path(c, [0, -d, 0, d], null, WHITE, 2);
+        c.restore();
+      } else if (mark === '收') path(c, [x-d, y-d, x, y+d, x+d, y-d], WHITE);
+      else if (mark === '验') circle(c, x, y, d, null, WHITE, 2);
+      else rect(c, x-d, y-d, d*2, d*2, WHITE);
+      return;
+    }
     if (mini) {
       circle(c, p.x * mini, p.y * mini, 6, '#10152c', color, 1.5);
       label(c, mark, p.x * mini, p.y * mini, 10, color, 'center');
@@ -324,6 +341,13 @@ function paintCase(c: CanvasRenderingContext2D, b: Battle, mini = 0) {
 function caseHud(c: CanvasRenderingContext2D, b: Battle, mid: number, glass: HudPanel) {
   const rule = undercover.rooms[b.size];
   glass(mid - 108, 15, 216, 56, '#bcaaff99');
+  if (basic(c)) {
+    dots(c, mid - 48, 40, rule.real, b.score[0], 8);
+    dots(c, mid + 48, 40, rule.fake, b.score[1], 8);
+    const progress = b.caseFile!.progress[b.me.id];
+    if (progress) meter(c, mid - 64, 53, 128, 9, progress);
+    return;
+  }
   label(
     c,
     `真件 ${b.score[0]}/${rule.real}     ${timeText(Math.ceil(b.timer))}     假件 ${b.score[1]}/${rule.fake}`,
