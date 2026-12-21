@@ -24,103 +24,10 @@ import { paintFreight, freightHud } from './freight-ui.ts';
 import { route, marketAt, garageAt } from '../../shared/freight.ts';
 import { paintCase, caseHud } from './case-ui.ts';
 // 预渲染静态街道。掩体、角色、技能与 HUD 每帧单独绘制。
-const LIME = '#dbff46',
-  INK = '#0c0f20',
-  WHITE = '#f3f6ff';
+import { rect, path, circle, label, panel, glow, LIME, INK, WHITE } from './render/brush';
 import type { Battle, Point, Entity, Fighter } from '../../shared/battle.ts';
 import type { Mode } from '../../shared/protocol.ts';
 const TAU = Math.PI * 2;
-function rect(
-  c: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  color: string | CanvasGradient,
-) {
-  c.fillStyle = color;
-  c.fillRect(x, y, w, h);
-}
-function path(
-  c: CanvasRenderingContext2D,
-  points: number[],
-  color: string | null,
-  stroke?: string | null,
-  width = 1,
-) {
-  c.beginPath();
-  c.moveTo(points[0], points[1]);
-  for (let i = 2; i < points.length; i += 2) c.lineTo(points[i], points[i + 1]);
-  if (color) {
-    c.closePath();
-    c.fillStyle = color;
-    c.fill();
-  }
-  if (stroke) {
-    c.strokeStyle = stroke;
-    c.lineWidth = width;
-    c.stroke();
-  }
-}
-function circle(
-  c: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  color?: string | null,
-  stroke?: string | null,
-  w = 1,
-) {
-  c.beginPath();
-  c.arc(x, y, r, 0, TAU);
-  if (color) {
-    c.fillStyle = color;
-    c.fill();
-  }
-  if (stroke) {
-    c.strokeStyle = stroke;
-    c.lineWidth = w;
-    c.stroke();
-  }
-}
-function label(
-  c: CanvasRenderingContext2D,
-  str: string | number,
-  x: number,
-  y: number,
-  size: number,
-  color = WHITE,
-  align: CanvasTextAlign = 'center',
-  outline = 0,
-) {
-  c.textAlign = align;
-  c.textBaseline = 'middle';
-  c.font = 'bold ' + size + 'px Arial,"Microsoft YaHei",sans-serif';
-  if (outline) {
-    c.lineWidth = outline;
-    c.strokeStyle = INK;
-    c.strokeText(String(str), x, y);
-  }
-  c.fillStyle = color;
-  c.fillText(String(str), x, y);
-}
-function panel(
-  c: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill = '#0b0e20ed',
-  edge = '#535979',
-) {
-  path(c, [x, y, x + w - 9, y, x + w, y + 9, x + w, y + h, x + 8, y + h, x, y + h - 8], fill, edge);
-}
-function glow(c: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, color.slice(0, 7) + '00');
-  rect(c, x - r, y - r, r * 2, r * 2, g);
-}
 function city(c: CanvasRenderingContext2D) {
   rect(c, 0, 0, WORLD, WORLD, '#282e4a');
   for (let i = 0; i <= 9; i++)
