@@ -48,6 +48,12 @@ DATABASE_PATH=data/arena.sqlite
 
 主页面的「设置 → 高级设置」可检测当前服务器、覆盖默认地址或恢复默认服务器。检测使用游戏 WebSocket 的公开列表响应。更新时一起部署后端和前端，旧后端无法应答检测。自定义选择保存在当前浏览器的站点目录下。切换时刷新页面，重新初始化 HTTP、WebSocket 和角色资料。会话、返房票据和在线统计按服务器隔离。凭据派生包含服务器来源，同一数据库应使用稳定的公网域名注册和登录。变更域名后需通过找回码重设密码。
 
+## 可选的好友直连中继
+
+游戏后端和花生壳 HTTP 映射无需改动。需提高受限网络下的连通性时，可在靠近玩家、有公网地址的独立节点部署 [coturn](https://github.com/coturn/coturn)，或使用提供标准 WebRTC TURN 地址与凭据的服务。默认没有内置付费中继。
+
+按服务实际监听端口填写地址，例如 `turn:relay.example.org:3478?transport=udp`、`turn:relay.example.org:3478?transport=tcp` 或 `turns:relay.example.org:443?transport=tcp`。TLS 需要匹配域名的有效证书。除监听端口外还需放行服务设定的中继端口范围。启用认证，限制配额和可转发的目标，给玩家分发覆盖本局时长的临时凭据。不要把共享密钥、长期密码或服务商 API 密钥放进 Pages、邀请或公开配置。
+
 ## 数据和运维
 
 - 默认 SQLite 文件为 `backend/data/arena.sqlite`。启动时按编号应用 `backend/migrations/`。数据目录需要持久化，使用 SQLite 在线备份或停服后备份整个数据目录。
