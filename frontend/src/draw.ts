@@ -747,7 +747,7 @@ function effect(c: CanvasRenderingContext2D, e: Entity) {
       const start = sweep ? p * 5 + (i * TAU) / 3 : -(heavy ? 1 : 0.45);
       c.beginPath();
       c.arc(0, 0, e.r * (0.42 + 0.58 * Math.sqrt(p)) * (1 - i * 0.09), start, sweep ? start + 1.95 : -start);
-      c.strokeStyle = basic(c) || i === 1 ? WHITE : e.color;
+      c.strokeStyle = basic(c) ? '#fff' : i === 1 ? WHITE : e.color;
       c.lineWidth = (heavy ? 21 : 9) * (1 - p) + 1;
       c.stroke();
     }
@@ -894,7 +894,7 @@ function drawTowerPack(c: CanvasRenderingContext2D, pack: Entity, time: number) 
     c.beginPath();
     c.arc(x, y, 19, -Math.PI / 2, TAU * (1 - cooldown / towerPack.cooldown) - Math.PI / 2);
     c.lineWidth = 3;
-    c.strokeStyle = basic(c) ? WHITE : mint;
+    c.strokeStyle = basic(c) ? '#fff' : mint;
     c.stroke();
     label(c, Math.ceil(cooldown) + 's', x, y, 13, WHITE);
     return;
@@ -1040,7 +1040,8 @@ function drawObjectives(c: CanvasRenderingContext2D, b: Battle, viewer: Fighter)
         { x, y } = u,
         d = u.team ? -1 : 1;
       circle(c, x, y, 16, INK, t, 2);
-      path(c, [x + d * 11, y, x - d * 7, y - 9, x - d * 3, y, x - d * 7, y + 9], t);
+      const hollow = basic(c) && u.team !== b.me.team;
+      path(c, [x + d * 11, y, x - d * 7, y - 9, x - d * 3, y, x - d * 7, y + 9], hollow ? INK : t, hollow ? WHITE : null);
       rect(c, x - 13, y - 24, 26, 5, INK);
       rect(c, x - 12, y - 23, (24 * u.hp) / u.max, 3, t);
     }
@@ -1499,29 +1500,33 @@ class View {
     }
     c.restore();
     if (!b.me.dead && (b.me.flash || distance(b.me, CENTER) > b.radius)) {
-      const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
-      g.addColorStop(0, '#ff1e4600');
-      g.addColorStop(0.62, '#ff1e4600');
-      g.addColorStop(1, '#ff315b77');
       if (basic(c)) {
         c.strokeStyle = '#fff';
         c.lineWidth = 5;
         c.strokeRect(3, 3, w - 6, h - 6);
-      } else rect(c, 0, 0, w, h, g);
+      } else {
+        const g = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2);
+        g.addColorStop(0, '#ff1e4600');
+        g.addColorStop(0.62, '#ff1e4600');
+        g.addColorStop(1, '#ff315b77');
+        rect(c, 0, 0, w, h, g);
+      }
     }
     if (b.caseFile?.black > b.time && !b.me.dead) {
       const px = w / 2 + (b.me.x - x) * s,
         py = h / 2 + (b.me.y - y) * s;
-      const dark = c.createRadialGradient(px, py, 110 * s, px, py, 240 * s);
-      dark.addColorStop(0, '#03061500');
-      dark.addColorStop(1, '#030615f5');
       if (basic(c)) {
         c.beginPath();
         c.rect(0, 0, w, h);
         c.arc(px, py, 110 * s, 0, TAU);
         c.fillStyle = '#000';
         c.fill('evenodd');
-      } else rect(c, 0, 0, w, h, dark);
+      } else {
+        const dark = c.createRadialGradient(px, py, 110 * s, px, py, 240 * s);
+        dark.addColorStop(0, '#03061500');
+        dark.addColorStop(1, '#030615f5');
+        rect(c, 0, 0, w, h, dark);
+      }
     }
     if (b.me.blind) {
       c.save();
@@ -1736,13 +1741,13 @@ class View {
         if (lesson !== null && lesson < [Lesson.Aim, Lesson.Skills, Lesson.Skills, Lesson.Dash, Lesson.Awake][i]) return;
         const x = width / 2 + skillWidth * (i - 2.5);
         const locked = unavailable(i) || cd > 0 || (i === 4 && m.charge < 100) || (i !== 4 && (m.over || m.energy < cost));
+        const progress = i === 4 ? m.charge / 100 : 1 - clamp(cd / (i === 3 ? 2.1 : p.skills[i][3]), 0, 1);
         if (basic(c)) {
-          const remaining = i === 4 ? m.charge / 100 : 1 - cd / (i === 3 ? 2.1 : p.skills[i][3]);
           const cx = x + skillWidth / 2 - 4;
           if (locked) c.setLineDash([2, 4]);
           circle(c, cx, row + 31, 22, INK, WHITE);
           c.setLineDash([]);
-          dial(c, cx, row + 31, 27, remaining);
+          dial(c, cx, row + 31, 27, progress);
           dots(c, cx, row + 31, i + 1, i + 1, 7);
           return;
         }
@@ -1763,7 +1768,7 @@ class View {
           c,
           x + 7,
           row + 57,
-          (skillWidth - 21) * (i === 4 ? m.charge / 100 : 1 - clamp(cd / (i === 3 ? 2.1 : p.skills[i][3]), 0, 1)),
+          (skillWidth - 21) * progress,
           3,
           col,
         );
@@ -1826,9 +1831,10 @@ class View {
     const unit = n / WORLD;
     if (!b.delivery.done) {
       const p = b.delivery.owner == null ? b.delivery : b.stations[b.delivery.to];
-      if (basic(c)) marker(c, p.x * unit, p.y * unit, 6, true, false);
+      if (basic(c)) rect(c, p.x * unit - 4, p.y * unit - 3, 8, 6, WHITE);
       label(c, '✉', p.x * unit, p.y * unit, 15, '#ffda73', 'center', 2);
     }
+    if (basic(c)) c.globalAlpha = 0.35;
     if (b.storyEnabled !== false && !b.me.dead && !(b.me.story.done & 1)) {
       for (const p of b.stations) {
         const px = p.x * unit,
@@ -1837,8 +1843,11 @@ class View {
       }
     }
     for (const g of b.brush) circle(c, g.x * unit, g.y * unit, 3, '#438569');
-    for (const u of b.camps)
+    for (const u of b.camps) {
+      if (basic(c)) c.globalAlpha = u.hp ? 0.65 : 0.18;
       circle(c, u.x * unit, u.y * unit, u.buff ? 4 : 3, u.hp ? campColor(u) : '#50566b', INK, 1);
+    }
+    c.globalAlpha = 1;
     for (const z of b.clouds) circle(c, z.x * unit, z.y * unit, z.r * unit, '#ddddddaa');
     if (b.mode === 'bomb') {
       if (basic(c)) for (const site of b.sites) dots(c, site.x * unit, site.y * unit, b.sites.indexOf(site) + 1, undefined, 6);
@@ -1849,6 +1858,7 @@ class View {
         circle(c, p.x * unit, p.y * unit, 7, null, '#ffd572', 2);
       }
     } else if (b.mode === 'tower') {
+      if (basic(c)) c.globalAlpha = 0.4;
       for (const lane of lanes)
         path(
           c,
@@ -1857,9 +1867,11 @@ class View {
           '#aab8db88',
           3,
         );
+      c.globalAlpha = 1;
       for (const u of b.towers) {
         if (!u.hp) continue;
         rect(c, u.x * unit - 4, u.y * unit - 4, 8, 8, TEAM_COLORS[u.team]);
+        if (basic(c) && u.team !== b.me.team) rect(c, u.x * unit - 3, u.y * unit - 3, 6, 6, INK);
         if (u.team !== b.me.team || !u.pack || u.pack.cooldown) continue;
         const px = u.pack.x * unit,
           py = u.pack.y * unit;

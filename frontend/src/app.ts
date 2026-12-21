@@ -1,3 +1,5 @@
+import { installTheme, themeSettings, bindTheme } from './render/theme';
+import { display } from './render/display';
 import { Training, Lesson, canPractice } from './training';
 import { directory } from './directory';
 import { configReady } from './config';
@@ -154,12 +156,12 @@ function openSettings(tab: SettingsTab = 'settings') {
       (match ? button('resume', '继续对战') +
         (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
         button('home', match.online ? '离开对局' : '返回主页面', 'secondary')
-        : button('tutorialPracticeStart', '新手教程'));
+        : button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
   show('设置', settingsView(tab, content));
   if (tab === 'bindings') renderBindings();
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
-  if (tab === 'settings') showSound();
+  if (tab === 'settings') { showSound(); bindTheme(); }
 }
 function renderBindings(message = '更改自动保存在本机') {
   modal.querySelectorAll<HTMLButtonElement>('[data-bind]').forEach((b) => {
@@ -239,7 +241,7 @@ let state = 'lobby',
   match: Battle | null = null,
   renderer: View;
 function beep(kind: string) {
-  if (!sound) return;
+  if (!sound || display.black) return;
   try {
     playTone(kind);
   } catch {
@@ -812,7 +814,7 @@ function refreshShop() {
       btn.classList.toggle('empty', !m.gear[i]);
       const usage = m.gear[i] ? '按住瞄准，松手投掷' : '点击打开商店';
       const title = equipment[i].name + ' · ' + usage;
-      if (btn.title !== title) btn.title = title;
+      if ((btn.dataset.wireTitle ?? btn.title) !== title) btn.title = title;
     }
     $('#dropPack').hidden = match.bomb.owner !== m.id || m.dead;
     put($('#dropPack'), keyLabel('g') + ' 丢包');
@@ -856,7 +858,7 @@ function refreshStory(reset = false) {
     hud = $('#storyHud'),
     list = $('#storyList');
   if (reset) {
-    hud.open = innerWidth >= 950 && innerHeight >= 620;
+    hud.open = !display.wire && innerWidth >= 950 && innerHeight >= 620;
     list.textContent = '';
     for (const q of b.storyMissions()) {
       const row = document.createElement('section');
@@ -942,7 +944,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
 }
 function pause() {
   if (!match) return;
-  if (state !== 'battle') return;
+  if (display.black || state !== 'battle') return;
   toggleChat(false);
   showShop(false);
   state = 'paused';
@@ -1676,6 +1678,7 @@ function nextTutorialPractice() {
 function frame(now: number) {
   requestAnimationFrame(frame);
   if (!match) return;
+  if (display.black && !room) return;
   if (state !== 'battle' && !(state === 'paused' && match?.online)) return;
   updateMetrics(now);
   const elapsed = Math.max(0, (now - lastTick) / 1000);
@@ -1769,6 +1772,20 @@ function boot() {
   bindChat();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
+  installTheme(() => {
+    if (match && !$('#game').hidden) {
+      renderer.draw(match, aimPoint(), clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
+    }
+  }, (hidden) => {
+    clearInput();
+    mouse = null;
+    lastTick = performance.now();
+    resetMetrics();
+    if (hidden && audio) {
+      void audio.close().catch(() => {});
+      audio = undefined;
+    }
+  });
   requestAnimationFrame(frame);
   if (location.hash.startsWith('#rtc=')) {
     const offer = location.hash;

@@ -507,7 +507,7 @@ function showSeats() {
   $('.seats').innerHTML = conf.seats
     .map(
       (s, i) =>
-        '<div class="seat ' +
+        '<div data-slot="' + (!s ? 'empty' : s.away ? 'away' : s.p === null ? 'picking' : 'ready') + '" class="seat ' +
         (i === r.slot ? 'current' : '') +
         '"><span style="color:' +
         (solo ? WHITE : TEAM_COLORS[team(i)]) +

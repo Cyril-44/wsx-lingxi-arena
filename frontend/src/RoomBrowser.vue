@@ -24,7 +24,16 @@ import './room-browser.css';
     </template>
     <template v-else>
       <div class="publicCards" v-if="directory.online && directory.rooms.length">
-        <button v-for="r in directory.rooms" :key="r.code" :data-code="r.code" data-action="publicJoin">
+        <button
+          v-for="r in directory.rooms"
+          :key="r.code"
+          :data-code="r.code"
+          :data-mode="r.mode"
+          :data-players="r.players"
+          :data-capacity="capacity(r)"
+          :data-quick="r.quick"
+          data-action="publicJoin"
+        >
           <span>{{ r.quick ? '快速匹配' : '公开房间' }} · {{ r.code }}</span>
           <strong>{{ modeTitle(r.mode, r.size) }}</strong>
           <span>{{ arenas[r.map].name }} · {{ LEVELS[r.level].name }}</span>

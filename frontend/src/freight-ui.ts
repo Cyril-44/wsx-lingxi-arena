@@ -283,7 +283,6 @@ export function freightHud(c: Brush, b: Battle, width: number, glass: HudPanel) 
     return;
   }
   if (width < 890) {
-    $('#frCompact').hidden = false;
     const message = s.truck
       ? '运输车剩余 ' + Math.ceil((s.truck.hp * 100) / s.truck.max) + '%'
       : s.until > b.time
@@ -292,7 +291,6 @@ export function freightHud(c: Brush, b: Battle, width: number, glass: HudPanel) 
     if (message) label(c, message, mid, 187, 14, LIME, 'center', 4);
     return;
   }
-  $('#frCompact').hidden = true;
   glass(mid - 180, y, 360, 54);
   for (const [i, name] of factions.entries()) {
     const x = mid + (i - 1) * 113;
