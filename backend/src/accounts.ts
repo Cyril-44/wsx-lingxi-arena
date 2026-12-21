@@ -1,3 +1,5 @@
+import { validProgress } from '../../shared/training';
+import { syncTraining } from './training';
 import { isMode } from '../../shared/modes';
 import { validCard } from '../../shared/cards.ts';
 import { validName, validKey, type Action, type Score, type InboxItem } from '../../shared/accounts.ts';
@@ -72,7 +74,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   if (
     !validName(name) ||
     !validKey(key) ||
-    !['register', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
+    !['register', 'training', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -147,6 +149,10 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   }
   const id = player.id,
     manager = isManager(accounts, player);
+  if (action === 'training') {
+    if (!validProgress(body.progress)) return fail('无效的教程进度');
+    return json({ progress: syncTraining(db, id, body.progress) });
+  }
   if (action === 'admit') {
     const until=db.one<{banned_until:number}>('SELECT banned_until FROM players WHERE id=?',id)!.banned_until;
     if(until>Date.now())return fail('暂时无法参赛，剩余 '+Math.ceil((until-Date.now())/60000)+' 分钟。',403);

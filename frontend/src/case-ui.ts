@@ -222,7 +222,7 @@ function refreshCase() {
       if (el.textContent !== text) el.textContent = text;
     });
 }
-function finishCase(won: boolean) {
+function finishCase(won: boolean, trialExit: string) {
   const b = match!,
     info = undercover.brief(b, b.me.id)!;
   $('#debate').hidden = $('#casePanel').hidden = true;
@@ -231,10 +231,10 @@ function finishCase(won: boolean) {
   const outcome = (b.winner ? '卧底' : '快递员') + '获胜';
   show(
     won ? '任务成功' : '任务失败',
-    '<p id="caseOutcome"></p><div id="caseRoster"></div>' +
+    trialExit + '<p id="caseOutcome"></p><div id="caseRoster"></div>' +
       '<details class="caseReport" open><summary>作案与行动记录</summary><p></p></details>' +
       (b.online ? '' : button('start', '再来一局')) +
-      button('home', '返回主页面', 'secondary'),
+      (trialExit ? '' : button('home', '返回主页面', 'secondary')),
   );
   $('#caseOutcome').textContent = outcome + ' · ' + b.reason + '　真件 ' + b.score[0] + ' / 假件 ' + b.score[1];
   for (const f of b.fighters) {

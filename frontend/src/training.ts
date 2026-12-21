@@ -1,3 +1,4 @@
+import { chapterSteps } from '../../shared/training';
 import type { Input } from '../../shared/protocol';
 import type { View } from './draw';
 import type { Battle } from '../../shared/battle';
@@ -134,11 +135,11 @@ export class Training {
     };
     this.panel.classList.toggle('below', step < Lesson.Move || step === Lesson.Shop || step === Lesson.Drop);
     const done = this.complete && step >= Lesson.Move;
-    this.panel.innerHTML = `<header><b>${step + 1} / ${hints.length}</b><strong>${title}</strong><button data-action="tutorialPracticeExit" aria-label="退出教程">×</button></header>
+    this.panel.innerHTML = `<header><b>${step >= Lesson.Drop ? step - Lesson.Drop + 2 : step + 1} / ${step >= Lesson.Drop ? chapterSteps.bomb : chapterSteps.basics}</b><strong>${title}</strong><button data-action="tutorialPracticeExit" aria-label="返回教程章节">×</button></header>
     <p>${done ? '已完成，可以继续了。' : task}</p>
-    <footer>${progress.map((id) => `<span class="${this.moved.has(id) ? 'done' : ''}">${touch ? labels[id] : k(id)}</span>`).join('')}
+    <footer><button data-action="courseSkip">跳过本章</button>${progress.map((id) => `<span class="${this.moved.has(id) ? 'done' : ''}">${touch ? labels[id] : k(id)}</span>`).join('')}
     ${step === Lesson.Board && !done ? '<button data-action="tutorialPracticeScore">查看战绩</button>' : ''}
-    <button data-action="tutorialPracticeNext" ${this.complete ? '' : 'disabled'}>${step === Lesson.Plant ? '完成教程' : '下一步 →'}</button></footer>`;
+    <button data-action="tutorialPracticeNext" ${this.complete ? '' : 'disabled'}>${step === Lesson.Plant || step === Lesson.Board ? '完成本章' : '下一步 →'}</button></footer>`;
   }
 
   track(

@@ -24,7 +24,7 @@ export const serverSettings = `
     <p id="backendHint">仅连接你信任的服务器。切换后页面会刷新，账号和正式战绩按服务器独立保存。</p>
     <p role="alert" id="backendError"></p>
     <button class="primary" type="submit">保存并切换</button>
-    <button class="secondary" type="button" id="backendReset">恢复推荐</button>
+    <button class="secondary" type="button" id="backendReset">恢复默认服务器</button>
   </form>`;
 export function bindServerSettings(inGame: boolean) {
   const form = document.querySelector<HTMLFormElement>('#backendForm')!;
@@ -32,7 +32,7 @@ export function bindServerSettings(inGame: boolean) {
   const reset = form.querySelector<HTMLButtonElement>('#backendReset')!;
   const local = location.protocol === 'file:';
   form.querySelector('#backendCurrent')!.textContent = '当前 · ' + (current || '单人游戏与好友直连');
-  form.querySelector('#backendRecommended')!.textContent = '推荐 · ' + (recommended || '暂不可用');
+  form.querySelector('#backendRecommended')!.textContent = '默认服务器 · ' + (recommended || '暂不可用');
   address.value = custom || recommended;
   reset.disabled = !custom || inGame || local;
   address.disabled = inGame || local;
