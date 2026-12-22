@@ -1,4 +1,5 @@
 import { Course } from './course';
+import { renderChangelog } from './changelog';
 import type { Mode } from '../../shared/protocol';
 import { installTheme, themeSettings, bindTheme } from './render/theme';
 import { display } from './render/display';
@@ -1197,6 +1198,12 @@ document.addEventListener('click', async (e) => {
       break;
     case 'notice':
       showBulletin();
+      break;
+    case 'changelog':
+      setState('help');
+      show('更新日志', button('back', icon('cross') + '<span class="sr">关闭更新日志</span>', 'close') +
+        '<div class="releaseLog"></div>');
+      renderChangelog($('.releaseLog'));
       break;
     case 'copyGroup':
       copyGroup(el);

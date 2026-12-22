@@ -67,6 +67,16 @@ try {
   await click(offline, 'notice');
   assert.match(await offline.locator('#modal').innerText(), /和好友联机前/);
   await closeBulletin(offline);
+  await click(offline, 'changelog');
+  const release = offline.locator('.releaseLog details').filter({ hasText: '更新公告 1  [12.22 更新 / 1]' });
+  assert.equal(await offline.locator('.releaseLog details[open]').count(), 1);
+  assert.equal(await release.locator('li').count(), 6);
+  assert.match(await release.locator('li').nth(2).innerText(), /使用了国内节点协助建立直连。/);
+  await release.locator('summary').press('Enter');
+  assert.equal(await release.locator('ol').isVisible(), false);
+  await release.locator('summary').press('Enter');
+  assert.ok(await release.locator('ol').isVisible());
+  await offline.getByRole('button', { name: '关闭更新日志' }).click();
   await click(offline, 'multi');
   await click(offline, 'previous');
   await click(offline, 'single');

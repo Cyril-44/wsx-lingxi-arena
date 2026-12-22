@@ -73,6 +73,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <button data-action="tutorialPracticeStart">新手教程</button>
       <button data-action="localHistory">本机战绩</button>
       <button data-action="notice">公告</button>
+      <button data-action="changelog">更新日志</button>
     </footer>
   </section>
   <section class="poster" :hidden="nav.step !== 'ready'">

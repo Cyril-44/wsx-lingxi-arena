@@ -87,6 +87,12 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.keyboard.press('Escape');
   await page.locator('#modal').waitFor({ state: 'hidden' });
   await mono();
+  await click('changelog');
+  await page.locator('.releaseLog li').first().waitFor();
+  await mono();
+  await lens('Backslash', 200);
+  await page.keyboard.press('Escape');
+  await page.locator('#modal').waitFor({ state: 'hidden' });
   await click('single');
   await page.click('[data-format=duel]');
   await click('maps');

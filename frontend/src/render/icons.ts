@@ -12,6 +12,7 @@ export const outlines: Record<string, string> = {
   help: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
   localHistory: 'M4 19h16M6 15V9m6 6V4m6 11v-3',
   notice: 'M3 9h4l12-5v15L7 14H3zM7 14l2 6h3',
+  changelog: 'M5 2h10l4 4v16H5zM14 2v5h5M8 11h8M8 15h8M8 19h5',
   previous: 'M20 12H4m7-7-7 7 7 7',
   next: 'M4 12h16m-7-7 7 7-7 7',
   start: 'M6 3v18l15-9z',
