@@ -7,7 +7,7 @@ import { validName, validKey, type Action, type Score, type InboxItem } from '..
 import type { Database } from './database';
 import { supportsMap } from '../../shared/maps.ts';
 type Player = { id: number; name: string; disabled: number; salt: string; verifier: string };
-export type AccountContext = { db: Database; kick?:(id:number)=>void; clear?:(id:number)=>void; adminName?: string; adminId?: string };
+export type AccountContext = { online?:ReturnType<typeof import('./online').trackOnline>; db: Database; kick?:(id:number)=>void; clear?:(id:number)=>void; adminName?: string; adminId?: string };
 const json = (value: object, status = 200) => ({ value, status });
 const fail = (error: string, status = 400) => json({ error }, status);
 const encoder = new TextEncoder();
@@ -58,7 +58,7 @@ export async function manage(accounts: AccountContext, body: Pick<Action, 'id'|'
     if (!within(body.disabled, 1)) return fail('无效请求');
     db.run('UPDATE players SET disabled=?,banned_until=0,reset_hash=NULL,reset_until=NULL WHERE id=?', body.disabled, target.id);
     accounts.clear?.(target.id);
-    if(body.disabled)accounts.kick?.(target.id);
+    if(body.disabled){accounts.kick?.(target.id); accounts.online?.revoke(target.id)}
     return json({ ok: true });
   }
   if (!within(body.cursor, Number.MAX_SAFE_INTEGER)) return fail('无效请求');
@@ -150,6 +150,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   }
   const id = player.id,
     manager = isManager(accounts, player);
+  if (action === 'change' || action === 'reset') accounts.online?.revoke(id);
   recordActivity(db, id);
   if (action === 'training') {
     if (!validProgress(body.progress)) return fail('无效的教程进度');
@@ -222,6 +223,8 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   );
   return json({
     name: player.name,
+    playerId: id,
+    session: body.login === true ? accounts.online?.login(id) : undefined,
     manager,
     recovery,
     ...stats,

@@ -298,7 +298,7 @@ export function listenRooms(
         capacity: r.config.seats.length,
       };
     });
-    return { incidents: log.recent(), rooms: roomsView, presence: presence.size };
+    return { rooms: roomsView, presence: presence.size };
   }
   function kick(id: number) {
     revoke(id);
@@ -317,5 +317,11 @@ export function listenRooms(
     for (const ws of hub.clients) ws.terminate();
     hub.close();
   }
-  return { overview, kick, clear: log.clear, stop };
+  function connectedIds() {
+    const ids = new Set<number>();
+    for (const room of rooms.values()) for (const seat of room.members.values())
+      if (seat.playerId && seat.ws?.readyState === WebSocket.OPEN) ids.add(seat.playerId);
+    return ids;
+  }
+  return { overview, kick, clear: log.clear, stop, connectedIds, incidents: log.recent };
 }

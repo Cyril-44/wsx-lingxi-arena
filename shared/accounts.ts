@@ -27,6 +27,9 @@ export type Action = {
   name: string;
   key: string;
   action: string;
+  login?: boolean;
+  token?: string;
+  leave?: boolean;
   card?: import('./cards.ts').Card;
   cursor?: number;
   id?: number;
@@ -39,6 +42,8 @@ export type Action = {
 };
 
 export type HistoryPage = {
+  playerId?: number;
+  session?: string;
   name: string;
   manager: boolean;
   games: number;

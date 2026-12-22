@@ -1,8 +1,9 @@
+import { listPlayers, operate, type Operation } from './admin-players';
 import { dailyActivity } from './activity';
 import type { FastifyInstance } from 'fastify';
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { manage, type AccountContext } from './accounts';
+import { type AccountContext } from './accounts';
 import type { listenRooms } from './rooms';
 
 export function loadAdminToken() {
@@ -75,31 +76,16 @@ export function registerAdmin(
         dailyActivity: dailyActivity(db),
         accounts: db.one<{ n: number }>('SELECT count(*) n FROM players')!.n,
       }));
-      panel.get<{ Querystring: { cursor?: string; q?: string } }>('/api/players', async (req, reply) => {
-        const result = await manage(
-          accounts,
-          { cursor: Number(req.query.cursor ?? 0) },
-          String(req.query.q ?? '').slice(0, 32),
-        );
-        return reply.code(result.status).send(result.value);
-      });
-      panel.post<{ Body: { id?: number; action?: string } }>('/api/players', async (req, reply) => {
-        const { id, action } = req.body ?? {};
-        if (!Number.isSafeInteger(id) || !id || !['kick','unban','disable', 'enable', 'reset'].includes(action ?? ''))
-          return reply.code(400).send({ error: '请选择账号和操作' });
-        if(action==='unban'){
-          db.run('UPDATE players SET banned_until=0 WHERE id=?',id!);
-          accounts.clear?.(id!);
-          return {ok:true};
-        }
-        if(action==='kick'){
-          accounts.kick?.(id!);
-          return {ok:true};
-        }
-        const result = await manage(
-          accounts,
-          action === 'reset' ? { id, issue: true } : { id, disabled: action === 'disable' ? 1 : 0 },
-        );
+      panel.get<{ Querystring: { hours?: string } }>('/api/stats', async (req) => ({
+        ...accounts.online!.stats(req.query.hours === '168' ? 168 : req.query.hours === '72' ? 72 : 24),
+        dailyActivity: dailyActivity(db),
+      }));
+      panel.get('/api/incidents', async () => ({ incidents: live.incidents() }));
+      panel.get<{ Querystring: Record<string, string> }>('/api/players', async (req) =>
+        listPlayers(accounts, req.query),
+      );
+      panel.post<{ Body: Operation }>('/api/players', async (req, reply) => {
+        const result = await operate(accounts, req.body ?? {});
         return reply.code(result.status).send(result.value);
       });
       const policy = () => ({ origins: [...allowed], defaults: initial });

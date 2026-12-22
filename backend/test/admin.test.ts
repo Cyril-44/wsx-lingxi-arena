@@ -14,7 +14,7 @@ test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', 
   const page = await app.inject('/admin/');
   assert.equal(page.statusCode, 200);
   assert.ok(!page.body.includes(adminToken));
-  for (const route of ['overview', 'players', 'origins']) {
+  for (const route of ['overview', 'players', 'origins', 'stats', 'incidents']) {
     const res = await app.inject({
       url: '/admin/api/' + route,
       headers: { origin, authorization: 'Bearer wrong' },
@@ -31,7 +31,16 @@ test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', 
     });
   assert.equal((await profile('register')).statusCode, 200);
   const users = await app.inject({ url: '/admin/api/players?q=测试', headers });
-  assert.deepEqual(users.json().players, [{ id: 1, name: '管理测试', disabled: 0 }]);
+  assert.deepEqual(
+    users
+      .json()
+      .players.map(({ id, name, disabled }: { id: number; name: string; disabled: number }) => ({
+        id,
+        name,
+        disabled,
+      })),
+    [{ id: 1, name: '管理测试', disabled: 0 }],
+  );
   const change = (action: string) =>
     app.inject({ method: 'POST', url: '/admin/api/players', headers, payload: { id: 1, action } });
   assert.equal((await change('disable')).statusCode, 200);
@@ -102,11 +111,20 @@ test('仅管理台可见日活，账号验证成功后按账号去重', async (t
   t.after(() => app.close());
   const overview = async () => (await app.inject({ url: '/admin/api/overview', headers })).json().dailyActivity;
   const profile = (action: string, name: string) =>
-    app.inject({ method: 'POST', url: '/profile', headers: { origin }, payload: { action, name, key: 'a'.repeat(64) } });
+    app.inject({
+      method: 'POST',
+      url: '/profile',
+      headers: { origin },
+      payload: { action, name, key: 'a'.repeat(64) },
+    });
   assert.equal((await app.inject('/admin/api/overview')).statusCode, 401);
   assert.equal((await profile('history', '账号甲')).statusCode, 401);
   assert.equal((await overview())[0].active, 0);
-  for (const [action, name] of [['register', '账号甲'], ['history', '账号甲'], ['register', '账号乙']]) {
+  for (const [action, name] of [
+    ['register', '账号甲'],
+    ['history', '账号甲'],
+    ['register', '账号乙'],
+  ]) {
     const response = await profile(action, name);
     assert.equal(response.statusCode, 200);
     assert.doesNotMatch(response.body, /dailyActivity|last_active_day/);
