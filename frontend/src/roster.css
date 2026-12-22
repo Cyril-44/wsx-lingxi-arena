@@ -11,18 +11,73 @@
 }
 #powers .portrait span { font-size: clamp(11px,1.65svh,18px); }
 dialog #castPicks { max-height: 50svh; }
-#lobby.characterMode .poster { width: 43vw; bottom: 4svh; }
-.poster #detail {
-  width: 100%;
-  font-size: clamp(12px,min(1.13vw,1.85vh),18px);
-  background: linear-gradient(110deg,#101427f5,#11142ce6);
-  margin: 1.4svh 0 0;
-  padding: .8em;
+#lobby.characterMode .poster {
+  width: 46vw;
+  left: 3vw;
+  bottom: 5svh;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 56%;
+  align-items: end;
+  gap: 1.4svh 1vw;
 }
-.poster .skills { gap: .8em; align-items: start; }
-.poster .skills small { display: block; line-height: 1.45; }
-.characterMode .poster .mode { margin-top: 1.4svh; }
-.poster #detail h3 { flex-wrap: wrap; }
+.poster #profileIndex { padding-inline: .65em; letter-spacing: .05em; }
+.poster #callSign { font-size: min(5.6vw,10vh); white-space: nowrap; }
+.poster #callSign.long { font-size: min(3vw,6vh); }
+.poster #signature { font-size: min(1.65vw,26px); }
+.poster #signature:after { width: 2em; }
+.characterMode .poster .mode { grid-column: 1 / -1; margin: 0; }
+#detail {
+  --hero: var(--accent);
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: .65em 1em;
+  font-size: clamp(12px,1vw,18px);
+  background: linear-gradient(110deg,#14182dee,#0e1223e8);
+  border: 1px solid #ffffff30;
+  border-left: 3px solid var(--accent);
+  border-radius: 3px 12px 3px 3px;
+  padding: .85em 1em;
+  text-align: left;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 8px 26px #05081a42;
+}
+#detail:hover, #detail:focus-visible { border-color: var(--accent); }
+.summaryHeading {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  color: var(--lime);
+  font-weight: 800;
+  padding-bottom: .56em;
+  border-bottom: 1px solid #ffffff24;
+}
+#skillType { color: var(--accent); }
+#selectedStats, #detail .skills { display: grid; gap: .44em; }
+#selectedStats .heroStat {
+  display: grid;
+  grid-template-columns: auto 1fr 3em;
+  align-items: center;
+  gap: .55em;
+  font-size: .94em;
+  margin: 0;
+}
+#selectedStats [role=meter] { margin: 0; }
+#selectedStats i { height: .5em; }
+#selectedStats strong { text-align: right; font-variant-numeric: tabular-nums; }
+#detail .skills {
+  padding-left: 1em;
+  border-left: 1px solid #ffffff24;
+  align-items: center;
+  font-weight: 700;
+  min-width: 7.5em;
+}
+#detail .skills span { white-space: nowrap; }
+#detail kbd { margin-right: .5em; }
+@media (max-width: 1100px) {
+  #lobby.characterMode .poster { grid-template-columns: minmax(0,1fr); justify-items: start; width: 43vw; }
+  #detail { width: min(100%,310px); justify-self: end; }
+  .poster #signature { font-size: 16px; }
+}
 .queueTypes { display: flex; gap: .6em; margin-bottom: .7em; }
 .modeMenu .queueTypes button {
   flex: 1;
@@ -38,13 +93,15 @@ dialog #castPicks { max-height: 50svh; }
 @media (max-height: 530px) and (min-width:701px) {
   #lobby.characterMode #powers { max-height: 39svh; }
   #powers .portrait { height: 46px; }
-  .poster #detail { padding: 5px; }
-  .poster .skills small { font-size: 10px; line-height: 1.2; }
+  .poster #detail { padding: 6px 10px; gap: 5px 10px; }
   #identity #callSign { font-size: 34px; }
+  #identity #profileIndex { font-size: 10px; padding: 3px 8px; }
 }
 @media (max-width:800px) and (orientation:portrait), (max-width:700px) {
   #lobby.characterMode .poster { left: 5vw; bottom: auto; width: 90vw; height: auto; padding-top: 19svh; }
   #lobby.characterMode #powers { max-height: none; }
   #powers .portrait { height: 16vw; }
-  .poster #detail {font-size: 13px;}
+  .poster #detail { font-size: 13px; width: 100%; }
+  .poster #callSign { font-size: clamp(32px,9vw,52px); }
+  .poster #callSign.long { font-size: 7vw; }
 }

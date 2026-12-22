@@ -89,7 +89,11 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <div id="callSign"></div>
       <div id="signature"></div>
     </div>
-    <div id="detail" aria-live="polite"></div>
+    <button id="detail" data-action="moves" aria-live="polite" aria-haspopup="dialog">
+      <span class="summaryHeading"><span id="skillType"></span><span>角色图鉴 ↗</span></span>
+      <span id="selectedStats"></span>
+      <span class="skills"></span>
+    </button>
     <div class="mode">
       <svg><use href="#swords" /></svg><span id="modeName">{{ modeTitle(prefs.mode, prefs.size) }}</span
       ><b></b><svg><use href="#people" /></svg

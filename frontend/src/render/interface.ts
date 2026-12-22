@@ -5,7 +5,7 @@ type Brush = CanvasRenderingContext2D;
 const controls =
   'button, input:not([type=hidden]), select, textarea, summary, a[href], [role=slider], .filePick';
 const panels =
-  '.roomBrowser, .emptyRooms, #detail, .settingRow, .serverCheck, .seat, #casePanel, #freightPanel, #storyHud, #gearHud, #chat, #store, #liveBoard, #debate, #tutorialCoach, #netDebug';
+  '.roomBrowser, .emptyRooms, .settingRow, .serverCheck, .seat, #casePanel, #freightPanel, #storyHud, #gearHud, #chat, #store, #liveBoard, #debate, #tutorialCoach, #netDebug';
 const lines =
   'p, .help-grid span, .moveNote, #chatLog > *, tr, .invite strong, #menuTitle, #chatLog:empty, [role=status]';
 const targets = [controls, panels, lines, 'progress'].join(',');
@@ -148,10 +148,6 @@ function layer(c: Brush, root: HTMLElement) {
         }
       }
       if (el.matches('.emptyRooms')) icon(c, 'multi', box.x + box.width / 2, box.y + box.height / 2, 42);
-      if (el.id === 'detail') {
-        c.fillStyle = paper;
-        for (let i = 1; i <= 3; i++) dot(c, box.x + (box.width * i) / 4, box.y + box.height * 0.7, 3);
-      }
     } else if (!el.closest('button') && el.textContent?.trim()) {
       // Give text-only information an anchor for the lens without echoing its contents.
       const y = box.y + Math.min(14, box.height / 2);

@@ -343,47 +343,7 @@ h2:after {
     center/contain;
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
-#detail {
-  position: relative;
-  margin: var(--gap) 0;
-  padding: 0.91em 1.22em;
-  background: linear-gradient(108deg, color-mix(in srgb, var(--accent) 12%, #101221), #15172a99);
-  border-left: 3px solid var(--accent);
-  overflow: hidden;
-}
-#detail h3 {
-  display: flex;
-  gap: 0.66em;
-  align-items: center;
-  margin: 0 0 0.35em;
-  font-size: 1.25em;
-}
-#detail h3 small {
-  font-size: 0.62em;
-  color: var(--accent);
-  padding: 0.08em 0.54em 0.14em;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  border-radius: 4px;
-}
-.skills {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 0.3em;
-}
-.skills div {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 0.4em;
-  row-gap: 0.23em;
-  font-weight: bold;
-}
-.skills small {
-  grid-column: 1/-1;
-  color: #c0c5db;
-  font-size: 0.85em;
-  font-weight: 400;
-}
+
 kbd {
   display: inline-block;
   background: #ffffff0a;
@@ -683,9 +643,6 @@ dialog .secondary {
   .power {
     height: 10vw;
   }
-  .skills small {
-    font-size: 0.76em;
-  }
   h1 {
     font-size: 8.3vw;
   }
@@ -741,12 +698,6 @@ dialog .secondary {
   }
   #powers {
     gap: 0.56em;
-  }
-  #detail {
-    padding: 0.85em;
-  }
-  .skills small {
-    font-size: 0.8em;
   }
   .signal {
     gap: 1.5px;
@@ -819,13 +770,6 @@ dialog .secondary {
   }
   .setup .small {
     font-size: 13px;
-  }
-  #detail {
-    padding: 5px 10px;
-  }
-  #detail h3 {
-    font-size: 12px;
-    margin-bottom: 3px;
   }
   #levels button {
     height: 2.3em;
@@ -1354,9 +1298,6 @@ button:disabled {
   .rules {
     margin: 3px 0;
     padding: 2px 0;
-  }
-  #detail {
-    padding: 4px 8px;
   }
   #levels button {
     height: 2em;
@@ -2108,14 +2049,9 @@ dialog.picker h2 {
 #medal .silver b, #medal .silver small { color:#d8e2f1; }
 #cloudStats .stats { display:grid; grid-template-columns: repeat(4, 1fr); }
 .scoreRow { grid-template-columns: 1.3fr 1.2fr 1fr; }
-#guideBtn { margin-left: auto; font: 600 12px/1.6 sans-serif; color: var(--lime); white-space: nowrap; }
 .moveNote { border-top: 1px solid #ffffff20; padding-top: 12px; }
 .moveNote small { float: right; color: #a6dcec; font-size: 12px; }
 .moveNote p { line-height: 1.6; }
-@media(max-width:400px) {
-  #detail h3 { gap: .32em; }
-  #detail h3 small { padding-inline: .15em; }
-}
 #matchHistory { max-height: 36vh; overflow-y: auto; margin-block: 10px; text-align: left; }
 #matchHistory article { display: grid; gap: 5px; padding: 12px; font-size: 14px; border-bottom: 1px solid #ffffff24; background: #0a10244d; }
 #matchHistory small, #syncState { color: #a6bcd7; }

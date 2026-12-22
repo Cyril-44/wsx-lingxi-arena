@@ -133,11 +133,18 @@ try {
     await portrait.click();
     assert.equal(await offline.textContent('#callSign'), alias);
     assert.equal(await offline.textContent('#signature'), ability);
-    assert.equal(await offline.textContent('#detail h3 span'), ability);
+    assert.equal(await offline.locator('#detail [role=meter]').count(), 4);
+    assert.equal(await offline.locator('#detail kbd').count(), 3);
   }
   await offline.click('[data-power="23"]');
   assert.equal(await offline.locator('#callSign').innerText(), '乌冬');
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
+  await offline.click('#detail');
+  assert.equal(await offline.textContent('.heroSheet h3'), '乌冬');
+  assert.equal(await offline.locator('.heroSheet .moveNote').count(), 3);
+  await offline.keyboard.press('Escape');
+  await offline.locator('#modal').waitFor({ state: 'hidden' });
+  assert.equal(await offline.getAttribute('[data-power="23"]', 'aria-pressed'), 'true');
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
   await offline.waitForSelector('body > #game #field');

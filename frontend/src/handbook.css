@@ -60,6 +60,7 @@
 .heroBanner h3 { margin: 3px 0; font-size: 25px; }
 .heroStats { display: grid; grid-template-columns: 1fr 1fr; gap: 8%; }
 .heroStats h4 { color: var(--hero); margin: 14px 0 6px; }
+.heroStat, .heroStat [role=meter] { display: block; }
 .heroStat { margin-bottom: 7px; font-size: 12px; }
 .heroStat [role=meter] {
   margin-top: 3px;

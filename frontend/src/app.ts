@@ -1,4 +1,4 @@
-import { bindHandbook } from './handbook';
+import { bindHandbook, rosterStats } from './handbook';
 import { bulletins } from './bulletins';
 import { Course } from './course';
 import { Scenario } from './scenarios';
@@ -17,8 +17,8 @@ import { bindTouch, toggleScreen } from './mobile';
 import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
-import { basicDamage, CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
-import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
+import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
+import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
@@ -148,7 +148,7 @@ function disposeSettings() {
   stopSettings = undefined;
   recording = null;
 }
-function openSettings(tab: SettingsTab = 'settings') {
+function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   state = match ? 'paused' : 'help';
   let content: string;
   if (tab === 'advanced') content = serverSettings;
@@ -163,7 +163,7 @@ function openSettings(tab: SettingsTab = 'settings') {
       (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
   show('设置', settingsView(tab, content));
-  if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves);
+  if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves, initialPower);
   if (tab === 'bindings') renderBindings();
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); }
@@ -230,13 +230,12 @@ watch(
   },
   { flush: 'sync' },
 );
-function showHealth() {
-  const info = $('#detail h3 small');
-  if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP · 普攻 ' + basicDamage(selected);
+function showStats() {
+  $('#selectedStats').innerHTML = rosterStats(selected, format);
 }
 function selectFormat() {
   $('#mapPick').textContent = mapLabel() + ' ▾';
-  showHealth();
+  showStats();
   save('format', format);
   if (format === 'freight') save('firstSide', preferences.firstSide);
   else if (format !== 'duel') save(format === 'spy' ? 'spySize' : 'size', size);
@@ -350,29 +349,11 @@ function choose(p: number, l: number, refresh = false) {
     $('#callSign').classList.toggle('long', hero.alias.length > 4);
     $('#signature').textContent = hero.ability;
   }
-  $('#detail').innerHTML =
-    '<h3><span></span><small></small><button id="guideBtn" data-action="moves">技能详解 ↗</button></h3><div class="skills">' +
-    power.skills
-      .map(
-        ([name, desc, cost, cd], i) =>
-          '<div title="' +
-          skillNotes[selected][i] +
-          ' 消耗 ' +
-          cost +
-          ' 体力，冷却 ' +
-          cd +
-          ' 秒"><kbd>' +
-          keyLabel('qer'[i]) +
-          '</kbd>' +
-          name +
-          '<small>' +
-          cost + ' 体力 · ' + cd + ' 秒<br>' + desc +
-          '</small></div>',
-      )
-      .join('') +
-    '</div>';
-  $('#detail h3 span').textContent = hero ? hero.ability : power.title;
-  showHealth();
+  $('#skillType').textContent = power.type;
+  $('#detail .skills').innerHTML = power.skills
+    .map(([name], i) => `<span><kbd>${keyLabel('qer'[i])}</kbd>${name}</span>`)
+    .join('');
+  showStats();
 }
 selected = selection();
 const levelOrder = [4, 0, 1, 2, 3];
@@ -532,23 +513,6 @@ function moves(p: number) {
           '</p></article>',
       )
       .join('')
-  );
-}
-function moveGuide() {
-  state = 'help';
-  show(
-    '技能详解',
-    button('back', icon('cross'), 'close') +
-      '<p>' +
-      displayName(selected) +
-      ' · ' +
-      (cardFor(selected)?.role || POWERS[selected].type) +
-      ' · ' +
-      baseHealth(selected, format) +
-      ' HP</p>' +
-      moves(selected) +
-      '<p>以上为基础数值。大招蓄力 0.55 秒，强控可以打断。装备和状态会改变实际效果。</p>' +
-      button('back', '返回选人', 'secondary'),
   );
 }
 function suggestionMenu() {
@@ -1167,7 +1131,7 @@ document.addEventListener('click', async (e) => {
       }
       break;
     case 'moves':
-      moveGuide();
+      openSettings('handbook', selected);
       break;
     case 'notice':
       showBulletin();

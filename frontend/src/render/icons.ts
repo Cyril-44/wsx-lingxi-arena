@@ -69,7 +69,7 @@ const aliases: Record<string, string> = {
   handbook: 'storyTitle',
   galleryBack: 'previous',
   presence: 'multi',
-  moves: 'help',
+  moves: 'storyTitle',
   signIn: 'next',
   register: 'host',
   resetKeys: 'refresh',

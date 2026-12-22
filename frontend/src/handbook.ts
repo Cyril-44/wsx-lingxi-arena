@@ -1,3 +1,4 @@
+import type { Mode } from '../../shared/protocol';
 import { baseHealth } from '../../shared/battle';
 import { basicDamage, basicRange, baseMoveSpeed } from '../../shared/powers';
 import { players, fillCanvas } from './portraits';
@@ -13,13 +14,20 @@ const attributes: [string, (p: number) => number][] = [
   ['推塔 · 快递', p => baseHealth(p, 'tower')],
 ];
 
-function meter(p: number, [label, get]: typeof attributes[number]) {
+function meter(p: number, [label, get]: typeof attributes[number], compact = false) {
   const max = Math.max(...players.map(hero => get(hero.p)));
   const value = get(p);
-  return `<div class="heroStat"><span>${label}</span>
-    <div role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}">
+  return `<span class="heroStat"><span>${label}</span>
+    <span role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}">
       <i style="width:${100 * value / max}%"></i>
-    </div></div>`;
+    </span>${compact ? `<strong>${value}</strong>` : ''}</span>`;
+}
+
+export function rosterStats(p: number, mode: Mode) {
+  return meter(p, ['生命', id => baseHealth(id, mode)], true) +
+    meter(p, ['普攻', basicDamage], true) +
+    meter(p, ['射程', basicRange], true) +
+    meter(p, ['移速', baseMoveSpeed], true);
 }
 
 function artwork(hero: Hero, parent: HTMLElement) {
@@ -30,7 +38,15 @@ function artwork(hero: Hero, parent: HTMLElement) {
   fillCanvas(parent.querySelector('canvas')!, hero);
 }
 
-export function bindHandbook(panel: HTMLElement, moves: (p: number) => string) {
+export function bindHandbook(panel: HTMLElement, moves: (p: number) => string, initialPower?: number) {
+  const initial = players.find(hero => hero.p === initialPower);
+  if (initial) {
+    showHero(panel, initial, moves(initial.p), '返回选角', () => {
+      panel.closest('dialog')?.querySelector<HTMLButtonElement>('[data-action=closeSettings]')?.click();
+    });
+    return;
+  }
+
   const gallery = document.createElement('div');
   gallery.className = 'heroGallery';
   for (const hero of players) {
@@ -41,30 +57,34 @@ export function bindHandbook(panel: HTMLElement, moves: (p: number) => string) {
     artwork(hero, button);
     button.onclick = () => {
       const scroll = panel.scrollTop;
-      const sheet = document.createElement('div');
-      sheet.className = 'heroSheet';
-      sheet.innerHTML = `<button id="galleryBack">‹　返回图鉴</button>
-        <div class="heroBanner">
-          <canvas width="360" height="420" aria-hidden="true"></canvas>
-          <div><b></b><h3 class="heroName"></h3><span class="heroAbility"></span> · ${hero.role}
-            <div class="heroStats">
-              <div><h4>基础属性</h4>${attributes.slice(0, 3).map(a => meter(hero.p, a)).join('')}</div>
-              <div><h4>基础生命</h4>${attributes.slice(3).map(a => meter(hero.p, a)).join('')}</div>
-            </div>
-          </div>
-        </div>${moves(hero.p)}`;
-      artwork(hero, sheet);
-      const back = sheet.querySelector('button')!;
-      back.onclick = () => {
+      showHero(panel, hero, moves(hero.p), '返回图鉴', () => {
         panel.replaceChildren(gallery);
         panel.scrollTop = scroll;
         button.focus({ preventScroll: true });
-      };
-      panel.replaceChildren(sheet);
-      panel.scrollTop = 0;
-      back.focus({ preventScroll: true });
+      });
     };
     gallery.append(button);
   }
   panel.replaceChildren(gallery);
+}
+
+function showHero(panel: HTMLElement, hero: Hero, skills: string, returnLabel: string, onBack: () => void) {
+  const sheet = document.createElement('div');
+  sheet.className = 'heroSheet';
+  sheet.innerHTML = `<button id="galleryBack">‹　${returnLabel}</button>
+    <div class="heroBanner">
+      <canvas width="360" height="420" aria-hidden="true"></canvas>
+      <div><b></b><h3 class="heroName"></h3><span class="heroAbility"></span> · ${hero.role}
+        <div class="heroStats">
+          <div><h4>基础属性</h4>${attributes.slice(0, 3).map(a => meter(hero.p, a)).join('')}</div>
+          <div><h4>基础生命</h4>${attributes.slice(3).map(a => meter(hero.p, a)).join('')}</div>
+        </div>
+      </div>
+    </div>${skills}`;
+  artwork(hero, sheet);
+  const back = sheet.querySelector('button')!;
+  back.onclick = onBack;
+  panel.replaceChildren(sheet);
+  panel.scrollTop = 0;
+  back.focus({ preventScroll: true });
 }
