@@ -62,8 +62,8 @@ try {
   await offline.reload();
   await offline.locator('.betaPages[data-welcome] .groupInvite').waitFor();
   await offline.getByRole('button', { name: '查看最新公告', exact: true }).click();
-  await offline.locator('#modal.bulletin[open] .betaTitle', { hasText: 'AI 难度调整' }).waitFor();
-  const notices = ['最新动态', '尽量保持在线', '绝密快递', '亡命快递', '游客不能进行快速匹配', '更新日志', '单挑模式', '君临百兽', 'AI 难度调整'];
+  await offline.locator('#modal.bulletin[open] .betaTitle', { hasText: '周末约战' }).waitFor();
+  const notices = ['最新动态', '尽量保持在线', '绝密快递', '亡命快递', '游客不能进行快速匹配', '更新日志', '单挑模式', '君临百兽', 'AI 难度调整', '周末约战'];
   const previous = offline.getByRole('button', { name: '上一则' });
   const next = offline.getByRole('button', { name: '下一则公告' });
   for (let i = notices.length - 1; i >= 0; i--) {
@@ -90,6 +90,8 @@ try {
   await next.click();
   await offline.getByRole('button', { name: '进入游戏' }).click();
   await click(offline, 'notice');
+  assert.match(await offline.locator('.betaNotice').innerText(), /周五、周六、周日.*20:00–22:00/);
+  await previous.click();
   assert.match(await offline.locator('#modal').innerText(), /AI 难度调整/);
   await offline.locator('.betaNotice [data-action=changelog]').click();
   const latest = offline.locator('.releaseLog details[open]');
@@ -233,7 +235,7 @@ try {
   await profile.locator('#modal.bulletin[open]').waitFor();
   await profile.locator('.betaPages[data-welcome] .groupInvite').waitFor();
   await profile.locator('#modal .close').click();
-  await profile.locator('.betaTitle', { hasText: 'AI 难度调整' }).waitFor();
+  await profile.locator('.betaTitle', { hasText: '周末约战' }).waitFor();
   for (let i = 0; i < notices.length - 1 - notices.indexOf('游客不能进行快速匹配'); i++)
     await profile.getByRole('button', { name: '上一则' }).click();
   assert.match(await profile.innerText('.betaNotice'), /游客不能进行快速匹配/);

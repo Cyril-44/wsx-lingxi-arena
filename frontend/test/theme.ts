@@ -86,7 +86,7 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.locator('.betaPages[data-welcome] .groupInvite').waitFor();
   await lens('Backslash', 200);
   await page.keyboard.press('Escape');
-  await page.locator('.betaTitle', { hasText: 'AI 难度调整' }).waitFor();
+  await page.locator('.betaTitle', { hasText: '周末约战' }).waitFor();
   await page.keyboard.press('Escape');
   await page.locator('#modal').waitFor({ state: 'hidden' });
   await mono();
