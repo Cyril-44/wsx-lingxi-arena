@@ -3,7 +3,8 @@ export type Trend = ReturnType<ReturnType<typeof trackOnline>['stats']>;
 export const stamp = (time: number) => new Date(time + 28800000).toISOString().slice(0, 19).replace('T', ' ');
 export function chart(canvas: HTMLCanvasElement, note: HTMLElement) {
   let data: Trend['points'] = [],
-    index = 0;
+    index = 0,
+    daily = false;
   function draw() {
     if (!data.length || !canvas.clientWidth) return;
     const w = canvas.clientWidth,
@@ -34,12 +35,13 @@ export function chart(canvas: HTMLCanvasElement, note: HTMLElement) {
       c.fillRect(x + dx * 0.11, h - 30 - height, dx * 0.78, height);
       if (i % Math.ceil(82 / dx) === 0 && x < w - 65) {
         c.fillStyle = '#637291';
-        c.fillText(stamp(time).slice(5, 13) + '时', x, h - 7);
+        c.fillText(daily ? stamp(time).slice(5, 10) : stamp(time).slice(5, 13) + '时', x, h - 7);
       }
     });
     const p = data[index];
-    note.textContent =
-      stamp(p.time).slice(0, 13) + ' 时 · ' + (p.peak == null ? '未统计' : p.peak + ' 人同时在线（峰值）');
+    note.textContent = daily
+      ? stamp(p.time).slice(0, 10) + ' · ' + p.peak + ' 个活跃账号'
+      : stamp(p.time).slice(0, 13) + ' 时 · ' + (p.peak == null ? '未统计' : p.peak + ' 人同时在线（峰值）');
   }
   canvas.onpointermove = canvas.onpointerdown = (e) => {
     index = Math.max(
@@ -56,8 +58,10 @@ export function chart(canvas: HTMLCanvasElement, note: HTMLElement) {
     }
   };
   new ResizeObserver(draw).observe(canvas);
-  return (points: Trend['points']) => {
-    if (points.length !== data.length) index = points.length - 1;
+  return (points: Trend['points'], byDay = false) => {
+    if (byDay !== daily || points.length !== data.length || points[0]?.time !== data[0]?.time)
+      index = points.length - 1;
+    daily = byDay;
     data = points;
     draw();
   };

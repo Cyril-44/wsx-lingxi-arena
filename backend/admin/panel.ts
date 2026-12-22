@@ -1,3 +1,5 @@
+import { modeComparison } from './comparison';
+import type { ModeSummary } from '../src/mode-stats';
 import { chart, stamp, type Trend } from './trend';
 import type { PlayerRow as Player } from '../src/admin-players';
 import type { dailyActivity } from '../src/activity';
@@ -226,7 +228,18 @@ buttons.forEach(
       })),
 );
 const render = chart(el('trend') as HTMLCanvasElement, el('point'));
-let selectedMonth = '';
+const compare = modeComparison();
+let selectedMonth = '',
+  daily = false;
+for (const id of ['hourly', 'daily']) {
+  el(id).onclick = () => {
+    daily = id === 'daily';
+    el('archive').hidden = !daily;
+    el('daily').setAttribute('aria-pressed', String(daily));
+    el('hourly').setAttribute('aria-pressed', String(!daily));
+    run(stats);
+  };
+}
 function showMonth(month: string) {
   selectedMonth = month;
   run(stats);
@@ -247,20 +260,28 @@ for (const [id, step] of [
 async function stats() {
   const v = ++version;
   const params = new URLSearchParams({ hours: input('hours').value, month: selectedMonth });
-  const data = await request<Trend & { dailyActivity: ReturnType<typeof dailyActivity> }>('stats?' + params);
+  const data = await request<Trend & { modes: ModeSummary[]; dailyActivity: ReturnType<typeof dailyActivity> }>(
+    'stats?' + params,
+  );
   if (v !== version) return;
-  render(data.points);
-  el('now').textContent = '当前在线 ' + data.count + ' 人';
-  const activity = el('dailyActivity');
-  activity.replaceChildren();
+  compare(data.modes);
   const { firstMonth, currentMonth, month, days } = data.dailyActivity;
+  render(
+    daily
+      ? days
+          .slice()
+          .reverse()
+          .map((d) => ({ time: Date.parse(d.date), peak: d.active }))
+      : data.points,
+    daily,
+  );
+  el('now').textContent = daily ? '全服 · 每日去重' : '全服 · 当前在线 ' + data.count + ' 人　灰色表示未采样';
   const picker = input('month');
   picker.min = firstMonth;
   picker.max = currentMonth;
   if (picker.value !== month) picker.value = month;
   input('prevMonth').disabled = month === firstMonth;
   input('nextMonth').disabled = input('thisMonth').disabled = month === currentMonth;
-  for (const d of days) row(activity, [d.date, d.active ?? '未统计']);
 }
 input('hours').onchange = () => run(stats);
 async function audit() {

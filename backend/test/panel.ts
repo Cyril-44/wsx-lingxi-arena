@@ -10,16 +10,21 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.waitForSelector('#total');
     assert.ok(Number(await page.innerText('#dau')) >= 1);
     await page.click('[data-tab=stats]');
-    await page.waitForSelector('#dailyActivity tr');
-    await page.waitForSelector('#point:visible');
+    await page.waitForSelector('#modeRows tr');
+    assert.equal(await page.locator('#modeRows tr').count(), 6);
+    await page.click('[aria-label="仅查看爆破"]');
+    assert.equal(await page.locator('#modeRows tr').count(), 1);
+    await page.check('#modePicker input[value=solo]');
+    await page.selectOption('#metric', 'seconds');
+    assert.equal(await page.locator('#modeRows tr').count(), 2);
+    assert.equal(await page.innerText('#barTitle'), '已知时长占比');
+    await page.click('#allModes');
+    await page.click('#daily');
+    await page.waitForFunction(() => document.getElementById('point')?.textContent?.includes('活跃账号'));
+    assert.match(await page.inputValue('#month'), /^\d{4}-\d{2}$/);
+    assert.equal(await page.locator('#dailyActivity').count(), 0);
     await page.click('[data-tab=audit]');
     await page.waitForSelector('#incidents tr');
-    assert.ok((await page.locator('#dailyActivity tr').count()) >= 1);
-    assert.match(await page.inputValue('#month'), /^\d{4}-\d{2}$/);
-    assert.equal(
-      await page.innerText('#dailyActivity tr:first-child td:last-child'),
-      await page.innerText('#dau'),
-    );
     await page.click('[data-tab=origins]');
     await page.waitForFunction(() => !!document.querySelector<HTMLTextAreaElement>('#list')?.value);
     const original = await page.inputValue('#list');

@@ -51,39 +51,57 @@
               <option value="168">近 7 天</option>
             </select>
           </div>
-          <article>
-            <div class="bar">
-              <h2>每小时在线峰值</h2>
-              <span id="now"></span>
-            </div>
-            <canvas id="trend" tabindex="0" aria-label="每小时同时在线账号峰值，左右键查看"></canvas>
-            <p id="point" aria-live="polite"></p>
-            <small>同一账号只计一次。灰色短线表示没有采样，当前小时仍在统计。</small>
-          </article>
-          <div>
-            <div class="bar" id="archive">
-              <h2>历史日活</h2>
-              <span></span>
-              <button id="prevMonth">上月</button>
-              <input id="month" type="month" aria-label="日活月份" />
-              <button id="nextMonth">下月</button>
-              <button id="thisMonth">本月</button>
-            </div>
-            <p>
-              按北京时间零点分日，每个通过验证的账号每天只计一次，含自动登录，不含游客。首日从统计上线时开始计算。
-            </p>
-            <div class="scroll">
+          <div class="metrics" id="metrics"></div>
+          <div class="analytics">
+            <article class="filters">
+              <div class="bar">
+                <h2>对比模式</h2>
+                <button id="allModes">全选</button>
+              </div>
+              <div id="modePicker"></div>
+            </article>
+            <article class="ranking">
+              <div class="bar">
+                <h2>模式排行</h2>
+                <span id="selection"></span>
+                <select id="metric" aria-label="排行指标">
+                  <option value="games">完成局数</option>
+                  <option value="participants">参赛人次</option>
+                  <option value="seconds">总时长</option>
+                  <option value="average">局均时长</option>
+                </select>
+              </div>
               <table>
                 <thead>
                   <tr>
-                    <th>日期</th>
-                    <th>活跃账号数</th>
+                    <th>模式</th>
+                    <th id="barTitle">局数占比</th>
+                    <th>完成局数</th>
+                    <th>参赛人次</th>
+                    <th>总时长</th>
+                    <th>局均时长</th>
                   </tr>
                 </thead>
-                <tbody id="dailyActivity"></tbody>
+                <tbody id="modeRows"></tbody>
               </table>
-            </div>
+              <p id="coverage"></p>
+            </article>
           </div>
+          <article class="timeline">
+            <div class="bar">
+              <button id="hourly" aria-pressed="true">每小时在线峰值</button>
+              <button id="daily" aria-pressed="false">历史日活</button>
+              <span id="now"></span>
+              <div id="archive" hidden>
+                <button id="prevMonth">上月</button>
+                <input id="month" type="month" aria-label="日活月份" />
+                <button id="nextMonth">下月</button>
+                <button id="thisMonth">本月</button>
+              </div>
+            </div>
+            <canvas id="trend" tabindex="0" aria-label="全服在线趋势，左右键查看"></canvas>
+            <p id="point" aria-live="polite"></p>
+          </article>
         </section>
         <section id="audit" hidden>
           <div class="bar">
