@@ -34,7 +34,7 @@ import './room-browser.css';
           :data-quick="r.quick"
           data-action="publicJoin"
         >
-          <span>{{ r.quick ? '快速匹配' : '公开房间' }} · {{ r.code }}</span>
+          <span>{{ r.quick ? (r.casual ? '休闲匹配' : '竞技匹配') : '公开房间' }} · {{ r.code }}</span>
           <strong>{{ modeTitle(r.mode, r.size) }}</strong>
           <span>{{ arenas[r.map].name }} · {{ LEVELS[r.level].name }}</span>
           <footer>

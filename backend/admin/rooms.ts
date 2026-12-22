@@ -34,7 +34,7 @@ export function renderRooms(container: HTMLElement, rooms: Room[], kick: (id: nu
     const clock = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, '0')).join(':');
     meta.textContent = [
       code,
-      info.quick ? '快速匹配' : info.listed ? '公开房间' : '私有房间',
+      info.quick ? (info.casual ? '休闲匹配' : '竞技匹配') : info.listed ? '公开房间' : '私有房间',
       info.map,
       info.status,
       '已连接 ' + info.online + ' / ' + info.capacity,

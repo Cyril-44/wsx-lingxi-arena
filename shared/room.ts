@@ -30,6 +30,7 @@ export function valid(o: Options) {
   return (
     o &&
     isMode(o.mode) &&
+    (o.casual === undefined || typeof o.casual === 'boolean') &&
     (o.firstSide === undefined || [0, 1, 2].includes(o.firstSide)) &&
     Number.isInteger(o.level) &&
     !!LEVELS[o.level] &&
@@ -70,6 +71,7 @@ export class ArenaRoom {
   ) {
     const { mode, size, map, level } = o;
     this.config = { mode, size, map, level, online: true, minimum: 2, seats: Array(capacity(o)).fill(null) };
+    if (quick && o.casual) this.config.casual = true;
     if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : (o.firstSide ?? 0);
   }
   join(ws: RoomLink, minimum = 2, p?: number) {

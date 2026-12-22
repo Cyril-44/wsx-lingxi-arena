@@ -7,7 +7,7 @@ import { audit } from '../src/security';
 import { Battle } from '../../shared/battle';
 import { CAST } from '../../shared/powers';
 
-test('席位离线后仍只按服务端结算一次，卧底不写入', (t) => {
+test('席位离线后仍只按服务端结算一次，卧底和休闲仅统计游玩量', (t) => {
   const db = openDatabase(':memory:');
   t.after(() => db.raw.close());
   for (const name of ['甲甲', '乙乙'])
@@ -20,6 +20,7 @@ test('席位离线后仍只按服务端结算一次，卧底不写入', (t) => {
     b.rank = 1;
     b.time = 93;
     b.winner = 0;
+    settle(db, b, new Map([[0, 1], [1, 2]]), mode + "-casual", 93, true);
     for (let i = 0; i < 2; i++)
       settle(
         db,
@@ -36,7 +37,7 @@ test('席位离线后仍只按服务端结算一次，卧底不写入', (t) => {
   for (const mode of ['bomb', 'spy']) {
     assert.deepEqual(
       { ...stats.find((r) => r.mode === mode) },
-      { mode, games: 1, seconds: 93, timed: 1, participants: 2 },
+      { mode, games: 2, seconds: 186, timed: 2, participants: 4 },
     );
   }
   assert.deepEqual(

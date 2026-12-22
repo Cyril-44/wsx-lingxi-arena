@@ -3,13 +3,13 @@ import { encodeDelta, decodeDelta } from './delta.ts';
 import { equipment } from './tactics.ts';
 
 export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
-export type Options = { firstSide?: number; mode: Mode; size: number; map: number; level: number };
+export type Options = { casual?: boolean; firstSide?: number; mode: Mode; size: number; map: number; level: number };
 export type Config = Options & {
   online: true;
   seats: ({ p: number | null; away?: boolean } | null)[];
   minimum: number;
 };
-export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
+export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map' | 'casual'> & {
   code: string;
   players: number;
   quick: boolean;

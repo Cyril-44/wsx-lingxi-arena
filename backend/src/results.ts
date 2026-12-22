@@ -8,6 +8,7 @@ export function settle(
   players: ReadonlyMap<number, number>,
   uuid: string,
   seconds = game.time,
+  casual = false,
 ) {
   if (!game.rank || !players.size) return;
   const played = Date.now();
@@ -18,7 +19,7 @@ export function settle(
     participants: new Set(players.values()).size,
     seconds: Math.round(seconds),
   };
-  if (game.mode === 'spy' || (game.mode === 'duel' && game.winner === -1)) {
+  if (casual || game.mode === 'spy' || (game.mode === 'duel' && game.winner === -1)) {
     writeScores(db, [], session);
     return;
   }

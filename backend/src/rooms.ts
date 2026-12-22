@@ -1,3 +1,4 @@
+import { allowsQueue } from '../../shared/modes';
 import { randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -81,7 +82,7 @@ export function listenRooms(
       if ((!r.quick && !r.listed) || r.game || !r.members.size || r.members.size >= capacity(r.config)) continue;
       if ([...r.members.values()].some((s) => s.ws?.readyState !== WebSocket.OPEN)) continue;
       const { mode, size, level, map, minimum } = r.config;
-      entries.push({ code: r.code, mode, size, level, map, minimum, players: r.members.size, quick: r.quick });
+      entries.push({ code: r.code, mode, size, level, map, minimum, players: r.members.size, quick: r.quick, casual: r.config.casual });
     }
     return { type: 'directory', rooms: entries };
   }
@@ -103,7 +104,7 @@ export function listenRooms(
       try {
         const ended = !!r.finished;
         const keep = r.advance(now);
-        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60);
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual);
         if (keep) continue;
       } catch (e) {
         console.error('Room simulation failed', e);
@@ -239,13 +240,14 @@ export function listenRooms(
         if ((m.type !== 'create' && m.type !== 'queue') || !valid(m.options)) return ws.close(4000);
         const o = m.options;
         if (m.type === 'queue') {
-          if (!power(m.p) || !Number.isInteger(m.minimum) || m.minimum < 2 || m.minimum > capacity(o))
+          if (!allowsQueue(o.mode, !!o.casual) || !power(m.p) || !Number.isInteger(m.minimum) || m.minimum < 2 || m.minimum > capacity(o))
             return ws.close(4000);
           room = [...rooms.values()].find(
             (r) =>
               r.quick &&
               !r.game &&
               r.config.mode === o.mode &&
+              !!r.config.casual === !!o.casual &&
               capacity(r.config) === capacity(o) &&
               r.members.size < capacity(o) &&
               ![...r.members.values()].some((s) => !s.ws),
@@ -295,6 +297,7 @@ export function listenRooms(
         listed: r.listed,
         code: r.code,
         quick: r.quick,
+        casual: !!r.config.casual,
         mode: r.config.mode,
         map: arenas[r.config.map].name,
         status: r.finished
