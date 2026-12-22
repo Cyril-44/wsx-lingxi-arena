@@ -95,9 +95,15 @@ try {
   assert.match(await offline.locator('#modal').innerText(), /AI 难度调整/);
   await offline.locator('.betaNotice [data-action=changelog]').click();
   const latest = offline.locator('.releaseLog details[open]');
-  assert.equal(await latest.locator('summary').textContent(), '更新公告 2 [12.22 更新 / 2]');
-  assert.equal(await latest.locator('li').count(), 3);
-  assert.match(await latest.locator('li').first().innerText(), /从 86% 降到了 18%/);
+  assert.equal(await latest.locator('summary').textContent(), '更新公告 3 [12.22 更新 / 3]');
+  assert.equal(await latest.locator('li').count(), 7);
+  assert.match(await latest.locator('li').first().innerText(), /25 组角色与超能力/);
+  assert.equal(await latest.locator('li').nth(5).textContent(), '明天我们将会给这些超能力进行角色对应。');
+  assert.equal(await latest.locator('li').last().textContent(), '最后仍然希望大家多多贡献日活。');
+  const second = offline.locator('.releaseLog details').filter({ hasText: '更新公告 2 [12.22 更新 / 2]' });
+  await second.locator('summary').click();
+  assert.equal(await second.locator('li').count(), 3);
+  assert.match(await second.locator('li').first().innerText(), /从 86% 降到了 18%/);
   await offline.keyboard.press('Escape');
   await click(offline, 'changelog');
   const release = offline.locator('.releaseLog details').filter({ hasText: '更新公告 1  [12.22 更新 / 1]' });
