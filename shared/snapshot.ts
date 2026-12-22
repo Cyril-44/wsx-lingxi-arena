@@ -1,5 +1,6 @@
 import type { Battle } from './battle.ts';
 import type { Frame } from './protocol.ts';
+import { beastView, type BeastView, type Hunt } from './beasts.ts';
 import { doubleView, type DoubleView } from './doubles.ts';
 import { timers } from './battle.ts';
 import { undercover } from './undercover.ts';
@@ -36,6 +37,8 @@ export type WorldFrame = Frame &
     state: Pick<Battle, (typeof worldFields)[number] | 'readySeats'>;
     clock: number;
     doubles: DoubleView[];
+    beasts: BeastView[];
+    hunts: Hunt[];
     stories: Array<{ visited: number; safe: number; actions: number; done: number }>;
     shots: Array<[number, number, number, number, number, string]>;
     blocks: Array<[number, number, number, number, string, number, number, number, number]>;
@@ -45,7 +48,7 @@ export type WorldFrame = Frame &
   };
 export function isWorldFrame(frame: Frame): frame is WorldFrame {
   return (
-    ['shots', 'blocks', 'fx', 'fields', 'items', 'news', 'people', 'stories'].every((k) =>
+    ['shots', 'blocks', 'fx', 'fields', 'items', 'news', 'people', 'stories', 'doubles', 'beasts', 'hunts'].every((k) =>
       Array.isArray(Reflect.get(frame, k)),
     ) && Number.isFinite(Reflect.get(frame, 'clock'))
   );
@@ -95,6 +98,8 @@ function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: numb
       state,
       people,
       doubles: b.doubles.map(doubleView),
+      beasts: b.beasts.map(beastView),
+      hunts: b.hunts,
       stories: b.fighters.map((f) => f.story),
       shots,
       fx,

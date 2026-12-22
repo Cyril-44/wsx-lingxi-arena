@@ -12,7 +12,7 @@ import { bindTouch, toggleScreen } from './mobile';
 import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
-import { POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
+import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, bombRules, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
@@ -547,7 +547,9 @@ function moves(p: number) {
     '</strong>　' +
     (p === UDON
       ? '★★★★☆　「你怎么确定，刚才打中的那个是我？」<br>青色◇标记友方分身。留在草丛里，让分身先引开追兵，再瞄准它换位。'
-      : schoolGuide[type as keyof typeof schoolGuide]) +
+      : p === CHARLOTTE
+        ? '★★★★☆　万兽亲和 · 普通野怪不会攻击你。击败它们有一半机会驯服 15 秒，最多两只。增益野怪除外。先标记猎物，再放狼王。'
+        : schoolGuide[type as keyof typeof schoolGuide]) +
     '</p>' +
     POWERS[p].skills
       .map(

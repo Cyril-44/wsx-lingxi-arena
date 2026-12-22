@@ -91,3 +91,23 @@ test('携带的物件、轨迹、技能特效和倒地信息不会泄露远处�
     assert.equal(f.x, point.x);
   }
 });
+test('狼王不提供额外视野，猎物标记只随本队可见目标发送', () => {
+  const b = battle('bomb'), f = b.me, foe = b.fighters[1];
+  b.blocks = [];
+  f.p = 24;
+  Object.assign(foe, {x:900, y:700, invis:5, ghost:0});
+  b.cast(f, 0, foe);
+  b.cast(f, 1, foe);
+  assert.equal(visibleFrame(b, 0, 2).hunts.length, 1);
+  assert.equal(visibleFrame(b, 0, 1).hunts.length, 0);
+  assert.equal(visibleFrame(b, 0, 2).people[1][0], foe.x);
+  Object.assign(foe, {x:2400,y:2300});
+  Object.assign(b.beasts[0], {x:2350,y:2300});
+  const frame = visibleFrame(b, 0, 0);
+  assert.equal(frame.people[1][0], null);
+  assert.equal(frame.hunts.length, 0);
+  assert.equal(frame.beasts.length, 1);
+  assert.ok(!('aim' in frame.beasts[0]));
+  Object.assign(b.beasts[0], {x:3200,y:3300});
+  assert.equal(visibleFrame(b, 0, 1).beasts.length, 0);
+});

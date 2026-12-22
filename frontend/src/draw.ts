@@ -2,6 +2,8 @@ import { basic, configure, standard, wire, paintPath, options } from './render/b
 import { dial, dots, figure, marker, meter, stipple } from './render/basic';
 import { display } from './render/display';
 import { lesson, Lesson } from './training';
+import { chargeLane, companion, eagle, prey } from './render/beasts';
+import { marked, pack, wolfPoint } from '../../shared/beasts.ts';
 import { UDON, copies, exchange, reach, stationPose, tint } from '../../shared/doubles.ts';
 import { viewWidth, viewHeight, WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns } from '../../shared/maps.ts';
 import {
@@ -507,9 +509,16 @@ function block(c: CanvasRenderingContext2D, b: Entity, id: number) {
   c.restore();
 }
 function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
+  const hunted = marked(b, f.id, b.me.team);
+  if (hunted) prey(c, f);
+  if (f.beast) {
+    const master = b.fighters[f.owner];
+    return companion(c, f, f.team === b.me.team, t, b.visible(master, b.me) ? master : undefined);
+  }
+  if (f.windup?.heading != null) chargeLane(c, f, f.windup.heading, f.color);
   const owner = f.owner == null ? null : b.fighters[f.owner];
   const ally = owner && (owner.team === b.me.team || (b.caseFile && undercover.brief(b, b.me.id)?.partners?.includes(owner.id)));
-  const mark = owner && (ally || b.me.scan);
+  const mark = owner && (ally || b.me.scan || hunted);
   if (owner) {
     // Cosmetic auras also appear on the copies, without providing any buffs.
     f = { ...f, awake: owner.awake, ghost: owner.ghost, red: owner.red, blue: owner.blue };
@@ -754,6 +763,8 @@ function effect(c: CanvasRenderingContext2D, e: Entity) {
   }
   if (e.type === 'ring') circle(c, e.x, e.y, e.r * Math.sqrt(p), null, e.color, 1 + 5 * (1 - p));
   if (e.type === 'text') label(c, e.msg, e.x + e.dx, e.y - 48 - p * 52, 16, e.color, 'center', 4);
+  if (e.type === 'eagle') eagle(c, e, p);
+  if (e.type === 'stampede') chargeLane(c, e, e.dx, e.color, p);
   if (e.type === 'shards') {
     for (let i = 0; i < 14; i++) {
       const q = offset(e, i * 2.4, e.r * (0.5 + (i % 4) * 0.2) * Math.sqrt(p));
@@ -1183,6 +1194,7 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
     53: 158,
     56: 148,
     59: 176,
+    72: pack.radius,
   }[code];
   const self = {
     1: 192,
@@ -1288,6 +1300,11 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
     const p = f.history[0] || f;
     line(p);
     area(p, code === 50 ? 145 : 45);
+  } else if (code === 73) {
+    range(pack.chase);
+    area(wolfPoint(b, f, a), 22);
+  } else if (code === 74) {
+    chargeLane(c, f, a, col);
   } else if (code === 65) {
     c.beginPath();
     c.moveTo(f.x, f.y);

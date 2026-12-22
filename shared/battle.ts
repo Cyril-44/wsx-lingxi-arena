@@ -61,7 +61,9 @@ type Fighter = Entity & {
   contributors: Record<number, number>;
   story: { visited: number; safe: number; actions: number; done: number };
   route: (Point & { goal: Point; until: number }) | null;
-  windup: { left: number; power: number; aim: Point } | null;
+  beast?: 'wolf' | 'tame';
+  // 仅兽群冲锋在蓄力时锁定公开方向，仍按席位裁剪原始瞄准点。
+  windup: { heading?: number; left: number; power: number; aim: Point } | null;
 };
 type MatchOptions = Partial<Omit<Config, 'online'>> & {
   online?: boolean;
@@ -70,7 +72,8 @@ type MatchOptions = Partial<Omit<Config, 'online'>> & {
 };
 
 import { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } from './maps.ts';
-import { POWERS, LEVELS, UPGRADES } from './powers.ts';
+import { type Beast, type Hunt, callWolf, clearPack, marked, removeBeast, scout, stampede, tame, tickBeasts } from './beasts.ts';
+import { CHARLOTTE, basicDamage, POWERS, LEVELS, UPGRADES } from './powers.ts';
 import { initFreight, freightSide, travelScale, freightBot, tickFreight, freightKey, dropFreight, rules as parcelRules, type Freight } from './freight.ts';
 import { undercover as covert } from './undercover.ts';
 import * as combat from './tactics.ts';
@@ -212,12 +215,14 @@ class Battle extends combat.tacticalRules({
 }) {
   // 各玩法在 loadMap、initTeams 或卧底初始化时设置对应的状态。
   doubles: Double[] = [];
-  doubleId = 0;
-  newDouble(f: Fighter, p: Point) {
+  beasts: Beast[] = [];
+  hunts: Hunt[] = [];
+  summonId = 0;
+  newSummon(f: Fighter, p: Point) {
     return fighter(-1, f.p, p, this.mode);
   }
   combatants(): Fighter[] {
-    return this.doubles.length ? this.fighters.concat(this.doubles) : this.fighters;
+    return this.doubles.length || this.beasts.length ? this.fighters.concat(this.doubles, this.beasts) : this.fighters;
   }
   time: number;
   timer!: number;
@@ -372,6 +377,8 @@ class Battle extends combat.tacticalRules({
   // 队伍按席位交错排列。角色阵营固定，爆破每回合轮换攻守。
   initTeams(openingCarrier?: number) {
     this.doubles = [];
+    this.beasts = [];
+    this.hunts = [];
     this.round = (this.round || 0) + 1;
     this.roundBase = this.fighters.map((f) => this.performance(f));
     this.roundMvp = this.roundSilver = null;
@@ -711,7 +718,7 @@ class Battle extends combat.tacticalRules({
     }
     if (!u.minion && !u.neutral && this.locked(u)) return;
     if (u.neutral) {
-      u.mark = source.id;
+      u.mark = !u.buff && source.p === CHARLOTTE ? null : source.id;
       u.rest = 6;
       if (source.gear?.[15]) amount *= 1.35;
     }
@@ -737,6 +744,7 @@ class Battle extends combat.tacticalRules({
     if (source.id != null && !u.neutral && !u.minion) source.siegeDamage += dealt;
     if (source.id != null && (u.minion || u.neutral)) this.heal(source as Fighter, dealt * 0.1);
     if (!u.hp) {
+      if (u.neutral && !u.buff && source.id != null) tame(this, source as Fighter, u);
       if (!this.caseFile) this.rewardUnit(u, source as Fighter);
       this.effect('burst', u, u.team ? '#ff727c' : '#6cdafa', u.r * 2, 0.45);
       if (!u.minion && !u.neutral) {
@@ -927,7 +935,7 @@ class Battle extends combat.tacticalRules({
             ally.team === f.team && ally !== f && !ally.dead && ally.focus === v.id && distance(ally, v) < 450,
         );
       const value =
-        d -
+        d + (v.beast ? 270 : 0) -
         (focus ? 75 : 0) -
         (v.hp / v.max < 0.25 && d < 490 ? 120 : 0) +
         ((f.observed?.get(v.id) ?? 0) > this.time ? 85 * this.strategy : 0) +
@@ -980,7 +988,7 @@ class Battle extends combat.tacticalRules({
     if (!atk) {
       // 守方根据队友发现的携带者回防，不隔图读取对方路线。
       const seen = closest(f, [carrier, ...copies(this, carrier)].filter(v =>
-        group.some(a => distance(a, v) < 670 && this.visible(v, a) && (!a.scan || v.owner == null) && this.clearLine(a, v))
+        group.some(a => distance(a, v) < 670 && this.visible(v, a) && this.targetable(v, a) && this.clearLine(a, v))
       ));
       if (seen) plan.seen = { x: seen.x, y: seen.y, until: this.time + 4 };
       const last = plan.seen && plan.seen.until > this.time ? plan.seen : null;
@@ -1154,7 +1162,7 @@ class Battle extends combat.tacticalRules({
     }
     if (this.time < f.nextPlan && f.think < this.ai.think * 0.72 && (f.interact || !this.bombAction(f))) return;
     f.nextPlan = this.time + Math.max(0.08, this.ai.think * 0.5);
-    const focus = this.fighters[f.focus] ?? this.doubles.find(v => v.id === f.focus);
+    const focus = this.fighters[f.focus] ?? this.doubles.find(v => v.id === f.focus) ?? this.beasts.find(v => v.id === f.focus);
     const foe =
       focus && !focus.dead && distance(f, focus) < 500 && this.visible(focus, f)
         ? focus
@@ -1376,10 +1384,15 @@ class Battle extends combat.tacticalRules({
   visible(v: Entity, f: Fighter) {
     if(this.screened)return !v.hidden;
     if (this.caseFile && v !== f && this.caseFile.black > this.time && distance(v, f) > 200) return false;
-    return v.team === f.team || (!this.concealed(v, f) && (!v.invis || f.scan || distance(v, f) < 83));
+    if (v.team === f.team) return true;
+    const revealed = !!f.scan || marked(this, v.id, f.team);
+    return !this.concealed(v, f, revealed) && (!v.invis || revealed || distance(v, f) < 83);
+  }
+  targetable(v: Fighter, f: Fighter) {
+    return v.owner == null || !!v.beast || (!f.scan && !marked(this, v.id, f.team));
   }
   targets(f: Fighter) {
-    return this.enemies(f).filter((v) => this.visible(v, f) && (!f.scan || v.owner == null));
+    return this.enemies(f).filter((v) => this.visible(v, f) && this.targetable(v, f));
   }
   enemies(f: Fighter) {
     return this.combatants().filter((o) => o.team !== f.team && !o.dead);
@@ -1447,7 +1460,7 @@ class Battle extends combat.tacticalRules({
     const proxy = f?.owner != null;
     const source = proxy ? this.fighters[f!.owner] : f;
     if (proxy && source?.dead) return false;
-    if (area && image) amount *= 1.5;
+    if (area && image && !v.beast) amount *= 1.5;
     const armor =
       (1 - 0.14 * combat.gearPower(v, 1)) * (v.hp < v.max * 0.35 ? 1 - 0.15 * combat.gearPower(v, 18) : 1);
     if (f) {
@@ -1495,7 +1508,10 @@ class Battle extends combat.tacticalRules({
       v.lastHurt = this.time;
       v.hp = Math.max(0, v.hp - amount);
       v.flash = 0.085;
-      if (!v.hp) shatter(this, v as Double);
+      if (!v.hp) {
+        if (v.beast) removeBeast(this, v);
+        else shatter(this, v as Double);
+      }
       return true;
     }
     if (this.caseFile) covert.hit(this, v, f);
@@ -1508,7 +1524,10 @@ class Battle extends combat.tacticalRules({
       this.play('hit');
     }
     if (v.hp > 0) return true;
-    if (!this.caseFile) dismiss(this, v);
+    if (!this.caseFile) {
+      dismiss(this, v);
+      clearPack(this, v);
+    }
     if (this.caseFile) {
       covert.down(this, v, f);
       return true;
@@ -1672,12 +1691,12 @@ class Battle extends combat.tacticalRules({
   fire(f: Fighter, a: number) {
     if (f.owner != null || f.attack || f.dead || f.stun || f.windup) return;
     f.attack = ((f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1)) / (1 + 0.2 * combat.gearPower(f, 9));
-    if (f.p === 21) this.martialStrike(f, a, 115, 21 + 3 * combat.gearPower(f, 21), 'punch');
+    if (f.p === 21) this.martialStrike(f, a, 115, basicDamage(f.p) + 3 * combat.gearPower(f, 21), 'punch');
     else
       this.shoot(
         f,
         a,
-        (f.p === 5 ? 13 : 12) + 3 * combat.gearPower(f, 21),
+        basicDamage(f.p) + 3 * combat.gearPower(f, 21),
         570 * (1 + 0.2 * combat.gearPower(f, 19)),
       );
     if (f === this.me) this.play('shot');
@@ -1751,6 +1770,7 @@ class Battle extends combat.tacticalRules({
       f.cd[i] = skill[3] * Math.max(guarded ? 0.6 : 0, rate);
       if (i === 2) {
         f.windup = { left: combat.windupSeconds, power: p, aim: { x: aim.x, y: aim.y } };
+        if (p === CHARLOTTE) f.windup.heading = a;
         return true;
       }
     }
@@ -2149,6 +2169,9 @@ class Battle extends combat.tacticalRules({
         this.shots[this.shots.length - 1].homingLife = 1.4;
         break;
       }
+      case 72: scout(this, f, point); break;
+      case 73: callWolf(this, f, a); break;
+      case 74: stampede(this, f, a); break;
       case 69:
       case 70:
       case 71:
@@ -2429,8 +2452,8 @@ class Battle extends combat.tacticalRules({
       if (distance(offset(f, heading, 100), CENTER) > this.radius - 20)
         heading = angle(f, this.waypoint(f, CENTER));
     }
-    // 乱斗里留出换位空间，让分身先吸引多人火力，避免真身冲进交叉火力。
-    if (f.p === UDON && this.mode === 'solo' && !urgent && !loot && !hazard && this.fighters.length > 2) {
+    // 乱斗里让分身或狼王先吸引多人火力，避免真身冲进交叉火力。
+    if ((f.p === UDON || f.p === CHARLOTTE) && this.mode === 'solo' && !urgent && !loot && !hazard && this.fighters.length > 2) {
       const group = this.targets(f).filter(o => distance(f, o) < 590 && this.clearLine(f, o));
       if (group.length > 1) {
         const away = group.reduce((p, o) => ({ x: p.x + f.x - o.x, y: p.y + f.y - o.y }), { x: 0, y: 0 });
@@ -2469,7 +2492,8 @@ class Battle extends combat.tacticalRules({
       const active = copies(this, f);
       const danger = d < 150 || v.windup || f.hp < f.max * 0.38;
       order.splice(0, 3, ...(active.length ? (danger ? [1] : []) : [2, 0, ...(danger ? [1] : [])]));
-    } else if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
+    } else if (f.p === CHARLOTTE) order.splice(0, 3, 0, 1, 2);
+    else if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
     else if (!punish && Math.random() > 0.55) order.reverse();
     for (const i of order) {
       const ranges = [
@@ -2497,6 +2521,7 @@ class Battle extends combat.tacticalRules({
         [243, 150, 205],
         [480, 470, 475],
         [480, 395, 460],
+        [465, 445, 480],
       ];
       if (d > ranges[f.p][i] || f.cd[i] || f.energy < POWERS[f.p].skills[i][2]) continue;
       if (((f.p === 3 && i === 1) || (f.p === 12 && i > 0) || (f.p === 16 && i !== 1)) && f.hp > f.max - 19)
@@ -2530,6 +2555,7 @@ class Battle extends combat.tacticalRules({
   }
   walkSpeed(f: Fighter) {
     let speed = 198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+    if (f.beast) speed *= f.beast === 'wolf' ? 1.45 : 1.15;
     if (f.swapSpeed) speed *= 1.2;
     if (this.freight && f.owner == null) speed *= travelScale(this, f);
     if (f.windup) speed *= 0.55;
@@ -2694,6 +2720,8 @@ class Battle extends combat.tacticalRules({
       if (f.dead) continue;
       this.walk(f, dt);
     }
+    if (this.hunts.length) this.hunts = this.hunts.filter(m => m.until > this.time);
+    if (this.beasts.length) tickBeasts(this, dt);
     if (this.doubles.length) tickDoubles(this, dt);
     this.tickDelivery();
     this.tickZones(dt);

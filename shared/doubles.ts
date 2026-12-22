@@ -36,7 +36,7 @@ export function dismiss(b: Battle, f: Fighter) {
 function spawn(b: Battle, f: Fighter, at: Point, a: number, hp: number, seconds: number,
                style: Double['style'], side: number) {
   const v: Double = {
-    ...b.newDouble(f, at), id: --b.doubleId, owner: f.id, team: f.team, name: f.name,
+    ...b.newSummon(f, at), id: --b.summonId, owner: f.id, team: f.team, name: f.name,
     color: f.color, profile: f.profile, level: f.level, hp, max: hp, style, direction: side,
     angle: a, heading: a, expires: b.time + seconds, fireAt: b.time + 0.32,
     think: 0, feint: '', action: 0,
@@ -196,7 +196,7 @@ export function readDoubles(b: Battle, rows: DoubleView[], moving: boolean) {
     const last = b.doubles.find(o => o.id === row.id);
     const from = moving && last && distance(last, row) < 100 ? { x: last.x, y: last.y } : null;
     return {
-      ...b.newDouble(f, {x: row.x, y: row.y}), ...row, level: f.level, team: f.team, profile: f.profile,
+      ...b.newSummon(f, {x: row.x, y: row.y}), ...row, level: f.level, team: f.team, profile: f.profile,
       color: f.color, name: f.name, windup: f.windup, style: 'decoy', expires: 0, heading: 0, fireAt: 0,
       from, to: { x: row.x, y: row.y },
     };

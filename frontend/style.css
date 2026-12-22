@@ -2216,7 +2216,6 @@ dialog.picker h2 {
 #batchResults {max-height:28svh;overflow:auto;color:#a6eaff;}
 #batchResults > div {padding:8px 0;border-bottom:1px solid #ffffff25;}
 .characterMode #powers, #castPicks {grid-template-columns:repeat(6,minmax(0,1fr));}
-.characterMode #powers [data-power="23"], #castPicks [data-pick="23"] {grid-column:span 2;}
 @media (max-width: 470px) {
   #castPicks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

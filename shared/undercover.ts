@@ -1,4 +1,6 @@
 import type { Battle, Point, Fighter, Entity } from './battle.ts';
+import { clearPack } from './beasts.ts';
+import { CHARLOTTE } from './powers.ts';
 import { dismiss, UDON } from './doubles.ts';
 import type { Input } from './protocol.ts';
 // 服务端维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
@@ -179,6 +181,7 @@ const undercover = (() => {
   function down(b: Battle, v: Fighter, f: Fighter | null) {
     const c = b.caseFile!;
     dismiss(b, v);
+    clearPack(b, v);
     v.dead = true;
     v.interact = false;
     v.windup = null;
@@ -201,6 +204,7 @@ const undercover = (() => {
     const c = b.caseFile!;
     delete c.down[f.id];
     dismiss(b, f);
+    clearPack(b, f);
     f.dead = true;
     f.hp = 0;
     f.deaths++;
@@ -564,7 +568,7 @@ const undercover = (() => {
     for (const u of c.monsters)
       if (u.hp > 0 && u.next <= t) {
         u.next = t + 1.5;
-        const target = alive(b).find((f) => dist(u, f) < 290 && b.clearLine(u, f));
+        const target = alive(b).find((f) => f.p !== CHARLOTTE && dist(u, f) < 290 && b.clearLine(u, f));
         if (target) {
           b.effect('line', u, '#ed89ff', 6, 0.22, { to: spot(target) });
           b.hit(target, null, 13, 0, u);

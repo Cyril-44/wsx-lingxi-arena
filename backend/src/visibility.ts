@@ -47,6 +47,9 @@ export function visibleFrame(game: Battle, clock: number, slot: number, common?:
     return row;
   });
   frame.doubles = frame.doubles.filter((_, i) => actor(game.doubles[i]));
+  frame.beasts = frame.beasts.filter((_, i) => actor(game.beasts[i]));
+  const visibleIds = new Set([...frame.doubles, ...frame.beasts].map(v => v.id));
+  frame.hunts = frame.hunts.filter(m => allied(m.team) && (m.target < 0 ? visibleIds.has(m.target) : seen[m.target]));
   frame.shots = frame.shots.filter(([x, y]) => point({ x, y }));
   // Some effects originate exactly at an actor even when that actor is concealed.
   const concealed = game.fighters.filter((f) => !seen[f.id] && point(f));

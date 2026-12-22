@@ -37,8 +37,8 @@ test('原地按住冲刺不消耗体力，移动冲刺每秒消耗 10 点且保�
   assert.ok(Math.abs(me.energy - 90) < 1e-6);
   assert.ok(Math.abs(me.vx - speed * 1.42) < 1e-6);
 });
-test('24 种能力的 72 个技能均可释放，扣除体力并进入冷却', () => {
-  assert.equal(POWERS.length, 24);
+test('25 种能力的 75 个技能均可释放，扣除体力并进入冷却', () => {
+  assert.equal(POWERS.length, 25);
   for (const [i, p] of POWERS.entries()) {
     assert.equal(p.skills.length, 3);
     for (const [j, s] of p.skills.entries()) {
@@ -151,7 +151,7 @@ test('玩家胜利和失败都会结算', () => {
   advance(b, 1);
   assert.equal(b.rank, 2);
 });
-test('角色模式固定十一组搭配，五档难度各自覆盖八名选手', () => {
+test('角色模式固定十二组搭配，五档难度各自覆盖八名选手', () => {
   for (const { p } of CAST) {
     for (const level of LEVELS.keys()) {
       const match = new Battle(p, level, () => {}, CAST);
@@ -192,7 +192,7 @@ test('角色模式按人物名识别选手，自定名称不改变绑定的超�
     ['夏一跳', '翻天覆地'], ['唐不甩', '吞噬天地'], ['骆泽', '镜花水月'],
     ['夏娃', '心灵引擎'], ['柯格勃', '暴力无双'], ['马赫', '神行鬼步'],
     ['梅丽莎', '千丝万缕'], ['麦蛇伦', '魔高万丈'], ['刺客', '八极拳'],
-    ['夏天', '百步穿杨'], ['乌冬', '分身'],
+    ['夏天', '百步穿杨'], ['乌冬', '分身'], ['夏萝可', '君临百兽'],
   ]);
   for (const { p, alias } of cards) assert.equal(new Battle(p, 1, () => {}, cards).me.name, alias);
   cards[0].alias = '自定名称';

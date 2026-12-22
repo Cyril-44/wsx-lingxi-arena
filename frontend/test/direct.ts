@@ -120,7 +120,7 @@ try {
     await b.press('#chatInput', 'Enter');
     await a.locator('#chatLog').getByText('朋友开黑', { exact: false }).first().waitFor({ state: 'attached' });
     await a.click('[data-pick="0"]');
-    await b.click('[data-pick="23"]');
+    await b.click(mode === 'solo' ? '[data-pick="24"]' : '[data-pick="23"]');
     if (mode === 'solo') {
       const c = await open(mode);
       await handshake(a, c);
@@ -143,6 +143,10 @@ try {
     assert.ok(await a.isVisible('#game'));
     assert.deepEqual(errors, []);
     if (mode === 'solo') {
+      await b.keyboard.press('e');
+      await b.keyboard.press('q');
+      await b.keyboard.press('r');
+      await b.waitForTimeout(950);
       await b.keyboard.press('Enter');
       await b.fill('#chatInput', '房主黑屏时转发');
       await b.press('#chatInput', 'Enter');

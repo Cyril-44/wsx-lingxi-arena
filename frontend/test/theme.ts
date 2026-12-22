@@ -89,10 +89,18 @@ export async function checkTheme(browser: Browser, url: string) {
   await mono();
   await click('single');
   await page.click('[data-format=solo]');
+  await page.click('[data-power="24"]');
+  assert.equal(await page.textContent('#signature'), '君临百兽');
   await mono();
   await click('start');
   await page.waitForSelector('#game');
   await page.waitForTimeout(3300);
+  await page.keyboard.press('q');
+  await page.keyboard.press('e');
+  await page.keyboard.down('r');
+  await mono();
+  await page.keyboard.up('r');
+  await page.waitForTimeout(650);
   await mono();
   await lens('Backslash', 200);
   await page.keyboard.down('Backslash');

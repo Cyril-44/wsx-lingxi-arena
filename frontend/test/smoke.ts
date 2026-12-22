@@ -5,7 +5,7 @@ import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
-import { CAST } from '../../shared/powers.ts';
+import { CAST, CHARLOTTE } from '../../shared/powers.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
 import { chromium, type Page } from 'playwright-core';
 import { createServer as staticServer } from 'node:http';
@@ -399,7 +399,7 @@ try {
       }
     }
     await a.click('[data-pick="0"]');
-    await b.click('[data-pick="23"]');
+    await b.click('[data-pick="' + (mode === 'solo' ? CHARLOTTE : 23) + '"]');
     await click(a, 'launch');
     await b.locator('#game').waitFor();
     await a.locator('#debugButton').waitFor();
@@ -434,12 +434,14 @@ try {
     assert.equal(latest.people[1][fighterFields.indexOf('human')], true);
     assert.ok(await b.locator('#game').isVisible());
     await b.keyboard.up('d');
-    await b.keyboard.press('q');
-    const seen = () => latest && isWorldFrame(latest) && latest.doubles.some(v => v.owner === 1);
+    await b.keyboard.press(mode === 'solo' ? 'e' : 'q');
+    const seen = () => latest && isWorldFrame(latest) && (mode === 'solo'
+      ? latest.beasts.some(v => v.owner === 1 && v.beast === 'wolf')
+      : latest.doubles.some(v => v.owner === 1));
     const deadline = Date.now() + 3000;
     while (!seen() && Date.now() < deadline) await b.waitForTimeout(50);
-    assert.ok(seen(), mode + ' 同步乌冬分身');
-    await b.keyboard.press('e');
+    assert.ok(seen(), mode + ' 同步狼王或分身');
+    await b.keyboard.press(mode === 'solo' ? 'q' : 'e');
     await b.waitForTimeout(200);
     assert.deepEqual(errors, []);
     console.log(mode, 'ok');

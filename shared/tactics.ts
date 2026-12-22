@@ -156,11 +156,11 @@ function tacticalRules({
       f.route = { ...point(best), goal: { x: goal.x, y: goal.y }, until: this.time + 0.48 };
       return f.route;
     }
-    concealed(this: Battle, v: Entity, f: Fighter) {
+    concealed(this: Battle, v: Entity, f: Fighter, revealed = !!f.scan) {
       if (distance(v, f) < 90) return false;
       if (f.blind > 0 || this.clouds.some((z) => insideRay(f, v, z))) return true;
       return (
-        !f.scan &&
+        !revealed &&
         !v.attack &&
         !v.windup &&
         !v.action &&
@@ -264,7 +264,7 @@ function tacticalRules({
       if (f.windup && (f.windup.left -= dt) <= 0) {
         const pending = f.windup;
         f.windup = null;
-        this.cast(f, 2, pending.aim, pending.power);
+        this.cast(f, 2, pending.heading == null ? pending.aim : offset(f, pending.heading, 100), pending.power);
       }
     }
     tickEconomy(this: Battle, dt: number) {

@@ -1,4 +1,5 @@
 import { bindMinimum, minimumPicker } from './match-minimum';
+import { readPack } from '../../shared/beasts.ts';
 import { readDoubles } from '../../shared/doubles.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
 import { players, fillCanvas, cardLabel as abilityLabel } from './portraits.ts';
@@ -698,6 +699,7 @@ function readWorld(m: Frame) {
     fighterFields.forEach((k, i) => (f[k] = values[i]));
     if (
       !validPower(f.p) ||
+      (f.windup?.heading != null && !Number.isFinite(f.windup.heading)) ||
       !Number.isFinite(f.gold) ||
       !Number.isFinite(f.xp) ||
       !Array.isArray(f.gear) ||
@@ -725,6 +727,7 @@ function readWorld(m: Frame) {
     f.to = { x: f.x, y: f.y };
   });
   readDoubles(b, m.doubles, moving);
+  readPack(b, m.beasts, m.hunts, moving);
   b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
   b.blocks = m.blocks.map(([x, y, w, h, type, hp, max, style, flash]) => ({
     x,
