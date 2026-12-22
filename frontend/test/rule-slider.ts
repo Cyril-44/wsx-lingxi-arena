@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { closeBulletin } from './bulletin.ts';
 import type { Browser } from 'playwright-core';
 
 export async function checkRuleSlider(browser: Browser, url: string) {
@@ -33,7 +34,7 @@ export async function checkRuleSlider(browser: Browser, url: string) {
   }
   try {
     await page.goto(url);
-    await page.tap('#modal.bulletin .close');
+    await closeBulletin(page);
     await page.tap('[data-action=single]');
     await page.tap('[data-format=tower]');
     assert.equal(await value(), '3v3');
@@ -67,7 +68,7 @@ export async function checkRuleSlider(browser: Browser, url: string) {
     await swipe(-60);
     assert.equal(await value(), '灰色超市');
     await page.reload();
-    await page.tap('#modal.bulletin .close');
+    await closeBulletin(page);
     await page.tap('[data-action=single]');
     await page.tap('[data-format=freight]');
     assert.equal(await value(), '灰色超市');

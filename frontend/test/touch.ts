@@ -1,4 +1,5 @@
 import type { Browser } from 'playwright-core';
+import { closeBulletin } from './bulletin.ts';
 import assert from 'node:assert/strict';
 
 export async function checkTouch(browser: Browser, url: string) {
@@ -8,7 +9,7 @@ export async function checkTouch(browser: Browser, url: string) {
   page.setDefaultTimeout(7000);
   try {
     await page.goto(url);
-    await page.tap('#modal.bulletin .close');
+    await closeBulletin(page);
     await page.tap('.entryTools [data-action=full]');
     await page.waitForFunction(
       () => document.fullscreenElement || !document.getElementById('screenNotice')!.hidden,

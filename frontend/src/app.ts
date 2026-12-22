@@ -1,3 +1,4 @@
+import { bulletins } from './bulletins';
 import { Course } from './course';
 import { renderChangelog } from './changelog';
 import type { Mode } from '../../shared/protocol';
@@ -436,58 +437,36 @@ function groupInvite() {
     '</strong></div><button type="button" data-action="copyGroup" aria-live="polite">复制群号</button></div>'
   );
 }
-function showBulletin(page?: number) {
+function showBulletin(request?: number | 'welcome') {
   state = 'help';
-  const pages = [
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 1</div><div class="betaTitle">欢迎加入<br>内测群！</div></div>' +
-      groupInvite() +
-      '<p>点击「注册账号」即可自行注册。<br>使用联网版本时可查看个人战绩。</p>' +
-      '<div class="betaActions">' +
-      button('register', '注册账号', 'betaRegister') +
-      button('tutorialPracticeStart', '新手教程', 'secondary') +
-      button('back', '进入游戏' + icon('arrow'), 'primary') +
-      '</div></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 2</div><div class="betaTitle">联机对战<br>断线可重连</div></div>' +
-      '<p>房主负责选图和开战。开战后即使房主离开，其他人也能继续对战。</p>' +
-      '<p>临时断网时请保留页面，游戏会尝试重连。掉线席位保留 3 分钟，期间由 AI 暂时接管。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 3</div><div class="betaTitle">查看<br>在线人数</div></div>' +
-      '<p><strong>在主页面点「在线人数」可开启或关闭在线状态。</strong></p>' +
-      '<p>开启后可以看到有多少玩家也开启了在线状态。其他玩家看不到你的昵称。</p>' +
-      '<p>邀请好友不需要开启在线状态。创建服务器房间后，点「复制邀请」把链接发给好友即可。</p>' +
-      '<p>祝大家游戏愉快，记得和朋友一起开黑！</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 4</div><div class="betaTitle">主线任务<br>探索八张地图</div></div>' +
-      '<p><strong>个人乱斗、爆破、推塔都新增了主线任务！</strong></p>' +
-      '<p>八张地图各有一段故事，每局你都有三项个人任务。打开「剧情任务」查看目标，先去地图上标着青色菱形的联络站吧。</p>' +
-      '<p>每完成一项任务，就会自动获得经验、金币和生命回复。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 5</div><div class="betaTitle">卧底模式<br>绝密快递</div></div>' +
-      '<p><strong>八张地图，5–10 人。你身边的护送者，也可能刚刚调换了包裹。</strong></p>' +
-      '<p>送件匿名。快递员要在 12 分钟内送够真件或淘汰全部卧底。卧底靠送够假件、人数追平或拖到超时获胜。目标分数见场上计分牌。</p>' +
-      '<p>在主页面选择「卧底」，可单人练习或邀请好友。按住 ' +
-      keyLabel('f') +
-      ' 取件、验货和救援，到中央站开会投票。别忘了，倒地后只有 15 秒可以获救！</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 6</div><div class="betaTitle">亡命快递<br>双线争夺</div></div>' +
-      '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。主页面选择「亡命快递」即可挑选阵营练习。</strong></p>' +
-      '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + keyLabel('f') + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
-      '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。想抄近路？先看看超市还差几份货样。</p></div>',
-    '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 7</div><div class="betaTitle">和好友<br>联机对战</div></div>' +
-      '<p><strong>服务器对战需要注册并登录游戏账号。</strong>游客也可以单机练习或使用好友直连。和好友联机前，如果选择服务器房间，请在「高级设置」中选择同一服务器。</p>' +
-      (gameProfiles.loggedIn() ? '' : '<div class="betaActions">' + button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录') + '</div>') +
-      '</div>',
-  ];
+  const pages = bulletins(keyLabel('f'));
   const last = pages.length - 1;
-  page = Math.max(0, Math.min(last, page ?? last));
-  const prev = page > 0 ? button('bulletin' + (page - 1), '上一则', 'secondary') : '<span></span>';
+  const welcome = request === 'welcome';
+  const page = welcome ? 0 : Math.max(0, Math.min(last, request ?? last));
+  const { title, body, action } = pages[page];
+  let links = '';
+  if (action === 'presence') links = button('presence', '在线人数', 'secondary');
+  if (action === 'changelog') links = button('changelog', '查看更新日志', 'secondary');
+  if (action === 'account' && !gameProfiles.loggedIn())
+    links = button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录');
+  const notice = '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 ' +
+    (page + 1) + ' / ' + pages.length + '</div><div class="betaTitle">' + title + '</div></div>' +
+    (action === 'group' ? groupInvite() : '') + body +
+    (links ? '<div class="betaActions">' + links + '</div>' : '') + '</div>';
+  const prev = page > 0 ? button('bulletin' + (page - 1), '上一则', 'secondary') : '';
   const next =
+    welcome ? button('notice', '查看最新公告' + icon('arrow')) :
     page < last ? button('bulletin' + (page + 1), '下一则公告 →') : button('back', '进入游戏' + icon('arrow'));
   show(
     '灵犀宇宙公告 · ' + (page + 1) + '/' + pages.length,
-    '<div class="betaPages">' +
-      pages[page] +
+    (welcome ? '<div class="betaPages" data-welcome>' : '<div class="betaPages">') +
+      notice +
       '<div class="betaActions">' +
       prev +
       next +
       '</div></div>' +
-      button('back', icon('cross') + '<span class="sr">关闭公告</span>', 'close'),
+      button(welcome ? 'notice' : 'back', icon('cross') +
+        '<span class="sr">' + (welcome ? '关闭群公告并查看最新公告' : '关闭公告') + '</span>', 'close'),
   );
 }
 async function copyGroup(btn: HTMLElement) {
@@ -1377,6 +1356,7 @@ document.addEventListener('keydown', (event) => {
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
+  if (modal.querySelector('.betaPages[data-welcome]')) return showBulletin();
   if (state === 'paused') {
     if (modal.querySelector('#settingsPanel')) pauseMenu();
     else resume();
@@ -1872,7 +1852,7 @@ function boot() {
         });
       } else {
         void restoring.then(() => {
-          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showBulletin();
+          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showBulletin('welcome');
         });
       }
     });

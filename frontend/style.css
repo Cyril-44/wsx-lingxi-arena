@@ -2265,6 +2265,7 @@ dialog.bulletin {
 .groupInvite button:hover,.betaRegister:hover { background:#474d79; }
 .betaNotice p { margin:18px var(--inset); font-size:15px; line-height:1.75; color:#d5d9f1; }
 .betaActions { display:grid; grid-template-columns: 2fr 3fr; gap:12px; margin:0 var(--inset) 24px; }
+.betaActions button:only-child { grid-column:1 / -1; }
 .betaActions .primary { margin:0; height:48px; font-family:"PingFang SC","Microsoft YaHei",sans-serif; }
 .betaRegister { font-size:16px; }
 #betaSignup .groupInvite { padding:8px 12px; }
