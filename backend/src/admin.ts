@@ -1,3 +1,4 @@
+import { modeStats } from './mode-stats';
 import { listPlayers, operate, type Operation } from './admin-players';
 import { dailyActivity, todayActivity } from './activity';
 import type { FastifyInstance } from 'fastify';
@@ -76,10 +77,14 @@ export function registerAdmin(
         today: todayActivity(db),
         accounts: db.one<{ n: number }>('SELECT count(*) n FROM players')!.n,
       }));
-      panel.get<{ Querystring: { hours?: string; month?: string } }>('/api/stats', async (req) => ({
-        ...accounts.online!.stats(req.query.hours === '168' ? 168 : req.query.hours === '72' ? 72 : 24),
-        dailyActivity: dailyActivity(db, req.query.month),
-      }));
+      panel.get<{ Querystring: { hours?: string; month?: string } }>('/api/stats', async (req) => {
+        const hours = req.query.hours === '168' ? 168 : req.query.hours === '72' ? 72 : 24;
+        return {
+          ...accounts.online!.stats(hours),
+          modes: modeStats(db, hours),
+          dailyActivity: dailyActivity(db, req.query.month),
+        };
+      });
       panel.get('/api/incidents', async () => ({ incidents: live.incidents() }));
       panel.get<{ Querystring: Record<string, string> }>('/api/players', async (req) =>
         listPlayers(accounts, req.query),
