@@ -6,8 +6,16 @@ export const modeNames: Record<Mode, string> = {
   tower: '推塔',
   spy: '卧底',
   freight: '亡命快递',
+  duel: '单挑',
 };
 
 export function isMode(value: unknown): value is Mode {
   return typeof value === 'string' && Object.hasOwn(modeNames, value);
+}
+
+export function validSize(mode: Mode, size: number) {
+  if (mode === 'duel') return size === 2;
+  if (mode === 'spy') return Number.isInteger(size) && size >= 5 && size <= 10;
+  if (mode === 'freight') return size === 5;
+  return size === 3 || size === 5;
 }

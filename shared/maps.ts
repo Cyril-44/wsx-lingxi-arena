@@ -192,6 +192,19 @@ const arenaData = (() => {
       if (!blocks.some((b) => Math.abs(x - b.x) < b.w / 2 + 24 && Math.abs(y - b.y) < b.h / 2 + 24))
         supplies.push({ x, y, kind });
     }
+    if (mode === 'duel') {
+      // 每个场景只使用中央擂台。半圈旋转后掩体位置一致，中央通道保持畅通。
+      const [dx, dy, w, h] = [
+        [150, 168, 66, 148], [174, 154, 194, 60], [126, 212, 106, 102], [204, 180, 56, 212],
+        [102, 142, 118, 60], [164, 230, 228, 62], [222, 184, 92, 146], [142, 186, 74, 164],
+      ][id];
+      for (const side of [-1, 1]) {
+        for (const sign of [-1, 1]) put(HALF + side * dx, HALF + sign * dy, w, h, 'barricade');
+        if (id % 2) brush.push({ x: HALF, y: HALF + side * 365, r: 78 });
+        else put(HALF, HALF + side * 365, 170, 52);
+      }
+      return { blocks, sites, supplies, brush, camps, stations };
+    }
     if (mode === 'tower') {
       // 所有掩体都在分路之间，两边基地留出斜向汇入口。
       const patterns = [
@@ -611,3 +624,10 @@ export const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } = aren
 export function supportsMap(mode: Mode, id: number) {
   return Number.isInteger(id) && !!arenas[id] && (mode === 'freight' || !arenas[id].freightOnly);
 }
+
+export const duel = {
+  radius: 620,
+  delay: 15,
+  shrink: 60,
+  spawns: [-1, 1].map(side => ({ x: HALF + side * 300, y: HALF })),
+};

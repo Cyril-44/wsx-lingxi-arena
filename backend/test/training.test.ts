@@ -26,6 +26,9 @@ test('教程迁移兼容已有账号，可重跑，乱序写入与跨账号隔�
       { ...solo, step: 0, played: false },
     ]);
     assert.deepEqual((await sync([])).value, { progress: [base, solo] });
+    db.raw.exec(readFileSync(new URL('../migrations/0008_duel_training.sql', import.meta.url), 'utf8'));
+    const duel: Checkpoint = { chapter: 'duel', step: 2, skipped: false, played: true };
+    assert.deepEqual((await sync([duel])).value, { progress: [base, duel, solo] });
     assert.deepEqual((await sync([], b)).value, { progress: [] });
     assert.equal((await sync([base], { ...a, key: b.key })).status, 401);
     for (const row of [

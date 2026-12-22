@@ -96,7 +96,7 @@ function fake() {
   return { sent, socket, ws: socket as unknown as WebSocket };
 }
 function game(mode: Mode) {
-  const r = new Room('ABCDEFGH', { ...options, mode, size: 5 }, false);
+  const r = new Room('ABCDEFGH', { ...options, mode, size: mode === 'duel' ? 2 : 5 }, false);
   const a = fake(),
     b = fake();
   const first = r.join(a.ws),
@@ -106,7 +106,7 @@ function game(mode: Mode) {
   r.launch();
   return { r, a, b, first, second };
 }
-for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight'] as const) {
+for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight', 'duel'] as const) {
   test(mode + ' 双连接独立基准，拥塞期间跳帧，恢复后逐帧对照服务端', () => {
     const { r, a, b } = game(mode);
     const clients = [a, b].map(({ sent }, slot) => {
@@ -331,4 +331,29 @@ test('输入序号跨越变长边界且不能重复消费',()=>{
     assert.deepEqual(readInput(bytes,n),unpackInput(packInput(input)));
     assert.equal(readInput(bytes,n+1),null);
   }
+});
+
+test('单挑匹配必须等两名真人，满员拒绝第三人，返房后能按两席结算', () => {
+  const r = new Room('ABCDEFGH', { ...options, mode: 'duel', size: 2 }, true);
+  const a = fake(), b = fake();
+  r.join(a.ws, 2, 0);
+  r.launch();
+  assert.equal(r.deadline, 0);
+  assert.equal(!!r.game, false);
+  const s = r.join(b.ws, 2, 0);
+  assert.throws(() => r.join(fake().ws), /已满/);
+  r.advance(r.deadline + 1);
+  const game = r.game!;
+  assert.deepEqual(game.fighters.map(f => f.human), [true, true]);
+  assert.notEqual(game.me.p, game.fighters[1].p);
+  r.drop(s, false);
+  assert.equal(game.fighters[1].human, false);
+  const back = fake();
+  r.resume(back.ws, s.ticket);
+  const decoder = new FrameDecoder();
+  assert.deepEqual(decoder.decode(back.sent.at(-1) as Uint8Array), visibleFrame(game, r.clock, 1));
+  r.clock = 0;
+  game.hit(game.me, game.fighters[1], 1000);
+  r.advance(r.next + 20);
+  assert.deepEqual(decoder.decode(back.sent.at(-1) as Uint8Array)?.result, [2, 1]);
 });

@@ -1,10 +1,11 @@
 // 固定种子自动对战。用同一套 AI 比较技能，不引入真人操作水平的差异。
-import { Battle, CENTER } from '../battle.ts';
+import { Battle } from '../battle.ts';
 import { POWERS, CAST, LEVELS } from '../powers.ts';
 import { arenas } from '../maps.ts';
 import { undercover } from '../undercover.ts';
 const mode = process.argv[2] || 'solo';
 const duel = mode === 'duel';
+const duelMaps = arenas.flatMap((a, i) => a.freightOnly ? [] : [i]);
 const team = ['bomb', 'tower'].includes(mode);
 const runs = Number(process.argv[3] ?? (duel ? 9 : 80));
 const level = Number(process.argv[4] ?? 1);
@@ -21,7 +22,8 @@ if (
 const results = POWERS.map((p) => ({ name: p.name, games: 0, wins: 0, dmg: 0, kills: 0 }));
 let duration = 0,
   games = 0,
-  draws = 0;
+  draws = 0,
+  ties = 0;
 function seed(i: number) {
   let s = ((i + 10009) * 11471) >>> 0;
   Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -62,23 +64,16 @@ function trial(i: number, role?: number, other?: number) {
   // 乱斗用联机结算规则，确保第一席出局后模拟继续。团队战使用单机的补位规则。
   const b = new Battle(p, level, () => {}, cast, {
     online: !team,
-    map: i % arenas.length,
-    mode: mode === 'tower' || mode === 'bomb' ? mode : 'solo',
-    size: i % 2 ? 3 : 5,
+    map: duel ? duelMaps[i % duelMaps.length] : i % arenas.length,
+    mode: duel ? 'duel' : mode === 'tower' || mode === 'bomb' ? mode : 'solo',
+    size: duel ? 2 : i % 2 ? 3 : 5,
     seats: duel ? [null, { p: other! }] : [],
   });
-  if (duel) {
-    b.fighters.length = 2;
-    b.blocks = [];
-    b.items = [];
-    for (const f of b.fighters) {
-      f.x = CENTER.x + (f.id ? 1 : -1) * (65 + (i % 3) * 80);
-      f.y = CENTER.y;
-    }
-  }
   for (const f of b.fighters) f.human = false;
-  const seconds = duel ? 30 : mode === 'bomb' ? 1800 : mode === 'tower' ? 900 : 420;
-  for (let tick = 0; tick < seconds * 30 && !b.rank; tick++) b.step(1 / 30);
+  const seconds = duel ? 90 : mode === 'bomb' ? 1800 : mode === 'tower' ? 900 : 420;
+  const hz = duel ? 60 : 30;
+  for (let tick = 0; tick < seconds * hz && !b.rank; tick++) b.step(1 / hz);
+  if (duel && b.winner === -1) ties++;
   if (!b.rank) draws++;
   for (const f of b.fighters) {
     const row = results[f.p];
@@ -94,9 +89,9 @@ if (mode === 'spy') spyTrials();
 else {
   if (duel) {
     const n = POWERS.length;
-    // 双方轮流出生在左右两侧，每三轮覆盖近、中、远三种初始距离。
+    // 每轮遍历所有能力配对，交换两边席位时保持地图和初始随机种子相同。
     for (let i = 0; i < runs; i++)
-      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (a !== b) trial(i * (n * n + 1) + a * n + b, a, b);
+      for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) if (a !== b) trial(i * (n * n + 1) + Math.min(a, b) * n + Math.max(a, b), a, b);
   } else for (let i = 0; i < runs; i++) trial(i);
   console.log(
     mode,
@@ -104,7 +99,7 @@ else {
     games,
     '局，超时',
     draws,
-    '局，平均时长',
+    '局，平局', ties, '局，平均时长',
     (duration / games).toFixed(1),
     '秒',
   );

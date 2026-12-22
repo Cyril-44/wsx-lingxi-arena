@@ -1,4 +1,4 @@
-import { isMode } from './modes.ts';
+import { isMode, validSize } from './modes.ts';
 import { freightSide } from './freight.ts';
 import { Battle, shoppingSeconds } from './battle.ts';
 import { POWERS, LEVELS, CAST } from './powers.ts';
@@ -34,7 +34,7 @@ export function valid(o: Options) {
     Number.isInteger(o.level) &&
     !!LEVELS[o.level] &&
     supportsMap(o.mode, o.map) &&
-    (o.mode === 'spy' ? [5, 6, 7, 8, 9, 10] : o.mode === 'freight' ? [5] : [3, 5]).includes(o.size)
+    validSize(o.mode, o.size)
   );
 }
 function send(ws: RoomLink | undefined, msg: Notice) {

@@ -3,7 +3,7 @@ import type { Score } from '../../shared/accounts.ts';
 import type { Database } from './database.ts';
 
 export function settle(db: Database, game: Battle, players: ReadonlyMap<number, number>, uuid: string) {
-  if (!game.rank || game.mode === 'spy') return;
+  if (!game.rank || game.mode === 'spy' || (game.mode === 'duel' && game.winner === -1)) return;
   const gold = game.bestPlayer()?.id,
     silver = game.bestPlayer(false, true)?.id,
     played = Date.now();

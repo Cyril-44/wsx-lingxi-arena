@@ -8,6 +8,7 @@ export const chapterSteps: Record<Chapter, number> = {
   tower: 3,
   spy: 3,
   freight: 3,
+  duel: 3,
 };
 export const chapters = Object.keys(chapterSteps) as Chapter[];
 export type Checkpoint = { chapter: Chapter; step: number; skipped: boolean; played: boolean };

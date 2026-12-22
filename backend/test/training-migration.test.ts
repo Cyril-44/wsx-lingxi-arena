@@ -10,7 +10,7 @@ test('训练进度按账号和章节隔离，删除账号时仅清理该账号�
   t.after(() => raw.close());
   raw.exec("INSERT INTO players(name,salt,verifier,created) VALUES ('甲甲','','',0),('乙乙','','',0)");
   const insert = raw.prepare('INSERT INTO training_progress(player,chapter,step,skipped,played) VALUES (?,?,?,?,?)');
-  for (const chapter of ['basics', 'solo', 'bomb', 'tower', 'spy', 'freight']) {
+  for (const chapter of ['basics', 'solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
     insert.run(1, chapter, 0, 0, 0);
   }
   insert.run(2, 'tower', 1, 1, 1);

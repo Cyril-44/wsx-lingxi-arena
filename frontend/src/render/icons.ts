@@ -23,6 +23,7 @@ export const outlines: Record<string, string> = {
   online: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h2m-2 10h2',
   private: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   public: 'M12 2a10 10 0 1 0 .01 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+  duel: 'M3 3l5 1 12 16m-6-2 4-4M21 3l-5 1L4 20m2-6 4 4',
   solo: 'M12 4a8 8 0 1 0 .01 0M12 1v6m0 10v6M1 12h6m10 0h6',
   tower: 'M5 21l2-9-3-2V4h4v3h2V4h4v3h2V4h4v6l-3 2 2 9zM11 21v-6h2v6',
   bomb: 'M10 7a7 7 0 1 0 .01 0M15 9l4-4M19 1v2m2 2h2',

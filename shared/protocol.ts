@@ -2,7 +2,7 @@ import { deflateSync, inflateSync } from 'fflate';
 import { encodeDelta, decodeDelta } from './delta.ts';
 import { equipment } from './tactics.ts';
 
-export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight';
+export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
 export type Options = { firstSide?: number; mode: Mode; size: number; map: number; level: number };
 export type Config = Options & {
   online: true;
@@ -39,7 +39,7 @@ export type Notice =
   | { type: 'count'; count: number };
 
 export const capacity = ({ mode, size }: Pick<Options, 'mode' | 'size'>) =>
-  mode === 'freight' ? 10 : mode === 'solo' ? 8 : mode === 'spy' ? size : 2 * size;
+  mode === 'duel' ? 2 : mode === 'freight' ? 10 : mode === 'solo' ? 8 : mode === 'spy' ? size : 2 * size;
 export const chatText = (s: unknown) =>
   typeof s === 'string' && s.length <= 80
     ? s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()

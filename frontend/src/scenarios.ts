@@ -8,6 +8,29 @@ export type Scenario = {
   why: string;
 };
 export const scenarios: Record<Mode, Scenario[]> = {
+  duel: [
+    {
+      title: '一局定胜负',
+      prompt: '开局只有你和对手。生命很低时，怎样争取反击机会？',
+      choices: ['躲到掩体后等技能冷却', '冲上去换血，等复活'],
+      correct: 0,
+      why: '单挑中每人只有一条命，可以利用对称掩体挡住弹道。',
+    },
+    {
+      title: '管理体力',
+      prompt: '对手正在蓄力，你的体力只够一次闪避。怎么办？',
+      choices: ['打碎掩体寻找随机补给', '留体力横向闪避'],
+      correct: 1,
+      why: '单挑没有随机补给、剧情奖励和进化。留好体力才能在关键时刻闪避。',
+    },
+    {
+      title: '争夺中心',
+      prompt: '安全区正在收缩，对手退到了圈外。你该怎么做？',
+      choices: ['占住圈内位置，封锁对手回来的路线', '一直追到场地边缘'],
+      correct: 0,
+      why: '圈外持续扣血。安全区完全消失后，全场都会受到风暴伤害。',
+    },
+  ],
   solo: [
     {
       title: '安全区',

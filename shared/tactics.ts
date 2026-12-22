@@ -39,7 +39,7 @@ const canBuy = (mode: Mode, f: Fighter, i: number) => {
   return (
     Number.isInteger(i) &&
     !!item &&
-    mode !== 'solo' &&
+    mode !== 'solo' && mode !== 'duel' &&
     (!item.mode || mode === item.mode) &&
     !f.dead &&
     f.gold >= gearPrice(f, i) &&

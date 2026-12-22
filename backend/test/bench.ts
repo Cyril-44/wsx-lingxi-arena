@@ -33,12 +33,12 @@ for (const [name, sample] of Object.entries({
 }))
   console.log(name, packInput(sample).length, numberedInput(packInput(sample), 500).length);
 console.log('application bytes per receiving player');
-for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight'] as const) {
+for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel'] as const) {
   let random = seed;
   Math.random = () => (random = (Math.imul(1664525, random) + 1013904223) >>> 0) / 4294967296;
   const b = new Battle(0, 1, () => {}, CAST, {
     mode,
-    size: 5,
+    size: mode === 'duel' ? 2 : 5,
     online: true,
     map: 1,
     seats: [{ p: 0 }, { p: 1 }],

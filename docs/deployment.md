@@ -63,6 +63,8 @@ DATABASE_PATH=data/arena.sqlite
 
 ### 现有服务器升级教程进度
 
+单挑随 `0008_duel_training.sql` 在启动事务中扩展章节约束，原有六章进度会复制到新表。升级前备份旧库，重启后核对迁移记录、教程进度与外键完整性。
+
 增量脚本为 [0007_training.sql](../backend/migrations/0007_training.sql)。只新增 `training_progress` 表，既有玩家第一次学习时才生成记录。不需要清空账号、重建数据库或修改旧的迁移文件。
 
 1. 停服并备份现有数据目录，确认服务继续使用原来的 SQLite 文件。
