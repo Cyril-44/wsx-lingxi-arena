@@ -323,8 +323,9 @@ try {
   await profile.locator('#courseTree [role=status]',{hasText:'账号进度已同步'}).waitFor();
   await click(profile,'courseSkip');
   await profile.click('[data-chapter=tower]');
-  await profile.click('[data-answer="1"]');
-  await click(profile,'courseNext');
+  await profile.keyboard.down('d');
+  await profile.locator('#tutorialCoach strong',{hasText:'打开通路'}).waitFor();
+  await profile.keyboard.up('d');
   await click(profile,'courseTree');
   await profile.locator('#courseTree [role=status]',{hasText:'账号进度已同步'}).waitFor();
   await profile.evaluate(()=>{for (const key of Object.keys(localStorage)) if(key.startsWith('lx.training.'))localStorage.removeItem(key);});
@@ -333,7 +334,7 @@ try {
   await click(profile,'tutorialPracticeStart');
   await profile.locator('[data-chapter=tower]',{hasText:'1/3'}).waitFor();
   await profile.click('[data-chapter=tower]');
-  assert.match(await profile.innerText('#courseScene'),/打开通路/);
+  await profile.locator('#tutorialCoach strong',{hasText:'打开通路'}).waitFor();
   console.log('backend override, account isolation, training sync and reset ok');
   await profile.close();
   await checkPanel(browser,backend,adminToken);

@@ -1,20 +1,18 @@
-dialog[open]:has(#courseTree, #courseScene, #courseDone) {
+dialog[open]:has(#courseTree, #courseDone) {
   width: min(96vw, 1000px);
   padding: clamp(18px, 3vw, 32px);
   background:
     radial-gradient(ellipse at 50% 0%, #2a3450aa, transparent 65%),
     linear-gradient(135deg, #181e37fa, #0b1023ee);
 }
-dialog[open]:has(#courseScene, #courseDone) {
+dialog[open]:has(#courseDone) {
   width: min(94vw, 670px);
 }
 #courseTree,
-#courseScene,
 #courseDone {
   text-align: left;
 }
-.courseInfo,
-#courseScene footer {
+.courseInfo {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -28,7 +26,7 @@ dialog[open]:has(#courseScene, #courseDone) {
 .courseInfo b {
   color: var(--lime);
 }
-:is(#courseTree, #courseScene, #courseDone) svg {
+:is(#courseTree, #courseDone) svg {
   width: 38px;
   height: 38px;
   stroke: currentColor;
@@ -67,8 +65,7 @@ dialog[open]:has(#courseScene, #courseDone) {
   font-size: 19px;
   letter-spacing: 0.05em;
 }
-.courseNode svg,
-.sceneTitle svg {
+.courseNode svg {
   color: #8ccfff;
 }
 .courseNode :disabled svg {
@@ -173,62 +170,6 @@ dialog[open]:has(#courseScene, #courseDone) {
   text-align: center;
   color: #b7c3e0;
 }
-.sceneTitle {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--lime);
-  font-size: 22px;
-}
-#courseScene p {
-  font-size: 17px;
-  line-height: 1.65;
-  color: white;
-}
-#courseScene .answers {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-#courseScene button {
-  border-radius: 9px;
-  padding: 10px 14px;
-  background: #ffffff0b;
-  border: 1px solid #8998cc5c;
-  min-height: 44px;
-}
-#courseScene [data-answer] {
-  min-height: 78px;
-  font-weight: 700;
-}
-#courseScene button:enabled:hover {
-  border-color: var(--lime);
-}
-#courseScene .wrong {
-  color: #ff93ac;
-  border-color: currentColor;
-}
-#courseScene .right {
-  color: #88fcd5;
-  border-color: currentColor;
-}
-#courseScene [role='status'] {
-  min-height: 4.95em;
-  font-size: 15px;
-  color: #c8d6f7;
-}
-#courseScene footer button {
-  width: auto;
-  min-width: 108px;
-}
-#courseScene footer button:last-child:enabled {
-  background: var(--lime);
-  color: var(--ink);
-  font-weight: 700;
-}
-#courseScene footer button:disabled {
-  opacity: 0.45;
-}
 #courseDone {
   text-align: center;
 }
@@ -251,10 +192,10 @@ dialog[open]:has(#courseScene, #courseDone) {
   #pauseMenu button {
     font-size: 16px;
   }
-  dialog[open]:has(#courseTree, #courseScene) {
+  dialog[open]:has(#courseTree) {
     padding: 12px 20px;
   }
-  dialog:has(#courseTree, #courseScene) h2 {
+  dialog:has(#courseTree) h2 {
     margin-bottom: 8px;
     font-size: 19px;
   }
@@ -285,30 +226,18 @@ dialog[open]:has(#courseScene, #courseDone) {
     padding: 7px 3px;
     gap: 2px;
   }
-  .courseNode b,
-  .sceneTitle {
+  .courseNode b {
     font-size: 16px;
   }
   .courseNode button + button {
     min-height: 34px;
   }
-  :is(#courseTree, #courseScene) svg {
+  :is(#courseTree) svg {
     width: 26px;
     height: 26px;
   }
   #courseTree p {
     margin-top: 8px;
-  }
-  #courseScene p,
-  #courseScene [role='status'] {
-    font-size: 14px;
-    margin: 6px 0;
-  }
-  #courseScene [data-answer] {
-    min-height: 48px;
-  }
-  #courseScene [role='status'] {
-    min-height: 3.3em;
   }
 }
 @media (max-width: 680px) {
@@ -375,16 +304,12 @@ dialog[open]:has(#courseScene, #courseDone) {
   font-size: 13px;
 }
 
-#courseScene button:is(.right, .wrong):disabled {
-  opacity: 1;
-  filter: none;
-}
 .courseNode button:disabled {
   opacity: 0.85;
   filter: none;
 }
 @media (max-height: 560px) {
-  dialog:has(#courseTree, #courseScene) .close {
+  dialog:has(#courseTree) .close {
     top: 6px;
     right: 10px;
   }

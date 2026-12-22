@@ -1,5 +1,7 @@
 import { bulletins } from './bulletins';
 import { Course } from './course';
+import { Scenario } from './scenarios';
+import { GuidePanel } from './guide-panel';
 import { renderChangelog } from './changelog';
 import type { Mode } from '../../shared/protocol';
 import { installTheme, themeSettings, bindTheme } from './render/theme';
@@ -15,7 +17,7 @@ import { settingsView, bindServerSettings, serverSettings, type SettingsTab } fr
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
-import { baseHealth, Battle, bombRules, shoppingSeconds, offset } from '../../shared/battle.ts';
+import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
@@ -712,7 +714,7 @@ function helpText() {
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
   const lesson = tutorialPractice;
-  if (open && lesson && (lesson.step < Lesson.Shop || lesson.step === Lesson.Plant)) return;
+  if (open && lesson && lesson.step < Lesson.Shop) return;
   if (lesson?.step === Lesson.Shop && !lesson.complete) {
     if (open) lesson.moved.add('opened');
     else if (lesson.moved.has('opened')) {
@@ -882,7 +884,7 @@ function refreshStory(reset = false) {
   supply.hidden = b.teamGame || !enabled;
   supply.disabled = !!clock || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100);
 }
-function start(config: (Config & { openingCarrier?: number }) | null = null, practice?: 'tower' | 'bomb') {
+function start(config: (Config & { openingCarrier?: number }) | null = null, practice?: Mode, checkpoint?: number) {
   if (config) clearInterval(room!.countdown);
   closeMenu();
   // 关闭对话框会把焦点还给主页面按钮，避免回车再次打开匹配。
@@ -897,7 +899,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   if (!renderer) renderer = new View(canvas);
   const opts = config ? { ...config, client: true }
     : trial ? { mode: trial, size: trial === 'duel' ? 2 : trial === 'spy' ? 6 : 3, map: trial === 'freight' ? 8 : 0, firstSide: 0 }
-    : practice ? { mode: practice, size: 3, map: 0 }
+    : practice ? { mode: practice, size: practice==='spy'?6:3, map: practice==='freight'?8:0,firstSide:0,openingCarrier:0 }
     : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
   const hosted = room?.direct?.host?.game;
   match = hosted ?? new Battle(
@@ -914,6 +916,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   }
   if (config) match.me = match.fighters[room!.slot];
   if (trial) $('#game').dataset.trial = trial;
+  if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
   startBattleChat(!!config);
   clock = practice ? 0 : match.teamGame ? shoppingSeconds : 3;
   setupShop();
@@ -942,7 +945,7 @@ function pauseMenu() {
       button('resume', '继续对战') +
       button('full', '切换全屏', 'secondary') +
       button('settings', '设置', 'secondary') +
-      (trial || tutorialPractice ? button('courseTree', '返回教程章节', 'secondary') : '') +
+      (trial || tutorialPractice || guide ? button('courseTree', '返回教程章节', 'secondary') : '') +
       (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
       button('home', match.online ? '离开对局' : '返回主页面', 'secondary') + '</div>',
   );
@@ -987,7 +990,11 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
-  if (trial) course?.played(trial);
+  if (trial) {
+    guidePanel?.close();
+    guidePanel = null;
+    course?.played(trial);
+  }
   else if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
   const trialExit = trial ? button('courseTree', '体验赛结束 · 返回教程章节', 'secondary') : '';
   if (match.caseFile) return finishCase(won, trialExit);
@@ -1155,8 +1162,12 @@ document.addEventListener('click', async (e) => {
     case 'courseSkip':
       course?.skip();
       break;
-    case 'courseNext':
-      course?.next();
+    case 'hideTips':
+      guidePanel?.close();
+      guidePanel = null;
+      break;
+    case 'courseRetry':
+      if (guide) course?.retry();
       break;
     case 'tutorialPracticeNext':
       nextTutorialPractice();
@@ -1361,7 +1372,7 @@ modal.addEventListener('cancel', (e) => {
     if (modal.querySelector('#settingsPanel')) pauseMenu();
     else resume();
   }
-  else if ((state === 'end' && trial) || modal.querySelector('#courseScene,#courseDone')) course?.menu();
+  else if ((state === 'end' && trial) || modal.querySelector('#courseDone')) course?.menu();
   else if (['help', 'end', 'room'].includes(state)) back();
 });
 function aimPoint() {
@@ -1637,13 +1648,14 @@ function updateMetrics(now: number) {
   pingNode.textContent = prefix + (ms == null ? '—' : ms + ' ms');
   pingNode.classList.toggle('slow', ms != null && ms >= 150);
 }
+let guide:Scenario|null=null;
+let guidePanel:GuidePanel|null=null;
 let tutorialPractice: Training | null = null;
 function renderTutorialPractice() {
   tutorialPractice?.render(renderer.touch);
 }
-function practiceField(step: Lesson) {
-  const bomb = step >= Lesson.Drop;
-  start(null, bomb ? 'bomb' : 'tower');
+function practiceField() {
+  start(null, 'tower');
   if (!match) return;
   for (const bot of match.fighters) {
     if (bot === match.me) continue;
@@ -1651,15 +1663,6 @@ function practiceField(step: Lesson) {
     bot.hp = bot.max = 1000000;
     bot.shooting = false;
     bot.mx = bot.my = 0;
-  }
-  if (bomb) {
-    match.attacking = match.me.team;
-    if (step === Lesson.Plant) {
-      match.me.x = match.sites[0].x;
-      match.me.y = match.sites[0].y;
-    }
-    Object.assign(match.bomb, { site: -1, owner: match.me.id, x: match.me.x, y: match.me.y });
-    refreshShop();
   }
 }
 let course: Course | null = null;
@@ -1694,20 +1697,29 @@ function startCourse(guest: boolean) {
       coach.step = step;
       coach.complete = step < Lesson.Move;
       coach.moved.clear();
-      if (fresh || step >= Lesson.Drop) practiceField(step);
+      if (fresh) practiceField();
       if (!match) return;
       match.me.energy = match.me.charge = 100;
       match.me.cd.fill(0);
       match.me.dash = match.me.awake = match.me.over = 0;
       renderTutorialPractice();
     },
+    guide(mode, step) {
+      if (match) back();
+      start(null, mode, step);
+      guidePanel = new GuidePanel(keyLabel, true);
+    },
     trial(mode) {
+      guidePanel = new GuidePanel(keyLabel, false);
       trial = mode;
       start();
     },
   });
 }
 function stopTutorialPractice() {
+  guidePanel?.close();
+  guidePanel = null;
+  guide = null;
   tutorialPractice?.close();
   tutorialPractice = null;
 }
@@ -1725,13 +1737,12 @@ function frame(now: number) {
   lastTick = now;
   const aim = aimPoint();
   if (tutorialPractice) {
-    if (tutorialPractice.step < Lesson.Move || (tutorialPractice.step >= Lesson.Drop && tutorialPractice.complete)) {
+    if (tutorialPractice.step < Lesson.Move) {
       renderer.draw(match, null, 0);
       tutorialPractice.spotlight(renderer, match);
       return;
     }
     match.me.hp = match.me.max;
-    if (match.mode === 'bomb') match.timer = bombRules.round;
   }
   const practiceBefore = tutorialPractice ? { x: match.me.x, y: match.me.y, attack: match.me.attack || 0, cd: match.me.cd.slice(), dash: match.me.dash || 0 } : null;
   const practiceKeys = tutorialPractice ? [...queue] : [];
@@ -1767,11 +1778,27 @@ function frame(now: number) {
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       match.step(step, input, {});
+      if (guide) {
+        const event = guide.update();
+        if (event === 'advance') course?.checkpoint(guide.stage);
+        if (event === 'won') {
+          course?.next();
+          return;
+        }
+        if (event === 'retry') {
+          clearInput();
+          showShop(false);
+          toggleChat(false);
+          state = 'paused';
+          guidePanel?.failed(match);
+          return;
+        }
+      }
       dt -= step;
       input.keys = queue = [];
       casts = {};
       if (match.mode === 'bomb' && round !== match.round) {
-        clock = shoppingSeconds;
+        clock = guide ? 0 : shoppingSeconds;
         clearInput();
         break;
       }
@@ -1794,6 +1821,7 @@ function frame(now: number) {
   if (match.freight) refreshFreight(match);
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   tutorialPractice?.spotlight(renderer, match);
+  guidePanel?.draw(match, renderer, guide, clock);
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }

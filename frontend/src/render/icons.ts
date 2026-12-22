@@ -47,7 +47,7 @@ const aliases: Record<string, string> = {
   tutorialPracticeStart: 'help',
   courseTree: 'previous',
   courseSkip: 'browseQuick',
-  courseNext: 'next',
+  courseRetry: 'start',
   tutorialPracticeNext: 'next',
   tutorialPracticeExit: 'close',
   back: 'previous',
