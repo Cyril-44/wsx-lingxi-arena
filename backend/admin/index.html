@@ -38,38 +38,8 @@
             <article>注册账号<b id="accounts"></b></article>
           </div>
 
-          <div class="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>房间码</th>
-                  <th>模式</th>
-                  <th>地图</th>
-                  <th>状态</th>
-                  <th>已连接 / 容量</th>
-                  <th>离线席位</th>
-                  <th>局内时间</th>
-                </tr>
-              </thead>
-              <tbody id="games"></tbody>
-            </table>
-          </div>
+          <div id="games"></div>
           <p id="uptime"></p>
-          <h2>房间成员</h2>
-          <div class="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>房间</th>
-                  <th>席位</th>
-                  <th>账号 ID</th>
-                  <th>状态</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody id="participants"></tbody>
-            </table>
-          </div>
         </section>
         <section id="stats" hidden>
           <div class="bar">
@@ -91,7 +61,14 @@
             <small>同一账号只计一次。灰色短线表示没有采样，当前小时仍在统计。</small>
           </article>
           <div>
-            <h2>近 7 天日活</h2>
+            <div class="bar" id="archive">
+              <h2>历史日活</h2>
+              <span></span>
+              <button id="prevMonth">上月</button>
+              <input id="month" type="month" aria-label="日活月份" />
+              <button id="nextMonth">下月</button>
+              <button id="thisMonth">本月</button>
+            </div>
             <p>
               按北京时间零点分日，每个通过验证的账号每天只计一次，含自动登录，不含游客。首日从统计上线时开始计算。
             </p>

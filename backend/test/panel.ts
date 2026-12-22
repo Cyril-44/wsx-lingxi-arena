@@ -14,8 +14,12 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.waitForSelector('#point:visible');
     await page.click('[data-tab=audit]');
     await page.waitForSelector('#incidents tr');
-    assert.equal(await page.locator('#dailyActivity tr').count(), 7);
-    assert.equal(await page.innerText('#dailyActivity tr:first-child td:last-child'), await page.innerText('#dau'));
+    assert.ok((await page.locator('#dailyActivity tr').count()) >= 1);
+    assert.match(await page.inputValue('#month'), /^\d{4}-\d{2}$/);
+    assert.equal(
+      await page.innerText('#dailyActivity tr:first-child td:last-child'),
+      await page.innerText('#dau'),
+    );
     await page.click('[data-tab=origins]');
     await page.waitForFunction(() => !!document.querySelector<HTMLTextAreaElement>('#list')?.value);
     const original = await page.inputValue('#list');

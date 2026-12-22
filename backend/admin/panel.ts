@@ -2,11 +2,11 @@ import { chart, stamp, type Trend } from './trend';
 import type { PlayerRow as Player } from '../src/admin-players';
 import type { dailyActivity } from '../src/activity';
 import type { listenRooms } from '../src/rooms';
-import { modeNames } from '../../shared/modes';
+import { renderRooms } from './rooms';
 type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & {
   accounts: number;
   uptime: number;
-  dailyActivity: ReturnType<typeof dailyActivity>;
+  today: number;
 };
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
@@ -67,40 +67,16 @@ async function overview() {
       select('rooms');
     }
     if (tab !== 'rooms') return;
-    const view = el('games');
-    view.replaceChildren();
-    for (const r of data.rooms)
-      row(view, [
-        r.code,
-        modeNames[r.mode] + (r.quick ? ' · 匹配' : ''),
-        r.map,
-        r.status,
-        r.online + ' / ' + r.capacity,
-        r.away,
-        duration(r.seconds),
-      ]);
-    empty(view, '暂无在线对局', 7);
-    const seats = el('participants');
-    seats.replaceChildren();
-
-    for (const r of data.rooms)
-      for (const p of r.players) {
-        const cell = row(seats, [r.code, p.slot + 1, p.id ?? '—', p.online ? '在线' : '暂离']).insertCell();
-        const kick = document.createElement('button');
-        kick.textContent = '踢出';
-        kick.onclick = () =>
-          run(async () => {
-            if (!confirm('将账号 ' + p.id + ' 踢出对局？')) return;
-            await request('players', { action: 'kick', id: p.id });
-            await overview();
-          });
-        cell.append(kick);
-      }
-    empty(seats, '暂无玩家', 5);
-
+    renderRooms(el('games'), data.rooms, (id, name) =>
+      run(async () => {
+        if (!confirm('将「' + name + '」踢出对局？')) return;
+        await request('players', { action: 'kick', id });
+        await overview();
+      }),
+    );
     el('total').textContent = String(data.rooms.length);
     el('connected').textContent = String(data.rooms.reduce((n, r) => n + r.online, 0));
-    el('dau').textContent = String(data.dailyActivity[0].active ?? '未统计');
+    el('dau').textContent = String(data.today);
     el('accounts').textContent = String(data.accounts);
     el('presence').textContent = String(data.presence);
     el('time').textContent = new Date().toLocaleTimeString() + ' 更新';
@@ -250,15 +226,41 @@ buttons.forEach(
       })),
 );
 const render = chart(el('trend') as HTMLCanvasElement, el('point'));
+let selectedMonth = '';
+function showMonth(month: string) {
+  selectedMonth = month;
+  run(stats);
+}
+input('month').onchange = () => showMonth(input('month').value);
+el('thisMonth').onclick = () => showMonth('');
+for (const [id, step] of [
+  ['prevMonth', -1],
+  ['nextMonth', 1],
+] as const) {
+  input(id).disabled = true;
+  el(id).onclick = () => {
+    const d = new Date(input('month').value + '-01T00:00:00Z');
+    d.setUTCMonth(d.getUTCMonth() + step);
+    showMonth(d.toISOString().slice(0, 7));
+  };
+}
 async function stats() {
   const v = ++version;
-  const data = await request<Trend & Pick<Overview, 'dailyActivity'>>('stats?hours=' + input('hours').value);
+  const params = new URLSearchParams({ hours: input('hours').value, month: selectedMonth });
+  const data = await request<Trend & { dailyActivity: ReturnType<typeof dailyActivity> }>('stats?' + params);
   if (v !== version) return;
   render(data.points);
   el('now').textContent = '当前在线 ' + data.count + ' 人';
   const activity = el('dailyActivity');
   activity.replaceChildren();
-  for (const d of data.dailyActivity) row(activity, [d.date, d.active ?? '未统计']);
+  const { firstMonth, currentMonth, month, days } = data.dailyActivity;
+  const picker = input('month');
+  picker.min = firstMonth;
+  picker.max = currentMonth;
+  if (picker.value !== month) picker.value = month;
+  input('prevMonth').disabled = month === firstMonth;
+  input('nextMonth').disabled = input('thisMonth').disabled = month === currentMonth;
+  for (const d of days) row(activity, [d.date, d.active ?? '未统计']);
 }
 input('hours').onchange = () => run(stats);
 async function audit() {
