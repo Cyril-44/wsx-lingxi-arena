@@ -1,3 +1,4 @@
+import { recordActivity } from './activity';
 import { validProgress } from '../../shared/training';
 import { syncTraining } from './training';
 import { isMode } from '../../shared/modes';
@@ -149,6 +150,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   }
   const id = player.id,
     manager = isManager(accounts, player);
+  recordActivity(db, id);
   if (action === 'training') {
     if (!validProgress(body.progress)) return fail('无效的教程进度');
     return json({ progress: syncTraining(db, id, body.progress) });

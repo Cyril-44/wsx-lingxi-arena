@@ -8,6 +8,10 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.fill('#token', token);
     await page.click('#login button');
     await page.waitForSelector('#total');
+    assert.ok(Number(await page.innerText('#dau')) >= 1);
+    await page.click('#rooms summary');
+    assert.equal(await page.locator('#dailyActivity tr').count(), 7);
+    assert.equal(await page.innerText('#dailyActivity tr:first-child td:last-child'), await page.innerText('#dau'));
     await page.click('[data-tab=origins]');
     await page.waitForFunction(() => !!document.querySelector<HTMLTextAreaElement>('#list')?.value);
     const original = await page.inputValue('#list');

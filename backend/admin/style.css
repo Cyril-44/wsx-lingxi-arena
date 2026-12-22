@@ -144,9 +144,14 @@ b {
   color: #272f61;
   font-variant-numeric: tabular-nums;
 }
+summary {
+  margin-top: 16px;
+  color: #4244d3;
+  cursor: pointer;
+}
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
   color: #667391;
 }

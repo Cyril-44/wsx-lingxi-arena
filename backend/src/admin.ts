@@ -1,3 +1,4 @@
+import { dailyActivity } from './activity';
 import type { FastifyInstance } from 'fastify';
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -71,6 +72,7 @@ export function registerAdmin(
       panel.get('/api/overview', async () => ({
         ...live.overview(),
         uptime: Math.floor(process.uptime()),
+        dailyActivity: dailyActivity(db),
         accounts: db.one<{ n: number }>('SELECT count(*) n FROM players')!.n,
       }));
       panel.get<{ Querystring: { cursor?: string; q?: string } }>('/api/players', async (req, reply) => {

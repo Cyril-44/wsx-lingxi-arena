@@ -1,6 +1,11 @@
+import type { dailyActivity } from '../src/activity';
 import type { listenRooms } from '../src/rooms';
 import { modeNames } from '../../shared/modes';
-type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & { accounts: number; uptime: number };
+type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & {
+  accounts: number;
+  uptime: number;
+  dailyActivity: ReturnType<typeof dailyActivity>;
+};
 type Player = { id: number; name: string; disabled: number; until?: number; manager?: boolean };
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
@@ -97,6 +102,10 @@ async function overview() {
     empty(incidents, '暂无异常', 4);
     el('total').textContent = String(data.rooms.length);
     el('connected').textContent = String(data.rooms.reduce((n, r) => n + r.online, 0));
+    el('dau').textContent = String(data.dailyActivity[0].active ?? '未统计');
+    const activity = el('dailyActivity');
+    activity.replaceChildren();
+    for (const { date, active } of data.dailyActivity) row(activity, [date, active ?? '未统计']);
     el('accounts').textContent = String(data.accounts);
     el('presence').textContent = String(data.presence);
     el('time').textContent = new Date().toLocaleTimeString() + ' 更新';
