@@ -34,6 +34,7 @@ export const navigation = reactive({
   intent: 'host' as 'host' | 'quick',
   hosting: 'private' as 'private' | 'public' | 'direct',
   connected: false,
+  casual: false,
   enter(multi: boolean) {
     this.multi = multi;
     this.step = multi ? 'servers' : 'modes';

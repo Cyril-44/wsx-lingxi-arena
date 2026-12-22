@@ -121,3 +121,12 @@ dialog[open]:has(#settingsPanel) {
 .settingRow button[aria-pressed='true'] {
   color: var(--lime);
 }
+.handbook {
+  background: #9caff410;
+  border-left: 2px solid #abbcee44;
+  margin-bottom: 6px;
+  padding: 0 14px;
+}
+.handbook summary { cursor: pointer; padding: 12px 0; font-weight: 700; }
+.handbook[open] { border-color: var(--lime); padding-bottom: 12px; }
+.handbook[open] summary { color: var(--lime); }

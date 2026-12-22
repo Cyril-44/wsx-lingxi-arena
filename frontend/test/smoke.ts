@@ -120,13 +120,7 @@ try {
   assert.equal(await offline.locator('[data-action=quick]').isVisible(), false);
   assert.equal(await offline.locator('#changePage').isVisible(), false);
   assert.equal(await offline.locator('[data-action=edit],input[type=file]').count(), 0);
-  await click(offline, 'mode');
-  await offline.locator('#changePage').click();
-  assert.equal(await offline.locator('[data-power="8"]').isVisible(), true);
-  await offline.locator('#changePage').click();
-  assert.equal(await offline.locator('[data-power="0"]').isVisible(), true);
-  await click(offline, 'mode');
-  assert.equal(await offline.locator('#changePage').isVisible(), false);
+  assert.equal(await offline.locator('.portrait[data-power]').count(), 25);
   await click(offline, 'accounts');
   const offlineHelp = await offline.locator('#modal').innerText();
   assert.match(offlineHelp, /单人游戏/);
@@ -135,7 +129,7 @@ try {
   await offline.locator('#modal [data-action=back]').last().click();
   for (const { p, alias, ability } of CAST) {
     const portrait = offline.locator('.portrait[data-power="' + p + '"]');
-    assert.equal(await portrait.textContent(), alias);
+    assert.equal(await portrait.getAttribute('aria-label'), alias + ' · ' + ability);
     await portrait.click();
     assert.equal(await offline.textContent('#callSign'), alias);
     assert.equal(await offline.textContent('#signature'), ability);
@@ -159,6 +153,9 @@ try {
   assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
   for (const id of ['full', 'resume', 'settings', 'home']) await offline.waitForSelector('#pauseMenu [data-action='+id+']');
   await click(offline, 'settings');
+  await click(offline, 'handbook');
+  assert.equal(await offline.locator('.handbook').count(), 25);
+  assert.equal(await offline.locator('.handbook .moveNote').count(), 75);
   await click(offline, 'help');
   await offline.locator('.help-grid').waitFor();
   await click(offline, 'bindings');
@@ -220,6 +217,12 @@ try {
   const profile = await open(url);
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
+  for (const casual of [true, false]) {
+    await profile.locator('.queueTypes button').nth(Number(casual)).click();
+    assert.equal(await profile.locator('#formats button:visible').count(), 5);
+    assert.equal(await profile.locator('[data-format=spy]').isVisible(), casual);
+    assert.equal(await profile.locator('[data-format=duel]').isVisible(), !casual);
+  }
   await profile.click('[data-format=solo]');
   assert.equal(await profile.locator('[data-action=start]').isVisible(), false);
   await click(profile, 'quick');
@@ -274,6 +277,14 @@ try {
   await profile.locator('#netStatus', { hasText: '至少 4 名真人开战' }).waitFor();
   await profile.click('.picker [data-action=back].secondary');
   await click(profile, 'previous');
+  await profile.click('#casual');
+  await profile.click('[data-format=spy]');
+  await click(profile, 'quick');
+  await click(profile, 'match');
+  await profile.locator('.picker #menuTitle', { hasText: '休闲匹配 · 不计战绩' }).waitFor();
+  await profile.click('.picker [data-action=back].secondary');
+  await click(profile, 'previous');
+  await profile.click('#competitive');
   await profile.click('[data-format=duel]');
   await click(profile, 'quick');
   assert.equal(await minimum.count(), 0);

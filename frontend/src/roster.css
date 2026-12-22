@@ -1,0 +1,50 @@
+#lobby.characterMode #powers, dialog #castPicks {
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  gap: clamp(4px,.68svh,8px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#lobby.characterMode #powers { max-height: 49svh; }
+#powers .portrait {
+  height: clamp(60px,8.8svh,126px);
+  grid-column: auto;
+}
+#powers .portrait span { font-size: clamp(11px,1.65svh,18px); }
+dialog #castPicks { max-height: 50svh; }
+#lobby.characterMode .poster { width: 43vw; bottom: 4svh; }
+.poster #detail {
+  width: 100%;
+  font-size: clamp(12px,min(1.13vw,1.85vh),18px);
+  background: linear-gradient(110deg,#101427f5,#11142ce6);
+  margin: 1.4svh 0 0;
+  padding: .8em;
+}
+.poster .skills { gap: .8em; align-items: start; }
+.poster .skills small { display: block; line-height: 1.45; }
+.characterMode .poster .mode { margin-top: 1.4svh; }
+.poster #detail h3 { flex-wrap: wrap; }
+.queueTypes { display: flex; gap: .6em; margin-bottom: .7em; }
+.modeMenu .queueTypes button {
+  flex: 1;
+  border: 1px solid #b4bfe14d;
+  border-radius: 6px;
+  background: #171b34;
+  font-weight: 800;
+  padding: .6em .2em;
+}
+.queueTypes small { margin-left: .6em; font-weight: 500; }
+.modeMenu .queueTypes button[aria-pressed=true] { background: var(--lime); color: var(--ink); }
+#formats button[hidden] { display: none; }
+@media (max-height: 530px) and (min-width:701px) {
+  #lobby.characterMode #powers { max-height: 39svh; }
+  #powers .portrait { height: 46px; }
+  .poster #detail { padding: 5px; }
+  .poster .skills small { font-size: 10px; line-height: 1.2; }
+  #identity #callSign { font-size: 34px; }
+}
+@media (max-width:800px) and (orientation:portrait), (max-width:700px) {
+  #lobby.characterMode .poster { left: 5vw; bottom: auto; width: 90vw; height: auto; padding-top: 19svh; }
+  #lobby.characterMode #powers { max-height: none; }
+  #powers .portrait { height: 16vw; }
+  .poster #detail {font-size: 13px;}
+}

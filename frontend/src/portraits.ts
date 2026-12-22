@@ -79,6 +79,17 @@ const inkLayers = [
   ],
 ];
 function printPortrait(index: number, color: string) {
+  if (!inkLayers[index]) {
+    const number = String(index + 1).padStart(2, '0');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480">
+      <rect width="480" height="480" fill="#15182c"/>
+      <path d="M0 0H480L0 370Z M480 480H100L480 180Z" fill="${color}" opacity=".34"/>
+      <circle cx="240" cy="179" r="118" fill="#111426" stroke="${color}" stroke-width="8"/>
+      <text x="240" y="223" fill="${color}" font-family="sans-serif" font-weight="900" font-size="132" text-anchor="middle">${number}</text>
+      <path d="M20 480L58 380L203 314H277L422 380L460 480" fill="${color}"/>
+    </svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
   const [hair, shine, details, coat] = inkLayers[index];
   const body = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="840" height="840">
   <defs><pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(26)"><circle cx="2" cy="2" r="1.2" fill="#101221"/></pattern></defs>

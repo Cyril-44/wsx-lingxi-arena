@@ -572,7 +572,7 @@ function profiles() {
         '</b>金色 MVP</div><div><b>' +
         Number(data.silver || 0) +
         '</b>银色 MVP</div></section>';
-      status.textContent = '仅统计服务器结算的对局，卧底除外。';
+      status.textContent = '仅统计服务器结算的竞技匹配和自建房对局。休闲匹配、卧底和单挑平局不计战绩。';
       for (const r of data.history) {
         const row = document.createElement('article'),
           title = document.createElement('strong'),

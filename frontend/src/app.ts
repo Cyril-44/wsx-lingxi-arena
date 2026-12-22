@@ -16,7 +16,7 @@ import { bindTouch, toggleScreen } from './mobile';
 import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
-import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
+import { basicDamage, CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
@@ -96,7 +96,7 @@ function $(s: string) {
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const modal = $('#modal'),
   canvas = $('#field');
-let selected = +pref('power', 0) || 0,
+let selected = 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
   audio: AudioContext | undefined;
@@ -151,7 +151,12 @@ function openSettings(tab: SettingsTab = 'settings') {
   state = match ? 'paused' : 'help';
   let content: string;
   if (tab === 'advanced') content = serverSettings;
-  else if (tab === 'help') content = helpText();
+  else if (tab === 'handbook') {
+    content = players.map(({ p, index }) =>
+      `<details class="handbook"><summary>${String(index + 1).padStart(2, '0')}　${displayName(p)}</summary>
+      <p>基础普攻 ${basicDamage(p)}　生命值 · 乱斗、卧底、单挑 ${baseHealth(p, 'solo')} / 爆破 ${baseHealth(p, 'bomb')} / 推塔、快递 ${baseHealth(p, 'tower')}</p>${moves(p)}</details>`
+    ).join('');
+  } else if (tab === 'help') content = helpText();
   else if (tab === 'bindings') {
     content = '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
       keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
@@ -229,7 +234,7 @@ watch(
 );
 function showHealth() {
   const info = $('#detail h3 small');
-  if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP';
+  if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP · 普攻 ' + basicDamage(selected);
 }
 function selectFormat() {
   $('#mapPick').textContent = mapLabel() + ' ▾';
@@ -287,67 +292,47 @@ function showSound() {
     b.setAttribute('aria-pressed', String(sound));
   });
 }
-let storyMode = pref('roster', 'cards') === 'cards';
 function cardFor(p: number) {
-  return storyMode ? players.find((a) => a.p === p) : null;
+  return players.find((a) => a.p === p);
 }
 function selection() {
-  const saved = Number(pref(storyMode ? 'card' : 'power', 0));
-  return (storyMode ? cardFor(saved) : saved >= 0 && saved < 18) ? saved : 0;
+  const saved = Number(pref('card', 0));
+  return cardFor(saved) ? saved : 0;
 }
-function roster(extra: boolean) {
+function roster() {
+  $('#lobby').classList.add('characterMode');
   const grid = $('#powers');
-  grid.classList.toggle('extra', !storyMode && extra);
-  $('#lobby').classList.toggle('characterMode', storyMode);
-  $('#modeBtn').textContent = storyMode ? '自由模式' : '角色模式';
-  $('#pickTitle').textContent = storyMode ? '选择出战角色' : '选择超能力';
   const change = $('#changePage');
-  change.hidden = storyMode && !gameProfiles.canEdit();
-  change.dataset.action = storyMode && gameProfiles.canEdit() ? 'edit' : 'roster';
-  change.innerHTML = storyMode ? (gameProfiles.canEdit() ? '编辑角色' : '') : (extra ? '返回第一页' : '更多能力') + icon('arrow');
-  grid.textContent = '';
-  if (storyMode) {
-    for (const card of players) {
-      const btn = document.createElement('button');
-      btn.dataset.power = String(card.p);
-      btn.className = 'power portrait';
-      btn.style.setProperty('--tint', card.color);
-      btn.title = [card.alias, card.ability, card.role].filter(Boolean).join(' · ');
-      const img = document.createElement('canvas');
-      img.width = 360;
-      img.height = 315;
-      fillCanvas(img, card, true);
-      const caption = document.createElement('span');
-      caption.textContent = card.alias;
-      btn.append(img, caption);
-      grid.append(btn);
-    }
-  } else {
-    grid.innerHTML = POWERS.slice(0, 18)
-      .map((p, i) =>
-        i >= 8 === extra
-          ? '<button class="power" data-power="' +
-            i +
-            '" style="--tint:' +
-            p.color +
-            '">' +
-            icon('p' + i) +
-            p.name +
-            '</button>'
-          : '',
-      )
-      .join('');
+  change.hidden = !gameProfiles.canEdit();
+  change.dataset.action = change.hidden ? '' : 'edit';
+  change.textContent = '编辑角色';
+  grid.replaceChildren();
+  for (const card of players) {
+    const btn = document.createElement('button');
+    btn.dataset.power = String(card.p);
+    btn.className = 'power portrait';
+    btn.style.setProperty('--tint', card.color);
+    btn.title = [card.alias, card.ability, card.role].filter(Boolean).join(' · ');
+    const img = document.createElement('canvas');
+    img.width = 360;
+    img.height = 315;
+    fillCanvas(img, card, true);
+    const caption = document.createElement('span');
+    btn.setAttribute('aria-label', card.alias + ' · ' + card.ability);
+    caption.textContent = card.alias === '选手' + (card.index + 1) ? card.ability : card.alias;
+    btn.append(img, caption);
+    grid.append(btn);
   }
 }
 function choose(p: number, l: number, refresh = false) {
-  selected = (storyMode ? cardFor(p) : p < 18 && POWERS[p]) ? p : 0;
+  selected = cardFor(p) ? p : 0;
   const hero = cardFor(selected);
   difficulty = LEVELS[l] ? l : 1;
-  save(storyMode ? 'card' : 'power', selected);
+  save('card', selected);
   save('level', difficulty);
   const power = POWERS[selected];
   document.documentElement.style.setProperty('--accent', hero?.color || power.color);
-  if (refresh || !document.querySelector('[data-power="' + selected + '"]')) roster(selected >= 8);
+  if (refresh || !document.querySelector('[data-power="' + selected + '"]')) roster();
   document
     .querySelectorAll<HTMLElement>('[data-power]')
     .forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.power) === selected)));
@@ -383,7 +368,7 @@ function choose(p: number, l: number, refresh = false) {
           '</kbd>' +
           name +
           '<small>' +
-          desc +
+          cost + ' 体力 · ' + cd + ' 秒<br>' + desc +
           '</small></div>',
       )
       .join('') +
@@ -906,7 +891,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
     config ? config.seats[0]!.p! : practice || trial ? 0 : selected,
     config ? config.level : practice || trial ? 0 : difficulty,
     beep,
-    !practice && !trial && (config || storyMode) ? players : null,
+    !practice && !trial ? players : null,
     opts,
   );
   if (hosted) {
@@ -1087,7 +1072,7 @@ function finish() {
       .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + order[i].name));
     return;
   }
-  const k = (storyMode ? 'bestCast' : 'best') + difficulty,
+  const k = 'bestCast' + difficulty,
     best = Math.min(+pref(k, 9), match.rank);
   save(k, best);
   show(
@@ -1248,6 +1233,7 @@ document.addEventListener('click', async (e) => {
     case 'settings':
     case 'advanced':
     case 'bindings':
+    case 'handbook':
     case 'help':
       openSettings(action);
       break;
@@ -1322,19 +1308,11 @@ document.addEventListener('click', async (e) => {
     case 'switchTeam':
       switchTeam();
       break;
-    case 'mode':
-      storyMode = !storyMode;
-      save('roster', storyMode ? 'cards' : 'free');
-      choose(selection(), difficulty, true);
-      break;
     case 'edit': {
       const v = cardFor(selected);
       if (v) editor(v);
       break;
     }
-    case 'roster':
-      choose(selected < 8 ? 8 : 0, difficulty);
-      break;
     case 'home':
       navigation.step = 'home';
       back();
