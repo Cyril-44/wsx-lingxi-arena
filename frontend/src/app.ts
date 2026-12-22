@@ -1,3 +1,4 @@
+import { bindHandbook } from './handbook';
 import { bulletins } from './bulletins';
 import { Course } from './course';
 import { Scenario } from './scenarios';
@@ -151,12 +152,8 @@ function openSettings(tab: SettingsTab = 'settings') {
   state = match ? 'paused' : 'help';
   let content: string;
   if (tab === 'advanced') content = serverSettings;
-  else if (tab === 'handbook') {
-    content = players.map(({ p, index }) =>
-      `<details class="handbook"><summary>${String(index + 1).padStart(2, '0')}　${displayName(p)}</summary>
-      <p>基础普攻 ${basicDamage(p)}　生命值 · 乱斗、卧底、单挑 ${baseHealth(p, 'solo')} / 爆破 ${baseHealth(p, 'bomb')} / 推塔、快递 ${baseHealth(p, 'tower')}</p>${moves(p)}</details>`
-    ).join('');
-  } else if (tab === 'help') content = helpText();
+  else if (tab === 'handbook') content = '';
+  else if (tab === 'help') content = helpText();
   else if (tab === 'bindings') {
     content = '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
       keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
@@ -166,6 +163,7 @@ function openSettings(tab: SettingsTab = 'settings') {
       (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
   show('设置', settingsView(tab, content));
+  if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves);
   if (tab === 'bindings') renderBindings();
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); }
@@ -1345,6 +1343,8 @@ document.addEventListener('keydown', (event) => {
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
+  const gallery = modal.querySelector<HTMLButtonElement>('#galleryBack');
+  if (gallery) return gallery.click();
   if (modal.querySelector('.betaPages[data-welcome]')) return showBulletin();
   if (state === 'paused') {
     if (modal.querySelector('#settingsPanel')) pauseMenu();
@@ -1474,7 +1474,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (key === 'escape' && document.body.classList.contains('menuOpen')) {
+  if (key === 'escape' && (modal.querySelector('#galleryBack') || document.body.classList.contains('menuOpen'))) {
     e.preventDefault();
     modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     return;

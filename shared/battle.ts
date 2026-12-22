@@ -77,7 +77,7 @@ type MatchOptions = Partial<Omit<Config, 'online'>> & {
 
 import { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout, duel } from './maps.ts';
 import { type Beast, type Hunt, callWolf, clearPack, marked, removeBeast, scout, stampede, tame, tickBeasts } from './beasts.ts';
-import { CHARLOTTE, basicDamage, POWERS, LEVELS, UPGRADES } from './powers.ts';
+import { CHARLOTTE, baseMoveSpeed, basicRange, boltRange, basicDamage, POWERS, LEVELS, UPGRADES } from './powers.ts';
 import { initFreight, freightSide, travelScale, freightBot, tickFreight, freightKey, dropFreight, rules as parcelRules, type Freight } from './freight.ts';
 import { undercover as covert } from './undercover.ts';
 import * as combat from './tactics.ts';
@@ -1651,7 +1651,7 @@ class Battle extends combat.tacticalRules({
       f,
       type,
       color,
-      life: (type === 'bolt' ? 510 : 610) / speed,
+      life: (type === 'bolt' ? boltRange : 610) / speed,
       r: type === 'bolt' ? 6 : type === 'nova' ? 12 : 9,
     });
   }
@@ -1724,7 +1724,7 @@ class Battle extends combat.tacticalRules({
   fire(f: Fighter, a: number) {
     if (f.owner != null || f.attack || f.dead || f.stun || f.windup) return;
     f.attack = ((f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1)) / (1 + 0.2 * combat.gearPower(f, 9));
-    if (f.p === 21) this.martialStrike(f, a, 115, basicDamage(f.p) + 3 * combat.gearPower(f, 21), 'punch');
+    if (f.p === 21) this.martialStrike(f, a, basicRange(f.p), basicDamage(f.p) + 3 * combat.gearPower(f, 21), 'punch');
     else
       this.shoot(
         f,
@@ -2597,7 +2597,7 @@ class Battle extends combat.tacticalRules({
     f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / rate / (1 + 0.2 * combat.gearPower(f, 9));
   }
   walkSpeed(f: Fighter) {
-    let speed = 198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
+    let speed = baseMoveSpeed(f.p) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
     if (f.beast) speed *= f.beast === 'wolf' ? 1.45 : 1.15;
     if (f.swapSpeed) speed *= 1.2;
     if (this.freight && f.owner == null) speed *= travelScale(this, f);

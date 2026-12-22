@@ -276,6 +276,9 @@ POWERS.push({
   ],
 });
 export const CHARLOTTE = 24;
+export const baseMoveSpeed = (p: number) => 198 * (p === 4 ? 1.1 : 1);
+export const boltRange = 510;
+export const basicRange = (p: number) => p === 21 ? 115 : boltRange;
 export const basicDamage = (p: number) => p === 21 ? 21 : p === 5 ? 13 : p === CHARLOTTE ? 11 : 12;
 POWERS.push({
   name: '夏萝可', title: '君临百兽', color: '#ffbf52', type: '召唤系',

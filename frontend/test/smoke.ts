@@ -154,8 +154,18 @@ try {
   for (const id of ['full', 'resume', 'settings', 'home']) await offline.waitForSelector('#pauseMenu [data-action='+id+']');
   await click(offline, 'settings');
   await click(offline, 'handbook');
-  assert.equal(await offline.locator('.handbook').count(), 25);
-  assert.equal(await offline.locator('.handbook .moveNote').count(), 75);
+  const cards = offline.locator('.heroGallery button');
+  assert.equal(await cards.count(), 25);
+  assert.ok(await cards.first().evaluate(el => el.clientHeight > el.clientWidth));
+  for (const { p, alias } of CAST) {
+    await offline.click('[data-hero="' + p + '"]');
+    assert.equal(await offline.textContent('.heroSheet h3'), alias);
+    assert.equal(await offline.locator('.heroSheet .moveNote').count(), 3);
+    assert.equal(await offline.locator('.heroSheet [role=meter]').count(), 6);
+    if (p % 2 === 0) await offline.keyboard.press('Escape');
+    else await offline.click('#galleryBack');
+    assert.equal(await offline.locator('.heroGallery button:focus').getAttribute('data-hero'), String(p));
+  }
   await click(offline, 'help');
   await offline.locator('.help-grid').waitFor();
   await click(offline, 'bindings');

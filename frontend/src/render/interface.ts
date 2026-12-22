@@ -52,7 +52,7 @@ function drawControl(c: Brush, el: HTMLElement, box: DOMRect, index: number) {
   c.setLineDash([]);
   c.strokeStyle = c.fillStyle = fg;
   c.lineWidth = 1.45;
-  const seed = el.dataset.power ?? el.dataset.pick ?? el.dataset.map ?? el.dataset.buy ?? el.dataset.bind;
+  const seed = el.dataset.hero ?? el.dataset.power ?? el.dataset.pick ?? el.dataset.map ?? el.dataset.buy ?? el.dataset.bind;
   const slider = el.getAttribute('role') === 'slider';
   const key = keyOf(el);
   if (slider || el.matches('input[type=range]')) {
