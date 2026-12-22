@@ -32,13 +32,11 @@ test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', 
   assert.equal((await profile('register')).statusCode, 200);
   const users = await app.inject({ url: '/admin/api/players?q=测试', headers });
   assert.deepEqual(
-    users
-      .json()
-      .players.map(({ id, name, disabled }: { id: number; name: string; disabled: number }) => ({
-        id,
-        name,
-        disabled,
-      })),
+    users.json().players.map(({ id, name, disabled }: { id: number; name: string; disabled: number }) => ({
+      id,
+      name,
+      disabled,
+    })),
     [{ id: 1, name: '管理测试', disabled: 0 }],
   );
   const change = (action: string) =>
@@ -109,7 +107,7 @@ test('禁赛阻止新入场但允许查历史，管理台可提前解除禁赛',
 test('仅管理台可见日活，账号验证成功后按账号去重', async (t) => {
   const app = createServer({ file: ':memory:', origins: [origin], adminToken });
   t.after(() => app.close());
-  const overview = async () => (await app.inject({ url: '/admin/api/overview', headers })).json().dailyActivity;
+  const overview = async () => (await app.inject({ url: '/admin/api/overview', headers })).json().today;
   const profile = (action: string, name: string) =>
     app.inject({
       method: 'POST',
@@ -119,7 +117,7 @@ test('仅管理台可见日活，账号验证成功后按账号去重', async (t
     });
   assert.equal((await app.inject('/admin/api/overview')).statusCode, 401);
   assert.equal((await profile('history', '账号甲')).statusCode, 401);
-  assert.equal((await overview())[0].active, 0);
+  assert.equal(await overview(), 0);
   for (const [action, name] of [
     ['register', '账号甲'],
     ['history', '账号甲'],
@@ -129,9 +127,10 @@ test('仅管理台可见日活，账号验证成功后按账号去重', async (t
     assert.equal(response.statusCode, 200);
     assert.doesNotMatch(response.body, /dailyActivity|last_active_day/);
   }
-  const days = await overview();
-  assert.equal(days.length, 7);
+  assert.equal(await overview(), 2);
+  const { days, month } = (await app.inject({ url: '/admin/api/stats', headers })).json().dailyActivity;
+  assert.equal(days.length, 1);
   assert.equal(days[0].active, 2);
-  assert.equal(days[1].active, null);
+  assert.equal(days[0].date.slice(0, 7), month);
   assert.deepEqual(Object.keys(days[0]).sort(), ['active', 'date']);
 });

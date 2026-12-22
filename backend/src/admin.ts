@@ -1,5 +1,5 @@
 import { listPlayers, operate, type Operation } from './admin-players';
-import { dailyActivity } from './activity';
+import { dailyActivity, todayActivity } from './activity';
 import type { FastifyInstance } from 'fastify';
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -73,12 +73,12 @@ export function registerAdmin(
       panel.get('/api/overview', async () => ({
         ...live.overview(),
         uptime: Math.floor(process.uptime()),
-        dailyActivity: dailyActivity(db),
+        today: todayActivity(db),
         accounts: db.one<{ n: number }>('SELECT count(*) n FROM players')!.n,
       }));
-      panel.get<{ Querystring: { hours?: string } }>('/api/stats', async (req) => ({
+      panel.get<{ Querystring: { hours?: string; month?: string } }>('/api/stats', async (req) => ({
         ...accounts.online!.stats(req.query.hours === '168' ? 168 : req.query.hours === '72' ? 72 : 24),
-        dailyActivity: dailyActivity(db),
+        dailyActivity: dailyActivity(db, req.query.month),
       }));
       panel.get('/api/incidents', async () => ({ incidents: live.incidents() }));
       panel.get<{ Querystring: Record<string, string> }>('/api/players', async (req) =>

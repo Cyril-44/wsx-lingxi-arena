@@ -260,6 +260,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   const overview=await app.inject({url:'/admin/api/overview',headers:{authorization:'Bearer '+adminToken}});
   assert.equal(overview.json().rooms[0].online,2);
   assert.equal(overview.json().rooms[0].code,code);
+  assert.deepEqual(overview.json().rooms[0].players.map((p:{name:string})=>p.name),['甲甲','乙乙']);
   assert.ok(!overview.body.includes(ticket));
   const dec = new FrameDecoder();
   assert.ok(dec.decode(await b.packet(FullID)));

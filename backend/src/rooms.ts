@@ -275,10 +275,24 @@ export function listenRooms(
     });
   });
   function overview() {
+    const ids = new Set<number>();
+    for (const room of rooms.values()) for (const seat of room.members.values())
+      if (seat.playerId) ids.add(seat.playerId);
+    const names = new Map<number,string>();
+    if (ids.size) {
+      const rows = db.many<{id:number;name:string}>(
+        'SELECT id,name FROM players WHERE id IN (' + Array.from(ids,()=>'?').join(',') + ')', ...ids,
+      );
+      for (const player of rows) names.set(player.id,player.name);
+    }
     const roomsView = Array.from(rooms.values(), (r) => {
       const online = Array.from(r.members.values()).filter((s) => s.ws?.readyState === WebSocket.OPEN).length;
       return {
-        players: Array.from(r.members.values(), (s) => ({ slot: s.slot, id: s.playerId, online: !!s.ws })),
+        players: Array.from(r.members.values(), (s) => ({
+          slot: s.slot, id: s.playerId, name: s.playerId ? names.get(s.playerId) : undefined,
+          online: s.ws?.readyState === WebSocket.OPEN,
+        })).sort((a,b)=>a.slot-b.slot),
+        listed: r.listed,
         code: r.code,
         quick: r.quick,
         mode: r.config.mode,
