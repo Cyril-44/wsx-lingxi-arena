@@ -50,6 +50,20 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+  const reminder = await browser.newPage();
+  await reminder.clock.setFixedTime(new Date('2026-12-23T01:00:00+08:00'));
+  await reminder.goto(url);
+  await reminder.locator('#modal[open]:not(.bulletin) #sleepNotice').waitFor();
+  assert.match(await reminder.innerText('#modal'), /6:45.*重新开放账号注册/);
+  await reminder.getByRole('button', { name: '我知道了' }).click();
+  await reminder.waitForFunction(() => !!localStorage.getItem('lx.sleepNotice'));
+  await reminder.reload();
+  await reminder.locator('.betaPages[data-welcome]').waitFor();
+  await reminder.evaluate(() => localStorage.removeItem('lx.sleepNotice'));
+  await reminder.clock.setFixedTime(new Date('2026-12-23T06:45:00+08:00'));
+  await reminder.reload();
+  await reminder.locator('.betaPages[data-welcome]').waitFor();
+  await reminder.close();
   await checkTheme(browser, html.href);
   console.log('wire theme and blackout ok');
   await checkTraining(browser, html.href);

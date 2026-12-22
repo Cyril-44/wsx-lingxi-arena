@@ -403,6 +403,27 @@ function groupInvite() {
     '</strong></div><button type="button" data-action="copyGroup" aria-live="polite">复制群号</button></div>'
   );
 }
+function showStartupMessage() {
+  const until = Date.parse('2026-12-23T06:45:00+08:00');
+  const now = Date.now();
+  if (now < Date.parse('2026-12-22T23:00:00+08:00') || now >= until || pref('sleepNotice', '') === String(until)) {
+    return showBulletin('welcome');
+  }
+  state = 'help';
+  show('服务器休眠通知',
+    '<p id="sleepNotice">今晚服务器将进入休眠，期间暂停账号注册。</p>' +
+    '<p><strong>预计于 12 月 23 日早上 6:45（北京时间）重新开放账号注册。</strong></p>' +
+    '<p>休眠期间仍可单人练习或与好友直连。感谢理解，晚安！</p>' +
+    button('back', '我知道了'));
+  const timer = window.setTimeout(() => {
+    if (modal.open && modal.querySelector('#sleepNotice')) back();
+  }, until - now);
+  modal.addEventListener('close', () => {
+    clearTimeout(timer);
+    save('sleepNotice', until);
+  }, { once: true });
+}
+
 function showBulletin(request?: number | 'welcome') {
   state = 'help';
   const pages = bulletins(keyLabel('f'));
@@ -1822,7 +1843,7 @@ function boot() {
         });
       } else {
         void restoring.then(() => {
-          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showBulletin('welcome');
+          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showStartupMessage();
         });
       }
     });

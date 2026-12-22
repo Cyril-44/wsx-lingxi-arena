@@ -1,7 +1,12 @@
 import type { Page } from 'playwright-core';
 
 export async function closeBulletin(page: Page) {
-  await page.locator('#modal.bulletin[open]').waitFor();
+  await page.locator('#modal.bulletin[open], #modal[open] #sleepNotice').waitFor();
+  if (await page.locator('#sleepNotice').count()) {
+    await page.getByRole('button', { name: '我知道了' }).click();
+    await page.locator('#modal').waitFor({ state: 'hidden' });
+    return;
+  }
   if (await page.locator('.betaPages[data-welcome]').count()) {
     await page.locator('#modal .close').click();
     await page.locator('.betaPages:not([data-welcome])').waitFor();
