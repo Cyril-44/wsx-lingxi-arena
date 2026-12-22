@@ -5,13 +5,14 @@ import { factions } from '../../shared/freight';
 import Horizon from './Horizon.vue';
 import RuleSlider from './RuleSlider.vue';
 import './entry.css';
+import { capacity } from '../../shared/protocol';
 import { modeNames } from '../../shared/modes';
 import { navigation as nav, preferences as prefs, modeTitle } from './lobby';
 const policies = {private:'私密房间',public:'公开房间',direct:'WebRTC 直连'};
 const teams = [3, 5].map((value) => ({ value, text: value + 'v' + value }));
 const totals = [5, 6, 7, 8, 9, 10].map((value) => ({ value, text: value + ' 人' }));
 const sides = factions.map((text, value) => ({ value, text }));
-const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺' };
+const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺', duel: '一对一决胜' };
 </script>
 <template>
   <div id="art" :hidden="nav.step !== 'ready'"><div id="splash"></div></div>
@@ -85,8 +86,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <svg><use href="#swords" /></svg><span id="modeName">{{ modeTitle(prefs.mode, prefs.size) }}</span
       ><b></b><svg><use href="#people" /></svg
       ><span id="modePeople"
-        >1 玩家 +
-        {{ prefs.mode === 'solo' ? 7 : prefs.mode === 'spy' ? prefs.size - 1 : prefs.size * 2 - 1 }} AI</span
+        >{{ prefs.mode === 'duel' && nav.multi ? '2 名真人' : '1 玩家 + ' + (capacity(prefs) - 1) + ' AI' }}</span
       >
     </div>
   </section>
@@ -97,7 +97,9 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
     <div id="powers"></div>
     <div id="detail" aria-live="polite"></div>
     <div class="rules">
-      <span v-if="prefs.mode === 'solo'" id="soloSize">8 人</span>
+      <span v-if="prefs.mode === 'solo' || prefs.mode === 'duel'" id="soloSize">
+        {{ prefs.mode === 'duel' ? '1v1 · 一局定胜负' : '8 人' }}
+      </span>
       <RuleSlider
         v-else-if="prefs.mode === 'spy'"
         v-model="prefs.spy"

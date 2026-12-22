@@ -88,12 +88,16 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.locator('#modal').waitFor({ state: 'hidden' });
   await mono();
   await click('single');
-  await page.click('[data-format=solo]');
+  await page.click('[data-format=duel]');
+  await click('maps');
+  await mono();
+  await page.click('[data-map="1"]');
   await page.click('[data-power="24"]');
   assert.equal(await page.textContent('#signature'), '君临百兽');
   await mono();
   await click('start');
   await page.waitForSelector('#game');
+  assert.equal(await page.isVisible('#storyHud'), false);
   await page.waitForTimeout(3300);
   await page.keyboard.press('q');
   await page.keyboard.press('e');

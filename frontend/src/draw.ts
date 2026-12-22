@@ -5,7 +5,7 @@ import { lesson, Lesson } from './training';
 import { chargeLane, companion, eagle, prey } from './render/beasts';
 import { marked, pack, wolfPoint } from '../../shared/beasts.ts';
 import { UDON, copies, exchange, reach, stationPose, tint } from '../../shared/doubles.ts';
-import { viewWidth, viewHeight, WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns } from '../../shared/maps.ts';
+import { viewWidth, viewHeight, WORLD, laneY, HALF, gate, arenas, CENTER, layout, spawns, duel } from '../../shared/maps.ts';
 import {
   offset,
   lanes,
@@ -307,14 +307,19 @@ function paintFloor(c: CanvasRenderingContext2D, id: number, mode: Mode) {
 }
 function mapPreview(tile: HTMLCanvasElement, id: number, mode: Mode) {
   const c = tile.getContext('2d')!;
-  const unit = tile.width / WORLD;
+  const span = mode === 'duel' ? duel.radius * 2.3 : WORLD;
+  const unit = tile.width / span;
   const { blocks, sites, camps, brush, stations } = layout(id, mode);
   c.scale(unit, unit);
+  c.translate((span - WORLD) / 2, (span - WORLD) / 2);
   paintFloor(c, id, mode);
   for (const b of blocks) rect(c, b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, arenas[id].color);
-  for (const g of brush) circle(c, g.x, g.y, 85, '#5fb38f');
+  for (const g of brush) circle(c, g.x, g.y, g.r, '#5fb38f');
   for (const u of camps) circle(c, u.x, u.y, 94, campColor(u), INK, 18);
-  if (mode === 'bomb') {
+  if (mode === 'duel') {
+    circle(c, HALF, HALF, duel.radius, null, '#ff859e', 14);
+    for (const p of duel.spawns) circle(c, p.x, p.y, 40, WHITE, INK, 12);
+  } else if (mode === 'bomb') {
     for (const p of sites) label(c, p.label, p.x, p.y, 440, '#ffe17c', 'center', 98);
   } else if (mode === 'tower') {
     for (const lane of lanes) path(c, routePoints(id, lane), null, WHITE, 38);
@@ -1695,17 +1700,20 @@ class View {
         );
       this.glass(mid - 78, 16, 156, 55);
       if (basic(c)) dots(c, mid, 44, b.fighters.length, live.length, 13);
-      label(c, '存活 ' + live.length + '/8    ' + timeText(b.time), mid, 33, 16, WHITE);
+      const head = b.mode === 'duel' ? '1v1 单挑' : '存活 ' + live.length + '/' + b.fighters.length;
+      const delay = b.mode === 'duel' ? duel.delay : 20;
+      label(c, head + '    ' + timeText(b.time), mid, 33, 16, WHITE);
       label(
         c,
-        LEVELS[b.level].name + '  ·  ' + (b.time < 20 ? Math.ceil(20 - b.time) + ' 秒后缩圈' : '安全区收缩中'),
+        (b.mode === 'duel' ? '' : LEVELS[b.level].name + '  ·  ') +
+          (b.time < delay ? Math.ceil(delay - b.time) + ' 秒后缩圈' : !b.radius ? '全场风暴' : '安全区收缩中'),
         mid,
         55,
         12,
         LIME,
       );
     }
-    const danger = !m.dead && distance(m, CENTER) > b.radius;
+    const danger = !m.dead && b.radius > 0 && distance(m, CENTER) > b.radius;
     if (danger) {
       const d = angle(m, CENTER);
       c.save();
@@ -1832,20 +1840,23 @@ class View {
     c.translate(x, y);
     panel(c, 0, 0, n, n, '#172239', '#9caed0');
     c.clip();
+    const span = b.mode === 'duel' ? duel.radius * 2.3 : WORLD;
+    const unit = n / span;
+    const shift = (span - WORLD) * unit / 2;
+    c.translate(shift, shift);
     for (let o of b.blocks)
       if (o.hp) {
         if (basic(c)) c.globalAlpha = 0.35;
         rect(
           c,
-          ((o.x - o.w / 2) * n) / WORLD,
-          ((o.y - o.h / 2) * n) / WORLD,
-          (o.w * n) / WORLD,
-          (o.h * n) / WORLD,
+          (o.x - o.w / 2) * unit,
+          (o.y - o.h / 2) * unit,
+          o.w * unit,
+          o.h * unit,
           '#525a7b',
         );
         c.globalAlpha = 1;
       }
-    const unit = n / WORLD;
     if (!b.delivery.done) {
       const p = b.delivery.owner == null ? b.delivery : b.stations[b.delivery.to];
       if (basic(c)) rect(c, p.x * unit - 4, p.y * unit - 3, 8, 6, WHITE);
@@ -1898,7 +1909,7 @@ class View {
       }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
     } else if (b.freight) paintFreight(c, b, unit);
-    else circle(c, n / 2, n / 2, (b.radius * n) / WORLD, null, '#ff859e', 2);
+    else circle(c, HALF * unit, HALF * unit, b.radius * unit, null, '#ff859e', 2);
     if (b.caseFile) paintCase(c, b, unit);
     for (let f of b.combatants())
       if (
@@ -1910,8 +1921,8 @@ class View {
         if (basic(c)) marker(c, f.x * unit, f.y * unit, f === b.me ? 5 : 3, f === b.me, b.teamGame && f.team === b.me.team);
         else circle(
           c,
-          (f.x * n) / WORLD,
-          (f.y * n) / WORLD,
+          f.x * unit,
+          f.y * unit,
           f === b.me ? 5 : 3,
           f === b.me ? LIME : b.teamGame ? TEAM_COLORS[f.team] : '#ff777d',
           INK,

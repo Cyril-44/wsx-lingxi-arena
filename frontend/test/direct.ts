@@ -111,11 +111,15 @@ async function handshake(a: Page, b: Page) {
   await a.waitForSelector('#exchange', { state: 'detached' });
 }
 try {
-  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
     const a = await open(mode, true),
       b = await open(mode);
     await click(a, 'rtcHost');
     await handshake(a, b);
+    if (mode === 'duel') {
+      assert.equal(await b.locator('.seats .seat').count(), 2);
+      assert.equal(await b.locator('[data-action=switchTeam]').count(), 0);
+    }
     await b.fill('#chatInput', '朋友开黑');
     await b.press('#chatInput', 'Enter');
     await a.locator('#chatLog').getByText('朋友开黑', { exact: false }).first().waitFor({ state: 'attached' });

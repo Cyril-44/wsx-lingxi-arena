@@ -139,7 +139,7 @@ dialog[open]:has(#courseScene, #courseDone) {
 }
 .courseBranches {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
   position: relative;
   margin-top: 52px;
@@ -153,8 +153,8 @@ dialog[open]:has(#courseScene, #courseDone) {
   pointer-events: none;
 }
 .courseBranches:before {
-  left: calc(10% - 5.6px);
-  right: calc(10% - 5.6px);
+  left: calc((100% - 70px) / 12);
+  right: calc((100% - 70px) / 12);
   height: 1px;
   top: -26px;
 }

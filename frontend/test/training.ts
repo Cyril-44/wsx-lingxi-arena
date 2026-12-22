@@ -81,6 +81,7 @@ export async function checkTraining(browser: Browser, url: string) {
       tower: [1, 0, 0],
       spy: [1, 0, 1],
       freight: [0, 1, 0],
+      duel: [0, 1, 0],
     })) {
       await page.click('[data-chapter=' + id + ']');
       for (const answer of answers) {
@@ -90,8 +91,8 @@ export async function checkTraining(browser: Browser, url: string) {
       await page.click('#courseDone [data-action=courseTree]');
       assert.match(await page.innerText('[data-chapter=' + id + ']'), /已完成/);
     }
-    assert.match(await page.innerText('.courseInfo'), /6 \/ 6/);
-    for (const mode of ['solo', 'tower', 'bomb', 'spy', 'freight']) {
+    assert.match(await page.innerText('.courseInfo'), /7 \/ 7/);
+    for (const mode of ['solo', 'tower', 'bomb', 'spy', 'freight', 'duel']) {
       await page.click('[data-trial=' + mode + ']');
       await page.waitForSelector('#game[data-trial=' + mode + ']');
       assert.equal(await page.locator('#tutorialCoach').count(), 0);

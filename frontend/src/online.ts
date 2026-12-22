@@ -94,13 +94,15 @@ function quickMenu() {
       '</strong>　·　优先选择' +
       abilityLabel(selected) +
       '</p>' +
-      minimumPicker +
-      '<p>匹配房间公开可见。匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>' +
+      (format === 'duel'
+        ? '<input id="minimum" type="hidden" value="2"><p>公开匹配一名真人对手。两人到齐后倒计时 15 秒开战，期间可以改选。</p>'
+        : minimumPicker +
+      '<p>匹配房间公开可见。匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>') +
       '<p>掉线后 AI 暂时接管，3 分钟内可返回对局。</p>' +
       button('match', '开始匹配') +
       button('back', '返回', 'secondary'),
   );
-  bindMinimum($('#minimum'), capacity, queueKey(format, size));
+  if (format !== 'duel') bindMinimum($('#minimum'), capacity, queueKey(format, size));
 }
 // 匹配偏好按玩法与规模保存，服务器房间采用 8 位码。
 function queueKey(mode: Mode, size: number) {
@@ -149,6 +151,7 @@ function startBattleChat(online: boolean) {
 }
 function localTip(mode: Mode) {
   return {
+    duel: '只有一条命。利用掩体躲避攻击，注意缩圈，留好体力再反击。',
     solo: '利用草丛避开交火，留好闪避，注意安全区。',
     bomb: '安放和拆除时站定并长按互动键，移动会中断。',
     tower: '跟着兵线拆塔，打穿一路后再进攻水晶。',
@@ -168,7 +171,7 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
     r.config.mode === 'freight'
       ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide)
       : slot % 2;
-  sender.style.color = ['solo', 'spy'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
+  sender.style.color = ['solo', 'spy', 'duel'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
   row.append(sender, document.createTextNode(text));
   log.append(row);
   if (log.childElementCount > 40) log.firstChild?.remove();
@@ -462,7 +465,7 @@ function buildPicker(r: ClientRoom) {
         ? button('back', '取消匹配', 'secondary')
         : r.slot === 0
           ? button('launch', '全员开战')
-          : ['solo', 'spy'].includes(conf.mode)
+          : ['solo', 'spy', 'duel'].includes(conf.mode)
             ? ''
             : button('switchTeam', '切换阵营', 'secondary')) +
       '</div></div>',
@@ -503,7 +506,7 @@ function showSeats() {
   const r = room;
   if (!r?.config) return;
   const conf = r.config,
-    solo = ['solo', 'spy'].includes(conf.mode);
+    solo = ['solo', 'spy', 'duel'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
   if (!r.quick)
     $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : '掉线后保留席位 3 分钟';
@@ -527,7 +530,7 @@ function showSeats() {
         '</span><b>' +
         (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
         '</b><small>' +
-        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : 'AI 补位') +
+        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : conf.mode === 'duel' ? '等待对手' : 'AI 补位') +
         '</small></div>',
     )
     .join('');
@@ -548,7 +551,7 @@ function showSeats() {
       ? '匹配中 · 至少 ' + conf.minimum + ' 名真人开战'
       : mine === null
         ? '首选已被占用，请改选。超时将随机分配。'
-        : '可改选，空位由 AI 补齐。';
+        : conf.mode === 'duel' ? '对手已到齐，开战前可改选。' : '可改选，空位由 AI 补齐。';
     updateQueue(r);
     return;
   }
@@ -645,7 +648,7 @@ function readWorld(m: Frame) {
       f.story = m.stories[i];
     });
   }
-  if (b.freight) b.storyEnabled = false;
+  if (b.freight || b.mode === 'duel') b.storyEnabled = false;
   if (b.mode === 'spy') {
     if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds))
       throw Error();

@@ -10,7 +10,7 @@ import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
 import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
-import { arenas, supportsMap } from '../../shared/maps.ts';
+import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { baseHealth, Battle, bombRules, shoppingSeconds, offset } from '../../shared/battle.ts';
@@ -232,7 +232,7 @@ function selectFormat() {
   showHealth();
   save('format', format);
   if (format === 'freight') save('firstSide', preferences.firstSide);
-  else save(format === 'spy' ? 'spySize' : 'size', size);
+  else if (format !== 'duel') save(format === 'spy' ? 'spySize' : 'size', size);
 }
 selectFormat();
 let state = 'lobby',
@@ -646,6 +646,7 @@ function mapMenu() {
   const rule = {
     freight: '亡命快递 · 双线取件，北线和南线各有独立签收站，黑市与撤离点在中部。',
     spy: '绝密快递 · 金色取件，中央验货，青色签收',
+    duel: '1v1 单挑 · 双方各一条命，开战 ' + duel.delay + ' 秒后开始缩圈',
     solo: '8 人乱斗 · 躲开风暴，争夺中心补给',
     bomb: '抢 8 · 7 比 7 后加赛，领先 2 局获胜',
     tower: '上中下三路 · 打穿任一路的两座塔，摧毁核心',
@@ -675,6 +676,7 @@ function mapMenu() {
       '</div><p>联机跟随房主。每人有三项地图剧情任务，完成自动获得经验、金币和生命；青色菱形是联络站。另有共享支线，沿小地图信封取件，再送达签收站，回复 60 生命和全部体力，团战另得 200 金。</p>',
   );
   const note = modal.querySelector('.mapGrid + p')!;
+  if (format === 'duel') note.textContent = '双方从擂台两侧出发，掩体对称。没有补给、剧情任务或进化。安全区完全收缩后，全场持续扣血。';
   if (format === 'spy')
     note.textContent = '每张地图都有六处收发点。中央监控区可验货或召开会议，卧底可调包、伪造线索或切断电力。';
   if (format === 'freight') note.textContent = '快递员送件，盗贼从持件人身上偷货后销赃，灰色超市通过交易或采样启动撤离。椎罗地宫为亡命快递专属特殊地图，拥有多环回廊、密室、断墙与多条绕行路线。';
@@ -682,7 +684,7 @@ function mapMenu() {
   for (const btn of modal.querySelectorAll<HTMLButtonElement>('[data-map]')) {
     const map = arenas[Number(btn.dataset.map)];
     btn.onmouseenter = btn.onfocus = () => {
-      note.textContent = map ? map.story + ' ' + guide : guide;
+      note.textContent = map && format !== 'duel' ? map.story + ' ' + guide : guide;
     };
   }
   modal.querySelectorAll<HTMLCanvasElement>('.mapGrid canvas').forEach((tile) => {
@@ -696,6 +698,7 @@ function helpText() {
       '<p><strong>卧底</strong>　12 分钟内真件达标或淘汰全部卧底，快递员获胜。假件达标、人数追平或超时，卧底获胜。真件和假件均匿名，目标分数见计分牌。单人卧底攻防增强，多人卧底共用调包冷却。按住 ' +
       keyLabel('f') +
       ' 取件、验货、交付、救援或开会。所有人都能互相攻击，倒地 15 秒内可以获救。票数相同无人出局。</p>' +
+      '<p><strong>单挑</strong>　双方各一条命，击败对手就获胜。开战 ' + duel.delay + ' 秒后开始缩圈，完全收缩后全场持续扣血。没有补给、任务或进化。同时出局算平局，不计正式战绩。</p>' +
       '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
       keyLabel('f') +
       ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　开战 30 秒后三路出兵，之后每 45 秒一波。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
@@ -850,7 +853,7 @@ function storySummary(b: Battle) {
 }
 function refreshStory(reset = false) {
   if (!match) return;
-  if (match.caseFile || match.freight) return;
+  if (match.caseFile || match.freight || match.mode === 'duel') return;
   const b = match,
     f = b.me,
     hud = $('#storyHud'),
@@ -913,7 +916,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   window.scrollTo(0, 0);
   if (!renderer) renderer = new View(canvas);
   const opts = config ? { ...config, client: true }
-    : trial ? { mode: trial, size: trial === 'spy' ? 6 : 3, map: trial === 'freight' ? 8 : 0, firstSide: 0 }
+    : trial ? { mode: trial, size: trial === 'duel' ? 2 : trial === 'spy' ? 6 : 3, map: trial === 'freight' ? 8 : 0, firstSide: 0 }
     : practice ? { mode: practice, size: 3, map: 0 }
     : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
   const hosted = room?.direct?.host?.game;
@@ -936,6 +939,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   setupShop();
   setupCase();
   setupFreight(match);
+  if (match.mode === 'duel') $('#storyHud').hidden = true;
   refreshStory(true);
   resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
@@ -1009,7 +1013,8 @@ function finish() {
   if (match.caseFile) return finishCase(won, trialExit);
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
-  const medal = '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
+  const draw = match.mode === 'duel' && match.winner === -1;
+  const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
     for (const star of [gold, silver]) {
       if (!star) continue;
@@ -1036,11 +1041,11 @@ function finish() {
       $('#medal').append(card);
     }
   }
-  beep(won ? 'win' : 'lose');
-  if (match.teamGame || match.online || trial) {
+  if (!draw) beep(won ? 'win' : 'lose');
+  if (match.mode === 'duel' || match.teamGame || match.online || trial) {
     const m = match;
-    const result = m.teamGame ? (won ? '团队胜利' : '团队失利') : won ? '对战胜利' : '本局第 ' + m.rank + ' 名';
-    const summary = m.freight ? m.reason + '　' + freightSummary(m) :
+    const result = m.mode === 'duel' ? (draw ? '单挑平局' : won ? '单挑胜利' : '单挑失利') : m.teamGame ? (won ? '团队胜利' : '团队失利') : won ? '对战胜利' : '本局第 ' + m.rank + ' 名';
+    const summary = m.mode === 'duel' ? (draw ? '同时出局 · 不计正式战绩' : '1v1 单挑 · ' + arenas[m.map].name) : m.freight ? m.reason + '　' + freightSummary(m) :
       m.mode === 'bomb'
         ? m.score[0] + ' ∶ ' + m.score[1] + '　' + m.reason
         : m.mode === 'tower'

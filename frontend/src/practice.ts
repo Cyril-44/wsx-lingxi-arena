@@ -13,7 +13,7 @@ function entries(): string[] {
 }
 export function recordLocal(game: Battle, direct: boolean) {
   const me = game.me;
-  const result = game.mode === 'solo' ? '第 ' + game.rank + ' 名' : game.rank === 1 ? '胜利' : '失利';
+  const result = game.mode === 'duel' && game.winner === -1 ? '平局' : game.mode === 'solo' ? '第 ' + game.rank + ' 名' : game.rank === 1 ? '胜利' : '失利';
   const line = [
     new Date().toLocaleString(),
     direct ? '好友直连' : '单人',

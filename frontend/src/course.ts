@@ -77,7 +77,7 @@ export class Course {
    <div class="courseInfo"><b>已学完 ${count} / ${chapters.length} 章</b><span role="status">${this.progress.status}</span></div>
    ${node('basics')}
    <div class="courseBranches">${modes.map(node).join('')}</div>
-   <p>${locked ? '学完或跳过基础篇，解锁五种赛制。' : '点章节继续学习，已完成的章节可以重练。'} 体验赛由 AI 补位，不计战绩。</p>
+   <p>${locked ? '学完或跳过基础篇，解锁六种赛制。' : '点章节继续学习，已完成的章节可以重练。'} 体验赛由 AI 补位，不计战绩。</p>
   </div>`,
     );
     this.tree = document.getElementById('courseTree')!;
@@ -115,7 +115,7 @@ export class Course {
         titles[id] + ' · 训练完成',
         exit +
           `<section id="courseDone">
-    ${symbol(id)}<p>${id === 'basics' ? '五种赛制已解锁，选择感兴趣的章节继续学习。' : '用一局入门难度的对战试试刚学的技巧。体验赛不计战绩。'}</p>
+    ${symbol(id)}<p>${id === 'basics' ? '六种赛制已解锁，选择感兴趣的章节继续学习。' : '用一局入门难度的对战试试刚学的技巧。体验赛不计战绩。'}</p>
     ${id === 'basics' ? '' : `<button class="primary" data-mode="start" data-trial="${id}">体验一局</button>`}
     <button class="secondary" data-action="courseTree">返回章节</button></section>`,
       );

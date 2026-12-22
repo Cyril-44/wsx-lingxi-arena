@@ -223,6 +223,14 @@ try {
   await click(profile, 'match');
   await profile.locator('#netStatus', { hasText: '至少 4 名真人开战' }).waitFor();
   await profile.click('.picker [data-action=back].secondary');
+  await click(profile, 'previous');
+  await profile.click('[data-format=duel]');
+  await click(profile, 'quick');
+  assert.equal(await minimum.count(), 0);
+  await click(profile, 'match');
+  await profile.locator('#netStatus', { hasText: '至少 2 名真人开战' }).waitFor();
+  assert.equal(await profile.locator('.seats .seat').count(), 2);
+  await profile.click('.picker [data-action=back].secondary');
   console.log('quick match minimum ok');
   const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
   const requests: string[] = [];
@@ -331,7 +339,7 @@ try {
   await owner.close();
   console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
-  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
     let frames = 0,
@@ -376,14 +384,14 @@ try {
     }
     await click(a, 'host');
     await a.click('[data-format=' + mode + ']');
-    if (mode === 'tower') await a.click('[data-policy=public]');
+    if (mode === 'tower' || mode === 'duel') await a.click('[data-policy=public]');
     await click(a, 'create');
     const code = await a.locator('.invite strong').innerText();
-    if (mode === 'tower') {
+    if (mode === 'tower' || mode === 'duel') {
       const card = b.locator('[data-code="' + code + '"]');
       await card.waitFor();
-      assert.match(await card.innerText(), /推塔/);
-      assert.match(await card.innerText(), /1 \/ 6 人/);
+      assert.match(await card.innerText(), mode === 'duel' ? /1v1 单挑/ : /推塔/);
+      assert.match(await card.innerText(), mode === 'duel' ? /1 \/ 2 人/ : /1 \/ 6 人/);
       await card.click();
     } else {
       await click(b, 'manual');
@@ -397,6 +405,10 @@ try {
         assert.deepEqual(await labels.allTextContents(), [alias, ability]);
         assert.ok(await labels.evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth)));
       }
+    }
+    if (mode === 'duel') {
+      assert.equal(await b.locator('[data-action=switchTeam]').count(), 0);
+      assert.equal(await a.locator('.seats .seat').count(), 2);
     }
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="' + (mode === 'solo' ? CHARLOTTE : 23) + '"]');

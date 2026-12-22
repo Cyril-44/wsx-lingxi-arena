@@ -71,6 +71,11 @@ export async function checkRuleSlider(browser: Browser, url: string) {
     await page.tap('[data-action=single]');
     await page.tap('[data-format=freight]');
     assert.equal(await value(), '灰色超市');
+    await choose('duel');
+    assert.equal(await rail.count(), 0);
+    assert.match(await page.innerText('#modePeople'), /1 AI/);
+    assert.match(await page.innerText('#soloSize'), /1v1/);
+    assert.equal(await page.evaluate(() => localStorage.getItem('lx.size')), '5');
     await choose('solo');
     assert.equal(await rail.count(), 0);
     assert.equal(await page.innerText('#soloSize'), '8 人');

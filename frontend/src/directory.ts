@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue';
 import { capacity, type PublicRoom } from '../../shared/protocol';
-import { isMode } from '../../shared/modes';
+import { isMode, validSize } from '../../shared/modes';
 import { LEVELS } from '../../shared/powers';
 import { supportsMap } from '../../shared/maps';
 import { endpoints, configReady } from './config';
@@ -26,9 +26,7 @@ function valid(r: PublicRoom) {
     Number.isInteger(r.level) &&
     !!LEVELS[r.level] &&
     supportsMap(r.mode, r.map) &&
-    Number.isInteger(r.size) &&
-    r.size >= 3 &&
-    r.size <= 10 &&
+    validSize(r.mode, r.size) &&
     typeof r.quick === 'boolean' &&
     Number.isInteger(r.minimum) &&
     r.minimum >= 2 &&

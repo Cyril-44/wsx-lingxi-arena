@@ -241,6 +241,12 @@
     font-size: 18px;
     margin: 5px 0;
   }
+  .entry:has(.modeMenu:not([hidden])) {
+    padding-block: 60px 12px;
+  }
+  #formats button {
+    height: clamp(32px, 9.8vh, 50px);
+  }
   .gateway + .gateway {
     margin-top: 7px;
   }
