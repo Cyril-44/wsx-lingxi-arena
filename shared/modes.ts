@@ -9,6 +9,10 @@ export const modeNames: Record<Mode, string> = {
   duel: '单挑',
 };
 
+export function allowsQueue(mode: Mode, casual: boolean) {
+  return casual ? mode !== 'duel' : mode !== 'spy';
+}
+
 export function isMode(value: unknown): value is Mode {
   return typeof value === 'string' && Object.hasOwn(modeNames, value);
 }

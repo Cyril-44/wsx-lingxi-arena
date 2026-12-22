@@ -54,48 +54,55 @@ export async function checkTraining(browser: Browser, url: string) {
     await page.click('#courseDone [data-action=courseTree]');
     assert.match(await page.innerText('[data-chapter=basics]'), /已完成/);
     await page.click('[data-chapter=bomb]');
-    await page.click('[data-answer="0"]');
-    assert.ok(await page.isDisabled('[data-action=courseNext]'));
-    await page.click('[data-answer="1"]');
-    await page.click('[data-action=courseNext]');
-    await page.keyboard.press('g');
-    await next();
+    const waitGoal = async (name: string) => coach.locator('strong', { hasText: name }).waitFor();
+    const approach = async (name: string) => {
+      await page.keyboard.down('d');
+      try {
+        await waitGoal(name);
+      } finally {
+        await page.keyboard.up('d');
+      }
+    };
+    await waitGoal('接手炸药包');
+    await approach('安放装置');
+    await page.keyboard.down('d');
+    await coach.locator('p', { hasText: '已到达' }).waitFor();
+    await page.keyboard.up('d');
     await page.keyboard.down('f');
-    await next();
+    await waitGoal('守住装置');
     await page.keyboard.up('f');
-    assert.match(await page.innerText('#modal'), /训练完成/);
-    assert.equal(await page.locator('#trainingHalo,#tutorialCoach,.trainingHidden').count(), 0);
+    await waitGoal('换边拆除');
+    await page.keyboard.down('d');
+    await coach.locator('p', { hasText: '已到达' }).waitFor();
+    await page.keyboard.up('d');
+    await page.keyboard.down('f');
+    await page.waitForSelector('#courseDone');
+    await page.keyboard.up('f');
     await page.click('#courseDone [data-action=courseTree]');
+    assert.match(await page.innerText('[data-chapter=bomb]'), /已完成/);
     await page.click('[data-chapter=solo]');
-    await page.click('[data-answer="0"]');
-    await page.click('[data-action=courseNext]');
+    await approach('寻找补给');
     await page.reload();
     await closeBulletin(page);
     await page.click('[data-action=tutorialPracticeStart]');
     await page.click('[data-chapter=solo]');
-    assert.match(await page.innerText('#courseScene'), /寻找补给/);
+    await waitGoal('寻找补给');
     await page.click('[data-action=courseSkip]');
     assert.match(await page.innerText('[data-chapter=solo]'), /已跳过/);
-    for (const [id, answers] of Object.entries({
-      solo: [1, 1],
-      tower: [1, 0, 0],
-      spy: [1, 0, 1],
-      freight: [0, 1, 0],
-      duel: [0, 1, 0],
-    })) {
+    for (const id of ['tower', 'spy', 'freight', 'duel']) {
       await page.click('[data-chapter=' + id + ']');
-      for (const answer of answers) {
-        await page.click('[data-answer="' + answer + '"]');
-        await page.click('[data-action=courseNext]');
-      }
-      await page.click('#courseDone [data-action=courseTree]');
-      assert.match(await page.innerText('[data-chapter=' + id + ']'), /已完成/);
+      await coach.locator('strong:not(:empty)').waitFor();
+      assert.equal(await page.locator('[data-answer]').count(), 0);
+      await page.click('[data-action=courseRetry]');
+      await coach.locator('strong:not(:empty)').waitFor();
+      await coach.locator('[data-action=courseTree]').click();
     }
-    assert.match(await page.innerText('.courseInfo'), /7 \/ 7/);
     for (const mode of ['solo', 'tower', 'bomb', 'spy', 'freight', 'duel']) {
       await page.click('[data-trial=' + mode + ']');
       await page.waitForSelector('#game[data-trial=' + mode + ']');
-      assert.equal(await page.locator('#tutorialCoach').count(), 0);
+      if (await page.isVisible('#store')) await page.click('.storeTitle [data-action=shop]');
+      await coach.locator('b', { hasText: '实战提示' }).waitFor();
+      await coach.locator('[data-action=hideTips]').click();
       await page.click('[data-action=pause]');
       await page.click('#pauseMenu [data-action=courseTree]');
       assert.match(await page.innerText('[data-trial=' + mode + ']'), /体验一局/);

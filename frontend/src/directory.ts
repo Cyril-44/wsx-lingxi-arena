@@ -28,6 +28,7 @@ function valid(r: PublicRoom) {
     supportsMap(r.mode, r.map) &&
     validSize(r.mode, r.size) &&
     typeof r.quick === 'boolean' &&
+    (r.casual === undefined || typeof r.casual === 'boolean') &&
     Number.isInteger(r.minimum) &&
     r.minimum >= 2 &&
     r.minimum <= capacity(r) &&

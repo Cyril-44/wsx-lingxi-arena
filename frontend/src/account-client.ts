@@ -104,22 +104,22 @@ export function createAccountClient(
   ) {
     const action = signup ? 'register' : 'history';
     try {
-      return await call(u, action);
+      return await call(u, action, { login: true });
     } catch (caught) {
       const error = accountError(caught);
       if (!error.temporary || !attached() || navigator.onLine === false) throw error;
       notify(signup ? '连接中断，正在确认注册结果…' : '连接中断，正在重新登录…');
       await wait();
       if (!attached()) throw error;
-      if (!signup) return call(u, action);
+      if (!signup) return call(u, action, { login: true });
       try {
-        return await call(u, 'history');
+        return await call(u, 'history', { login: true });
       } catch (caught) {
         const check = accountError(caught);
         if (!attached() || check.status === 429) throw check;
         if (check.temporary) throw error;
       }
-      return call(u, action);
+      return call(u, action, { login: true });
     }
   }
   function batchEntries(rows: Entry[]) {

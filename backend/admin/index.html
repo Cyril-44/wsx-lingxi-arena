@@ -22,6 +22,7 @@
       <div hidden id="panel">
         <nav>
           <button data-tab="rooms">在线对局</button><button data-tab="players">账号管理</button
+          ><button data-tab="stats">统计信息</button><button data-tab="audit">反作弊</button
           ><button data-tab="origins">CORS 来源</button>
         </nav>
         <section id="rooms">
@@ -36,62 +37,126 @@
             <article>今日日活<b id="dau"></b></article>
             <article>注册账号<b id="accounts"></b></article>
           </div>
-          <details>
-            <summary>近 7 天日活</summary>
-            <p>按北京时间零点分日，每个通过验证的账号每天只计一次，含自动登录，不含游客。首日从统计上线时开始计算。</p>
-            <div class="scroll">
+
+          <div id="games"></div>
+          <p id="uptime"></p>
+        </section>
+        <section id="stats" hidden>
+          <div class="bar">
+            <h1>统计信息</h1>
+            <span>北京时间</span
+            ><select id="hours" aria-label="统计区间">
+              <option value="24">近 24 小时</option>
+              <option value="72">近 3 天</option>
+              <option value="168">近 7 天</option>
+            </select>
+          </div>
+          <div class="metrics" id="metrics"></div>
+          <div class="analytics">
+            <article class="filters">
+              <div class="bar">
+                <h2>对比模式</h2>
+                <button id="allModes">全选</button>
+              </div>
+              <div id="modePicker"></div>
+            </article>
+            <article class="ranking">
+              <div class="bar">
+                <h2>模式排行</h2>
+                <span id="selection"></span>
+                <select id="metric" aria-label="排行指标">
+                  <option value="games">完成局数</option>
+                  <option value="participants">参赛人次</option>
+                  <option value="seconds">总时长</option>
+                  <option value="average">局均时长</option>
+                </select>
+              </div>
               <table>
-                <thead><tr><th>日期</th><th>活跃账号数</th></tr></thead>
-                <tbody id="dailyActivity"></tbody>
+                <thead>
+                  <tr>
+                    <th>模式</th>
+                    <th id="barTitle">局数占比</th>
+                    <th>完成局数</th>
+                    <th>参赛人次</th>
+                    <th>总时长</th>
+                    <th>局均时长</th>
+                  </tr>
+                </thead>
+                <tbody id="modeRows"></tbody>
               </table>
+              <p id="coverage"></p>
+            </article>
+          </div>
+          <article class="timeline">
+            <div class="bar">
+              <button id="hourly" aria-pressed="true">每小时在线峰值</button>
+              <button id="daily" aria-pressed="false">历史日活</button>
+              <span id="now"></span>
+              <div id="archive" hidden>
+                <button id="prevMonth">上月</button>
+                <input id="month" type="month" aria-label="日活月份" />
+                <button id="nextMonth">下月</button>
+                <button id="thisMonth">本月</button>
+              </div>
             </div>
-          </details>
+            <canvas id="trend" tabindex="0" aria-label="全服在线趋势，左右键查看"></canvas>
+            <p id="point" aria-live="polite"></p>
+          </article>
+        </section>
+        <section id="audit" hidden>
+          <div class="bar">
+            <h1>近期异常</h1>
+            <span>最近 100 条 · 北京时间</span>
+          </div>
           <div class="scroll">
             <table>
               <thead>
                 <tr>
-                  <th>房间码</th>
-                  <th>模式</th>
-                  <th>地图</th>
-                  <th>状态</th>
-                  <th>已连接 / 容量</th>
-                  <th>离线席位</th>
-                  <th>局内时间</th>
+                  <th>时间</th>
+                  <th>账号</th>
+                  <th>原因</th>
+                  <th>次数</th>
                 </tr>
               </thead>
-              <tbody id="games"></tbody>
+              <tbody id="incidents"></tbody>
             </table>
           </div>
-          <p id="uptime"></p>
-        <h2>房间成员</h2>
-          <div class="scroll"><table><thead><tr><th>房间</th><th>席位</th><th>账号 ID</th><th>状态</th><th>操作</th></tr></thead><tbody id="participants"></tbody></table></div>
-          <h2>近期异常</h2>
-          <div class="scroll"><table><thead><tr><th>时间</th><th>账号</th><th>原因</th><th>次数</th></tr></thead><tbody id="incidents"></tbody></table></div>
         </section>
         <section id="players" hidden>
-          <h1>账号管理</h1>
           <form class="bar" id="search">
-            <input id="query" type="search" placeholder="按昵称查找" aria-label="账号昵称" /><button
+            <h1>账号管理</h1>
+            <span></span>
+            <input id="query" type="search" placeholder="昵称或编号" aria-label="昵称或编号" /><button
               class="primary"
             >
-              查询
+              查询 / 刷新
             </button>
           </form>
+          <div id="actions" class="bar">
+            <strong id="count"></strong><button id="clear">清空</button>
+            <button data-op="rename">强制改名</button><button data-op="reset">生成重置码</button>
+            <button data-op="kick">踢出对局</button><button data-op="unban">解除禁赛</button>
+            <button data-op="enable">恢复</button><button data-op="disable">停用</button>
+          </div>
           <div class="scroll">
             <table>
               <thead>
                 <tr>
-                  <th>编号</th>
-                  <th>昵称</th>
-                  <th>状态</th>
-                  <th>操作</th>
+                  <th><input type="checkbox" id="all" aria-label="全选已加载账号" /></th>
+                  <th><button data-sort="id">编号</button></th>
+                  <th><button data-sort="name">昵称</button></th>
+                  <th><button data-sort="state">状态</button></th>
+                  <th><button data-sort="online">在线</button></th>
+                  <th><button data-sort="created">注册时间</button></th>
+                  <th><button data-sort="login">最后登录</button></th>
+                  <th><button data-sort="duration">累计在线</button></th>
                 </tr>
               </thead>
               <tbody id="users"></tbody>
             </table>
           </div>
           <button id="more" hidden>加载更多</button>
-          <p>停用会阻止登录和重新进房，保留历史数据。已有的对局连接将在断开后失效。</p>
+          <p>点击列名排序。时间按北京时间显示，累计在线从统计上线时开始计算。停用会断开对局，保留账号数据。</p>
         </section>
         <section id="origins" hidden>
           <h1>CORS 来源</h1>

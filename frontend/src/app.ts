@@ -1,5 +1,8 @@
+import { bindHandbook, rosterStats } from './handbook';
 import { bulletins } from './bulletins';
 import { Course } from './course';
+import { Scenario } from './scenarios';
+import { GuidePanel } from './guide-panel';
 import { renderChangelog } from './changelog';
 import type { Mode } from '../../shared/protocol';
 import { installTheme, themeSettings, bindTheme } from './render/theme';
@@ -15,7 +18,7 @@ import { settingsView, bindServerSettings, serverSettings, type SettingsTab } fr
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
-import { baseHealth, Battle, bombRules, shoppingSeconds, offset } from '../../shared/battle.ts';
+import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards } from './portraits.ts';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
@@ -94,7 +97,7 @@ function $(s: string) {
 const icon = (id: string) => '<svg aria-hidden="true"><use href="#' + id + '"/></svg>';
 const modal = $('#modal'),
   canvas = $('#field');
-let selected = +pref('power', 0) || 0,
+let selected = 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
   audio: AudioContext | undefined;
@@ -145,10 +148,11 @@ function disposeSettings() {
   stopSettings = undefined;
   recording = null;
 }
-function openSettings(tab: SettingsTab = 'settings') {
+function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   state = match ? 'paused' : 'help';
   let content: string;
   if (tab === 'advanced') content = serverSettings;
+  else if (tab === 'handbook') content = '';
   else if (tab === 'help') content = helpText();
   else if (tab === 'bindings') {
     content = '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
@@ -159,6 +163,7 @@ function openSettings(tab: SettingsTab = 'settings') {
       (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
   show('设置', settingsView(tab, content));
+  if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves, initialPower);
   if (tab === 'bindings') renderBindings();
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); }
@@ -225,13 +230,12 @@ watch(
   },
   { flush: 'sync' },
 );
-function showHealth() {
-  const info = $('#detail h3 small');
-  if (info) info.textContent = POWERS[selected].type + ' · ' + baseHealth(selected, format) + ' HP';
+function showStats() {
+  $('#selectedStats').innerHTML = rosterStats(selected, format);
 }
 function selectFormat() {
   $('#mapPick').textContent = mapLabel() + ' ▾';
-  showHealth();
+  showStats();
   save('format', format);
   if (format === 'freight') save('firstSide', preferences.firstSide);
   else if (format !== 'duel') save(format === 'spy' ? 'spySize' : 'size', size);
@@ -285,67 +289,47 @@ function showSound() {
     b.setAttribute('aria-pressed', String(sound));
   });
 }
-let storyMode = pref('roster', 'cards') === 'cards';
 function cardFor(p: number) {
-  return storyMode ? players.find((a) => a.p === p) : null;
+  return players.find((a) => a.p === p);
 }
 function selection() {
-  const saved = Number(pref(storyMode ? 'card' : 'power', 0));
-  return (storyMode ? cardFor(saved) : saved >= 0 && saved < 18) ? saved : 0;
+  const saved = Number(pref('card', 0));
+  return cardFor(saved) ? saved : 0;
 }
-function roster(extra: boolean) {
+function roster() {
+  $('#lobby').classList.add('characterMode');
   const grid = $('#powers');
-  grid.classList.toggle('extra', !storyMode && extra);
-  $('#lobby').classList.toggle('characterMode', storyMode);
-  $('#modeBtn').textContent = storyMode ? '自由模式' : '角色模式';
-  $('#pickTitle').textContent = storyMode ? '选择出战角色' : '选择超能力';
   const change = $('#changePage');
-  change.hidden = storyMode && !gameProfiles.canEdit();
-  change.dataset.action = storyMode && gameProfiles.canEdit() ? 'edit' : 'roster';
-  change.innerHTML = storyMode ? (gameProfiles.canEdit() ? '编辑角色' : '') : (extra ? '返回第一页' : '更多能力') + icon('arrow');
-  grid.textContent = '';
-  if (storyMode) {
-    for (const card of players) {
-      const btn = document.createElement('button');
-      btn.dataset.power = String(card.p);
-      btn.className = 'power portrait';
-      btn.style.setProperty('--tint', card.color);
-      btn.title = [card.alias, card.ability, card.role].filter(Boolean).join(' · ');
-      const img = document.createElement('canvas');
-      img.width = 360;
-      img.height = 315;
-      fillCanvas(img, card, true);
-      const caption = document.createElement('span');
-      caption.textContent = card.alias;
-      btn.append(img, caption);
-      grid.append(btn);
-    }
-  } else {
-    grid.innerHTML = POWERS.slice(0, 18)
-      .map((p, i) =>
-        i >= 8 === extra
-          ? '<button class="power" data-power="' +
-            i +
-            '" style="--tint:' +
-            p.color +
-            '">' +
-            icon('p' + i) +
-            p.name +
-            '</button>'
-          : '',
-      )
-      .join('');
+  change.hidden = !gameProfiles.canEdit();
+  change.dataset.action = change.hidden ? '' : 'edit';
+  change.textContent = '编辑角色';
+  grid.replaceChildren();
+  for (const card of players) {
+    const btn = document.createElement('button');
+    btn.dataset.power = String(card.p);
+    btn.className = 'power portrait';
+    btn.style.setProperty('--tint', card.color);
+    btn.title = [card.alias, card.ability, card.role].filter(Boolean).join(' · ');
+    const img = document.createElement('canvas');
+    img.width = 360;
+    img.height = 315;
+    fillCanvas(img, card, true);
+    const caption = document.createElement('span');
+    btn.setAttribute('aria-label', card.alias + ' · ' + card.ability);
+    caption.textContent = card.alias === '选手' + (card.index + 1) ? card.ability : card.alias;
+    btn.append(img, caption);
+    grid.append(btn);
   }
 }
 function choose(p: number, l: number, refresh = false) {
-  selected = (storyMode ? cardFor(p) : p < 18 && POWERS[p]) ? p : 0;
+  selected = cardFor(p) ? p : 0;
   const hero = cardFor(selected);
   difficulty = LEVELS[l] ? l : 1;
-  save(storyMode ? 'card' : 'power', selected);
+  save('card', selected);
   save('level', difficulty);
   const power = POWERS[selected];
   document.documentElement.style.setProperty('--accent', hero?.color || power.color);
-  if (refresh || !document.querySelector('[data-power="' + selected + '"]')) roster(selected >= 8);
+  if (refresh || !document.querySelector('[data-power="' + selected + '"]')) roster();
   document
     .querySelectorAll<HTMLElement>('[data-power]')
     .forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.power) === selected)));
@@ -365,29 +349,11 @@ function choose(p: number, l: number, refresh = false) {
     $('#callSign').classList.toggle('long', hero.alias.length > 4);
     $('#signature').textContent = hero.ability;
   }
-  $('#detail').innerHTML =
-    '<h3><span></span><small></small><button id="guideBtn" data-action="moves">技能详解 ↗</button></h3><div class="skills">' +
-    power.skills
-      .map(
-        ([name, desc, cost, cd], i) =>
-          '<div title="' +
-          skillNotes[selected][i] +
-          ' 消耗 ' +
-          cost +
-          ' 体力，冷却 ' +
-          cd +
-          ' 秒"><kbd>' +
-          keyLabel('qer'[i]) +
-          '</kbd>' +
-          name +
-          '<small>' +
-          desc +
-          '</small></div>',
-      )
-      .join('') +
-    '</div>';
-  $('#detail h3 span').textContent = hero ? hero.ability : power.title;
-  showHealth();
+  $('#skillType').textContent = power.type;
+  $('#detail .skills').innerHTML = power.skills
+    .map(([name], i) => `<span><kbd>${keyLabel('qer'[i])}</kbd>${name}</span>`)
+    .join('');
+  showStats();
 }
 selected = selection();
 const levelOrder = [4, 0, 1, 2, 3];
@@ -549,23 +515,6 @@ function moves(p: number) {
       .join('')
   );
 }
-function moveGuide() {
-  state = 'help';
-  show(
-    '技能详解',
-    button('back', icon('cross'), 'close') +
-      '<p>' +
-      displayName(selected) +
-      ' · ' +
-      (cardFor(selected)?.role || POWERS[selected].type) +
-      ' · ' +
-      baseHealth(selected, format) +
-      ' HP</p>' +
-      moves(selected) +
-      '<p>以上为基础数值。大招蓄力 0.55 秒，强控可以打断。装备和状态会改变实际效果。</p>' +
-      button('back', '返回选人', 'secondary'),
-  );
-}
 function suggestionMenu() {
   state = 'help';
   if (!gameProfiles.loggedIn()) {
@@ -712,7 +661,7 @@ function helpText() {
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
   const lesson = tutorialPractice;
-  if (open && lesson && (lesson.step < Lesson.Shop || lesson.step === Lesson.Plant)) return;
+  if (open && lesson && lesson.step < Lesson.Shop) return;
   if (lesson?.step === Lesson.Shop && !lesson.complete) {
     if (open) lesson.moved.add('opened');
     else if (lesson.moved.has('opened')) {
@@ -882,7 +831,7 @@ function refreshStory(reset = false) {
   supply.hidden = b.teamGame || !enabled;
   supply.disabled = !!clock || f.dead || f.gold < 100 || (f.hp >= f.max && f.energy >= 100);
 }
-function start(config: (Config & { openingCarrier?: number }) | null = null, practice?: 'tower' | 'bomb') {
+function start(config: (Config & { openingCarrier?: number }) | null = null, practice?: Mode, checkpoint?: number) {
   if (config) clearInterval(room!.countdown);
   closeMenu();
   // 关闭对话框会把焦点还给主页面按钮，避免回车再次打开匹配。
@@ -897,14 +846,14 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   if (!renderer) renderer = new View(canvas);
   const opts = config ? { ...config, client: true }
     : trial ? { mode: trial, size: trial === 'duel' ? 2 : trial === 'spy' ? 6 : 3, map: trial === 'freight' ? 8 : 0, firstSide: 0 }
-    : practice ? { mode: practice, size: 3, map: 0 }
+    : practice ? { mode: practice, size: practice==='spy'?6:3, map: practice==='freight'?8:0,firstSide:0,openingCarrier:0 }
     : { mode: format, size, map: resolveMap(), firstSide: preferences.firstSide };
   const hosted = room?.direct?.host?.game;
   match = hosted ?? new Battle(
     config ? config.seats[0]!.p! : practice || trial ? 0 : selected,
     config ? config.level : practice || trial ? 0 : difficulty,
     beep,
-    !practice && !trial && (config || storyMode) ? players : null,
+    !practice && !trial ? players : null,
     opts,
   );
   if (hosted) {
@@ -914,6 +863,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   }
   if (config) match.me = match.fighters[room!.slot];
   if (trial) $('#game').dataset.trial = trial;
+  if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
   startBattleChat(!!config);
   clock = practice ? 0 : match.teamGame ? shoppingSeconds : 3;
   setupShop();
@@ -942,7 +892,7 @@ function pauseMenu() {
       button('resume', '继续对战') +
       button('full', '切换全屏', 'secondary') +
       button('settings', '设置', 'secondary') +
-      (trial || tutorialPractice ? button('courseTree', '返回教程章节', 'secondary') : '') +
+      (trial || tutorialPractice || guide ? button('courseTree', '返回教程章节', 'secondary') : '') +
       (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
       button('home', match.online ? '离开对局' : '返回主页面', 'secondary') + '</div>',
   );
@@ -987,7 +937,11 @@ function finish() {
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
-  if (trial) course?.played(trial);
+  if (trial) {
+    guidePanel?.close();
+    guidePanel = null;
+    course?.played(trial);
+  }
   else if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
   const trialExit = trial ? button('courseTree', '体验赛结束 · 返回教程章节', 'secondary') : '';
   if (match.caseFile) return finishCase(won, trialExit);
@@ -1080,7 +1034,7 @@ function finish() {
       .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + order[i].name));
     return;
   }
-  const k = (storyMode ? 'bestCast' : 'best') + difficulty,
+  const k = 'bestCast' + difficulty,
     best = Math.min(+pref(k, 9), match.rank);
   save(k, best);
   show(
@@ -1155,8 +1109,12 @@ document.addEventListener('click', async (e) => {
     case 'courseSkip':
       course?.skip();
       break;
-    case 'courseNext':
-      course?.next();
+    case 'hideTips':
+      guidePanel?.close();
+      guidePanel = null;
+      break;
+    case 'courseRetry':
+      if (guide) course?.retry();
       break;
     case 'tutorialPracticeNext':
       nextTutorialPractice();
@@ -1173,7 +1131,7 @@ document.addEventListener('click', async (e) => {
       }
       break;
     case 'moves':
-      moveGuide();
+      openSettings('handbook', selected);
       break;
     case 'notice':
       showBulletin();
@@ -1237,6 +1195,7 @@ document.addEventListener('click', async (e) => {
     case 'settings':
     case 'advanced':
     case 'bindings':
+    case 'handbook':
     case 'help':
       openSettings(action);
       break;
@@ -1311,19 +1270,11 @@ document.addEventListener('click', async (e) => {
     case 'switchTeam':
       switchTeam();
       break;
-    case 'mode':
-      storyMode = !storyMode;
-      save('roster', storyMode ? 'cards' : 'free');
-      choose(selection(), difficulty, true);
-      break;
     case 'edit': {
       const v = cardFor(selected);
       if (v) editor(v);
       break;
     }
-    case 'roster':
-      choose(selected < 8 ? 8 : 0, difficulty);
-      break;
     case 'home':
       navigation.step = 'home';
       back();
@@ -1356,12 +1307,14 @@ document.addEventListener('keydown', (event) => {
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
+  const gallery = modal.querySelector<HTMLButtonElement>('#galleryBack');
+  if (gallery) return gallery.click();
   if (modal.querySelector('.betaPages[data-welcome]')) return showBulletin();
   if (state === 'paused') {
     if (modal.querySelector('#settingsPanel')) pauseMenu();
     else resume();
   }
-  else if ((state === 'end' && trial) || modal.querySelector('#courseScene,#courseDone')) course?.menu();
+  else if ((state === 'end' && trial) || modal.querySelector('#courseDone')) course?.menu();
   else if (['help', 'end', 'room'].includes(state)) back();
 });
 function aimPoint() {
@@ -1485,7 +1438,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (key === 'escape' && document.body.classList.contains('menuOpen')) {
+  if (key === 'escape' && (modal.querySelector('#galleryBack') || document.body.classList.contains('menuOpen'))) {
     e.preventDefault();
     modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     return;
@@ -1637,13 +1590,14 @@ function updateMetrics(now: number) {
   pingNode.textContent = prefix + (ms == null ? '—' : ms + ' ms');
   pingNode.classList.toggle('slow', ms != null && ms >= 150);
 }
+let guide:Scenario|null=null;
+let guidePanel:GuidePanel|null=null;
 let tutorialPractice: Training | null = null;
 function renderTutorialPractice() {
   tutorialPractice?.render(renderer.touch);
 }
-function practiceField(step: Lesson) {
-  const bomb = step >= Lesson.Drop;
-  start(null, bomb ? 'bomb' : 'tower');
+function practiceField() {
+  start(null, 'tower');
   if (!match) return;
   for (const bot of match.fighters) {
     if (bot === match.me) continue;
@@ -1651,15 +1605,6 @@ function practiceField(step: Lesson) {
     bot.hp = bot.max = 1000000;
     bot.shooting = false;
     bot.mx = bot.my = 0;
-  }
-  if (bomb) {
-    match.attacking = match.me.team;
-    if (step === Lesson.Plant) {
-      match.me.x = match.sites[0].x;
-      match.me.y = match.sites[0].y;
-    }
-    Object.assign(match.bomb, { site: -1, owner: match.me.id, x: match.me.x, y: match.me.y });
-    refreshShop();
   }
 }
 let course: Course | null = null;
@@ -1694,20 +1639,29 @@ function startCourse(guest: boolean) {
       coach.step = step;
       coach.complete = step < Lesson.Move;
       coach.moved.clear();
-      if (fresh || step >= Lesson.Drop) practiceField(step);
+      if (fresh) practiceField();
       if (!match) return;
       match.me.energy = match.me.charge = 100;
       match.me.cd.fill(0);
       match.me.dash = match.me.awake = match.me.over = 0;
       renderTutorialPractice();
     },
+    guide(mode, step) {
+      if (match) back();
+      start(null, mode, step);
+      guidePanel = new GuidePanel(keyLabel, true);
+    },
     trial(mode) {
+      guidePanel = new GuidePanel(keyLabel, false);
       trial = mode;
       start();
     },
   });
 }
 function stopTutorialPractice() {
+  guidePanel?.close();
+  guidePanel = null;
+  guide = null;
   tutorialPractice?.close();
   tutorialPractice = null;
 }
@@ -1725,13 +1679,12 @@ function frame(now: number) {
   lastTick = now;
   const aim = aimPoint();
   if (tutorialPractice) {
-    if (tutorialPractice.step < Lesson.Move || (tutorialPractice.step >= Lesson.Drop && tutorialPractice.complete)) {
+    if (tutorialPractice.step < Lesson.Move) {
       renderer.draw(match, null, 0);
       tutorialPractice.spotlight(renderer, match);
       return;
     }
     match.me.hp = match.me.max;
-    if (match.mode === 'bomb') match.timer = bombRules.round;
   }
   const practiceBefore = tutorialPractice ? { x: match.me.x, y: match.me.y, attack: match.me.attack || 0, cd: match.me.cd.slice(), dash: match.me.dash || 0 } : null;
   const practiceKeys = tutorialPractice ? [...queue] : [];
@@ -1767,11 +1720,27 @@ function frame(now: number) {
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       match.step(step, input, {});
+      if (guide) {
+        const event = guide.update();
+        if (event === 'advance') course?.checkpoint(guide.stage);
+        if (event === 'won') {
+          course?.next();
+          return;
+        }
+        if (event === 'retry') {
+          clearInput();
+          showShop(false);
+          toggleChat(false);
+          state = 'paused';
+          guidePanel?.failed(match);
+          return;
+        }
+      }
       dt -= step;
       input.keys = queue = [];
       casts = {};
       if (match.mode === 'bomb' && round !== match.round) {
-        clock = shoppingSeconds;
+        clock = guide ? 0 : shoppingSeconds;
         clearInput();
         break;
       }
@@ -1794,6 +1763,7 @@ function frame(now: number) {
   if (match.freight) refreshFreight(match);
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
   tutorialPractice?.spotlight(renderer, match);
+  guidePanel?.draw(match, renderer, guide, clock);
   if (match.rank) finish();
   else if (match.upgrade) evolve();
 }

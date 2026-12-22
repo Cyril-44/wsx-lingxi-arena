@@ -2,7 +2,6 @@ import { chapters, chapterSteps, type Chapter } from '../../shared/training';
 import { modeNames } from '../../shared/modes';
 import type { Mode } from '../../shared/protocol';
 import { CourseProgress, type TrainingAccount } from './course-progress';
-import { scenarios } from './scenarios';
 import { Lesson } from './training';
 import { outlines } from './render/icons';
 import './course.css';
@@ -17,6 +16,7 @@ type Actions = {
   show: (title: string, content: string) => void;
   practice: (step: Lesson) => void;
   trial: (mode: Mode) => void;
+  guide: (mode: Mode, step: number) => void;
 };
 
 export class Course {
@@ -77,7 +77,7 @@ export class Course {
    <div class="courseInfo"><b>已学完 ${count} / ${chapters.length} 章</b><span role="status">${this.progress.status}</span></div>
    ${node('basics')}
    <div class="courseBranches">${modes.map(node).join('')}</div>
-   <p>${locked ? '学完或跳过基础篇，解锁六种赛制。' : '点章节继续学习，已完成的章节可以重练。'} 体验赛由 AI 补位，不计战绩。</p>
+   <p>${locked ? '学完或跳过基础篇，解锁六种赛制。' : '点章节进入实战演练，完成目标自动保存。已完成的章节可以重练。'} 体验赛由 AI 补位，不计战绩。</p>
   </div>`,
     );
     this.tree = document.getElementById('courseTree')!;
@@ -103,6 +103,13 @@ export class Course {
   played(mode: Mode) {
     this.progress.mark(mode, { played: true });
   }
+  checkpoint(step: number) {
+    this.step = step;
+    this.progress.mark(this.chapter, { step });
+  }
+  retry() {
+    this.present();
+  }
   next() {
     this.progress.mark(this.chapter, { step: ++this.step });
     this.present();
@@ -115,7 +122,7 @@ export class Course {
         titles[id] + ' · 训练完成',
         exit +
           `<section id="courseDone">
-    ${symbol(id)}<p>${id === 'basics' ? '六种赛制已解锁，选择感兴趣的章节继续学习。' : '用一局入门难度的对战试试刚学的技巧。体验赛不计战绩。'}</p>
+    ${symbol(id)}<p>${id === 'basics' ? '六种赛制已解锁，选择感兴趣的章节继续学习。' : '实战演练获胜！接下来可在完整规则下和 AI 打一局，教练会根据战况提示目标。'}</p>
     ${id === 'basics' ? '' : `<button class="primary" data-mode="start" data-trial="${id}">体验一局</button>`}
     <button class="secondary" data-action="courseTree">返回章节</button></section>`,
       );
@@ -123,30 +130,6 @@ export class Course {
       return;
     }
     if (id === 'basics') return this.actions.practice(this.step);
-    const scene = scenarios[id][this.step];
-    if (!scene) return this.actions.practice(this.step === 1 ? Lesson.Drop : Lesson.Plant);
-    this.actions.show(
-      titles[id] + ' · ' + (this.step + 1) + ' / ' + total,
-      exit +
-        `<section id="courseScene">
-    <div class="sceneTitle">${symbol(id)}<b>${scene.title}</b></div><p>${scene.prompt}</p>
-    <div class="answers">${scene.choices.map((answer, i) => `<button data-answer="${i}">${answer}</button>`).join('')}</div>
-    <p role="status">选择你的行动</p>
-    <footer><button data-action="courseSkip">跳过本章</button><button data-action="courseNext" disabled>${this.step + 1 === total ? '完成本章' : '下一步 →'}</button></footer>
-   </section>`,
-    );
-    const panel = document.getElementById('courseScene')!;
-    const choices = panel.querySelectorAll<HTMLButtonElement>('[data-answer]');
-    choices.forEach((button, i) => {
-      button.onclick = () => {
-        const right = i === scene.correct;
-        panel.querySelector('[role=status]')!.textContent = (right ? '答对了！' : '再想想。') + scene.why;
-        button.classList.add(right ? 'right' : 'wrong');
-        button.disabled = true;
-        if (!right) return;
-        choices.forEach((item) => (item.disabled = true));
-        panel.querySelector<HTMLButtonElement>('[data-action=courseNext]')!.disabled = false;
-      };
-    });
+    this.actions.guide(id, this.step);
   }
 }

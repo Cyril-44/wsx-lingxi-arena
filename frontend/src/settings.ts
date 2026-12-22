@@ -3,7 +3,7 @@ import { checkServer, directory } from './directory';
 import { current, custom, recommended, selectBackend } from './config';
 import './settings.css';
 
-const tabs = { settings: '常规', bindings: '键位设置', help: '操作说明', advanced: '高级设置' };
+const tabs = { settings: '常规', bindings: '键位设置', help: '操作说明', handbook: '角色图鉴', advanced: '高级设置' };
 export type SettingsTab = keyof typeof tabs;
 export function settingsView(tab: SettingsTab, content: string) {
   return `<button class="close" data-action="closeSettings" aria-label="关闭设置">×</button>

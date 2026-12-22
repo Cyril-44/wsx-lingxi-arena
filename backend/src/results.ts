@@ -2,11 +2,29 @@ import type { Battle } from '../../shared/battle.ts';
 import type { Score } from '../../shared/accounts.ts';
 import type { Database } from './database.ts';
 
-export function settle(db: Database, game: Battle, players: ReadonlyMap<number, number>, uuid: string) {
-  if (!game.rank || game.mode === 'spy' || (game.mode === 'duel' && game.winner === -1)) return;
+export function settle(
+  db: Database,
+  game: Battle,
+  players: ReadonlyMap<number, number>,
+  uuid: string,
+  seconds = game.time,
+  casual = false,
+) {
+  if (!game.rank || !players.size) return;
+  const played = Date.now();
+  const session = {
+    uuid,
+    mode: game.mode,
+    played,
+    participants: new Set(players.values()).size,
+    seconds: Math.round(seconds),
+  };
+  if (casual || game.mode === 'spy' || (game.mode === 'duel' && game.winner === -1)) {
+    writeScores(db, [], session);
+    return;
+  }
   const gold = game.bestPlayer()?.id,
-    silver = game.bestPlayer(false, true)?.id,
-    played = Date.now();
+    silver = game.bestPlayer(false, true)?.id;
   const rows: [number, Score][] = [];
   for (const [slot, id] of players) {
     const f = game.fighters[slot];
@@ -33,12 +51,25 @@ export function settle(db: Database, game: Battle, players: ReadonlyMap<number, 
       },
     ]);
   }
-  writeScores(db, rows);
+  writeScores(db, rows, session);
 }
 
-export function writeScores(db: Database, rows: [number, Score][]) {
+export function writeScores(
+  db: Database,
+  rows: [number, Score][],
+  session?: { uuid: string; mode: string; played: number; participants: number; seconds: number },
+) {
   db.raw.exec('BEGIN IMMEDIATE');
   try {
+    if (session)
+      db.run(
+        'INSERT INTO mode_sessions(uuid,mode,ended,participants,seconds) VALUES(?,?,?,?,?) ON CONFLICT(uuid) DO NOTHING',
+        session.uuid,
+        session.mode,
+        session.played,
+        session.participants,
+        session.seconds,
+      );
     const insert = db.raw
       .prepare(`INSERT INTO matches(player,uuid,played,mode,arena,power,online,won,mvp,kills,deaths,assists,damage,rank,silver,siege,towers,verified)
     VALUES(?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(player,uuid) DO NOTHING`);

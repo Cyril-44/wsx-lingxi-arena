@@ -87,7 +87,7 @@ function quickMenu() {
   const capacity = seatCount({ mode: format, size });
   setState('room');
   show(
-    '快速匹配',
+    navigation.casual ? '休闲匹配 · 不计战绩' : '竞技匹配',
     button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
       '<p><strong>' +
       modeTitle(format, size) +
@@ -327,6 +327,7 @@ function connectRoom(
   closeRoom();
   const quick = saved?.quick ?? minimum !== null;
   const options: Options = { mode: format, size, level: difficulty, map: resolveMap() };
+  if (minimum !== null) options.casual = navigation.casual;
   if (format === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
@@ -439,7 +440,7 @@ function buildPicker(r: ClientRoom) {
   if (!r.config) return;
   const conf = r.config;
   show(
-    r.direct ? '好友直连' : r.quick ? '快速匹配' : '服务器房间',
+    r.direct ? '好友直连' : r.quick ? (conf.casual ? '休闲匹配 · 不计战绩' : '竞技匹配') : '服务器房间',
     button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
       '<div class="roomPanel">' +
       (r.quick
@@ -452,7 +453,7 @@ function buildPicker(r: ClientRoom) {
             r.code +
             '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
       '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
-      '<h3>其他超能力</h3><div id="extraPicks"></div></section>' +
+      '</section>' +
       '<section class="teamList"><h3>' +
       modeTitle(conf.mode, conf.size) +
       ' · ' +
@@ -474,33 +475,25 @@ function buildPicker(r: ClientRoom) {
   updateChannel();
   $('#chat').hidden = false;
   if (r.quick) r.countdown = window.setInterval(() => updateQueue(r), 250);
-  const add = (p: number, card?: (typeof players)[number]) => {
+  for (const card of players) {
+    const p = card.p;
     const btn = document.createElement('button');
     btn.dataset.pick = String(p);
-    btn.style.setProperty('--tint', card?.color || POWERS[p].color);
+    btn.style.setProperty('--tint', card.color);
     btn.title = POWERS[p].skills.map(([n, d], i) => keyLabel('qer'[i]) + ' ' + n + ' · ' + d).join('\n');
-    if (card) {
-      const img = document.createElement('canvas');
-      img.width = 256;
-      img.height = 190;
-      fillCanvas(img, card, true);
-      const name = document.createElement('span');
-      name.textContent = card.alias;
-      const ability = document.createElement('span');
-      ability.textContent = card.ability;
-      btn.append(img, name, ability);
-    } else {
-      btn.innerHTML = icon('p' + p);
-      btn.append(abilityLabel(p));
-    }
+    const img = document.createElement('canvas');
+    img.width = 256;
+    img.height = 190;
+    fillCanvas(img, card, true);
+    const name = document.createElement('span');
+    name.textContent = card.alias;
+    const ability = document.createElement('span');
+    ability.textContent = card.ability;
+    btn.append(img, name, ability);
     btn.append(document.createElement('small'));
     btn.onclick = () => pickInRoom(p);
-    $(card ? '#castPicks' : '#extraPicks').append(btn);
-  };
-  for (const card of players) add(card.p, card);
-  POWERS.forEach((_, p) => {
-    if (!players.some((c) => c.p === p)) add(p);
-  });
+    $('#castPicks').append(btn);
+  }
 }
 function showSeats() {
   const r = room;
@@ -545,7 +538,7 @@ function showSeats() {
   $('#myPick').textContent =
     seatName(r.slot) +
     '　' +
-    (mine === null ? '请选择角色或能力' : abilityLabel(mine) + ' · ' + baseHealth(mine, conf.mode) + ' HP');
+    (mine === null ? '请选择角色' : abilityLabel(mine) + ' · ' + baseHealth(mine, conf.mode) + ' HP');
   if (r.quick) {
     $('#netStatus').textContent = !r.deadline
       ? '匹配中 · 至少 ' + conf.minimum + ' 名真人开战'

@@ -1,3 +1,4 @@
+import { allowsQueue, modeNames, isMode } from '../modes.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arenas, layout, WORLD, HALF, spawns, laneY } from '../maps.ts';
@@ -151,7 +152,14 @@ test('玩家胜利和失败都会结算', () => {
   advance(b, 1);
   assert.equal(b.rank, 2);
 });
-test('角色模式固定十二组搭配，五档难度各自覆盖八名选手', () => {
+test('竞技与休闲匹配各自只开放五种赛制', () => {
+  const modes = Object.keys(modeNames).filter(isMode);
+  assert.deepEqual(modes.filter(m => allowsQueue(m, true)), ['solo', 'bomb', 'tower', 'spy', 'freight']);
+  assert.deepEqual(modes.filter(m => allowsQueue(m, false)), ['solo', 'bomb', 'tower', 'freight', 'duel']);
+});
+test('统一选角覆盖二十五组搭配，五档难度各自覆盖八名选手', () => {
+  assert.equal(CAST.length, 25);
+  assert.equal(new Set(CAST.map(c => c.p)).size, 25);
   for (const { p } of CAST) {
     for (const level of LEVELS.keys()) {
       const match = new Battle(p, level, () => {}, CAST);
@@ -188,12 +196,13 @@ test('心灵引擎牵引补给、定住弹幕，千丝万缕拉人，魔高万�
 });
 test('角色模式按人物名识别选手，自定名称不改变绑定的超能力', () => {
   const cards = CAST.map((entry) => ({ ...entry }));
-  assert.deepEqual(cards.map(({ alias, ability }) => [alias, ability]), [
+  assert.deepEqual(cards.slice(0, 12).map(({ alias, ability }) => [alias, ability]), [
     ['夏一跳', '翻天覆地'], ['唐不甩', '吞噬天地'], ['骆泽', '镜花水月'],
     ['夏娃', '心灵引擎'], ['柯格勃', '暴力无双'], ['马赫', '神行鬼步'],
     ['梅丽莎', '千丝万缕'], ['麦蛇伦', '魔高万丈'], ['刺客', '八极拳'],
     ['夏天', '百步穿杨'], ['乌冬', '分身'], ['夏萝可', '君临百兽'],
   ]);
+  for (const { p, ability } of cards.slice(12)) assert.equal(ability, POWERS[p].title);
   for (const { p, alias } of cards) assert.equal(new Battle(p, 1, () => {}, cards).me.name, alias);
   cards[0].alias = '自定名称';
   const custom = new Battle(0, 1, () => {}, cards);

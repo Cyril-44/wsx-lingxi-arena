@@ -120,13 +120,7 @@ try {
   assert.equal(await offline.locator('[data-action=quick]').isVisible(), false);
   assert.equal(await offline.locator('#changePage').isVisible(), false);
   assert.equal(await offline.locator('[data-action=edit],input[type=file]').count(), 0);
-  await click(offline, 'mode');
-  await offline.locator('#changePage').click();
-  assert.equal(await offline.locator('[data-power="8"]').isVisible(), true);
-  await offline.locator('#changePage').click();
-  assert.equal(await offline.locator('[data-power="0"]').isVisible(), true);
-  await click(offline, 'mode');
-  assert.equal(await offline.locator('#changePage').isVisible(), false);
+  assert.equal(await offline.locator('.portrait[data-power]').count(), 25);
   await click(offline, 'accounts');
   const offlineHelp = await offline.locator('#modal').innerText();
   assert.match(offlineHelp, /单人游戏/);
@@ -135,15 +129,22 @@ try {
   await offline.locator('#modal [data-action=back]').last().click();
   for (const { p, alias, ability } of CAST) {
     const portrait = offline.locator('.portrait[data-power="' + p + '"]');
-    assert.equal(await portrait.textContent(), alias);
+    assert.equal(await portrait.getAttribute('aria-label'), alias + ' · ' + ability);
     await portrait.click();
     assert.equal(await offline.textContent('#callSign'), alias);
     assert.equal(await offline.textContent('#signature'), ability);
-    assert.equal(await offline.textContent('#detail h3 span'), ability);
+    assert.equal(await offline.locator('#detail [role=meter]').count(), 4);
+    assert.equal(await offline.locator('#detail kbd').count(), 3);
   }
   await offline.click('[data-power="23"]');
   assert.equal(await offline.locator('#callSign').innerText(), '乌冬');
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
+  await offline.click('#detail');
+  assert.equal(await offline.textContent('.heroSheet h3'), '乌冬');
+  assert.equal(await offline.locator('.heroSheet .moveNote').count(), 3);
+  await offline.keyboard.press('Escape');
+  await offline.locator('#modal').waitFor({ state: 'hidden' });
+  assert.equal(await offline.getAttribute('[data-power="23"]', 'aria-pressed'), 'true');
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
   await offline.waitForSelector('body > #game #field');
@@ -159,6 +160,19 @@ try {
   assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
   for (const id of ['full', 'resume', 'settings', 'home']) await offline.waitForSelector('#pauseMenu [data-action='+id+']');
   await click(offline, 'settings');
+  await click(offline, 'handbook');
+  const cards = offline.locator('.heroGallery button');
+  assert.equal(await cards.count(), 25);
+  assert.ok(await cards.first().evaluate(el => el.clientHeight > el.clientWidth));
+  for (const { p, alias } of CAST) {
+    await offline.click('[data-hero="' + p + '"]');
+    assert.equal(await offline.textContent('.heroSheet h3'), alias);
+    assert.equal(await offline.locator('.heroSheet .moveNote').count(), 3);
+    assert.equal(await offline.locator('.heroSheet [role=meter]').count(), 6);
+    if (p % 2 === 0) await offline.keyboard.press('Escape');
+    else await offline.click('#galleryBack');
+    assert.equal(await offline.locator('.heroGallery button:focus').getAttribute('data-hero'), String(p));
+  }
   await click(offline, 'help');
   await offline.locator('.help-grid').waitFor();
   await click(offline, 'bindings');
@@ -220,6 +234,12 @@ try {
   const profile = await open(url);
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
+  for (const casual of [true, false]) {
+    await profile.locator('.queueTypes button').nth(Number(casual)).click();
+    assert.equal(await profile.locator('#formats button:visible').count(), 5);
+    assert.equal(await profile.locator('[data-format=spy]').isVisible(), casual);
+    assert.equal(await profile.locator('[data-format=duel]').isVisible(), !casual);
+  }
   await profile.click('[data-format=solo]');
   assert.equal(await profile.locator('[data-action=start]').isVisible(), false);
   await click(profile, 'quick');
@@ -274,6 +294,14 @@ try {
   await profile.locator('#netStatus', { hasText: '至少 4 名真人开战' }).waitFor();
   await profile.click('.picker [data-action=back].secondary');
   await click(profile, 'previous');
+  await profile.click('#casual');
+  await profile.click('[data-format=spy]');
+  await click(profile, 'quick');
+  await click(profile, 'match');
+  await profile.locator('.picker #menuTitle', { hasText: '休闲匹配 · 不计战绩' }).waitFor();
+  await profile.click('.picker [data-action=back].secondary');
+  await click(profile, 'previous');
+  await profile.click('#competitive');
   await profile.click('[data-format=duel]');
   await click(profile, 'quick');
   assert.equal(await minimum.count(), 0);
@@ -323,8 +351,9 @@ try {
   await profile.locator('#courseTree [role=status]',{hasText:'账号进度已同步'}).waitFor();
   await click(profile,'courseSkip');
   await profile.click('[data-chapter=tower]');
-  await profile.click('[data-answer="1"]');
-  await click(profile,'courseNext');
+  await profile.keyboard.down('d');
+  await profile.locator('#tutorialCoach strong',{hasText:'打开通路'}).waitFor();
+  await profile.keyboard.up('d');
   await click(profile,'courseTree');
   await profile.locator('#courseTree [role=status]',{hasText:'账号进度已同步'}).waitFor();
   await profile.evaluate(()=>{for (const key of Object.keys(localStorage)) if(key.startsWith('lx.training.'))localStorage.removeItem(key);});
@@ -333,7 +362,7 @@ try {
   await click(profile,'tutorialPracticeStart');
   await profile.locator('[data-chapter=tower]',{hasText:'1/3'}).waitFor();
   await profile.click('[data-chapter=tower]');
-  assert.match(await profile.innerText('#courseScene'),/打开通路/);
+  await profile.locator('#tutorialCoach strong',{hasText:'打开通路'}).waitFor();
   console.log('backend override, account isolation, training sync and reset ok');
   await profile.close();
   await checkPanel(browser,backend,adminToken);

@@ -167,12 +167,6 @@
 
 /* Keep creation controls in view on short screens. Skill details remain available on demand. */
 @media (min-width: 701px) and (max-height: 820px) {
-  .setup:has(.hostPolicy) .skills small {
-    display: none;
-  }
-  .setup:has(.hostPolicy) #detail {
-    padding-block: 0.45em;
-  }
   .setup:has(.hostPolicy) .launch button {
     height: 2.85em;
   }
@@ -189,12 +183,6 @@
   #lobby .setup:has(.hostPolicy) {
     margin-top: 40px;
     --gap: 4px;
-  }
-  .setup:has(.hostPolicy) #detail .skills {
-    display: none;
-  }
-  .setup:has(.hostPolicy) #detail h3 {
-    margin: 0;
   }
   .setup:has(.hostPolicy) .power {
     height: clamp(42px, 11.8svh, 57px);

@@ -5,8 +5,9 @@ import { factions } from '../../shared/freight';
 import Horizon from './Horizon.vue';
 import RuleSlider from './RuleSlider.vue';
 import './entry.css';
+import './roster.css';
 import { capacity } from '../../shared/protocol';
-import { modeNames } from '../../shared/modes';
+import { modeNames, allowsQueue } from '../../shared/modes';
 import { navigation as nav, preferences as prefs, modeTitle } from './lobby';
 const policies = {private:'私密房间',public:'公开房间',direct:'WebRTC 直连'};
 const teams = [3, 5].map((value) => ({ value, text: value + 'v' + value }));
@@ -24,7 +25,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : nav.multi && nav.step !== 'servers' ? '公开房间' : '返回主页面' }}
     </button>
     <div class="entryTools">
-      <button :hidden="nav.step !== 'ready'" data-action="mode" id="modeBtn">自由模式</button>
+
       <button :disabled="nav.multi && nav.step !== 'home' && directory.status==='offline'" id="accountBtn"  data-action="accounts">注册 / 登录</button>
       <button data-action="sound" aria-label="音效">
         <svg><use href="#sound" /></svg>
@@ -52,11 +53,16 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       </button>
     </div>
     <div class="modeMenu" :hidden="nav.step !== 'modes'">
-      <strong>{{ !nav.multi ? '单人游戏' : nav.intent === 'quick' ? '快速匹配' : '创建服务器' }}</strong>
+      <div class="queueTypes" v-if="nav.multi && nav.intent==='quick'" role="group" aria-label="匹配类型">
+        <button id="competitive" :aria-pressed="!nav.casual" @click="nav.casual=false">竞技匹配<small>计入战绩</small></button>
+        <button id="casual" :aria-pressed="nav.casual" @click="nav.casual=true">休闲匹配<small>不计战绩</small></button>
+      </div>
+      <strong v-else>{{ !nav.multi ? '单人游戏' : '创建服务器' }}</strong>
       <div id="formats" role="group" aria-label="对战模式">
         <button
           v-for="(label, id, i) in modeNames"
           :key="id"
+          :hidden="nav.multi && nav.intent==='quick' && !allowsQueue(id,nav.casual)"
           :data-format="id"
           @click="
             prefs.mode = id;
@@ -83,6 +89,11 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <div id="callSign"></div>
       <div id="signature"></div>
     </div>
+    <button id="detail" data-action="moves" aria-live="polite" aria-haspopup="dialog">
+      <span class="summaryHeading"><span id="skillType"></span><span>角色图鉴 ↗</span></span>
+      <span id="selectedStats"></span>
+      <span class="skills"></span>
+    </button>
     <div class="mode">
       <svg><use href="#swords" /></svg><span id="modeName">{{ modeTitle(prefs.mode, prefs.size) }}</span
       ><b></b><svg><use href="#people" /></svg
@@ -93,10 +104,10 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
   </section>
   <section class="setup" :hidden="nav.step !== 'ready'">
     <h2>
-      <span id="pickTitle">选择出战角色</span><button id="changePage" data-action="roster" hidden></button>
+      <span id="pickTitle">选择出战角色</span><button id="changePage" hidden></button>
     </h2>
     <div id="powers"></div>
-    <div id="detail" aria-live="polite"></div>
+
     <div class="rules">
       <span v-if="prefs.mode === 'solo' || prefs.mode === 'duel'" id="soloSize">
         {{ prefs.mode === 'duel' ? '1v1 · 一局定胜负' : '8 人' }}
@@ -131,7 +142,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <button v-if="!nav.multi" data-action="start" class="primary">
         开始对战 <svg><use href="#arrow" /></svg>
       </button>
-      <button v-else-if="nav.intent === 'quick'" data-action="quick" class="primary" :disabled="!directory.online">快速匹配</button>
+      <button v-else-if="nav.intent === 'quick'" data-action="quick" class="primary" :disabled="!directory.online">{{nav.casual ? '休闲匹配' : '竞技匹配'}}</button>
       <button v-else-if="nav.hosting==='direct'" data-action="prepareDirect" class="primary">创建私密直连房间</button>
       <button v-else data-action="create" class="primary" :disabled="!directory.online">创建{{policies[nav.hosting]}}</button>
     </div>

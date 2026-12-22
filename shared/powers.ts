@@ -276,6 +276,9 @@ POWERS.push({
   ],
 });
 export const CHARLOTTE = 24;
+export const baseMoveSpeed = (p: number) => 198 * (p === 4 ? 1.1 : 1);
+export const boltRange = 510;
+export const basicRange = (p: number) => p === 21 ? 115 : boltRange;
 export const basicDamage = (p: number) => p === 21 ? 21 : p === 5 ? 13 : p === CHARLOTTE ? 11 : 12;
 POWERS.push({
   name: '夏萝可', title: '君临百兽', color: '#ffbf52', type: '召唤系',
@@ -321,8 +324,8 @@ const skillNotes = [
    '狼王跟随 7 秒，优先追击猎物。首次扑中标记目标会击晕。场上最多一只狼王，再次召唤会替换旧狼王。',
    '蓄力后向前方长 750、宽 280 的区域发起冲锋。把敌人撞上墙壁可追加眩晕。存活的狼王回满生命，攻速翻倍 3 秒。'],
 ];
-// p 对应 POWERS 中的能力序号，alias 和 ability 分别是角色模式的人物名和超能力名。
-const CAST = [
+// p 对应 POWERS 中的能力序号，alias 和 ability 分别是人物名和超能力名。
+const namedCast = [
   {
     p: 0,
     alias: '夏一跳',
@@ -384,6 +387,15 @@ const CAST = [
   { p: 23, alias: '乌冬', ability: '分身', role: '欺骗 · 拉扯 · 围攻', color: '#32e1bd' },
   { p: CHARLOTTE, alias: '夏萝可', ability: '君临百兽', role: '召唤 · 追猎 · 统御', color: POWERS[CHARLOTTE].color },
 ];
+// Keep published portrait numbers stable. A power has exactly one roster slot.
+const CAST = [...namedCast];
+for (const [p, power] of POWERS.entries()) {
+  if (CAST.some(card => card.p === p)) continue;
+  CAST.push({
+    p, alias: '选手' + String(CAST.length + 1).padStart(2, '0'),
+    ability: power.title, role: power.type, color: power.color,
+  });
+}
 const LEVELS = [
   {
     name: '新手',

@@ -16,8 +16,6 @@ export enum Lesson {
   Awake,
   Shop,
   Board,
-  Drop,
-  Plant,
 }
 export let lesson: Lesson | null = null;
 const unlock: Record<string, Lesson> = {
@@ -27,16 +25,13 @@ const unlock: Record<string, Lesson> = {
   r: Lesson.Skills,
   ' ': Lesson.Dash,
   t: Lesson.Awake,
-  f: Lesson.Plant,
   j: Lesson.Attack,
   shift: Lesson.Dash,
   b: Lesson.Shop,
-  g: Lesson.Drop,
 };
 
 export function canPractice(key: string) {
   if (lesson === null) return true;
-  if (lesson === Lesson.Plant) return key === 'f';
   return lesson >= (unlock[key] ?? Lesson.Move);
 }
 
@@ -64,12 +59,8 @@ export class Training {
     const step = this.step;
     lesson = step;
     this.game.dataset.lesson = Lesson[step];
-    this.game
-      .querySelector('#stick')!
-      .classList.toggle('trainingHidden', step < Lesson.Move || step === Lesson.Plant);
-    this.game
-      .querySelector('#gearHud')!
-      .classList.toggle('trainingHidden', step < Lesson.Shop || step === Lesson.Plant);
+    this.game.querySelector('#stick')!.classList.toggle('trainingHidden', step < Lesson.Move);
+    this.game.querySelector('#gearHud')!.classList.toggle('trainingHidden', step < Lesson.Shop);
     this.game
       .querySelectorAll<HTMLElement>('#touch [data-input]')
       .forEach((btn) => btn.classList.toggle('trainingHidden', !canPractice(btn.dataset.input!)));
@@ -108,11 +99,6 @@ export class Training {
         (touch ? '点左上角的商店' : '按 ' + k('b') + ' 打开商店') + '，看看可购买的装备，再关闭商店。',
       ],
       ['本局战绩', touch ? '点下方按钮查看双方击败、阵亡和助攻。' : '按住 Tab 查看双方战绩，松开收起。'],
-      ['爆破 · 交接', (touch ? '点左侧丢包按钮' : '按 ' + k('g')) + ' 放下炸药包，队友可以拾取。'],
-      [
-        '爆破 · 安放',
-        '已到达目标点。站定，按住' + (touch ? '互动按钮' : ' ' + k('f') + ' ') + '3 秒，完成安放。',
-      ],
     ];
     const [title, task] = hints[step];
     const progress =
@@ -133,13 +119,13 @@ export class Training {
       shift: '冲刺',
       ' ': '闪避',
     };
-    this.panel.classList.toggle('below', step < Lesson.Move || step === Lesson.Shop || step === Lesson.Drop);
+    this.panel.classList.toggle('below', step < Lesson.Move || step === Lesson.Shop);
     const done = this.complete && step >= Lesson.Move;
-    this.panel.innerHTML = `<header><b>${step >= Lesson.Drop ? step - Lesson.Drop + 2 : step + 1} / ${step >= Lesson.Drop ? chapterSteps.bomb : chapterSteps.basics}</b><strong>${title}</strong><button data-action="tutorialPracticeExit" aria-label="返回教程章节">×</button></header>
+    this.panel.innerHTML = `<header><b>${step + 1} / ${chapterSteps.basics}</b><strong>${title}</strong><button data-action="tutorialPracticeExit" aria-label="返回教程章节">×</button></header>
     <p>${done ? '已完成，可以继续了。' : task}</p>
     <footer><button data-action="courseSkip">跳过本章</button>${progress.map((id) => `<span class="${this.moved.has(id) ? 'done' : ''}">${touch ? labels[id] : k(id)}</span>`).join('')}
     ${step === Lesson.Board && !done ? '<button data-action="tutorialPracticeScore">查看战绩</button>' : ''}
-    <button data-action="tutorialPracticeNext" ${this.complete ? '' : 'disabled'}>${step === Lesson.Plant || step === Lesson.Board ? '完成本章' : '下一步 →'}</button></footer>`;
+    <button data-action="tutorialPracticeNext" ${this.complete ? '' : 'disabled'}>${step === Lesson.Board ? '完成本章' : '下一步 →'}</button></footer>`;
   }
 
   track(
@@ -175,15 +161,6 @@ export class Training {
       if (this.moved.has('shift') && this.moved.has(' ')) this.complete = true;
     } else if (step === Lesson.Awake && f.awake > 0 && keys.includes('t')) {
       this.complete = true;
-    } else if (
-      step === Lesson.Drop &&
-      match.mode === 'bomb' &&
-      keys.includes('g') &&
-      match.bomb.owner == null
-    ) {
-      this.complete = true;
-    } else if (step === Lesson.Plant && match.mode === 'bomb' && input.interact && match.bomb.site >= 0) {
-      this.complete = true;
     }
     if (this.complete || this.moved.size !== previousProgress) this.render(touch);
   }
@@ -209,7 +186,7 @@ export class Training {
     if (step === Lesson.Health) return box(16 * scale, 16 * scale, 232 * scale, 91 * scale);
     if (step === Lesson.Radar) return box(w - 18 * scale - n, (tiny ? 85 : 69) * scale, n, n);
 
-    let target = step === Lesson.Shop ? '#shopToggle' : step === Lesson.Drop ? '#dropPack' : '';
+    let target = step === Lesson.Shop ? '#shopToggle' : '';
     if (touch && step === Lesson.Dash && !this.moved.has('shift')) target = '#stick';
     if (touch && !target) {
       const control =

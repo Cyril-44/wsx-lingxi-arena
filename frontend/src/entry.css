@@ -29,7 +29,6 @@
   font-size: 22px;
 }
 #lobby .entryTools #accountBtn,
-#modeBtn,
 .previous {
   font-size: 14px;
   padding: 0 15px;
@@ -173,14 +172,12 @@
     min-width: 32px;
   }
   #lobby .entryTools #accountBtn,
-  #modeBtn,
   .previous {
     font-size: 12px;
     padding: 0 7px;
     max-width: 7em;
     white-space: nowrap;
   }
-  .entryTools:has(#modeBtn:not([hidden])) [data-action='full'] { display:none; }
   #lobby .brand {
     font-size: 17px;
     gap: 3px;

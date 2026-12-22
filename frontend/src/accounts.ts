@@ -12,7 +12,42 @@ import { endpoints,configReady } from './config.ts';
 function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile);
+  let session = '', timer = 0;
+  let playerId: number | undefined;
+  async function pulse(leave = false) {
+    if (!session) return;
+    const token = session;
+    try {
+      const res = await fetch(endpoints.profile, {
+        method:'POST', credentials:'omit', redirect:'error', keepalive:leave,
+        body: JSON.stringify({ action:'pulse', token, leave }), signal:AbortSignal.timeout(10000),
+      });
+      if (!leave && res.ok && !(await res.json()).ok && session===token && user) {
+        const page = await call(user,'history',{login:true});
+        if(session===token)session=page.session||'';
+      }
+    } catch (caught) {
+      const { status } = accountError(caught);
+      if (session === token && (status === 401 || status === 403)) {
+        clearInterval(timer);
+        session = '';
+        user = null;
+        window.dispatchEvent(new Event('card-access'));
+        update();
+      }
+    }
+  }
+  function stopTracking(){
+    clearInterval(timer);
+    void pulse(true);
+    session='';
+  }
   function signedIn(u: Account, page: HistoryPage) {
+    stopTracking();
+    playerId = page.playerId;
+    window.addEventListener('pagehide', stopTracking);
+    session = page.session || '';
+    if(session) timer=window.setInterval(()=>void pulse(),30000);
     u.manager = page.manager === true;
     user = u;
     window.dispatchEvent(new Event('card-access'));
@@ -46,7 +81,7 @@ function profiles() {
         return false;
       }
       try {
-        const page = await call(u, 'history');
+        const page = await call(u, 'history', { login: true });
         signedIn(u, page);
         update();
         return true;
@@ -154,8 +189,8 @@ function profiles() {
         const next = await credential(name, pass);
         if (!form.isConnected || state !== 'help') return;
         const page = u
-          ? await call(u, 'change', { nextKey: next.key })
-          : await call(next, 'reset', { code: fields.code.value.trim() });
+          ? await call(u, 'change', { nextKey: next.key, login:true })
+          : await call(next, 'reset', { code: fields.code.value.trim(), login:true });
         if (!form.isConnected || state !== 'help') return;
         next.name = page.name;
         signedIn(next, page);
@@ -537,7 +572,7 @@ function profiles() {
         '</b>金色 MVP</div><div><b>' +
         Number(data.silver || 0) +
         '</b>银色 MVP</div></section>';
-      status.textContent = '仅统计服务器结算的对局，卧底除外。';
+      status.textContent = '仅统计服务器结算的竞技匹配和自建房对局。休闲匹配、卧底和单挑平局不计战绩。';
       for (const r of data.history) {
         const row = document.createElement('article'),
           title = document.createElement('strong'),
@@ -601,7 +636,7 @@ function profiles() {
       const current = user;
       if (!current) return null;
       return {
-        scope: endpoints.profile + '/' + current.name.toLowerCase(),
+        scope: endpoints.profile + '/' + (playerId ? '#' + playerId : current.name.toLowerCase()),
         async sync(progress: import('../../shared/training').Checkpoint[]) {
           if (current !== user) throw Error('请重新登录');
           return (await call(current, 'training', { progress })).progress;
@@ -625,6 +660,7 @@ function profiles() {
       return call(user, 'publish', { card });
     },
     logout() {
+      stopTracking();
       user = null;
       window.dispatchEvent(new Event('card-access'));
       try {

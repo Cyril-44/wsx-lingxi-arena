@@ -153,3 +153,69 @@
 #game[data-lesson] #belt [data-input] {
   display: none;
 }
+#trainingHalo.objective {
+  left: 0;
+  top: 0;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 5px #111a,
+    inset 0 0 8px #1119;
+  transition: none;
+}
+#trainingHalo.objective.offscreen {
+  border: 0;
+  box-shadow: none;
+}
+#trainingHalo.objective.offscreen::after {
+  inset: 19px;
+  border: solid var(--lime);
+  border-width: 7px 7px 0 0;
+  border-radius: 0;
+  transform: rotate(45deg);
+  animation: none;
+  filter: drop-shadow(0 1px 3px #10152a);
+}
+#tutorialCoach.fieldGuide {
+  top: 66px;
+  width: min(410px, 46vw);
+  padding: 8px 14px;
+  background: #0c1226ec;
+  border-left: 3px solid var(--lime);
+  border-radius: 6px;
+  pointer-events: none;
+}
+#tutorialCoach.fieldGuide button {
+  pointer-events: auto;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+#tutorialCoach.fieldGuide header strong {
+  font-size: 16px;
+}
+#tutorialCoach.fieldGuide p {
+  font-size: 14px;
+  margin: 2px 0 6px;
+}
+#tutorialCoach.fieldGuide.failed {
+  top: 45%;
+  pointer-events: auto;
+}
+#game:has(#debate:not([hidden])) .fieldGuide {
+  display: none;
+}
+@media (max-height: 560px) {
+  #tutorialCoach.fieldGuide {
+    top: 32px;
+    padding: 3px 8px;
+    width: 45vw;
+  }
+  #tutorialCoach.fieldGuide header button {
+    height: 22px;
+  }
+  #tutorialCoach.fieldGuide p {
+    font-size: 12px;
+    margin: 2px 0;
+  }
+}

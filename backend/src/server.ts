@@ -1,3 +1,4 @@
+import { trackOnline } from './online';
 import { routes } from '../../shared/routes.ts';
 import { registerAdmin } from './admin';
 import Fastify from 'fastify';
@@ -33,7 +34,9 @@ export function createServer(options: {
       )?.id;
     },
   );
+  const online = trackOnline(db, live.connectedIds);
   const accounts = {
+    online,
     db,
     kick: live.kick,
     clear: live.clear,
@@ -41,7 +44,7 @@ export function createServer(options: {
     adminName: options.adminName,
   };
   registerAdmin(app, accounts, live, allowed, options.adminToken);
-  app.addHook('preClose', async () => live.stop());
+  app.addHook('preClose', async () => {online.stop();live.stop()});
   app.addHook('onClose', async () => db.raw.close());
   app.get('/healthz', async () => ({ ok: true }));
   app.addHook('onRequest', async (req, reply) => {
@@ -82,6 +85,7 @@ export function createServer(options: {
         }
         if ((path === routes.cards) !== (body?.action === 'publish'))
           return reply.code(400).send({ error: '无效请求' });
+        if(body?.action==='pulse')return {ok:online.pulse(body.token??"",body.leave===true)};
         const r = await profile(accounts, body, req.ip);
         if (
           body?.action === 'admit' &&

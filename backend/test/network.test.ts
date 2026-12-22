@@ -241,11 +241,16 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   auto.send({type:'queue', options, minimum:3, p:1, admission:await admit('丁丁')});
   const autoSeat = await auto.wait('roster');
   assert.equal((await listing()).find(r=>r.code===autoSeat.code)?.quick, true);
+  const casual = await client();
+  casual.send({type:'queue', options:{...options,casual:true}, minimum:3, p:1, admission:await admit('己己')});
+  const casualSeat = await casual.wait('roster');
+  assert.notEqual(casualSeat.code, autoSeat.code);
+  assert.equal((await listing()).find(r=>r.code===casualSeat.code)?.casual, true);
   const visitor = await client();
   visitor.send({type:'join',code:autoSeat.code,admission:await admit('戊戊')});
   assert.equal((await visitor.wait('roster')).quick,true);
   assert.equal((await listing()).find(r=>r.code===autoSeat.code)?.players,2);
-  for (const peer of [host,auto,visitor]) {
+  for (const peer of [host,auto,visitor,casual]) {
     peer.send({type:'leave'});
     await once(peer.ws,'close');
   }
@@ -260,6 +265,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   const overview=await app.inject({url:'/admin/api/overview',headers:{authorization:'Bearer '+adminToken}});
   assert.equal(overview.json().rooms[0].online,2);
   assert.equal(overview.json().rooms[0].code,code);
+  assert.deepEqual(overview.json().rooms[0].players.map((p:{name:string})=>p.name),['甲甲','乙乙']);
   assert.ok(!overview.body.includes(ticket));
   const dec = new FrameDecoder();
   assert.ok(dec.decode(await b.packet(FullID)));
