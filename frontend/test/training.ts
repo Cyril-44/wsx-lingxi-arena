@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Browser } from 'playwright-core';
+import { closeBulletin } from './bulletin.ts';
 
 export async function checkTraining(browser: Browser, url: string) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -15,6 +16,7 @@ export async function checkTraining(browser: Browser, url: string) {
   };
   try {
     await page.goto(url);
+    await closeBulletin(page);
     await page.click('[data-action=tutorialPracticeStart]');
     assert.ok(await page.isDisabled('[data-chapter=bomb]'));
     await page.click('[data-chapter=basics]');
@@ -68,6 +70,7 @@ export async function checkTraining(browser: Browser, url: string) {
     await page.click('[data-answer="0"]');
     await page.click('[data-action=courseNext]');
     await page.reload();
+    await closeBulletin(page);
     await page.click('[data-action=tutorialPracticeStart]');
     await page.click('[data-chapter=solo]');
     assert.match(await page.innerText('#courseScene'), /寻找补给/);

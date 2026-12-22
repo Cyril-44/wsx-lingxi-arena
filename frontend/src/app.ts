@@ -1841,6 +1841,9 @@ function boot() {
     } catch {}
     directMenu(offer);
   } else {
+    // 配置或登录恢复较慢时，玩家可能已经操作过首页。
+    let untouched = true;
+    $('#lobby').addEventListener('click', () => { untouched = false; }, { once: true });
     void configReady.then(() => {
       if (state !== 'lobby') return;
       syncLobby();
@@ -1854,6 +1857,10 @@ function boot() {
         void restoring.then(() => {
           if (state !== 'lobby' || offerReturn()) return;
           if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+        });
+      } else {
+        void restoring.then(() => {
+          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showBulletin();
         });
       }
     });

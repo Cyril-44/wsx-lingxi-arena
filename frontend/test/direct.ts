@@ -1,4 +1,5 @@
 import { parseSignal } from '../src/rtc/signaling';
+import { closeBulletin } from './bulletin.ts';
 import { chromium, type Page } from 'playwright-core';
 import assert from 'node:assert/strict';
 
@@ -28,6 +29,7 @@ async function open(mode: string, host = false) {
   });
   if (mode === 'solo' && host) await p.addInitScript(() => localStorage.setItem('lx.theme', 'wire'));
   await p.goto(url);
+  await closeBulletin(p);
   await click(p, 'multi');
   assert.ok(await p.isDisabled('[data-action=browseQuick]'));
   if (host) {

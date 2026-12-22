@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import type { Browser, Page } from 'playwright-core';
+import { closeBulletin } from './bulletin.ts';
 
 // Sample the composited page (including the native dialog), never just the field canvas.
 async function pixels(page: Page, radius = 0) {
@@ -69,6 +70,7 @@ export async function checkTheme(browser: Browser, url: string) {
     await mono();
   };
   await page.goto(url);
+  await closeBulletin(page);
   await click('settings');
   await page.click('#themeToggle');
   await lens('Backquote', 110);
@@ -80,6 +82,10 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.press('#themeRadius', 'End');
   await page.reload();
   await page.waitForSelector('#wireUI');
+  await page.waitForSelector('#modal.bulletin[open]');
+  await lens('Backslash', 200);
+  await page.keyboard.press('Escape');
+  await page.locator('#modal').waitFor({ state: 'hidden' });
   await mono();
   await click('single');
   await page.click('[data-format=solo]');
@@ -116,6 +122,7 @@ export async function checkTheme(browser: Browser, url: string) {
   const touch = await browser.newPage({ hasTouch: true, viewport: { width: 844, height: 390 } });
   await touch.addInitScript(() => localStorage.setItem('lx.theme', 'wire'));
   await touch.goto(url);
+  await closeBulletin(touch);
   await touch.locator('[data-action=settings]:visible').first().click();
   assert.equal(await touch.locator('#themeControls, #wireUI').count(), 0);
   assert.equal(await touch.evaluate(() => localStorage.getItem('lx.theme')), 'wire');

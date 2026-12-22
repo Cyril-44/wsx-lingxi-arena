@@ -1,4 +1,5 @@
 import { checkTheme } from './theme.ts';
+import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
@@ -40,6 +41,7 @@ async function open(address: string) {
   page.setDefaultTimeout(6000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
+  if (!new URL(address).hash) await closeBulletin(page);
   await page.locator('#lobby').waitFor();
   await page.locator('[data-action=single]').waitFor();
   assert.equal(await page.locator('#powers').isVisible(), false);
@@ -56,9 +58,14 @@ try {
   await checkTouch(browser, url);
   console.log('mobile touch controls ok');
   const offline = await open(html.href);
+  await offline.reload();
+  await offline.locator('#modal.bulletin[open] .betaTitle', { hasText: '联机对战' }).waitFor();
+  await offline.getByRole('button', { name: '上一则' }).click();
+  await offline.getByRole('button', { name: '下一则公告' }).click();
+  await offline.getByRole('button', { name: '进入游戏' }).click();
   await click(offline, 'notice');
   assert.match(await offline.locator('#modal').innerText(), /和好友联机前/);
-  await offline.locator('#modal .close').click();
+  await closeBulletin(offline);
   await click(offline, 'multi');
   await click(offline, 'previous');
   await click(offline, 'single');
@@ -117,6 +124,17 @@ try {
   await offline.keyboard.press('Escape');
   await offline.waitForSelector('#modal', { state: 'hidden' });
   await offline.close();
+  for (const [hash, target] of [
+    ['#login', '#accountForm'],
+    ['#register', '#accountForm'],
+    ['#room=ABCD1234', '[data-action=signIn]'],
+    ['#rtc=example', '#rtcOffer'],
+  ]) {
+    const linked = await open(url + hash);
+    await linked.locator('#modal[open]:not(.bulletin) ' + target).waitFor();
+    await linked.close();
+  }
+  console.log('startup bulletin and direct links ok');
   const directory = await open(url);
   // Lose the server with a public room configured. Reconnecting must preserve private direct play.
   let disconnect!: () => Promise<void>;
@@ -161,6 +179,9 @@ try {
   await profile.locator('#recoveryCode').waitFor();
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
+  await profile.locator('#modal.bulletin[open]').waitFor();
+  assert.equal(await profile.locator('#modal [data-action=signIn]').count(), 0);
+  await closeBulletin(profile);
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
@@ -210,6 +231,7 @@ try {
   await profile.locator('#backendError').waitFor();
   await profile.fill('#backendAddress', other);
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendForm [type=submit]')]);
+  await closeBulletin(profile);
   await click(profile, 'settings');
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
@@ -227,6 +249,7 @@ try {
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   await Promise.all([profile.waitForEvent('load'), profile.click('#backendReset')]);
+  await closeBulletin(profile);
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   assert.equal(requests.at(-1), backend + '/profile');
   await click(profile, 'tutorialPracticeStart');
@@ -239,6 +262,7 @@ try {
   await profile.locator('#courseTree [role=status]',{hasText:'账号进度已同步'}).waitFor();
   await profile.evaluate(()=>{for (const key of Object.keys(localStorage)) if(key.startsWith('lx.training.'))localStorage.removeItem(key);});
   await profile.reload();
+  await closeBulletin(profile);
   await click(profile,'tutorialPracticeStart');
   await profile.locator('[data-chapter=tower]',{hasText:'1/3'}).waitFor();
   await profile.click('[data-chapter=tower]');
