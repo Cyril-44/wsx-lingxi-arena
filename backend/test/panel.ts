@@ -9,7 +9,11 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.click('#login button');
     await page.waitForSelector('#total');
     assert.ok(Number(await page.innerText('#dau')) >= 1);
-    await page.click('#rooms summary');
+    await page.click('[data-tab=stats]');
+    await page.waitForSelector('#dailyActivity tr');
+    await page.waitForSelector('#point:visible');
+    await page.click('[data-tab=audit]');
+    await page.waitForSelector('#incidents tr');
     assert.equal(await page.locator('#dailyActivity tr').count(), 7);
     assert.equal(await page.innerText('#dailyActivity tr:first-child td:last-child'), await page.innerText('#dau'));
     await page.click('[data-tab=origins]');
@@ -27,6 +31,9 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.click('[data-tab=players]');
     await page.waitForSelector('#users tr');
     assert.ok((await page.innerText('#users')).includes('本地测试'));
+    await page.check('#all');
+    assert.ok(await page.isEnabled('[data-op=rename]'));
+    await page.click('[data-sort=login]');
     await page.click('#exit');
     await page.waitForSelector('#token');
     assert.equal(await page.inputValue('#token'), '');

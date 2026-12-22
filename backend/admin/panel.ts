@@ -1,3 +1,5 @@
+import { chart, stamp, type Trend } from './trend';
+import type { PlayerRow as Player } from '../src/admin-players';
 import type { dailyActivity } from '../src/activity';
 import type { listenRooms } from '../src/rooms';
 import { modeNames } from '../../shared/modes';
@@ -6,7 +8,6 @@ type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & {
   uptime: number;
   dailyActivity: ReturnType<typeof dailyActivity>;
 };
-type Player = { id: number; name: string; disabled: number; until?: number; manager?: boolean };
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
 const message = el('message');
@@ -79,10 +80,9 @@ async function overview() {
         duration(r.seconds),
       ]);
     empty(view, '暂无在线对局', 7);
-    const seats = el('participants'),
-      incidents = el('incidents');
+    const seats = el('participants');
     seats.replaceChildren();
-    incidents.replaceChildren();
+
     for (const r of data.rooms)
       for (const p of r.players) {
         const cell = row(seats, [r.code, p.slot + 1, p.id ?? '—', p.online ? '在线' : '暂离']).insertCell();
@@ -96,16 +96,11 @@ async function overview() {
           });
         cell.append(kick);
       }
-    for (const e of data.incidents)
-      row(incidents, [new Date(e.minute * 60000).toLocaleString(), e.name + ' #' + e.player, e.reason, e.hits]);
     empty(seats, '暂无玩家', 5);
-    empty(incidents, '暂无异常', 4);
+
     el('total').textContent = String(data.rooms.length);
     el('connected').textContent = String(data.rooms.reduce((n, r) => n + r.online, 0));
     el('dau').textContent = String(data.dailyActivity[0].active ?? '未统计');
-    const activity = el('dailyActivity');
-    activity.replaceChildren();
-    for (const { date, active } of data.dailyActivity) row(activity, [date, active ?? '未统计']);
     el('accounts').textContent = String(data.accounts);
     el('presence').textContent = String(data.presence);
     el('time').textContent = new Date().toLocaleTimeString() + ' 更新';
@@ -114,57 +109,169 @@ async function overview() {
     loading = false;
   }
 }
+const chosen = new Map<number, string>();
+const buttons = document.querySelectorAll<HTMLButtonElement>('[data-op]');
+let sort = 'id',
+  dir = 'asc',
+  busy = false;
+function selection() {
+  const all = input('all'),
+    boxes = el('users').querySelectorAll<HTMLInputElement>('input:enabled');
+  all.disabled = !boxes.length;
+  all.checked = !!boxes.length && Array.from(boxes).every((b) => b.checked);
+  all.indeterminate = !all.checked && chosen.size > 0;
+  el('count').textContent = '已选 ' + chosen.size + ' 人' + (chosen.size > 200 ? '，单次最多 200 人' : '');
+  buttons.forEach(
+    (b) =>
+      (b.disabled =
+        busy ||
+        !chosen.size ||
+        chosen.size > 200 ||
+        (['rename', 'reset'].includes(b.dataset.op!) && chosen.size !== 1)),
+  );
+}
+input('all').onchange = () => {
+  const checked = input('all').checked;
+  for (const box of el('users').querySelectorAll<HTMLInputElement>('input:enabled')) {
+    box.checked = checked;
+    if (checked) chosen.set(Number(box.value), box.dataset.name!);
+    else chosen.delete(Number(box.value));
+  }
+  selection();
+};
+el('clear').onclick = () => {
+  chosen.clear();
+  el('users')
+    .querySelectorAll('input')
+    .forEach((b) => (b.checked = false));
+  selection();
+};
 async function players(append = false) {
   const id = ++version;
   if (!append) {
     query = input('query').value.trim();
     cursor = 0;
+    chosen.clear();
+    el('users').replaceChildren();
+    selection();
   }
-  const data = await request<{ players: Player[] }>(
-    'players?cursor=' + cursor + '&q=' + encodeURIComponent(query),
+  const data = await request<{ players: Player[]; more: boolean }>(
+    'players?' + new URLSearchParams({ offset: String(cursor), q: query, sort, dir }),
   );
   if (id !== version) return;
   const list = el('users');
-  if (!append) list.replaceChildren();
   for (const p of data.players) {
-    cursor = p.id;
-    const actions = row(list, [
+    const tr = row(list, [
+      '',
       p.id,
       p.name,
-      p.manager
-        ? '管理员'
-        : p.disabled
-          ? '已停用'
-          : p.until
-            ? '禁赛至 ' + new Date(p.until).toLocaleTimeString()
-            : '正常',
-    ]).insertCell();
-    if (p.until) add('解除禁赛', 'unban');
-    if (p.manager) continue;
-    function add(text: string, action: string) {
-      const b = document.createElement('button');
-      b.textContent = text;
-      b.onclick = () =>
-        run(async () => {
-          if (!confirm(text + '「' + p.name + '」？' + (action === 'reset' ? '旧临时码将失效。' : ''))) return;
-          b.disabled = true;
-          try {
-            const reply = await request<{ code?: string }>('players', { id: p.id, action });
-            if (reply.code) {
-              el('code').textContent = reply.code;
-              document.querySelector('dialog')!.showModal();
-            } else await players();
-          } finally {
-            b.disabled = false;
-          }
-        });
-      actions.append(b);
-    }
-    if (!p.disabled) add('生成重置码', 'reset');
-    add(p.disabled ? '恢复' : '停用', p.disabled ? 'enable' : 'disable');
+      p.manager ? '管理员' : p.disabled ? '已停用' : p.until ? '禁赛至 ' + stamp(p.until) : '正常',
+      p.online ? '● 在线' : '离线',
+      stamp(p.created),
+      p.login ? stamp(p.login) : '—',
+      duration(Math.floor(p.duration / 1000)),
+    ]);
+    tr.cells[4].className = p.online ? 'active' : 'muted';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = String(p.id);
+    box.dataset.name = p.name;
+    box.disabled = !!p.manager;
+    box.setAttribute('aria-label', '选择 ' + p.name);
+    box.onchange = () => {
+      if (box.checked) chosen.set(p.id, p.name);
+      else chosen.delete(p.id);
+      selection();
+    };
+    tr.cells[0].append(box);
+    tr.onclick = (e) => {
+      if (e.target !== box) box.click();
+    };
   }
-  empty(list, '没有匹配的账号', 4);
-  el('more').hidden = data.players.length < 50;
+  cursor += data.players.length;
+  empty(list, '没有匹配的账号', 8);
+  el('more').hidden = !data.more;
+  selection();
+}
+const headers = document.querySelectorAll<HTMLButtonElement>('[data-sort]');
+function sortLabel() {
+  headers.forEach((b) =>
+    b.parentElement!.setAttribute(
+      'aria-sort',
+      b.dataset.sort === sort ? (dir === 'asc' ? 'ascending' : 'descending') : 'none',
+    ),
+  );
+}
+sortLabel();
+headers.forEach(
+  (b) =>
+    (b.onclick = () => {
+      dir =
+        sort === b.dataset.sort && dir === 'asc'
+          ? 'desc'
+          : sort === b.dataset.sort
+            ? 'asc'
+            : ['name', 'id'].includes(b.dataset.sort!)
+              ? 'asc'
+              : 'desc';
+      sort = b.dataset.sort!;
+      sortLabel();
+      run(() => players());
+    }),
+);
+buttons.forEach(
+  (b) =>
+    (b.onclick = () =>
+      run(async () => {
+        const ids = [...chosen.keys()],
+          action = b.dataset.op!;
+        if (busy || !ids.length) return;
+        const who = ids.length === 1 ? '「' + chosen.get(ids[0]) + '」' : ids.length + ' 个账号';
+        const name =
+          action === 'rename'
+            ? prompt('为' + who + '输入新昵称。旧登录将失效，请将生成的临时重置码私发给本人。')?.trim()
+            : undefined;
+        if (action === 'rename' && !name) return;
+        if (!confirm(b.textContent + who + (name ? ' → ' + name : '') + '？')) return;
+        busy = true;
+        selection();
+        try {
+          const reply = await request<{ code?: string }>('players', { ids, action, name });
+          if (reply.code) {
+            el('code').textContent = reply.code;
+            document.querySelector('dialog')!.showModal();
+          }
+          message.textContent = '已处理 ' + ids.length + ' 个账号';
+          if (tab === 'players') await players();
+        } finally {
+          busy = false;
+          selection();
+        }
+      })),
+);
+const render = chart(el('trend') as HTMLCanvasElement, el('point'));
+async function stats() {
+  const v = ++version;
+  const data = await request<Trend & Pick<Overview, 'dailyActivity'>>('stats?hours=' + input('hours').value);
+  if (v !== version) return;
+  render(data.points);
+  el('now').textContent = '当前在线 ' + data.count + ' 人';
+  const activity = el('dailyActivity');
+  activity.replaceChildren();
+  for (const d of data.dailyActivity) row(activity, [d.date, d.active ?? '未统计']);
+}
+input('hours').onchange = () => run(stats);
+async function audit() {
+  const v = ++version;
+  const data = await request<{ incidents: ReturnType<ReturnType<typeof listenRooms>['incidents']> }>(
+    'incidents',
+  );
+  if (v !== version) return;
+  const incidents = el('incidents');
+  incidents.replaceChildren();
+  for (const e of data.incidents)
+    row(incidents, [stamp(e.minute * 60000), e.name + ' #' + e.player, e.reason, e.hits]);
+  empty(incidents, '暂无异常', 4);
 }
 const list = el('list') as HTMLTextAreaElement;
 async function origins(body?: object) {
@@ -211,9 +318,23 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
   (b) =>
     (b.onclick = () => {
       select(b.dataset.tab!);
-      run(() => (tab === 'rooms' ? overview() : tab === 'players' ? players() : origins()));
+      run(() =>
+        tab === 'rooms'
+          ? overview()
+          : tab === 'players'
+            ? players()
+            : tab === 'stats'
+              ? stats()
+              : tab === 'audit'
+                ? audit()
+                : origins(),
+      );
     }),
 );
 setInterval(() => {
   if (tab === 'rooms' && !document.hidden) run(overview);
 }, 5000);
+
+setInterval(() => {
+  if (!document.hidden && (tab === 'audit' || tab === 'stats')) run(tab === 'audit' ? audit : stats);
+}, 15000);
