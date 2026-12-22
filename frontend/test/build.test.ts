@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CAST } from '../../shared/powers.ts';
+// 压缩后的对象展开可能形如 {...Md(x)}，省略号不是文件扩展名。
+const projectDocs = /weread\.qq\.com|tieba\.baidu\.com|search\.dangdang\.com|\bdocs\/|(?<!\.)\.md\b/i;
+test('发布包检查区分文档路径和压缩后的展开运算符', () => {
+  assert.doesNotMatch('garage:{...Md(t.map)}', projectDocs);
+  for (const path of ['README.md', './玩法.MD#技能', 'docs/play.md', '/docs/']) assert.match(path, projectDocs);
+});
 test('离线包只包含游戏和必要的字体许可，项目文档留在 docs 目录', () => {
   const html = release();
   assert.match(html, /id="font-license"/);
@@ -11,7 +17,7 @@ test('离线包只包含游戏和必要的字体许可，项目文档留在 docs
   assert.match(html, /键位设置/);
   assert.match(html, /高级设置/);
   assert.doesNotMatch(html, /原著对照|readingNotes|sourceList|data-action=["']source["']|读者讨论|持有者待核实/);
-  assert.doesNotMatch(html, /weread\.qq\.com|tieba\.baidu\.com|search\.dangdang\.com|\bdocs\/|\.md\b/i);
+  assert.doesNotMatch(html, projectDocs);
   for (const card of CAST) {
     assert.ok(!('note' in card || 'book' in card), card.ability);
   }
