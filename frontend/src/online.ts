@@ -480,9 +480,16 @@ function buildPicker(r: ClientRoom) {
       img.width = 256;
       img.height = 190;
       fillCanvas(img, card, true);
-      btn.append(img);
-    } else btn.innerHTML = icon('p' + p);
-    btn.append(abilityLabel(p), document.createElement('small'));
+      const name = document.createElement('span');
+      name.textContent = card.alias;
+      const ability = document.createElement('span');
+      ability.textContent = card.ability;
+      btn.append(img, name, ability);
+    } else {
+      btn.innerHTML = icon('p' + p);
+      btn.append(abilityLabel(p));
+    }
+    btn.append(document.createElement('small'));
     btn.onclick = () => pickInRoom(p);
     $(card ? '#castPicks' : '#extraPicks').append(btn);
   };

@@ -11,7 +11,7 @@ export function editor(v: (typeof players)[number]) {
   show(
     '编辑角色',
     button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-      '<div class="editor"><canvas id="sample" width="480" height="480"></canvas><div><label>自定名称（选填）<input placeholder="默认显示能力名" maxlength="6" id="nameInput" autocomplete="off"></label><label>能力名<input maxlength="8" id="abilityInput" autocomplete="off"></label></div></div>' +
+      '<div class="editor"><canvas id="sample" width="480" height="480"></canvas><div><label>人物名<input maxlength="6" id="nameInput" autocomplete="off"></label><label>超能力名<input maxlength="8" id="abilityInput" autocomplete="off"></label></div></div>' +
       '<label class="filePick">选取本地图片<input id="pickFile" type="file" accept="image/jpeg,image/png,image/webp"></label>' +
       '<div id="framing">' +
       [
@@ -33,7 +33,7 @@ export function editor(v: (typeof players)[number]) {
         )
         .join('') +
       '</div>' +
-      '<p id="editorMsg">发布后所有玩家都能看到新称呼和裁剪后的头像。原图不会上传。</p>' +
+      '<p id="editorMsg">名称留空会使用默认值。发布后所有玩家都能看到新名称和裁剪后的头像。原图不会上传。</p>' +
       '<div class="editActions"><button id="resetCard">恢复默认</button><button id="keepCard" class="primary">发布到当前服务器</button></div>',
   );
   const preview = () => {

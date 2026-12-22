@@ -5,6 +5,7 @@ import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
+import { CAST } from '../../shared/powers.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
 import { chromium, type Page } from 'playwright-core';
 import { createServer as staticServer } from 'node:http';
@@ -88,6 +89,14 @@ try {
   assert.match(offlineHelp, /好友直连/);
   assert.doesNotMatch(offlineHelp, /HTTPS|服务器|后端|config\.json/);
   await offline.locator('#modal [data-action=back]').last().click();
+  for (const { p, alias, ability } of CAST) {
+    const portrait = offline.locator('.portrait[data-power="' + p + '"]');
+    assert.equal(await portrait.textContent(), alias);
+    await portrait.click();
+    assert.equal(await offline.textContent('#callSign'), alias);
+    assert.equal(await offline.textContent('#signature'), ability);
+    assert.equal(await offline.textContent('#detail h3 span'), ability);
+  }
   await offline.click('[data-power="23"]');
   assert.equal(await offline.locator('#callSign').innerText(), '乌冬');
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
@@ -280,6 +289,19 @@ try {
   await owner.locator('#modal [data-action=back]').last().click();
   await click(owner, 'single');
   await owner.click('[data-format=solo]');
+  await owner.click('[data-power="0"]');
+  await click(owner, 'edit');
+  assert.equal(await owner.getByLabel('人物名').inputValue(), CAST[0].alias);
+  assert.equal(await owner.getByLabel('超能力名').inputValue(), CAST[0].ability);
+  await owner.fill('#nameInput', '');
+  await owner.fill('#abilityInput', '测试能力');
+  await owner.click('#keepCard');
+  await owner.locator('#signature', { hasText: '测试能力' }).waitFor();
+  assert.equal(await owner.textContent('#callSign'), CAST[0].alias);
+  await click(owner, 'edit');
+  await owner.click('#resetCard');
+  await owner.click('#keepCard');
+  await owner.locator('#signature', { hasText: CAST[0].ability }).waitFor();
   await owner.click('[data-power="23"]');
   await click(owner, 'edit');
   await owner.fill('#nameInput', '新乌冬');
@@ -368,6 +390,13 @@ try {
       await click(b, 'online');
       await b.fill('#roomCode', code);
       await click(b, 'join');
+    }
+    if (mode === 'solo') {
+      for (const { p, alias, ability } of CAST) {
+        const labels = a.locator('[data-pick="' + p + '"] span');
+        assert.deepEqual(await labels.allTextContents(), [alias, ability]);
+        assert.ok(await labels.evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth)));
+      }
     }
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="23"]');

@@ -186,15 +186,19 @@ test('心灵引擎牵引补给、定住弹幕，千丝万缕拉人，魔高万�
   rage.b.hit(rage.me, rage.target, 10);
   assert.ok(rage.me.hp > 175);
 });
-test('无自定名时按能力识别，有自定名时保留该选手的设置', () => {
+test('角色模式按人物名识别选手，自定名称不改变绑定的超能力', () => {
   const cards = CAST.map((entry) => ({ ...entry }));
-  assert.deepEqual(cards.filter(entry => entry.alias).map(entry => entry.alias), ['乌冬']);
-  const defaults = new Battle(0, 1, () => {}, cards);
-  assert.equal(defaults.me.name, '翻天覆地');
-  assert.equal(new Battle(6, 1, () => {}, cards).me.name, '吞噬天地');
+  assert.deepEqual(cards.map(({ alias, ability }) => [alias, ability]), [
+    ['夏一跳', '翻天覆地'], ['唐不甩', '吞噬天地'], ['骆泽', '镜花水月'],
+    ['夏娃', '心灵引擎'], ['柯格勃', '暴力无双'], ['马赫', '神行鬼步'],
+    ['梅丽莎', '千丝万缕'], ['麦蛇伦', '魔高万丈'], ['刺客', '八极拳'],
+    ['夏天', '百步穿杨'], ['乌冬', '分身'],
+  ]);
+  for (const { p, alias } of cards) assert.equal(new Battle(p, 1, () => {}, cards).me.name, alias);
   cards[0].alias = '自定名称';
   const custom = new Battle(0, 1, () => {}, cards);
   assert.equal(custom.me.name, '自定名称');
+  assert.equal(custom.me.profile.ability, '翻天覆地');
   assert.ok(custom.enemies(custom.me).every((f) => f.name === (f.profile.alias || f.profile.ability)));
 });
 

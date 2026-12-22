@@ -160,7 +160,11 @@ async function applyCard(card: Card) {
   image.src = card.image || target.url;
   await image.decode();
   if (target.revision >= card.revision) return;
-  Object.assign(target, { image, custom: !!card.image, revision: card.revision, alias: card.alias, ability: card.ability });
+  Object.assign(target, {
+    image, custom: !!card.image, revision: card.revision,
+    alias: card.alias || CAST[target.index].alias,
+    ability: card.ability,
+  });
   window.dispatchEvent(new Event('cards-updated'));
 }
 let since = 0, syncing = false;

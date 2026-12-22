@@ -314,7 +314,7 @@ function roster(extra: boolean) {
       img.height = 315;
       fillCanvas(img, card, true);
       const caption = document.createElement('span');
-      caption.textContent = card.alias || card.ability;
+      caption.textContent = card.alias;
       btn.append(img, caption);
       grid.append(btn);
     }
@@ -358,12 +358,10 @@ function choose(p: number, l: number, refresh = false) {
     $('#splash').append(splash);
   }
   if (hero) {
-    const label = hero.alias || hero.ability;
-    $('#profileIndex').textContent =
-      'NO. ' + String(hero.index + 1).padStart(2, '0') + '    /    ' + (hero.alias ? hero.role : '超能力');
-    $('#callSign').textContent = label;
-    $('#callSign').classList.toggle('long', label.length > 4);
-    $('#signature').textContent = hero.alias ? hero.ability : hero.role;
+    $('#profileIndex').textContent = 'NO. ' + String(hero.index + 1).padStart(2, '0') + '    /    ' + hero.role;
+    $('#callSign').textContent = hero.alias;
+    $('#callSign').classList.toggle('long', hero.alias.length > 4);
+    $('#signature').textContent = hero.ability;
   }
   $('#detail').innerHTML =
     '<h3><span></span><small></small><button id="guideBtn" data-action="moves">技能详解 ↗</button></h3><div class="skills">' +

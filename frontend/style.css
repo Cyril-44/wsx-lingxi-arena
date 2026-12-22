@@ -1460,7 +1460,20 @@ dialog.picker h2 {
   height: clamp(84px, 13.6vh, 116px);
   flex-direction: column;
   justify-content: end;
+  gap: 2px;
   padding-bottom: 4px;
+}
+#castPicks button span {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+#castPicks button span + span {
+  font-size: 12px;
+  color: var(--tint);
 }
 #castPicks canvas {
   min-height: 0;
@@ -2204,6 +2217,9 @@ dialog.picker h2 {
 #batchResults > div {padding:8px 0;border-bottom:1px solid #ffffff25;}
 .characterMode #powers, #castPicks {grid-template-columns:repeat(6,minmax(0,1fr));}
 .characterMode #powers [data-power="23"], #castPicks [data-pick="23"] {grid-column:span 2;}
+@media (max-width: 470px) {
+  #castPicks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 
 /* 内测公告 */
 dialog.bulletin {

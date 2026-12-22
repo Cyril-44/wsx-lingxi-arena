@@ -7,9 +7,9 @@
 | 翻天覆地 | 夏一跳 | [第六册《世界边缘的游乐场》简介](https://weread.qq.com/web/bookDetail/f65327e0729aea7bf65e2b4)确认夏一跳可以召唤重力。「翻天覆地」这个专名见[读者讨论](https://tieba.baidu.com/p/9111438346)。 |
 | 吞噬天地 | 唐不甩 | [第四册《截至石玫瑰凋零》第六章第三节](https://weread.qq.com/web/bookDetail/39532890729aea76395fbfe)可核对能力名。[《盗国九曜》书目](https://search.dangdang.com/?key=盗国九曜)和[读者讨论](https://tieba.baidu.com/p/9111438346)提供人物线索。 |
 | 镜花水月 | 骆泽 | [读者讨论](https://tieba.baidu.com/p/10994829698)提到骆泽和复制能力，尚待核对第十一册正文。 |
-| 心灵引擎 | 待核实 | [第二册《深海里的收件人》第九章第二节](https://weread.qq.com/web/bookDetail/60e32bc0729aea7060e48eb)的节名写出能力名，没有注明持有者。 |
+| 心灵引擎 | 夏娃 | 人物名由项目维护者提供。[第二册《深海里的收件人》第九章第二节](https://weread.qq.com/web/bookDetail/60e32bc0729aea7060e48eb)的节名写出能力名，没有注明持有者。 |
 | 暴力无双 | 柯格勃 | [读者讨论](https://tieba.baidu.com/p/9668942548)提供了人物和能力的对应，尚待核对正文。 |
-| 神行鬼步 | 待核实 | [《盗国九曜》图书介绍](https://search.dangdang.com/?key=盗国九曜)列出能力名，没有注明持有者。 |
+| 神行鬼步 | 马赫 | 人物名由项目维护者提供。[《盗国九曜》图书介绍](https://search.dangdang.com/?key=盗国九曜)列出能力名，没有注明持有者。 |
 | 火焰召唤 | 卓热 | 项目维护者提供，待核对原书正文。 |
 | 寒冰召唤 | 寒鸦 | 项目维护者提供，待核对原书正文。 |
 | 植物召唤 | 花枝 | 项目维护者提供，待核对原书正文。 |
