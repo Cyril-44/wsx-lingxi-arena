@@ -1,3 +1,4 @@
+import { tryCombatSkill } from './bot-combat.ts';
 import type { Battle, Point, Fighter, Entity } from './battle.ts';
 import { clearPack } from './beasts.ts';
 import { CHARLOTTE } from './powers.ts';
@@ -522,11 +523,11 @@ const undercover = (() => {
       f.angle = dir;
       if (!(s.nextShoot[id] > t)) {
         b.fire(f, dir + ((Math.random() - 0.5) * b.ai.error) / 180);
-        s.nextShoot[id] = t + 0.63 / b.ai.rate;
+        s.nextShoot[id] = t + (0.63 - 0.21 * b.combatAI.offense) / b.ai.rate;
       }
       if (!(s.nextAttack[id] > t) && !target.neutral) {
-        b.cast(f, choose([0, 1, 2]), f.aim);
-        s.nextAttack[id] = t + 3 / b.ai.rate;
+        const used = tryCombatSkill(b, f, f.aim);
+        s.nextAttack[id] = t + (used ? 3 - b.combatAI.offense : 0.5) / b.ai.rate;
       }
     }
     const evade = target && !holding ? b.evade(f, goal) : null;

@@ -1,3 +1,4 @@
+import { combatProfile } from './bot-combat.ts';
 import { capacity, type Mode, type Config, type Input } from './protocol.ts';
 import { type Double, UDON, copies, dismiss, exchange, shatter, split, tickDoubles } from './doubles.ts';
 type Point = { x: number; y: number };
@@ -42,6 +43,9 @@ type Fighter = Entity & {
   mx: number;
   my: number;
   aim: Point;
+  // 仅模拟端使用，记录下一次允许判断弹道和改变绕行方向的时刻。
+  nextEvade?: number;
+  nextTurn?: number;
   kills: number;
   deaths: number;
   assists: number;
@@ -229,6 +233,7 @@ class Battle extends combat.tacticalRules({
   level: number;
   strategy: number;
   ai: (typeof LEVELS)[number];
+  readonly combatAI: ReturnType<typeof combatProfile>;
   play: (sound: string) => void;
   radius: number;
   rank: number | null;
@@ -261,7 +266,8 @@ class Battle extends combat.tacticalRules({
   clouds: Entity[];
   blocks: Entity[];
   items: Entity[];
-  shots: Entity[];
+  // 发射时刻只供模拟端判断反应时间，随弹道销毁，不进入快照。
+  shots: (Entity & { firedAt?: number })[];
   fx: Entity[];
   news: DynamicEntity[];
   brush!: Entity[];
@@ -326,6 +332,7 @@ class Battle extends combat.tacticalRules({
     this.notice = '';
     this.noticeTime = 0;
     this.mode = config.mode || 'solo';
+    this.combatAI = combatProfile(this.mode, level);
     this.size = config.size === 5 ? 5 : 3;
     this.online = !!config.online;
     this.teamGame = this.mode === 'bomb' || this.mode === 'tower' || this.mode === 'freight';
@@ -882,9 +889,12 @@ class Battle extends combat.tacticalRules({
   // 根据相对速度预判最近交会点，横移时排除撞墙、圈外和敌塔火力区。
   evade(f: Fighter, goal: Point) {
     if (f.root || f.stun || f.action || f.windup || f.ghost || !this.shots.length) return null;
+    const { arena, reaction, avoid, pause } = this.combatAI;
+    if (arena && (!avoid || this.time < (f.nextEvade ?? 0))) return null;
     let threat,
       soon = 0.45;
     for (const shot of this.shots) {
+      if (arena && (shot.firedAt == null || this.time - shot.firedAt < reaction)) continue;
       if (shot.f.team === f.team || Math.abs(shot.x - f.x) > 470 || Math.abs(shot.y - f.y) > 470) continue;
       const x = f.x - shot.x,
         y = f.y - shot.y,
@@ -896,7 +906,10 @@ class Battle extends combat.tacticalRules({
       threat = shot;
       soon = t;
     }
-    if (!threat || Math.random() > this.ai.dodge) return null;
+    if (!threat) return null;
+    // 没反应过来的弹道也占用一次判断，不能每次思考都重新抽取闪避。
+    if (arena) f.nextEvade = this.time + pause;
+    if (Math.random() >= (arena ? avoid : this.ai.dodge)) return null;
     const dir = Math.atan2(threat.vy, threat.vx);
     const options = [-1, 1]
       .map((side) => offset(f, dir + (side * Math.PI) / 2, 116))
@@ -911,7 +924,12 @@ class Battle extends combat.tacticalRules({
           !this.towers?.some((u) => u.team !== f.team && u.hp && distance(p, u) < 362 && distance(f, u) >= 362),
       );
     const safe = closest(goal, options);
-    if (safe && soon < 0.19 && !f.dash && f.energy >= 34) this.dodge(f, angle(f, safe));
+    if (safe && soon < 0.19 && !f.dash && f.energy >= 34) {
+      // 普通来弹以侧移为主，重击或残血时才更愿意消耗体力。
+      const danger = threat.damage >= 24 || f.hp < f.max * 0.3;
+      if (!arena || (soon > 0.07 && Math.random() < avoid * (danger ? 1 : 0.10)))
+        this.dodge(f, angle(f, safe));
+    }
     return safe;
   }
   intercept(f: Fighter, v: Fighter) {
@@ -942,10 +960,10 @@ class Battle extends combat.tacticalRules({
         );
       const value =
         d + (v.beast ? 270 : 0) -
-        (focus ? 75 : 0) -
+        (focus ? 75 + 55 * this.combatAI.offense : 0) -
         (v.hp / v.max < 0.25 && d < 490 ? 120 : 0) +
         ((f.observed?.get(v.id) ?? 0) > this.time ? 85 * this.strategy : 0) +
-        (d < 620 && !this.clearLine(f, v) ? 290 : 0) -
+        (d < 620 && !this.clearLine(f, v) ? 290 + 260 * this.combatAI.offense : 0) -
         (d < 630 ? (threat + 135 * (1 - v.hp / v.max)) * (0.42 + 0.22 * this.strategy) : 0);
       if (value < score) {
         score = value;
@@ -1094,6 +1112,12 @@ class Battle extends combat.tacticalRules({
         f.farm = null;
         if (urgent.core) return home;
         f.botLane = urgent.lane;
+      } else if (this.strategy > 0 && this.time >= siegeTime) {
+        // 后期跟队从剩余塔血量最少的一路突破，打通后沿该路进攻核心。
+        const remaining = lanes.map((lane) => this.towers.reduce(
+          (hp, tower) => hp + (tower.team !== f.team && tower.lane === lane ? tower.hp : 0), 0,
+        ));
+        f.botLane = remaining.indexOf(Math.min(...remaining));
       } else if (this.strategy >= 2 && f.id < 4) {
         const open = lanes.find((l) => this.front(1 - f.team, l)?.core);
         if (open != null) f.botLane = open;
@@ -1620,6 +1644,7 @@ class Battle extends combat.tacticalRules({
     const vel = polar(a, speed);
     this.shots.push({
       ...offset(f, a, 18),
+      firedAt: this.time,
       vx: vel.x,
       vy: vel.y,
       damage,
@@ -2411,7 +2436,7 @@ class Battle extends combat.tacticalRules({
     }
     const d = distance(f, v),
       dir = angle(f, v),
-      error = a.error * Math.min(1, 0.32 + d / 340);
+      error = a.error * (1 - 0.30 * this.combatAI.offense) * Math.min(1, 0.32 + d / 340);
     const moving = polar(Math.random() * Math.PI * 2, error * Math.sqrt(Math.random()));
     const predicted = f.p !== 21 && d < 580 ? this.intercept(f, v) : v;
     f.aim = { x: predicted.x + moving.x, y: predicted.y + moving.y };
@@ -2424,7 +2449,11 @@ class Battle extends combat.tacticalRules({
       ),
       a.loot,
     );
-    if (Math.random() < 0.16) f.direction *= -1;
+    const { arena, pace } = this.combatAI;
+    if ((!arena || this.time >= (f.nextTurn ?? 0)) && Math.random() < 0.16) {
+      f.direction *= -1;
+      if (arena) f.nextTurn = this.time + 0.65;
+    }
     const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15, 21].includes(f.p) ? 74 : 255;
     let heading = dir;
     if (d < ideal - 54) heading = dir + Math.PI * 0.81 * f.direction;
@@ -2455,7 +2484,7 @@ class Battle extends combat.tacticalRules({
     if (!this.teamGame) {
       const safe = this.evade(f, CENTER);
       if (safe) heading = angle(f, safe);
-      else if (!urgent && d < 450 && !loot) f.sprint = false;
+      if (!urgent && d <= 550) f.sprint = false;
       if (hazard && !urgent) heading = angle(hazard, f);
       if (distance(offset(f, heading, 100), CENTER) > this.radius - 20)
         heading = angle(f, this.waypoint(f, CENTER));
@@ -2470,7 +2499,11 @@ class Battle extends combat.tacticalRules({
         if (distance(next, CENTER) < this.radius - 40) heading = angle(f, this.waypoint(f, next));
       }
     }
-    const speed = 0.6 + 0.4 * a.rate;
+    // 近战走位留出转身减速，跑圈、赶路仍按原速度。
+    const turning = f.mx * Math.cos(heading) + f.my * Math.sin(heading) < -0.25;
+    const speed = arena && !urgent && d <= 460 && !loot
+      ? pace * (turning ? 0.72 : 1)
+      : 0.6 + 0.4 * a.rate;
     f.mx = Math.cos(heading) * speed;
     f.my = Math.sin(heading) * speed;
     if (f.charge >= 100 && d < 410) this.awaken(f);
@@ -2490,6 +2523,7 @@ class Battle extends combat.tacticalRules({
         return;
       }
     }
+    if (this.teamGame && this.strategy > 0 && !this.clearLine(f, v)) return;
     if ((this.time < f.nextSkill && !(this.strategy === 3 && (v.windup || v.action))) || f.energy < 18 || d > 480)
       return;
     if (f.interact || f.windup) return;
@@ -2559,7 +2593,8 @@ class Battle extends combat.tacticalRules({
   }
   botShot(f: Fighter) {
     this.fire(f, f.angle);
-    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / this.ai.rate / (1 + 0.2 * combat.gearPower(f, 9));
+    const rate = this.ai.rate + 0.12 * this.combatAI.offense;
+    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / rate / (1 + 0.2 * combat.gearPower(f, 9));
   }
   walkSpeed(f: Fighter) {
     let speed = 198 * (f.p === 4 ? 1.1 : 1) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);

@@ -1,3 +1,4 @@
+import { tryCombatSkill } from './bot-combat.ts';
 import type { Battle, Entity, Fighter, Point } from './battle.ts';
 import { UDON } from './doubles.ts';
 import { CENTER, WORLD } from './maps.ts';
@@ -541,11 +542,11 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
     if (b.time >= f.nextShot) {
       b.fire(f, f.angle);
       // 与思考周期解耦，避免新手和极限相差整轮射击。
-      f.nextShot = b.time + (f.rapid ? 0.22 : 0.43) / (0.85 + 0.15 * b.ai.rate);
+      f.nextShot = b.time + (f.rapid ? 0.22 : 0.43) / (0.85 + 0.15 * b.ai.rate + 0.22 * b.combatAI.offense);
     }
     if (!q && f.nextSkill < b.time && f.energy > 24 && !f.windup) {
-      b.cast(f, Math.floor(Math.random() * 3), f.aim);
-      f.nextSkill = b.time + 2.6 / b.ai.rate;
+      const used = tryCombatSkill(b, f, f.aim);
+      f.nextSkill = b.time + (used ? 2.6 - 0.8 * b.combatAI.offense : 0.45) / b.ai.rate;
     }
   }
   const stop = nearTruck ? (f.p === 21 ? 80 : 230) : defend ? 70 : f.team === 2 && !target.dropped ? 100 : 26;
