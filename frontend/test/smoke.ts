@@ -62,14 +62,14 @@ try {
   await offline.reload();
   await offline.locator('.betaPages[data-welcome] .groupInvite').waitFor();
   await offline.getByRole('button', { name: '查看最新公告', exact: true }).click();
-  await offline.locator('#modal.bulletin[open] .betaTitle', { hasText: '夏萝可' }).waitFor();
-  const notices = ['最新动态', '尽量保持在线', '绝密快递', '亡命快递', '游客不能进行快速匹配', '更新日志', '单挑模式', '君临百兽'];
+  await offline.locator('#modal.bulletin[open] .betaTitle', { hasText: 'AI 难度调整' }).waitFor();
+  const notices = ['最新动态', '尽量保持在线', '绝密快递', '亡命快递', '游客不能进行快速匹配', '更新日志', '单挑模式', '君临百兽', 'AI 难度调整'];
   const previous = offline.getByRole('button', { name: '上一则' });
   const next = offline.getByRole('button', { name: '下一则公告' });
   for (let i = notices.length - 1; i >= 0; i--) {
     const body = await offline.locator('.betaNotice').innerText();
     assert.ok(body.includes(notices[i]));
-    assert.ok(body.includes('公告 ' + (i + 1) + ' / 8'));
+    assert.ok(body.includes('公告 ' + (i + 1) + ' / ' + notices.length));
     assert.doesNotMatch(body, /断线可重连|主线任务|高级设置/);
     if (i === 4) assert.equal(await offline.locator('.betaNotice p').innerText(), '游客不能进行快速匹配。');
     if (i) await previous.click();
@@ -81,8 +81,7 @@ try {
   await offline.locator('[data-action=presenceOn]').waitFor();
   await click(offline, 'back');
   await click(offline, 'notice');
-  await previous.click();
-  await previous.click();
+  for (let i = notices.length - 1; i > notices.indexOf('更新日志'); i--) await previous.click();
   await offline.locator('.betaNotice [data-action=changelog]').click();
   await offline.locator('.releaseLog details[open]').waitFor();
   await offline.keyboard.press('Escape');
@@ -91,11 +90,18 @@ try {
   await next.click();
   await offline.getByRole('button', { name: '进入游戏' }).click();
   await click(offline, 'notice');
-  assert.match(await offline.locator('#modal').innerText(), /夏萝可/);
-  await closeBulletin(offline);
+  assert.match(await offline.locator('#modal').innerText(), /AI 难度调整/);
+  await offline.locator('.betaNotice [data-action=changelog]').click();
+  const latest = offline.locator('.releaseLog details[open]');
+  assert.equal(await latest.locator('summary').textContent(), '更新公告 2 [12.22 更新 / 2]');
+  assert.equal(await latest.locator('li').count(), 3);
+  assert.match(await latest.locator('li').first().innerText(), /从 86% 降到了 18%/);
+  await offline.keyboard.press('Escape');
   await click(offline, 'changelog');
   const release = offline.locator('.releaseLog details').filter({ hasText: '更新公告 1  [12.22 更新 / 1]' });
   assert.equal(await offline.locator('.releaseLog details[open]').count(), 1);
+  assert.equal(await release.locator('ol').isVisible(), false);
+  await release.locator('summary').press('Enter');
   assert.equal(await release.locator('li').count(), 6);
   assert.match(await release.locator('li').nth(2).innerText(), /使用了国内节点协助建立直连。/);
   await release.locator('summary').press('Enter');
@@ -227,8 +233,9 @@ try {
   await profile.locator('#modal.bulletin[open]').waitFor();
   await profile.locator('.betaPages[data-welcome] .groupInvite').waitFor();
   await profile.locator('#modal .close').click();
-  await profile.locator('.betaTitle', { hasText: '夏萝可' }).waitFor();
-  for (let i = 0; i < 3; i++) await profile.getByRole('button', { name: '上一则' }).click();
+  await profile.locator('.betaTitle', { hasText: 'AI 难度调整' }).waitFor();
+  for (let i = 0; i < notices.length - 1 - notices.indexOf('游客不能进行快速匹配'); i++)
+    await profile.getByRole('button', { name: '上一则' }).click();
   assert.match(await profile.innerText('.betaNotice'), /游客不能进行快速匹配/);
   assert.equal(await profile.locator('#modal [data-action=signIn]').count(), 0);
   await closeBulletin(profile);

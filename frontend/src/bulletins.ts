@@ -50,5 +50,11 @@ export function bulletins(interact: string): Bulletin[] {
       body: '<p><strong>圣诞节新角色夏萝可来了！</strong>她是第一个拥有专属被动的角色。</p>' +
         '<p>用苍鹰猎眼标记对手，派狼王追击，再用万兽奔腾把对手撞向墙壁。欢迎大家体验！</p>',
     },
+    {
+      title: 'AI 难度调整',
+      body: '<p><strong>单挑和乱斗的 AI 更容易打中了！</strong>我们降低了 AI 的躲避能力，同时加强了其他模式 AI 的战斗力。</p>' +
+        '<p>欢迎登录网站提交建议，也可以 QQ 私聊或在群里反馈。</p>',
+      action: 'changelog',
+    },
   ];
 }
