@@ -6,11 +6,11 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, readInput, type Command, type Frame, type Notice, type PublicRoom } from '../../shared/protocol.ts';
-import { ArenaRoom, valid, power, type Seat } from '../../shared/room.ts';
+import { capacity, matchWait, readInput, type Command, type Frame, type Notice, type PublicRoom } from '../../shared/protocol.ts';
+import { ArenaRoom, valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
-import { settle } from './results';
+import { counters, settle } from './results';
 import type { Battle } from '../../shared/battle';
 import { encodeWorld } from '../../shared/snapshot';
 import { visibleFrame } from './visibility';
@@ -20,6 +20,35 @@ export class Room extends ArenaRoom {
   listed = false;
   readonly players = new Map<number, number>();
   readonly matchId = crypto.randomUUID();
+  readonly inherited = new Map<number, ReturnType<typeof counters>>();
+
+  // Only original AI seats are empty in config. A disconnected player's fighter
+  // can also be AI-controlled, but its ticket and settlement must stay intact.
+  replacement(p?: number) {
+    if (!this.game || this.finished || this.game.rank || this.handoff ||
+        ![...this.members.values()].some(s => s.ws?.readyState === WebSocket.OPEN)) return;
+    return this.game.fighters.find(f =>
+      !f.dead && !f.human && this.config.seats[f.id] === null && (!this.quick || f.p === p));
+  }
+
+  admit(ws: RoomLink, playerId: number, maxWait?: number, p?: number) {
+    if (!this.game) {
+      const seat = this.join(ws, maxWait, p);
+      seat.playerId = playerId;
+      return seat;
+    }
+    const f = this.replacement(p);
+    if (!f) throw Error('暂无可接管的 AI 席位');
+    const seat = this.assign(ws, f.id, f.p);
+    seat.playerId = playerId;
+    this.players.set(f.id, playerId);
+    this.inherited.set(f.id, counters(f));
+    f.human = true;
+    f.name = f.name.replace(/^AI·/, 'P' + (f.id + 1) + '·');
+    this.begin(seat);
+    return seat;
+  }
+
   override carrier(s: Seat) {
     const b = this.game!;
     return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
@@ -61,8 +90,8 @@ export class Room extends ArenaRoom {
   }
   override launch() {
     if (this.game || this.handoff) return;
-    if (!this.attempted && this.config.mode!=='spy' && this.overloaded() &&
-        [...this.members.values()].every(s=>capable.has(s) && s.playerId) && this.prepareLaunch()) {
+    if (!this.attempted && this.members.size === capacity(this.config) && this.config.mode !== 'spy' && this.overloaded() &&
+        [...this.members.values()].every(s=>s.ws && capable.has(s) && s.playerId) && this.prepareLaunch()) {
       this.attempted=true;
       this.handoff = new Handoff(this.members,this.config,this.matchId);
       return;
@@ -106,10 +135,11 @@ export function listenRooms(
   function directory(): Notice {
     const entries: PublicRoom[] = [];
     for (const r of rooms.values()) {
-      if ((!r.quick && !r.listed) || r.game || r.handoff || !r.members.size || r.members.size >= capacity(r.config)) continue;
-      if ([...r.members.values()].some((s) => s.ws?.readyState !== WebSocket.OPEN)) continue;
-      const { mode, size, level, map, minimum } = r.config;
-      entries.push({ code: r.code, mode, size, level, map, minimum, players: r.members.size, quick: r.quick, casual: r.config.casual });
+      if (r.quick || !r.listed || r.handoff || !r.members.size) continue;
+      const players = [...r.members.values()].filter(s => s.ws?.readyState === WebSocket.OPEN).length;
+      if (r.game ? !r.replacement() : players !== r.members.size || players >= capacity(r.config)) continue;
+      const { mode, size, level, map } = r.config;
+      entries.push({ code: r.code, mode, size, level, map, players, playing: !!r.game });
     }
     return { type: 'directory', rooms: entries };
   }
@@ -135,7 +165,7 @@ export function listenRooms(
       try {
         const ended = !!r.finished;
         const keep = r.advance(now);
-        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual);
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited);
         if (keep) continue;
       } catch (e) {
         console.error('Room simulation failed', e);
@@ -277,9 +307,8 @@ export function listenRooms(
         }
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
-          if (!room || room.handoff) throw Error('房间不存在或已关闭');
-          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.join(ws);
-          seat.playerId = playerId;
+          if (!room || room.handoff || (m.type === 'join' && room.quick)) throw Error('房间不存在或已关闭');
+          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.admit(ws, playerId);
           if (m.autoRTC===true) capable.add(seat);
           else capable.delete(seat);
           return;
@@ -287,18 +316,14 @@ export function listenRooms(
         if ((m.type !== 'create' && m.type !== 'queue') || !valid(m.options)) return ws.close(4000);
         const o = m.options;
         if (m.type === 'queue') {
-          if (!allowsQueue(o.mode, !!o.casual) || !power(m.p) || !Number.isInteger(m.minimum) || m.minimum < 2 || m.minimum > capacity(o))
-            return ws.close(4000);
-          room = [...rooms.values()].find(
-            (r) =>
-              r.quick &&
-              !r.game && !r.handoff &&
-              r.config.mode === o.mode &&
-              !!r.config.casual === !!o.casual &&
-              capacity(r.config) === capacity(o) &&
-              r.members.size < capacity(o) &&
-              ![...r.members.values()].some((s) => !s.ws),
-          );
+          if (!allowsQueue(o.mode, !!o.casual) || !power(m.p) || !Number.isInteger(m.maxWait) ||
+              m.maxWait < matchWait.min || m.maxWait > matchWait.max) return ws.close(4000);
+          const candidates = [...rooms.values()].filter(r =>
+            r.quick && !r.handoff && !r.finished && r.config.mode === o.mode &&
+            !!r.config.casual === !!o.casual && capacity(r.config) === capacity(o));
+          room = candidates.find(r => r.replacement(m.p)) ??
+            candidates.find(r => !r.game && r.members.size < capacity(o) &&
+              [...r.members.values()].every(s => s.ws));
         }
         if (!room) {
           if (rooms.size >= 200) throw Error('房间已满');
@@ -309,8 +334,7 @@ export function listenRooms(
           room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);
         }
-        seat = m.type === 'queue' ? room.join(ws, m.minimum, m.p) : room.join(ws);
-        seat.playerId = playerId;
+        seat = m.type === 'queue' ? room.admit(ws, playerId, m.maxWait, m.p) : room.admit(ws, playerId);
         if (m.autoRTC===true) capable.add(seat);
         else capable.delete(seat);
       } catch (e) {
@@ -318,7 +342,7 @@ export function listenRooms(
         log.strike(seat?.playerId);
         const message =
           e instanceof Error &&
-          ['房间已满', '房间不存在或已关闭', '席位已过期', '房间已满或已开局'].includes(e.message)
+          ['暂无可接管的 AI 席位', '房间已满', '房间不存在或已关闭', '席位已过期', '房间已满或已开局'].includes(e.message)
             ? e.message
             : '请求无效';
         send(ws, { type: 'error', message });

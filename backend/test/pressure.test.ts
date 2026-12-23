@@ -23,7 +23,7 @@ test('匹配倒计时后协商，超时回原房，开局后不迁移',()=>{
   const room=new Room('ABCDEFGH',{mode:'duel',map:0,size:2,level:1},true);
   room.overloaded=()=>true;
   for (const id of [1,2]) {
-    const s=room.join({readyState:1,bufferedAmount:0,send(){},close(){},terminate(){}},2,0);
+    const s=room.join({readyState:1,bufferedAmount:0,send(){},close(){},terminate(){}},15,0);
     s.playerId=id;
     capable.add(s);
   }

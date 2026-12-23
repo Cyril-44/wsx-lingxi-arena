@@ -1,26 +1,27 @@
+import { matchWait } from '../../shared/protocol';
 import { pref, save } from './preferences';
-import './match-minimum.css';
+import './match-wait.css';
 
-export const minimumPicker = `
-  <div class="minimum">
-    <div><label for="minimum">开局最低真人数</label><small></small></div>
+export const waitPicker = `
+  <div class="matchWait">
+    <div><label for="maxWait">最长匹配时间</label><small></small></div>
     <div class="countWheel" aria-hidden="true"><div></div></div>
-    <input id="minimum" type="range" min="2" step="1" aria-orientation="vertical">
+    <input id="maxWait" type="range" min="${matchWait.min}" step="1" aria-orientation="vertical">
   </div>`;
 
 // The range input holds the value sent to matchmaking. The reel previews its neighbors.
-export function bindMinimum(input: HTMLInputElement, capacity: number, key: string) {
+export function bindWait(input: HTMLInputElement, key: string) {
   const row = input.parentElement!;
   const wheel = row.querySelector<HTMLElement>('.countWheel')!;
   const reel = wheel.querySelector('div')!;
   const hint = row.querySelector('small')!;
-  const min = Number(input.min);
-  input.max = String(capacity);
-  const saved = Number(pref(key, min));
-  input.valueAsNumber = Number.isInteger(saved) && saved >= min && saved <= capacity ? saved : min;
-  const values = Array.from({ length: capacity - min + 1 }, (_, i) => {
+  const { min, max } = matchWait;
+  input.max = String(max);
+  const saved = Number(pref(key, matchWait.default));
+  input.valueAsNumber = Number.isInteger(saved) && saved >= min && saved <= max ? saved : matchWait.default;
+  const values = Array.from({ length: max - min + 1 }, (_, i) => {
     const item = document.createElement('span');
-    item.textContent = min + i + ' 人';
+    item.textContent = min + i + ' 秒';
     reel.append(item);
     return item;
   });
@@ -29,8 +30,8 @@ export function bindMinimum(input: HTMLInputElement, capacity: number, key: stri
     const value = input.valueAsNumber;
     reel.style.transform = 'translateY(' + (1 + min - value) * 100 + '%)';
     values.forEach((el, i) => el.classList.toggle('selected', min + i === value));
-    hint.textContent = value === capacity ? '全真人' : '最多 ' + (capacity - value) + ' 名 AI 补位';
-    input.setAttribute('aria-valuetext', value + ' 人，' + hint.textContent);
+    hint.textContent = min + '–' + max + ' 秒 · 满员提前开战';
+    input.setAttribute('aria-valuetext', value + ' 秒，' + hint.textContent);
   }
   function change(value: number) {
     const previous = input.valueAsNumber;

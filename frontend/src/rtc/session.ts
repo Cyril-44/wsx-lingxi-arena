@@ -14,6 +14,10 @@ import { InputStream, type Events } from '../network';
 // The host renders its own simulation directly. Only guests need serialized frames.
 class Host extends ArenaRoom {
   silent = false;
+  protected override prepareLaunch() {
+    if (this.members.size < 2) return;
+    return super.prepareLaunch();
+  }
   override roster() { if (!this.silent) super.roster(); }
   override snapshot(seat: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
     if (seat.slot !== 0) super.snapshot(seat, frame, cache);

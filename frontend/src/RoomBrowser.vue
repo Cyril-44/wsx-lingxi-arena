@@ -35,15 +35,15 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
           :data-mode="r.mode"
           :data-players="r.players"
           :data-capacity="capacity(r)"
-          :data-quick="r.quick"
+          :data-playing="r.playing"
           data-action="publicJoin"
         >
-          <span>{{ r.quick ? (r.casual ? '休闲匹配' : '竞技匹配') : '公开房间' }} · {{ r.code }}</span>
+          <span>公开自定义房 · {{ r.code }}</span>
           <strong>{{ modeTitle(r.mode, r.size) }}</strong>
           <span>{{ arenas[r.map].name }} · {{ LEVELS[r.level].name }}</span>
           <footer>
             <b>{{ r.players }} / {{ capacity(r) }} 人</b
-            >{{ r.quick ? '至少 ' + r.minimum + ' 人' : '等待开战' }} <i>加入 ↗</i>
+            >{{ r.playing ? '对战中' : '等待开战' }} <i>{{ r.playing ? '接管 AI' : '加入' }} ↗</i>
           </footer>
         </button>
       </div>
@@ -58,7 +58,7 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
         }}</strong>
         <span>{{
           directory.online
-            ? '发起快速匹配，或创建房间邀请好友。'
+            ? '创建自定义房间时，可自选模式和 AI 难度。'
             : '通过 WebRTC 创建私密房间，或在手动连接中接受邀请。'
         }}</span>
       </div>
@@ -76,7 +76,7 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
       </div>
     </template>
     <label v-if="directory.online" class="autoRoute">
-      <input type="checkbox" v-model="automatic"> 服务器繁忙时自动直连。对方可能看到网络地址，房主退出会结束对局，战绩同步但不计正式统计。
+      <input type="checkbox" v-model="automatic"> 满员且服务器繁忙时可自动直连。对方可能看到网络地址，房主退出会结束对局，战绩同步但不计正式统计。
     </label>
   </section>
 </template>

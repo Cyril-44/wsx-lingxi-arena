@@ -74,7 +74,7 @@ type Elements = {
   '#pickFile': HTMLInputElement;
   '#roomCode': HTMLInputElement;
   '#recoveryCode': HTMLInputElement;
-  '#minimum': HTMLInputElement;
+  '#maxWait': HTMLInputElement;
   '#liveRows': HTMLTableSectionElement;
   '#chatForm button': HTMLButtonElement;
   '#keepCard': HTMLButtonElement;
@@ -622,6 +622,7 @@ function mapMenu() {
   });
 }
 function helpText() {
+  const helpLevel = room?.config?.level ?? difficulty;
   return '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
       keyGroup('12') + ' 使用阵营技能，' + keyLabel('g') + ' 交接或开摊。阵亡后 12 秒复活。</p>' +
       '<p><strong>卧底</strong>　12 分钟内真件达标或淘汰全部卧底，快递员获胜。假件达标、人数追平或超时，卧底获胜。真件和假件均匿名，目标分数见计分牌。单人卧底攻防增强，多人卧底共用调包冷却。按住 ' +
@@ -654,9 +655,9 @@ function helpText() {
       ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
       '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。红蓝守卫提供 35 秒增益，击败后 180 秒刷新。普通野怪 120 秒刷新。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
-      LEVELS[difficulty].name +
+      LEVELS[helpLevel].name +
       '模式</strong>　' +
-      LEVELS[difficulty].desc + '</p>';
+      LEVELS[helpLevel].desc + '</p>';
 }
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
@@ -1074,7 +1075,7 @@ function finish() {
 }
 watch(() => directory.status, (status) => {
   if (status !== 'offline' || !directory.browsing || room) return;
-  if (modal.open && modal.querySelector('#minimum, #roomCode')) back();
+  if (modal.open && modal.querySelector('#maxWait, #roomCode')) back();
 });
 function back() {
   trial = null;
@@ -1200,7 +1201,7 @@ document.addEventListener('click', async (e) => {
       quickMenu();
       break;
     case 'match':
-      connectRoom('', Number($('#minimum').value));
+      connectRoom('', Number($('#maxWait').value));
       break;
     case 'chat':
       toggleChat($('#chat').hidden);

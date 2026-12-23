@@ -130,20 +130,66 @@ for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight', 'duel'] as const)
     }
   });
 }
-test('快速匹配按最高最低人数倒计时，掉线暂停，返房后补齐冲突选择', () => {
+test('快速匹配采用最早到期时间，选人和掉线不延长其他人的等待', () => {
   const r = new Room('ABCDEFGH', options, true);
-  r.join(fake().ws, 2, 1);
-  const s = r.join(fake().ws, 3, 1);
-  assert.equal(r.deadline, 0);
-  r.join(fake().ws, 2, 2);
-  assert.ok(r.deadline > 0);
-  r.drop(s, false);
-  assert.equal(r.deadline, 0);
-  r.resume(fake().ws, s.ticket);
-  r.advance(r.deadline + 1);
+  const first = r.join(fake().ws, 60, 1);
+  const s = r.join(fake().ws, 5, 1);
+  assert.ok(s.matchUntil < first.matchUntil);
+  assert.equal(r.deadline, s.matchUntil);
+  r.join(fake().ws, 30, 2);
+  r.command(first, { type: 'pick', p: 3 }, 0);
+  assert.equal(r.deadline, s.matchUntil);
+  r.drop(first, false);
+  r.advance(s.matchUntil);
   assert.ok(r.game);
+  assert.equal(r.game.fighters[first.slot].human, false);
+  r.resume(fake().ws, first.ticket);
+  assert.equal(r.game.fighters[first.slot].human, true);
   assert.equal(new Set(r.game.fighters.map((f) => f.p)).size, 8);
 });
+
+for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight'] as const) {
+  test(mode + ' 单人超时开战，同角色接管 AI，保留进度并按本人视野返房', () => {
+    const r = new Room('ABCDEFGH', { ...options, level: 3, mode, size: mode === 'duel' ? 2 : 5 }, true);
+    r.overloaded = () => true;
+    const host = r.admit(fake().ws, 1, 5, 0);
+    r.advance(r.deadline - 1);
+    assert.equal(!!r.game, false);
+    r.advance(r.deadline);
+    const battle = r.game!;
+    assert.equal(r.config.level, 1);
+    assert.equal(battle.fighters.filter(f => f.human).length, 1);
+    const ai = battle.fighters[1];
+    const hp = --ai.hp;
+    assert.equal(r.replacement(0), undefined);
+    assert.equal(r.replacement(ai.p), ai);
+    ai.dead = true;
+    assert.equal(r.replacement(ai.p), undefined);
+    ai.dead = false;
+    const client = fake();
+    const newcomer = r.admit(client.ws, 2, 5, ai.p);
+    assert.equal(newcomer.slot, ai.id);
+    assert.equal(ai.hp, hp);
+    assert.equal(ai.human, true);
+    assert.equal(r.players.get(ai.id), 2);
+    const begin = JSON.parse(String(client.sent[0]));
+    assert.equal(begin.type, 'begin');
+    assert.equal(begin.ticket, newcomer.ticket);
+    assert.equal(begin.config.seats[1].p, ai.p);
+    const decoder = new FrameDecoder();
+    assert.deepEqual(decoder.decode(client.sent[1] as Uint8Array), visibleFrame(battle, r.clock, ai.id));
+    r.drop(newcomer, false);
+    assert.equal(r.replacement(ai.p), undefined);
+    const back = fake();
+    r.resume(back.ws, newcomer.ticket, 2);
+    assert.equal((back.sent[1] as Uint8Array)[0], FullID);
+    r.drop(host, true);
+    assert.equal(r.replacement(0), undefined);
+    r.finished = 1;
+    assert.equal(r.replacement(ai.p), undefined);
+  });
+}
+
 test('选人冲突、非房主开战、交换阵营和房主转移', () => {
   const r = new Room('ABCDEFGH', { ...options, mode: 'tower' }, false);
   const a = r.join(fake().ws),
@@ -173,7 +219,7 @@ test('卧底密聊仅发送给存活卧底，按连接限频', () => {
   assert.equal(a.sent.length, 1);
   assert.equal(b.sent.length, 0);
 });
-test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连和在线统计', { timeout: 8000 }, async (t) => {
+test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连和在线统计', { timeout: 20000 }, async (t) => {
   const adminToken='test'.repeat(10);
   const app = createServer({ file: ':memory:', origins: [origin],adminToken });
   const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + '/rooms';
@@ -236,25 +282,60 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   host.send({ type: 'create', options, listed: true, admission: await admit('丙丙') });
   const publicSeat = await host.wait('roster');
   const {mode,size,map,level} = options;
-  assert.deepEqual(await listing(), [{ code:publicSeat.code, mode,size,map,level,players:1,quick:false,minimum:2 }]);
+  assert.deepEqual(await listing(), [{ code:publicSeat.code, mode,size,map,level,players:1,playing:false }]);
   const auto = await client();
-  auto.send({type:'queue', options, minimum:3, p:1, admission:await admit('丁丁')});
+  auto.send({type:'queue', options, maxWait:60, p:1, admission:await admit('丁丁')});
   const autoSeat = await auto.wait('roster');
-  assert.equal((await listing()).find(r=>r.code===autoSeat.code)?.quick, true);
+  assert.equal(autoSeat.quick, true);
+  assert.equal(autoSeat.config.level, 1);
   const casual = await client();
-  casual.send({type:'queue', options:{...options,casual:true}, minimum:3, p:1, admission:await admit('己己')});
+  casual.send({type:'queue', options:{...options,casual:true}, maxWait:60, p:1, admission:await admit('己己')});
   const casualSeat = await casual.wait('roster');
   assert.notEqual(casualSeat.code, autoSeat.code);
-  assert.equal((await listing()).find(r=>r.code===casualSeat.code)?.casual, true);
+  assert.equal(casualSeat.config.casual, true);
+  assert.deepEqual((await listing()).map(r => r.code), [publicSeat.code]);
   const visitor = await client();
   visitor.send({type:'join',code:autoSeat.code,admission:await admit('戊戊')});
-  assert.equal((await visitor.wait('roster')).quick,true);
-  assert.equal((await listing()).find(r=>r.code===autoSeat.code)?.players,2);
-  for (const peer of [host,auto,visitor,casual]) {
+  assert.match((await visitor.wait('error')).message, /房间不存在/);
+  host.send({ type:'pick', p:0 });
+  host.send({ type:'launch' });
+  await host.wait('begin');
+  assert.equal((await listing())[0].playing, true);
+  const substitute = await client();
+  substitute.send({type:'join',code:publicSeat.code,admission:await admit('庚庚')});
+  const joined = await substitute.wait('begin');
+  assert.equal(joined.slot, 1);
+  assert.equal(joined.quick, false);
+  assert.ok(joined.ticket);
+  assert.ok(new FrameDecoder().decode(await substitute.packet(FullID)));
+  for (const peer of [host,substitute,auto,casual]) {
     peer.send({type:'leave'});
     await once(peer.ws,'close');
   }
   assert.deepEqual(await listing(), []);
+  const duel = { ...options, mode: 'duel', size: 2, level: 3 };
+  async function queue(name: string, p: number) {
+    const peer = await client();
+    peer.send({ type: 'queue', options: duel, maxWait: 5, p, admission: await admit(name) });
+    return peer;
+  }
+  const solo = await queue('辛辛', 0);
+  const start = await solo.wait('begin');
+  assert.equal(start.config.level, 1);
+  const ai = new FrameDecoder().decode(await solo.packet(FullID))!.people[1];
+  const role = ai[ai[0] === null ? 1 : fighterFields.indexOf('p')];
+  assert.ok(typeof role === 'number' && role !== 0);
+  const mismatch = await queue('壬壬', 0);
+  assert.notEqual((await mismatch.wait('roster')).code, start.code);
+  const match = await queue('癸癸', role);
+  const takeover = await match.wait('begin');
+  assert.equal(takeover.code, start.code);
+  assert.equal(takeover.config.seats[takeover.slot]?.p, role);
+  assert.ok(takeover.quick && takeover.ticket);
+  for (const peer of [solo, mismatch, match]) {
+    peer.send({ type: 'leave' });
+    await once(peer.ws, 'close');
+  }
   b.send({ type: 'join', code, admission: await admit('乙乙') });
   const { ticket } = await b.wait('roster');
   b.send({ type: 'pick', p: 1 });
@@ -339,14 +420,14 @@ test('输入序号跨越变长边界且不能重复消费',()=>{
   }
 });
 
-test('单挑匹配必须等两名真人，满员拒绝第三人，返房后能按两席结算', () => {
+test('单挑满员提前开战，拒绝第三人，返房后能按两席结算', () => {
   const r = new Room('ABCDEFGH', { ...options, mode: 'duel', size: 2 }, true);
   const a = fake(), b = fake();
-  r.join(a.ws, 2, 0);
-  r.launch();
-  assert.equal(r.deadline, 0);
+  r.join(a.ws, 60, 0);
+  const original = r.deadline;
   assert.equal(!!r.game, false);
-  const s = r.join(b.ws, 2, 0);
+  const s = r.join(b.ws, 60, 0);
+  assert.ok(r.deadline < original);
   assert.throws(() => r.join(fake().ws), /已满/);
   r.advance(r.deadline + 1);
   const game = r.game!;

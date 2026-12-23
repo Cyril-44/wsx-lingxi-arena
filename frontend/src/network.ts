@@ -114,7 +114,8 @@ export class Session {
       let m: Notice;
       try {
         m = JSON.parse(data);
-        if (!m || typeof m.type !== 'string' || (m.type === 'roster' && !/^[A-Z2-9]{8}$/.test(m.code)))
+        if (!m || typeof m.type !== 'string' || ((m.type === 'roster' || m.type === 'begin') &&
+          (!/^[A-Z2-9]{8}$/.test(m.code) || typeof m.ticket !== 'string' || typeof m.quick !== 'boolean')))
           throw Error();
       } catch {
         return this.events.error('服务器响应异常，请检查高级设置中的地址。');
@@ -134,13 +135,7 @@ export class Session {
       if (m.type === 'roster' || m.type === 'begin') {
         this.admitted = true;
         this.deadline = 0;
-        if (m.type === 'roster')
-          this.ticket = {
-            code: m.code,
-            ticket: m.ticket,
-            expires: 0,
-            quick: m.quick,
-          };
+        this.ticket = { code: m.code, ticket: m.ticket, expires: 0, quick: m.quick };
         this.save();
         this.events.status(false);
       }

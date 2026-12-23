@@ -1,4 +1,4 @@
-.minimum {
+.matchWait {
   --step: 36px;
   display: grid;
   grid-template-columns: 1fr min(34%, 114px) 36px;
@@ -9,7 +9,7 @@
   border: 1px solid #a7b4e326;
   font-weight: 700;
 }
-.minimum small {
+.matchWait small {
   display: block;
   margin-top: 5px;
   font-weight: 500;
@@ -46,7 +46,7 @@
   font-size: 1.35em;
   font-weight: 900;
 }
-#minimum {
+#maxWait {
   writing-mode: vertical-lr;
   direction: ltr;
   accent-color: var(--lime);
@@ -57,23 +57,23 @@
   touch-action: none;
 }
 @media (max-height: 550px) {
-  .minimum {
+  .matchWait {
     --step: 28px;
   }
 }
 @media (max-height: 550px) and (orientation: landscape) {
-  dialog[open]:has(.minimum) {
+  dialog[open]:has(.matchWait) {
     display: grid;
     grid-template-columns: 1fr 1fr;
     width: min(94vw, 580px);
     padding: 16px;
     gap: 8px;
   }
-  dialog:has(.minimum) > :is(h2, p, .minimum) {
+  dialog:has(.matchWait) > :is(h2, p, .matchWait) {
     grid-column: 1 / -1;
     margin: 0;
   }
-  dialog:has(.minimum) > :is(.primary, .secondary) {
+  dialog:has(.matchWait) > :is(.primary, .secondary) {
     height: 40px;
     margin: 0;
     font-size: 16px;

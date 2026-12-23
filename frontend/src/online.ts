@@ -1,4 +1,4 @@
-import { bindMinimum, minimumPicker } from './match-minimum';
+import { bindWait, waitPicker } from './match-wait';
 import { readPack } from '../../shared/beasts.ts';
 import { readDoubles } from '../../shared/doubles.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
@@ -44,7 +44,7 @@ import { Negotiation } from './rtc/handoff';
 import { DirectSession } from './rtc/session';
 import { disablePresence } from './presence-ui';
 import { Session, readReturn, type Events } from './network.ts';
-import { capacity as seatCount, chatText as cleanChat } from '../../shared/protocol.ts';
+import { quickLevel, chatText as cleanChat } from '../../shared/protocol.ts';
 import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.ts';
 import { isWorldFrame } from '../../shared/snapshot.ts';
 import { predictWalk, type Motion } from './prediction.ts';
@@ -54,7 +54,6 @@ type ClientRoom = Motion & {
   quick: boolean;
   active: boolean;
   ready: boolean;
-  waitSince: number;
   slot: number;
   server: Session | DirectSession;
   config?: Config;
@@ -86,7 +85,6 @@ function requireLogin() {
 }
 function quickMenu() {
   if (!requireLogin()) return;
-  const capacity = seatCount({ mode: format, size });
   setState('room');
   show(
     navigation.casual ? '休闲匹配 · 不计战绩' : '竞技匹配',
@@ -96,31 +94,24 @@ function quickMenu() {
       '</strong>　·　优先选择' +
       abilityLabel(selected) +
       '</p>' +
-      (format === 'duel'
-        ? '<input id="minimum" type="hidden" value="2"><p>公开匹配一名真人对手。两人到齐后倒计时 15 秒开战，期间可以改选。</p>'
-        : minimumPicker +
-      '<p>匹配房间公开可见。匹配相同玩法和队伍规模的玩家。人数达到全房设置的最高值后，倒计时 15 秒自动开战。空位由 AI 补齐，地图和难度跟随房主。</p>') +
-      '<p>掉线后 AI 暂时接管，3 分钟内可返回对局。</p>' +
+      waitPicker +
+      '<p>优先接管同角色的存活 AI，沿用当前血量和装备。没有合适的对局时进入等待房，按最早到期的时间开战。</p>' +
+      '<p>只有你也能开战，空位由普通 AI 补齐。掉线后 3 分钟内可返房。</p>' +
       button('match', '开始匹配') +
       button('back', '返回', 'secondary'),
   );
-  if (format !== 'duel') bindMinimum($('#minimum'), capacity, queueKey(format, size));
+  bindWait($('#maxWait'), queueKey(format, size));
 }
 // 匹配偏好按玩法与规模保存，服务器房间采用 8 位码。
 function queueKey(mode: Mode, size: number) {
-  return 'queue-' + mode + (mode === 'solo' ? '' : '-' + size);
+  return 'queueWait-' + mode + (mode === 'solo' ? '' : '-' + size);
 }
 function updateQueue(r: ClientRoom) {
   if (r !== room || r.active || !r.ready || !r.config) return;
   const now = performance.now();
   const status = $('#queueStatus');
-  if (r.rejoining || r.config.seats.some((s) => s?.away)) {
-    status.textContent = '等待断线玩家重连 · 最多 3 分钟';
-    return;
-  }
-  if (!r.deadline) {
-    const needed = r.config.minimum - r.config.seats.filter((s) => s !== null).length;
-    status.textContent = '还差 ' + needed + ' 人 · ' + Math.floor((now - r.waitSince) / 1000) + ' 秒';
+  if (r.rejoining || !r.deadline) {
+    status.textContent = '正在重新连接…';
     return;
   }
   const left = Math.ceil((r.deadline - now) / 1000);
@@ -241,7 +232,7 @@ function onlineMenu(invite = '') {
     '邀请码连接',
     button('back', icon('cross'), 'close') +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      '<p>仅与信任的朋友分享房间码。</p><p id="netStatus" role="status"></p>',
+      '<p>仅与信任的朋友分享房间码。已开战时将直接接管存活的 AI，沿用其角色和当前状态。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onpaste = (e) => {
@@ -297,7 +288,7 @@ function netFail(msg: string) {
 }
 function canLaunch(config: Config) {
   const people = config.seats.filter((s) => s !== null);
-  return people.length >= (config.minimum ?? 2) && people.every((s) => !s.away && validPower(s.p));
+  return people.length >= (room?.direct ? 2 : 1) && people.every((s) => !s.away && validPower(s.p));
 }
 
 function directMenu(offer = '', hosting = false) {
@@ -318,7 +309,7 @@ function inviteFriend() {
 }
 function connectRoom(
   code = '',
-  minimum: number | null = null,
+  maxWait: number | null = null,
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
 ) {
@@ -328,9 +319,9 @@ function connectRoom(
   const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
   if (direct) disablePresence();
   closeRoom();
-  const quick = saved?.quick ?? minimum !== null;
-  const options: Options = { mode: format, size, level: difficulty, map: resolveMap() };
-  if (minimum !== null) options.casual = navigation.casual;
+  const quick = saved?.quick ?? maxWait !== null;
+  const options: Options = { mode: format, size, level: maxWait === null ? difficulty : quickLevel, map: resolveMap() };
+  if (maxWait !== null) options.casual = navigation.casual;
   if (format === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
@@ -409,6 +400,7 @@ function connectRoom(
         }
         case 'begin':
           Object.assign(r, { ready: true, config: m.config, slot: m.slot });
+          if (!r.direct) Object.assign(r, { quick: m.quick, code: m.code });
           if (!r.active) {
             r.active = true;
             start({ ...m.config, openingCarrier: m.openingCarrier });
@@ -429,7 +421,6 @@ function connectRoom(
     quick,
     active: false,
     ready: false,
-    waitSince: performance.now(),
     slot: -1,
     server,
     motionAt: null,
@@ -445,8 +436,8 @@ function connectRoom(
   server.connect(
     saved
       ? { type: 'resume', code: saved.code, ticket: saved.ticket }
-      : minimum !== null
-        ? { type: 'queue', options, minimum, p: selected }
+      : maxWait !== null
+        ? { type: 'queue', options, maxWait, p: selected }
         : code
           ? { type: 'join', code }
           : { type: 'create', options, listed: navigation.hosting === 'public' },
@@ -557,7 +548,7 @@ function showSeats() {
         '</span><b>' +
         (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
         '</b><small>' +
-        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : conf.mode === 'duel' ? '等待对手' : 'AI 补位') +
+        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : r.direct && conf.mode === 'duel' ? '等待对手' : 'AI 补位') +
         '</small></div>',
     )
     .join('');
@@ -574,11 +565,9 @@ function showSeats() {
     '　' +
     (mine === null ? '请选择角色' : abilityLabel(mine) + ' · ' + baseHealth(mine, conf.mode) + ' HP');
   if (r.quick) {
-    $('#netStatus').textContent = !r.deadline
-      ? '匹配中 · 至少 ' + conf.minimum + ' 名真人开战'
-      : mine === null
-        ? '首选已被占用，请改选。超时将随机分配。'
-        : conf.mode === 'duel' ? '对手已到齐，开战前可改选。' : '可改选，空位由 AI 补齐。';
+    $('#netStatus').textContent = mine === null
+      ? '首选已被占用，请改选。开战时未选将随机分配。'
+      : '可改选，空位由普通 AI 补齐。';
     updateQueue(r);
     return;
   }
@@ -588,7 +577,7 @@ function showSeats() {
       : count < 2
         ? r.direct
           ? '点击邀请好友，等待加入。'
-          : '复制邀请，等好友加入。'
+          : '可独自开战。好友可凭房间码接管存活的 AI。'
         : waiting
           ? '等待其他玩家选好。'
           : r.slot === 0

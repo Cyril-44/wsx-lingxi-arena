@@ -27,11 +27,7 @@ function valid(r: PublicRoom) {
     !!LEVELS[r.level] &&
     supportsMap(r.mode, r.map) &&
     validSize(r.mode, r.size) &&
-    typeof r.quick === 'boolean' &&
-    (r.casual === undefined || typeof r.casual === 'boolean') &&
-    Number.isInteger(r.minimum) &&
-    r.minimum >= 2 &&
-    r.minimum <= capacity(r) &&
+    typeof r.playing === 'boolean' &&
     Number.isInteger(r.players) &&
     r.players > 0 &&
     r.players < capacity(r)

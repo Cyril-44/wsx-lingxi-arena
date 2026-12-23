@@ -2,7 +2,7 @@ import { modeStats } from '../src/mode-stats';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openDatabase } from '../src/database';
-import { settle } from '../src/results';
+import { counters, settle } from '../src/results';
 import { audit } from '../src/security';
 import { Battle } from '../../shared/battle';
 import { CAST } from '../../shared/powers';
@@ -88,4 +88,21 @@ test('按小时筛选对局，时长缺失不计入局均分母', (t) => {
   assert.deepEqual({ ...summary(24) }, { mode: 'solo', games: 2, participants: 6, timed: 1, seconds: 90 });
   assert.equal(summary(72).games, 3);
   assert.equal(summary(168).games, 4);
+});
+
+test('中途补位仅记录接管后的个人数据', (t) => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.raw.close());
+  db.run("INSERT INTO players(name,salt,verifier,created) VALUES('补位','','',0)");
+  const b = new Battle(0, 1, () => {}, CAST, { map: 1, mode: 'solo', size: 3, online: true, seats: [{ p: 0 }] });
+  const ai = b.fighters[1];
+  ai.kills = 3;
+  ai.total = 200;
+  const inherited = new Map([[1, counters(ai)]]);
+  ai.kills++;
+  ai.total += 25;
+  ai.rank = 1;
+  b.rank = 2;
+  settle(db, b, new Map([[1, 1]]), 'replacement', 90, false, inherited);
+  assert.deepEqual({ ...db.many<object>('SELECT kills,damage FROM matches')[0] }, { kills: 1, damage: 25 });
 });

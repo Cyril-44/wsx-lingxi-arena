@@ -8,17 +8,15 @@ export type Config = Options & {
   online: true;
   directId?: string;
   seats: ({ p: number | null; away?: boolean } | null)[];
-  minimum: number;
 };
-export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map' | 'casual'> & {
+export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   code: string;
   players: number;
-  quick: boolean;
-  minimum: number;
+  playing: boolean;
 };
 export type Hello =
   | { type: 'create'; options: Options; listed?: boolean }
-  | { type: 'queue'; options: Options; minimum: number; p: number }
+  | { type: 'queue'; options: Options; maxWait: number; p: number }
   | { type: 'join'; code: string }
   | { type: 'resume'; code: string; ticket: string }
   | { type: 'directory' }
@@ -36,7 +34,7 @@ export type Notice =
   | { type:'cancelRTC'|'commitRTC'; id:string }
   | { type: 'directory'; rooms: PublicRoom[] }
   | { type: 'roster'; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
-  | { type: 'begin'; config: Config; slot: number; openingCarrier?: number }
+  | { type: 'begin'; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
   | { type: 'error'; message: string }
   | { type: 'taken'; message: string }
@@ -49,6 +47,9 @@ export const chatText = (s: unknown) =>
   typeof s === 'string' && s.length <= 80
     ? s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
     : '';
+// Queue wait is in seconds. Admission, not the client clock, starts the timer.
+export const matchWait = { min: 5, max: 60, default: 15 } as const;
+export const quickLevel = 1;
 export const holdMs = 180_000;
 export const FullID = 2,
   DeltaID = 3;

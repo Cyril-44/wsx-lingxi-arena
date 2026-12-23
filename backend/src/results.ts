@@ -1,6 +1,11 @@
-import type { Battle } from '../../shared/battle.ts';
+import type { Battle, Fighter } from '../../shared/battle.ts';
 import type { Score } from '../../shared/accounts.ts';
 import type { Database } from './database.ts';
+
+// A replacement keeps the battlefield state. Personal counters start at takeover.
+export function counters(f: Fighter) {
+  return { kills: f.kills, deaths: f.deaths, assists: f.assists, damage: f.total, siege: f.siegeDamage, towers: f.towerTakes };
+}
 
 export function settle(
   db: Database,
@@ -9,6 +14,7 @@ export function settle(
   uuid: string,
   seconds = game.time,
   casual = false,
+  inherited?: ReadonlyMap<number, ReturnType<typeof counters>>,
 ) {
   if (!game.rank || !players.size) return;
   const played = Date.now();
@@ -28,6 +34,7 @@ export function settle(
   const rows: [number, Score][] = [];
   for (const [slot, id] of players) {
     const f = game.fighters[slot];
+    const before = inherited?.get(slot);
     const rank = game.teamGame ? (game.winner === f.team ? 1 : 2) : f.rank;
     rows.push([
       id,
@@ -42,12 +49,12 @@ export function settle(
         won: +(rank === 1),
         mvp: +(slot === gold),
         silver: +(slot === silver),
-        kills: f.kills,
-        deaths: f.deaths,
-        assists: f.assists,
-        damage: Math.round(f.total),
-        siege: Math.round(f.siegeDamage),
-        towers: f.towerTakes,
+        kills: f.kills - (before?.kills ?? 0),
+        deaths: f.deaths - (before?.deaths ?? 0),
+        assists: f.assists - (before?.assists ?? 0),
+        damage: Math.round(f.total - (before?.damage ?? 0)),
+        siege: Math.round(f.siegeDamage - (before?.siege ?? 0)),
+        towers: f.towerTakes - (before?.towers ?? 0),
       },
     ]);
   }

@@ -5,7 +5,7 @@ import { POWERS, LEVELS, CAST } from './powers.ts';
 import { supportsMap } from './maps.ts';
 import { encodeWorld } from './snapshot.ts';
 import {
-  capacity,
+  capacity, matchWait, quickLevel,
   chatText,
   FrameEncoder,
   holdMs,
@@ -47,7 +47,8 @@ export interface Seat {
   ws?: RoomLink;
   ticket: string;
   expires: number;
-  minimum: number;
+  /** Absolute server time (ms) while queuing. Not sent to other clients. */
+  matchUntil: number;
   encoder: FrameEncoder;
   input?: Input;
   stamp: number;
@@ -70,17 +71,23 @@ export class ArenaRoom {
     readonly quick: boolean,
   ) {
     const { mode, size, map, level } = o;
-    this.config = { mode, size, map, level, online: true, minimum: 2, seats: Array(capacity(o)).fill(null) };
+    this.config = { mode, size, map, level: quick ? quickLevel : level, online: true, seats: Array(capacity(o)).fill(null) };
     if (quick && o.casual) this.config.casual = true;
     if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : (o.firstSide ?? 0);
   }
-  join(ws: RoomLink, minimum = 2, p?: number) {
+  join(ws: RoomLink, maxWait: number = matchWait.default, p?: number) {
     const slot = this.config.seats.indexOf(null);
     if (slot < 0 || this.game) throw Error('房间已满或已开局');
+    const seat = this.assign(ws, slot, p != null && !this.taken(p) ? p : null);
+    if (this.quick) seat.matchUntil = performance.now() + maxWait * 1000;
+    this.roster();
+    return seat;
+  }
+  protected assign(ws: RoomLink, slot: number, p: number | null) {
     const seat: Seat = {
       ws,
       slot,
-      minimum,
+      matchUntil: 0,
       expires: 0,
       encoder: new FrameEncoder(),
       ticket: crypto.randomUUID(),
@@ -89,8 +96,7 @@ export class ArenaRoom {
       resyncAt: -Infinity,
     };
     this.members.set(slot, seat);
-    this.config.seats[slot] = { p: p != null && !this.taken(p) ? p : null };
-    this.roster();
+    this.config.seats[slot] = { p };
     return seat;
   }
   taken(p: number) {
@@ -99,10 +105,10 @@ export class ArenaRoom {
   roster() {
     const now = performance.now(),
       seats = [...this.members.values()];
-    this.config.minimum = Math.max(2, ...seats.map((s) => s.minimum));
-    if (this.quick && seats.length >= this.config.minimum && seats.every((s) => s.ws))
-      this.deadline ||= now + 15000;
-    else this.deadline = 0;
+    if (this.quick && seats.length) {
+      const full = seats.length === this.config.seats.length && seats.every(s => s.ws);
+      this.deadline = full ? now : Math.min(...seats.map(s => s.matchUntil));
+    } else this.deadline = 0;
     for (const s of seats)
       send(s.ws, {
         type: 'roster',
@@ -115,11 +121,11 @@ export class ArenaRoom {
       });
   }
   protected prepareLaunch() {
-    if (this.game || this.members.size < this.config.minimum) return;
+    if (this.game || ![...this.members.values()].some(s => s.ws)) return;
     const free = POWERS.map((_, i) => i).filter((i) => !this.taken(i));
     for (const seat of this.members.values()) {
       const s = this.config.seats[seat.slot]!;
-      if (!seat.ws || (!this.quick && s.p === null)) return;
+      if (!this.quick && (!seat.ws || s.p === null)) return;
       if (s.p === null) s.p = free.splice(randomInt(free.length), 1)[0];
     }
     return true;
@@ -129,13 +135,16 @@ export class ArenaRoom {
     this.game = new Battle(this.config.seats[0]!.p!, this.config.level, () => {}, CAST, this.config);
     this.clock = this.game.teamGame ? shoppingSeconds : 3;
     this.next = performance.now();
-    for (const seat of this.members.values()) this.begin(seat);
+    for (const seat of this.members.values()) {
+      if (!seat.ws) this.game.fighters[seat.slot].human = false;
+    }
+    for (const seat of this.members.values()) if (seat.ws) this.begin(seat);
   }
   carrier(_s: Seat): number | undefined {
     return this.game?.bomb?.owner;
   }
   begin(s: Seat) {
-    send(s.ws, { type: 'begin', config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
+    send(s.ws, { type: 'begin', code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
     s.encoder.reset();
     this.snapshot(s);
   }

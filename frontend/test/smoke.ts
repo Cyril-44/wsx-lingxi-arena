@@ -306,15 +306,17 @@ try {
   await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');
   await click(profile, 'quick');
-  const minimum = profile.getByRole('slider', { name: '开局最低真人数' });
-  assert.equal(await minimum.inputValue(), '2');
+  assert.ok(await profile.locator('#levels').isHidden());
+  await profile.getByText('AI 难度 · 普通').waitFor();
+  const maxWait = profile.getByRole('slider', { name: '最长匹配时间' });
+  assert.equal(await maxWait.inputValue(), '15');
   await profile.locator('.countWheel').hover();
   await profile.mouse.wheel(0, 100);
-  await profile.waitForFunction(() => document.querySelector<HTMLInputElement>('#minimum')?.value === '3');
-  await minimum.press('End');
-  assert.equal(await minimum.inputValue(), '8');
-  assert.equal(await profile.innerText('.minimum small'), '全真人');
-  await minimum.press('Home');
+  await profile.waitForFunction(() => document.querySelector<HTMLInputElement>('#maxWait')?.value === '16');
+  await maxWait.press('End');
+  assert.equal(await maxWait.inputValue(), '60');
+  assert.equal(await profile.innerText('.matchWait small'), '5–60 秒 · 满员提前开战');
+  await maxWait.press('Home');
   await profile.setViewportSize({ width: 844, height: 390 });
   assert.ok(await profile.locator('#modal').evaluate((el) => el.scrollHeight <= el.clientHeight));
   const wheel = await profile.locator('.countWheel').boundingBox();
@@ -325,13 +327,13 @@ try {
   await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - wheel.height * 2 / 3 }] });
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await touch.detach();
-  assert.equal(await minimum.inputValue(), '4');
+  assert.equal(await maxWait.inputValue(), '7');
   await click(profile, 'back');
   await profile.setViewportSize({ width: 1440, height: 960 });
   await click(profile, 'quick');
-  assert.equal(await minimum.inputValue(), '4');
+  assert.equal(await maxWait.inputValue(), '7');
   await click(profile, 'match');
-  await profile.locator('#netStatus', { hasText: '至少 4 名真人开战' }).waitFor();
+  await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
   await profile.click('.picker [data-action=back].secondary');
   await click(profile, 'previous');
   await profile.click('#casual');
@@ -344,12 +346,12 @@ try {
   await profile.click('#competitive');
   await profile.click('[data-format=duel]');
   await click(profile, 'quick');
-  assert.equal(await minimum.count(), 0);
+  assert.equal(await maxWait.inputValue(), '15');
   await click(profile, 'match');
-  await profile.locator('#netStatus', { hasText: '至少 2 名真人开战' }).waitFor();
+  await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
   assert.equal(await profile.locator('.seats .seat').count(), 2);
   await profile.click('.picker [data-action=back].secondary');
-  console.log('quick match minimum ok');
+  console.log('quick match maxWait ok');
   const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
   const requests: string[] = [];
   profile.on('request', request => {
@@ -476,7 +478,8 @@ try {
         frames++;
       });
     });
-    for (const [i, page] of [a,b].entries()) {
+    const extra = mode === 'tower' || mode === 'bomb' ? await open(url) : undefined;
+    for (const [i, page] of (extra ? [a,b,extra] : [a,b]).entries()) {
       await click(page, 'accounts');
       await page.fill('#gameName', mode + i);
       await page.fill('#gamePass', 'smoke-' + Date.now());
@@ -504,6 +507,7 @@ try {
     await click(a, 'host');
     await a.click('[data-format=' + mode + ']');
     if (mode === 'tower' || mode === 'duel') await a.click('[data-policy=public]');
+    if (extra) await a.click('[data-level="2"]');
     await click(a, 'create');
     const code = await a.locator('.invite strong').innerText();
     if (mode === 'tower' || mode === 'duel') {
@@ -547,6 +551,21 @@ try {
       await b.waitForTimeout(650);
       assert.ok(frames > before, 'room snapshots continue during blackout');
       await b.keyboard.press('F8');
+    }
+    if (extra) {
+      await click(extra, 'multi');
+      if (mode === 'tower') {
+        await extra.click('[data-code="' + code + '"][data-playing=true]');
+      } else {
+        await click(extra, 'manual');
+        await click(extra, 'online');
+        await extra.fill('#roomCode', code);
+        await click(extra, 'join');
+      }
+      await extra.locator('#game').waitFor();
+      await extra.reload();
+      await extra.locator('#game').waitFor();
+      await extra.close();
     }
     await a.close();
     const start = frames;
