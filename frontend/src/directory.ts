@@ -27,6 +27,8 @@ function valid(r: PublicRoom) {
     !!LEVELS[r.level] &&
     supportsMap(r.mode, r.map) &&
     validSize(r.mode, r.size) &&
+    ['competitive', 'casual', 'custom'].includes(r.kind) &&
+    typeof r.rtc === 'boolean' &&
     typeof r.playing === 'boolean' &&
     Number.isInteger(r.players) &&
     r.players > 0 &&

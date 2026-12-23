@@ -1,0 +1,84 @@
+import type { Battle } from '../../../shared/battle';
+import type { Config } from '../../../shared/protocol';
+import { players, fillCanvas } from '../portraits';
+import { modeTitle } from '../lobby';
+import './lineup.css';
+
+const colors = ['#6dbfff','#ff7c87','#c69aff'];
+export function portrait(p: number | null, name: string, color?: string) {
+  const card = players.find(c => c.p === p);
+  const face = document.createElement('div');
+  face.className = 'playerFace';
+  face.style.setProperty('--side',color || card?.color || '#a6acbf');
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 160;
+  if (card) fillCanvas(canvas,card,true);
+  const label = document.createElement('span');
+  label.textContent = name;
+  face.title = [name,card?.alias].filter(Boolean).join(' · ');
+  face.append(canvas,label);
+  return face;
+}
+
+// Wait for the first authoritative frame before displaying AI picks.
+let shown: Battle | undefined;
+let introTimer: number | undefined;
+let faces: HTMLElement[] = [];
+export function resetLineup() {
+  clearTimeout(introTimer);
+  shown = undefined;
+  faces = [];
+  document.getElementById('matchIntro')!.hidden = true;
+  document.getElementById('battleLine')!.replaceChildren();
+}
+
+function build(b: Battle, config?: Config) {
+  const bar = document.getElementById('battleLine')!;
+  const intro = document.getElementById('matchIntro')!;
+  const versus = b.teamGame || b.mode === 'duel';
+  const groups = Array.from({length:b.freight ? 3 : versus ? 2 : 1},()=>document.createElement('div'));
+  const strip = document.createElement('div');
+  for (const [index,group] of groups.entries()) {
+    if (index) {
+      const vs = document.createElement('i');
+      vs.textContent = 'VS';
+      strip.append(vs);
+    }
+    strip.append(group);
+  }
+  const ordered = b.fighters.slice().sort((a,z)=>a.team-z.team);
+  for (const f of ordered) {
+    const card = players.find(c=>c.p===f.p);
+    const name = config?.seats[f.id]?.name || (f.human && config ? 'P'+(f.id+1) : card?.alias || 'AI');
+    const tint = versus ? colors[f.team] : card?.color;
+    const face = portrait(f.p,name,tint);
+    face.classList.toggle('mine', f === b.me);
+    if (versus && bar.lastElementChild && bar.lastElementChild.getAttribute('data-team')!==String(f.team))
+      face.classList.add('newSide');
+    face.dataset.team = String(f.team);
+    faces[f.id] = face;
+    bar.append(face);
+    const banner = portrait(f.p,name,tint);
+    const caption = document.createElement('small');
+    caption.textContent = (f === b.me ? '你 · ' : f.human ? '' : 'AI · ') + (card?.ability || '');
+    banner.append(caption);
+    groups[versus ? f.team : 0].append(banner);
+  }
+  if (b.time > 1 || b.round > 1) return;
+  const heading = document.createElement('h2');
+  heading.textContent = modeTitle(b.mode,b.size);
+  intro.replaceChildren(heading,strip);
+  intro.hidden = false;
+  introTimer = window.setTimeout(()=>{ intro.hidden = true; },1800);
+}
+export function updateLineup(b: Battle, config?: Config) {
+  if (shown !== b) {
+    shown = b;
+    build(b,config);
+  }
+  for (const f of b.fighters) {
+    const face = faces[f.id];
+    face.classList.toggle('out', !!f.dead);
+    face.classList.toggle('down', !!b.caseFile?.down[f.id]);
+  }
+}

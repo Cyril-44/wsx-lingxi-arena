@@ -186,6 +186,9 @@
     <main id="lobby" hidden></main>
     <section id="game" hidden>
       <canvas id="field"></canvas>
+      <div id="battleLine" aria-label="参战角色"></div>
+      <div id="matchIntro" hidden></div>
+      <div id="messageFeed" aria-live="polite"></div>
       <div class="controls">
         <button id="gameFull" data-action="full" aria-label="全屏"><svg><use href="#full" /></svg></button>
         <button data-action="chat" id="chatToggle" aria-label="全房聊天" aria-expanded="false" aria-controls="chat" title="全房聊天 (Enter)" hidden>
@@ -243,7 +246,14 @@
           <button data-action="chat" class="storeChat" aria-controls="chat">聊天</button>
           <button data-action="shop" aria-label="关闭商店"><svg><use href="#cross"/></svg></button>
         </div>
-        <div id="rankLine"></div><div id="goods"></div><small id="storeInfo"></small>
+        <div id="rankLine"></div><div id="shopBody">
+          <div id="goods"></div>
+          <section id="gearPreview">
+            <div id="itemPreview" aria-live="polite"></div>
+            <button id="confirmBuy" hidden>购买</button>
+            <small id="storeInfo"></small>
+          </section>
+        </div>
         <button data-action="ready" id="readyButton" hidden>确认开战</button>
       </aside>
       <div id="touch">

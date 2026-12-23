@@ -2,7 +2,7 @@ import { reactive, watch } from 'vue';
 import type { Mode } from '../../shared/protocol';
 import { modeNames, isMode } from '../../shared/modes';
 import { directory } from './directory';
-import { pref } from './preferences';
+import { pref, save } from './preferences';
 
 const mode = pref('format', '');
 const firstSide = Number(pref('firstSide', 0));
@@ -35,12 +35,16 @@ export const navigation = reactive({
   hosting: 'private' as 'private' | 'public' | 'direct',
   connected: false,
   casual: false,
+  autoRTC: pref('autoRTC','1') === '1',
+  assisted: false,
+  joinRTC: false,
   enter(multi: boolean) {
     this.multi = multi;
     this.step = multi ? 'servers' : 'modes';
   },
   configure(intent: 'host' | 'quick') {
     this.intent = intent;
+    this.assisted = false;
     this.hosting = directory.status === 'offline' ? 'direct' : 'private';
     this.step = 'modes';
   },
@@ -50,6 +54,7 @@ export const navigation = reactive({
     else this.step = 'home';
   },
 });
+watch(() => navigation.autoRTC, value => save('autoRTC',value?'1':'0'));
 watch(
   () => navigation.multi && navigation.step !== 'home' && !navigation.connected,
   (open) => {

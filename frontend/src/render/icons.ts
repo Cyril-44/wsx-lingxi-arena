@@ -68,6 +68,7 @@ const aliases: Record<string, string> = {
   casual: 'multi',
   handbook: 'storyTitle',
   galleryBack: 'previous',
+  confirmBuy: 'check',
   presence: 'multi',
   moves: 'storyTitle',
   signIn: 'next',

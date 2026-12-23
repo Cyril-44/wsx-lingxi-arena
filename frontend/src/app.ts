@@ -1,3 +1,5 @@
+import { buildShop } from './shop';
+import { resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
 import { bulletins } from './bulletins';
 import { Course } from './course';
@@ -44,9 +46,6 @@ import {
   levelCap,
   utilityKeys,
   utilityIndex,
-  canBuy,
-  gearLimit,
-  gearPrice,
 } from '../../shared/tactics.ts';
 import { setupFreight, refreshFreight, freightSummary, freightStats } from './freight-ui.ts';
 import { factions } from '../../shared/freight.ts';
@@ -659,6 +658,7 @@ function helpText() {
       '模式</strong>　' +
       LEVELS[helpLevel].desc + '</p>';
 }
+let shop: ReturnType<typeof buildShop> | undefined;
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
   const lesson = tutorialPractice;
@@ -670,6 +670,7 @@ function showShop(open: boolean) {
       renderTutorialPractice();
     }
   }
+  if (!open) shop?.reset();
   $('#store').hidden = !open;
   (open ? $('#store') : $('#gearHud')).append($('#readyButton'));
   $('#shopToggle').setAttribute('aria-expanded', String(open));
@@ -681,6 +682,7 @@ function showShop(open: boolean) {
 let shoppingRound = 0;
 function setupShop() {
   if (!match) return;
+  shop = undefined;
   shoppingRound = 0;
   $('#readyButton').hidden = true;
   showShop(false);
@@ -689,23 +691,9 @@ function setupShop() {
   const bomb = match.mode === 'bomb';
   $('#belt').hidden = !bomb;
   $('#currencyName').textContent = bomb ? '赏金' : '金币';
-  $('#goods').innerHTML = equipment
-    .map((o, i) => {
-      if (o.mode && o.mode !== match?.mode) return '';
-      return (
-        '<button data-buy="' +
-        i +
-        '"><span>' +
-        icon(o.icon) +
-        '</span><span><b>' +
-        o.name +
-        (o.r ? ' · ' + keyLabel(String(i - 3)) : '') +
-        '</b><small>' +
-        o.desc +
-        '</small></span><em></em></button>'
-      );
-    })
-    .join('');
+  shop = buildShop(match, renderer.touch, icon, keyLabel, i => {
+    if (state === 'battle' && !$('#store').hidden) queue.push('buy' + i);
+  });
   $('#storeInfo').textContent = bomb
     ? (renderer.touch ? '按住左上角投掷物拖动，松手投掷。' : '按住 ' + keyGroup('123') + ' 瞄准，松手投掷。') +
       '每种最多 2 枚。'
@@ -756,17 +744,7 @@ function refreshShop() {
     $('#rankLine'),
     'Lv.' + m.level + ' · ' + (m.level >= levelCap ? '已满级' : Math.floor(m.xp) + ' / 100 经验'),
   );
-  for (const btn of $('#goods').querySelectorAll('button')) {
-    const i = Number(btn.dataset.buy),
-      o = equipment[i];
-    btn.disabled = !!match.pauseRound || !canBuy(match.mode, m, i);
-    const owned = m.gear[i] >= gearLimit(i);
-    btn.classList.toggle('owned', owned);
-    put(btn.querySelector('em')!, owned ? (o.r || gearLimit(i) > 1 ? '已满' : '已装备') : String(gearPrice(m, i)));
-    if (gearLimit(i) > 2) put(btn.querySelector('b')!, o.name + ' · ' + m.gear[i] + '/5');
-    if (o.r)
-      put(btn.querySelector('b')!, o.name + ' · ' + keyLabel(String(i - 3)) + (m.gear[i] ? ' ×' + m.gear[i] : ''));
-  }
+  shop?.refresh();
 }
 function storySummary(b: Battle) {
   if (b.storyEnabled === false) return '当前模式未启用剧情任务';
@@ -866,6 +844,8 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
   startBattleChat(!!config);
+  resetLineup();
+  if (!practice && (!config || hosted)) updateLineup(match,config || undefined);
   clock = practice ? 0 : match.teamGame ? shoppingSeconds : 3;
   setupShop();
   setupCase();
@@ -1101,10 +1081,6 @@ document.addEventListener('click', async (e) => {
     renderBindings('按下新的按键，按 Esc 取消');
     return;
   }
-  if (el.dataset.buy !== undefined && state === 'battle') {
-    queue.push('buy' + el.dataset.buy);
-    return;
-  }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
@@ -1237,7 +1213,7 @@ document.addEventListener('click', async (e) => {
       resumeGame();
       break;
     case 'publicJoin':
-      if (el.dataset.code) connectRoom(el.dataset.code);
+      if (el.dataset.code) connectRoom(el.dataset.code, null, null, undefined, el.dataset.rtc === 'true' && navigation.joinRTC);
       break;
     case 'manualRoutes':
       back();
@@ -1425,6 +1401,7 @@ function refreshBoard() {
     const row = rows.insertRow();
     const mine = f === b.me;
     if (mine) row.className = 'mine';
+    row.classList.toggle('out', !!f.dead);
     if (b.teamGame) row.dataset.team = String(f.team);
     const name = b.caseFile ? 'P' + (f.id + 1) : f.name === '你' ? POWERS[f.p].name : f.name;
     row.insertCell().textContent = (mine ? '你 · ' : '') + (b.freight ? factions[f.team] + ' · ' : '') + name;
@@ -1590,6 +1567,7 @@ function updateMetrics(now: number) {
   const elapsed = now - sampleStart;
   frameCount++;
   if (elapsed < 500) return;
+  if (match && !tutorialPractice && !guide && (!room || room.direct?.host || room.motionAt != null)) updateLineup(match,room?.config);
   if (!$('#liveBoard').hidden) refreshBoard();
   const fps = Math.round((frameCount * 1000) / elapsed);
   fpsNode.textContent = 'FPS ' + fps;

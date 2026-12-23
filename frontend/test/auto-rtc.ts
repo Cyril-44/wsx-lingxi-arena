@@ -70,8 +70,19 @@ try {
     await click(a,'host');
     await a.click('[data-format=duel]');
     await a.click('[data-policy=public]');
+    await a.check('#assistHost');
     await click(a,'create');
     const code=await a.locator('.invite strong').innerText();
+    const card = b.locator('[data-code="'+code+'"]');
+    await card.waitFor();
+    assert.equal(await card.getAttribute('data-rtc'),'true');
+    await b.getByLabel('房间来源').selectOption('competitive');
+    assert.equal(await card.count(),0);
+    await b.getByLabel('房间来源').selectOption('custom');
+    await b.getByLabel('连接方式').selectOption('server');
+    assert.equal(await card.count(),0);
+    await b.getByLabel('连接方式').selectOption('rtc');
+    await b.check('#assistJoin');
     await b.locator('[data-code="'+code+'"]').click();
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="23"]');
@@ -80,6 +91,15 @@ try {
     await a.click('#debugButton');
     assert.match(await a.locator('#netDebug').innerText(),fallback?/WebSocket/:/自动分流/);
     console.log(mode,'started');
+    if (fallback) {
+      await a.keyboard.press('Enter');
+      await a.fill('#chatInput','准备出发');
+      await a.press('#chatInput','Enter');
+      await a.press('#chatInput','Escape');
+      await b.locator('#messageFeed',{hasText:'准备出发'}).waitFor();
+      await b.locator('#messageFeed div').waitFor({state:'detached',timeout:7000});
+      assert.match(await b.textContent('#chatLog') || '',/准备出发/);
+    }
     if (!fallback) {
       await a.keyboard.down('d');
       await a.waitForTimeout(1500);

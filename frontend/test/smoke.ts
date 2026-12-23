@@ -347,7 +347,11 @@ try {
   await profile.click('.picker [data-action=back].secondary');
   await click(profile, 'previous');
   await profile.click('#casual');
+  await profile.click('[data-format=solo]');
+  assert.ok(await profile.isChecked('.setup .autoRoute input'));
+  await click(profile,'previous');
   await profile.click('[data-format=spy]');
+  assert.equal(await profile.locator('.setup .autoRoute').count(),0);
   await click(profile, 'quick');
   await click(profile, 'match');
   await profile.locator('.picker #menuTitle', { hasText: '休闲匹配 · 不计战绩' }).waitFor();
@@ -355,11 +359,12 @@ try {
   await click(profile, 'previous');
   await profile.click('#competitive');
   await profile.click('[data-format=duel]');
+  assert.equal(await profile.locator('.setup .autoRoute').count(),0);
   await click(profile, 'quick');
   assert.equal(await maxWait.inputValue(), '15');
   await click(profile, 'match');
   await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
-  assert.equal(await profile.locator('.seats .seat').count(), 2);
+  assert.equal(await profile.locator('.seats .seat').count(), 1);
   await profile.click('.picker [data-action=back].secondary');
   console.log('quick match maxWait ok');
   const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
@@ -539,6 +544,9 @@ try {
         assert.ok(await labels.evaluateAll(nodes => nodes.every(node => node.scrollWidth <= node.clientWidth)));
       }
     }
+    await a.locator('.seats .seat').nth(1).waitFor();
+    assert.equal(await a.locator('.seats .seat').count(), 2);
+    assert.equal(await a.locator('.seat canvas').count(), 2);
     if (mode === 'duel') {
       assert.equal(await b.locator('[data-action=switchTeam]').count(), 0);
       assert.equal(await a.locator('.seats .seat').count(), 2);
@@ -547,6 +555,14 @@ try {
     await b.click('[data-pick="' + (mode === 'solo' ? CHARLOTTE : 23) + '"]');
     await click(a, 'launch');
     await b.locator('#game').waitFor();
+    await a.locator('#battleLine .playerFace').first().waitFor();
+    if (mode==='bomb') {
+      await a.locator('[data-buy="1"]').hover();
+      assert.match(await a.innerText('#itemPreview'),/受到伤害/);
+      assert.equal(await a.innerText('#balance'),'850');
+      await a.click('[data-buy="1"]');
+      await a.locator('#balance',{hasText:'300'}).waitFor();
+    }
     await a.locator('#debugButton').waitFor();
     assert.equal(await b.locator('#debugButton').isVisible(), false);
     await a.click('#debugButton');

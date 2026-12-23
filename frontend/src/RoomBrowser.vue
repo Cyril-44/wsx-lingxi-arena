@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
-import { pref, save } from './preferences';
+import { ref, computed } from 'vue';
 import { capacity } from '../../shared/protocol';
 import { arenas } from '../../shared/maps';
 import { LEVELS } from '../../shared/powers';
 import { directory, checkServer } from './directory';
 import { navigation as nav, modeTitle } from './lobby';
 import './room-browser.css';
-const automatic=ref(pref('autoRTC','1')==='1');
-watch(automatic,value=>save('autoRTC',value?'1':'0'));
+const kinds = { competitive: '竞技匹配', casual: '休闲匹配', custom: '自定义房' };
+const kind = ref('');
+const route = ref('');
+const filtered = computed(() => directory.rooms.filter(r =>
+  (!kind.value || r.kind === kind.value) && (!route.value || r.rtc === (route.value === 'rtc'))));
 </script>
 <template>
   <section class="roomBrowser">
@@ -27,9 +29,22 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
       </div>
     </template>
     <template v-else>
-      <div class="publicCards" v-if="directory.online && directory.rooms.length">
+      <div class="roomFilters" v-if="directory.online">
+        <select v-model="kind" aria-label="房间来源">
+          <option value="">全部房间</option>
+          <option v-for="(label,id) in kinds" :key="id" :value="id">{{label}}</option>
+        </select>
+        <select v-model="route" aria-label="连接方式">
+          <option value="">全部连接方式</option><option value="rtc">允许 WebRTC</option><option value="server">仅服务器</option>
+        </select>
+        <label v-if="filtered.some(r=>r.rtc)" class="autoRoute">
+          <input type="checkbox" id="assistJoin" v-model="nav.joinRTC"> 同意 WebRTC 直连 · 可能暴露网络地址，房主退出会结束直连对局，不计正式战绩
+        </label>
+      </div>
+      <div class="publicCards" v-if="directory.online && filtered.length">
         <button
-          v-for="r in directory.rooms"
+          v-for="r in filtered"
+          :data-kind="r.kind" :data-rtc="r.rtc"
           :key="r.code"
           :data-code="r.code"
           :data-mode="r.mode"
@@ -38,9 +53,9 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
           :data-playing="r.playing"
           data-action="publicJoin"
         >
-          <span>公开自定义房 · {{ r.code }}</span>
+          <span>{{ kinds[r.kind] }} · {{ r.rtc ? '允许 WebRTC' : '服务器' }} · {{ r.code }}</span>
           <strong>{{ modeTitle(r.mode, r.size) }}</strong>
-          <span>{{ arenas[r.map].name }} · {{ LEVELS[r.level].name }}</span>
+          <span>{{ arenas[r.map].name }} · AI {{ LEVELS[r.level].name }}</span>
           <footer>
             <b>{{ r.players }} / {{ capacity(r) }} 人</b
             >{{ r.playing ? '对战中' : '等待开战' }} <i>{{ r.playing ? '接管 AI' : '加入' }} ↗</i>
@@ -51,7 +66,7 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
         <svg><use href="#people" /></svg>
         <strong>{{
           directory.online
-            ? '暂无可加入的公开房间'
+            ? kind || route ? '没有符合筛选条件的房间' : '暂无可加入的公开房间'
             : directory.status === 'checking'
               ? '正在查找房间…'
               : '好友直连可用'
@@ -75,8 +90,5 @@ watch(automatic,value=>save('autoRTC',value?'1':'0'));
         <button class="secondary" data-action="host" @click="nav.configure('host')">创建服务器</button>
       </div>
     </template>
-    <label v-if="directory.online" class="autoRoute">
-      <input type="checkbox" v-model="automatic"> 满员且服务器繁忙时可自动直连。对方可能看到网络地址，房主退出会结束对局，战绩同步但不计正式统计。
-    </label>
   </section>
 </template>

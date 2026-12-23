@@ -100,6 +100,7 @@ export async function checkTraining(browser: Browser, url: string) {
     for (const mode of ['solo', 'tower', 'bomb', 'spy', 'freight', 'duel']) {
       await page.click('[data-trial=' + mode + ']');
       await page.waitForSelector('#game[data-trial=' + mode + ']');
+      await page.locator('#matchIntro').waitFor({state:'hidden'});
       if (await page.isVisible('#store')) await page.click('.storeTitle [data-action=shop]');
       await coach.locator('b', { hasText: '实战提示' }).waitFor();
       await coach.locator('[data-action=hideTips]').click();
