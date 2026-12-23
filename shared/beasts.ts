@@ -47,12 +47,12 @@ export function tame(b: Battle, f: Fighter, at: Point) {
 export function scout(b: Battle, f: Fighter, at: Point) {
   b.effect('eagle', at, pack.gold, pack.radius, 0.62);
   for (const v of b.enemies(f)) {
-    if (distance(v, at) > pack.radius || !b.hit(v, f, 17, 0, f, true) || v.dead) continue;
+    if (distance(v, at) > pack.radius || !b.hit(v, f, 27, 0, f, true) || v.dead) continue;
     const old = b.hunts.find(m => m.target === v.id && m.team === f.team);
     if (old) old.until = b.time + 3;
     else b.hunts.push({ target: v.id, team: f.team, until: b.time + 3 });
   }
-  for (const u of b.units(f)) if (distance(u, at) <= pack.radius) b.damageUnit(u, 17, f);
+  for (const u of b.units(f)) if (distance(u, at) <= pack.radius) b.damageUnit(u, 27, f);
 }
 export function wolfPoint(b: Battle, f: Fighter, a: number) {
   const at = offset(f, a, pack.summon);
@@ -110,7 +110,7 @@ function track(b: Battle, v: Beast, f: Fighter) {
     Object.assign(v, offset(v, v.angle, Math.max(0, distance(v, target) - 32)));
     b.free(v);
   }
-  if (b.hit(target, v, pounce ? 12 : 4) && pounce) b.stagger(target, 0.4);
+  if (b.hit(target, v, pounce ? 18 : wolf ? 6 : 4) && pounce) b.stagger(target, 0.4);
   v.attack = wolf ? (v.frenzy ? 0.3 : 0.6) : 0.9;
   b.effect('line', v, v.color, 4, 0.12, { to: { x: target.x, y: target.y } });
 }

@@ -27,7 +27,7 @@ test('第六种模式固定两席，八张地图中心对称，离线只补一�
     assert.notEqual(b.me.p, b.fighters[1].p);
     assert.deepEqual(b.fighters.map(f => f.team), [0, 1]);
     assert.deepEqual(b.fighters.map(({ x, y }) => ({ x, y })), duel.spawns);
-    assert.equal(b.me.hp, baseHealth(5, 'solo'));
+    assert.equal(b.me.hp, baseHealth(5, 'duel'));
     assert.equal(b.radius, duel.radius);
     assert.equal(b.items.length, 0);
     assert.ok(b.blocks.length);

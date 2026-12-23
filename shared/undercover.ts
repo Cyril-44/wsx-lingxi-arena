@@ -1,7 +1,7 @@
 import { tryCombatSkill } from './bot-combat.ts';
 import type { Battle, Point, Fighter, Entity } from './battle.ts';
 import { clearPack } from './beasts.ts';
-import { CHARLOTTE } from './powers.ts';
+import { CHARLOTTE, basicRange, basicInterval } from './powers.ts';
 import { dismiss, UDON } from './doubles.ts';
 import type { Input } from './protocol.ts';
 // 服务端维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
@@ -517,13 +517,13 @@ const undercover = (() => {
         (dist(f, goal) < 480 || (agent && dist(f, c.meeting) < 450))) b.cast(f, 0, goal);
     if (target && !holding && dist(f, target) < 590) goal = target;
     if (!target) target = nearest(c.monsters.filter((o: Entity) => o.hp && dist(o, f) < 320));
-    if (target && dist(f, target) < 455 && b.visible(target, f) && b.clearLine(f, target)) {
+    if (target && dist(f, target) < Math.max(455, basicRange(f.p)) && b.visible(target, f) && b.clearLine(f, target)) {
       f.aim = target.neutral ? spot(target) : spot(b.intercept(f, target as Fighter));
       const dir = Math.atan2(f.aim.y - f.y, f.aim.x - f.x);
       f.angle = dir;
-      if (!(s.nextShoot[id] > t)) {
+      if (!(s.nextShoot[id] > t) && dist(f, target) <= basicRange(f.p)) {
         b.fire(f, dir + ((Math.random() - 0.5) * b.ai.error) / 180);
-        s.nextShoot[id] = t + (0.63 - 0.21 * b.combatAI.offense) / b.ai.rate;
+        s.nextShoot[id] = t + basicInterval(f.p) / 0.3 * (0.63 - 0.21 * b.combatAI.offense) / b.ai.rate;
       }
       if (!(s.nextAttack[id] > t) && !target.neutral) {
         const used = tryCombatSkill(b, f, f.aim);

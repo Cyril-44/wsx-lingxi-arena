@@ -1,5 +1,6 @@
 import { tryCombatSkill } from './bot-combat.ts';
 import type { Battle, Entity, Fighter, Point } from './battle.ts';
+import { basicRange, basicInterval } from './powers.ts';
 import { UDON } from './doubles.ts';
 import { CENTER, WORLD } from './maps.ts';
 
@@ -529,7 +530,7 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
       .targets(f)
       .filter(
         (v) =>
-          dist(f, v) < 440 &&
+          dist(f, v) < Math.max(440, basicRange(f.p)) &&
           b.clearLine(f, v) &&
           (defend ||
             (f.team === 2 ? !target.sampled && target.owner === (v.owner ?? v.id) : v.team !== 2 || v.lastHurt > b.time - 2)),
@@ -539,17 +540,17 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
   if (aim && !f.interact && !(f.team === 1 && !q && !defend)) {
     f.aim = aim === foe ? pos(b.intercept(f, foe)) : pos(aim);
     f.angle = Math.atan2(f.aim.y - f.y, f.aim.x - f.x);
-    if (b.time >= f.nextShot) {
+    if (b.time >= f.nextShot && dist(f, aim) <= basicRange(f.p) + (aim.r ?? 0)) {
       b.fire(f, f.angle);
       // 与思考周期解耦，避免新手和极限相差整轮射击。
-      f.nextShot = b.time + (f.rapid ? 0.22 : 0.43) / (0.85 + 0.15 * b.ai.rate + 0.22 * b.combatAI.offense);
+      f.nextShot = b.time + basicInterval(f.p) / 0.3 * (f.rapid ? 0.22 : 0.43) / (0.85 + 0.15 * b.ai.rate + 0.22 * b.combatAI.offense);
     }
     if (!q && f.nextSkill < b.time && f.energy > 24 && !f.windup) {
       const used = tryCombatSkill(b, f, f.aim);
       f.nextSkill = b.time + (used ? 2.6 - 0.8 * b.combatAI.offense : 0.45) / b.ai.rate;
     }
   }
-  const stop = nearTruck ? (f.p === 21 ? 80 : 230) : defend ? 70 : f.team === 2 && !target.dropped ? 100 : 26;
+  const stop = nearTruck ? Math.min(basicRange(f.p) - 35, 230) : defend ? 70 : f.team === 2 && !target.dropped ? 100 : 26;
   f.sprint = gap > 175 && f.energy > 20;
   if (gap < stop && b.clearLine(f, goal)) {
     f.mx = f.my = 0;

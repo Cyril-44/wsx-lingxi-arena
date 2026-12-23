@@ -77,7 +77,7 @@ type MatchOptions = Partial<Omit<Config, 'online'>> & {
 
 import { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout, duel } from './maps.ts';
 import { type Beast, type Hunt, callWolf, clearPack, marked, removeBeast, scout, stampede, tame, tickBeasts } from './beasts.ts';
-import { CHARLOTTE, baseMoveSpeed, basicRange, boltRange, basicDamage, POWERS, LEVELS, UPGRADES } from './powers.ts';
+import { CHARLOTTE, baseMoveSpeed, basicRange, basicInterval, basicDamage, POWERS, LEVELS, UPGRADES } from './powers.ts';
 import { initFreight, freightSide, travelScale, freightBot, tickFreight, freightKey, dropFreight, rules as parcelRules, type Freight } from './freight.ts';
 import { undercover as covert } from './undercover.ts';
 import * as combat from './tactics.ts';
@@ -91,6 +91,7 @@ const towerBounty = {
 };
 const coreGuard = { base: 25, step: 10, max: 55, window: 2 };
 const spectatorSpeed = 10;
+const towerRange = 362;
 const minionRules = { first: 30, interval: 45, speed: 105 };
 const towerPack = { cooldown: 30, fraction: 0.25, radius: 42 };
 const shoppingSeconds = 10;
@@ -152,7 +153,7 @@ const timers = [
 ];
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
-const baseHealth = (p: number, mode: Mode) => POWERS[p].health?.[mode === 'spy' || mode === 'duel' ? 'solo' : mode === 'freight' ? 'tower' : mode] ?? 180;
+const baseHealth = (p: number, mode: Mode) => POWERS[p].health[mode === 'spy' ? 'duel' : mode === 'freight' ? 'tower' : mode];
 function fighter(id: number, p: number, pos: Point, mode: Mode) {
   const f: Fighter = {
     team: id,
@@ -736,12 +737,8 @@ class Battle extends combat.tacticalRules({
       if (source.gear?.[15]) amount *= 1.35;
     }
     if (source.gear?.[8]) amount *= 1 + 0.25 * combat.gearPower(source as Fighter, 8);
-    // 没有兵线时塔的护甲大幅提高，远处的流弹不能无伤拆塔。
-    if (!u.minion && !u.neutral && !source.minion) {
-      if (distance(source, u) > 420) return;
-      const covered = this.minions.some((m) => m.team !== u.team && m.hp && distance(u, m) < 380);
-      amount *= covered ? 0.88 : 0.18;
-    }
+    // 兵线负责吸引火力，不改变英雄的建筑伤害。
+    if (!u.minion && !u.neutral && !source.minion) amount *= 0.88;
     if (!u.minion && !u.neutral && amount > 0) {
       if (!source.minion && source.id != null) this.structureHits.get(u as Tower)!.hits.set(source.id, this.time);
       if (u.core) {
@@ -844,7 +841,7 @@ class Battle extends combat.tacticalRules({
       if (u.core && u.guard > coreGuard.base) this.refreshGuard(u as Tower);
       if (u.pack) this.tickPack(u as Tower, dt);
       u.reload -= dt;
-      const range = u.minion ? 144 : 362;
+      const range = u.minion ? 144 : towerRange;
       const target =
         closest(
           u,
@@ -1139,7 +1136,7 @@ class Battle extends combat.tacticalRules({
     }
     if (f.farm && (!f.farm.hp || foe || f.hp < f.max * 0.39 || this.time > siegeTime)) f.farm = null;
     if (f.farm) {
-      if (distance(f, f.farm) < 370 && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
+      if (distance(f, f.farm) <= basicRange(f.p) && this.clearLine(f, f.farm)) this.botAttack(f, f.farm);
       return distance(f, f.farm) < (f.p === 21 ? 90 : 150) && this.clearLine(f, f.farm) ? f : f.farm;
     }
     const lane = this.laneFor(f),
@@ -1148,7 +1145,8 @@ class Battle extends combat.tacticalRules({
     const escort = this.minions
       .filter((m) => m.team === f.team && m.hp && m.lane === lane)
       .sort((a, b) => sign * (b.x - a.x))[0];
-    const covered = escort && distance(escort, target) < 350,
+    const reach = basicRange(f.p);
+    const covered = escort && distance(escort, target) < towerRange,
       melee = [4, 5, 10, 15, 20, 21].includes(f.p);
     const rush = target.core && (this.time >= siegeTime || target.hp < 130);
     if (
@@ -1156,18 +1154,19 @@ class Battle extends combat.tacticalRules({
       !covered &&
       !foe &&
       !this.locked(target) &&
-      distance(f, target) < 415 &&
+      distance(f, target) <= reach &&
       this.clearLine(f, target)
     )
       this.botAttack(f, target);
-    let x = target.x - sign * (covered ? (melee ? 125 : 244) : 392);
-    if (!rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
+    const stand = melee ? Math.min(125, reach - 20) : reach - 45;
+    let x = target.x - sign * (covered || rush || reach > towerRange ? stand : 392);
+    if (reach < towerRange && !rush && escort && sign * (x - escort.x) > 0) x = escort.x - sign * (melee ? 12 : 75);
     const unit = closest(
       f,
       this.minions.filter((m) => m.team !== f.team && m.hp),
-      515,
+      reach,
     );
-    if ((rush || covered) && distance(f, target) < 416) {
+    if ((rush || covered) && distance(f, target) <= reach) {
       this.botAttack(f, target);
       if (f.p === 20 && distance(f, target) < 175 && f.energy >= 40 && !f.fury) this.cast(f, 2, target);
     } else if (unit && (!foe || distance(f, foe) > 330)) this.botAttack(f, unit);
@@ -1175,7 +1174,7 @@ class Battle extends combat.tacticalRules({
       return offset(foe, angle(foe, f), 72);
     if (!covered && !rush && distance(f, target) < 355 && this.strategy > 0)
       return offset(target, angle(target, f), 425);
-    if (target.core && (rush || covered)) return offset(target, angle(target, f), melee ? 95 : 205);
+    if (target.core && (rush || covered)) return offset(target, angle(target, f), stand);
     const next = f.x + clamp(x - f.x, -215, 215);
     return { x: next, y: laneHeight(this.map, lane, next) };
   }
@@ -1194,9 +1193,9 @@ class Battle extends combat.tacticalRules({
     f.nextPlan = this.time + Math.max(0.08, this.ai.think * 0.5);
     const focus = this.fighters[f.focus] ?? this.doubles.find(v => v.id === f.focus) ?? this.beasts.find(v => v.id === f.focus);
     const foe =
-      focus && !focus.dead && distance(f, focus) < 500 && this.visible(focus, f)
+      focus && !focus.dead && distance(f, focus) < Math.max(500, basicRange(f.p)) && this.visible(focus, f)
         ? focus
-        : closest(f, this.targets(f), 475);
+        : closest(f, this.targets(f), Math.max(475, basicRange(f.p)));
     const bomb = this.mode === 'bomb';
     let goal = bomb ? this.bombGoal(f, foe) : this.towerGoal(f, foe);
     const task = this.bombAction(f);
@@ -1248,11 +1247,11 @@ class Battle extends combat.tacticalRules({
         goal = this.nearbyPack(f, 460) || kit || offset(f, angle(foe, f), 185);
       } else if (foe && distance(f, goal) < 185 && !f.retreat && this.clearLine(f, foe)) {
         const d = distance(f, foe);
-        const range = [4, 5, 10, 15, 20, 21].includes(f.p) ? 90 : 244;
+        const range = Math.max(80, basicRange(f.p) - 65);
         const circle = offset(foe, angle(foe, f) + f.direction * 0.45, Math.min(range, d + 90));
         if (
           this.clearLine(f, circle, 16) &&
-          !this.towers?.some((u) => u.team !== f.team && u.hp && distance(circle, u) < 360 && distance(f, u) > 360)
+          !this.towers?.some((u) => u.team !== f.team && u.hp && distance(circle, u) < towerRange && distance(f, u) > towerRange)
         )
           goal = circle;
       }
@@ -1651,7 +1650,7 @@ class Battle extends combat.tacticalRules({
       f,
       type,
       color,
-      life: (type === 'bolt' ? boltRange : 610) / speed,
+      life: (type === 'bolt' ? basicRange(f.p) : 610) / speed,
       r: type === 'bolt' ? 6 : type === 'nova' ? 12 : 9,
     });
   }
@@ -1723,7 +1722,7 @@ class Battle extends combat.tacticalRules({
   }
   fire(f: Fighter, a: number) {
     if (f.owner != null || f.attack || f.dead || f.stun || f.windup) return;
-    f.attack = ((f.rapid ? 0.145 : 0.3) * (f.awake ? 0.74 : 1)) / (1 + 0.2 * combat.gearPower(f, 9));
+    f.attack = (basicInterval(f.p) * (f.rapid ? 0.145 / 0.3 : 1) * (f.awake ? 0.74 : 1)) / (1 + 0.2 * combat.gearPower(f, 9));
     if (f.p === 21) this.martialStrike(f, a, basicRange(f.p), basicDamage(f.p) + 3 * combat.gearPower(f, 21), 'punch');
     else
       this.shoot(
@@ -1856,7 +1855,7 @@ class Battle extends combat.tacticalRules({
         let prev = f;
         while (t && struck.size < 3) {
           this.effect('lightning', prev, c, 5, 0.27, { to: t });
-          this.hit(t, f, 29 - struck.size * 4);
+          this.hit(t, f, 34 - struck.size * 3);
           struck.add(t);
           prev = t;
           t = closest(
@@ -1908,18 +1907,18 @@ class Battle extends combat.tacticalRules({
         break;
       }
       case 16:
-        f.block = 2.9;
+        f.block = 1.8;
         this.blast(f, f, 150, 22, 500, c);
         break;
       case 17: {
         const locked = closest(f, this.targets(f), 300);
         const dir = locked ? angle(f, locked) : a;
         if (locked) this.lunge(f, dir, Math.min(135, Math.max(70, distance(f, locked) - 22)), 64, c, 1080);
-        this.blast(f, f, 245, 56, 840, c, 190);
+        this.blast(f, f, 245, 42, 840, c, 190);
         break;
       }
       case 18:
-        f.absorb = 1.95;
+        f.absorb = 1.5;
         this.ring(f, c, 114);
         break;
       case 19: {
@@ -1932,7 +1931,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 176, 3, 'void', 5);
         break;
       case 24:
-        this.shoot(f, a, 42, 820, 'gust', c);
+        this.shoot(f, a, 46, 820, 'gust', c);
         for (const b of this.shots)
           if (b.f.team !== f.team && distance(b, f) < 205) {
             const wind = polar(a, 720);
@@ -1950,7 +1949,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 164, 3.6, 'wind', 9);
         break;
       case 27:
-        this.shoot(f, a, 44, 815, 'frost', c);
+        this.shoot(f, a, 37, 815, 'frost', c);
         break;
       case 28: {
         const o = offset(f, a, clamp(distance(f, point), 102, 284)),
@@ -1978,7 +1977,7 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 154, 4, 'ice', 11);
         break;
       case 30:
-        this.lunge(f, a, 170, 29, c, 500);
+        this.lunge(f, a, 170, 25, c, 500);
         f.block = 0.8;
         break;
       case 31:
@@ -1986,7 +1985,7 @@ class Battle extends combat.tacticalRules({
         this.ring(f, c, 96);
         break;
       case 32:
-        f.block = 2.9;
+        f.block = 2;
         this.blast(f, f, 205, 39, 820, c);
         break;
       case 33: {
@@ -2008,7 +2007,7 @@ class Battle extends combat.tacticalRules({
         this.ring(f, c, 155);
         break;
       case 36:
-        this.shoot(f, a, 33, 740, 'leech', c);
+        this.shoot(f, a, 37, 740, 'leech', c);
         break;
       case 37:
         f.regenTime = 5;
@@ -2028,7 +2027,7 @@ class Battle extends combat.tacticalRules({
         break;
       }
       case 41:
-        this.blast(f, f, 200, 37, 250, c, 170);
+        this.blast(f, f, 200, 28, 250, c, 170);
         for (let j = 0; j < 24; j++) this.shoot(f, a + (j * Math.PI) / 12, 21, 585, 'pellet', c);
         break;
       case 42:
@@ -2039,7 +2038,7 @@ class Battle extends combat.tacticalRules({
         [t.x, f.x] = [f.x, t.x];
         [t.y, f.y] = [f.y, t.y];
         if (code === 42) {
-          this.hit(target!, f, 25);
+          this.hit(target!, f, 41);
           t.slow = 1;
         }
         f.ghost = 0.33;
@@ -2056,10 +2055,10 @@ class Battle extends combat.tacticalRules({
             this.free(v);
             v.root = 0.65;
           }
-        this.blast(f, point, 152, 46, 240, c);
+        this.blast(f, point, 152, 58, 240, c);
         break;
       case 45:
-        this.lunge(f, a, 188, 27, c);
+        this.lunge(f, a, 188, 34, c);
         f.invis = 1;
         break;
       case 46:
@@ -2086,17 +2085,17 @@ class Battle extends combat.tacticalRules({
         if (code === 50) {
           f.slow = 0;
           for (const k of [0, 1]) f.cd[k] = Math.max(0, f.cd[k] - 2);
-          this.blast(f, f, 145, 24, 230, c);
+          this.blast(f, f, 145, 38, 230, c);
         }
         break;
       }
       case 49:
-        for (const v of this.enemies(f)) if (distance(v, point) < 148) this.stagger(v, 0.86);
-        this.blast(f, point, 150, 18, 0, c);
+        for (const v of this.enemies(f)) if (distance(v, point) < 148) this.stagger(v, 1.1);
+        this.blast(f, point, 150, 34, 0, c);
         break;
       case 51:
-        target!.root = 0.75;
-        this.hit(target!, f, 19);
+        target!.root = 1;
+        this.hit(target!, f, 28);
         this.effect('line', f, c, 6, 0.33, { to: target });
         break;
       case 52: {
@@ -2106,7 +2105,7 @@ class Battle extends combat.tacticalRules({
         f.y = pos.y;
         this.free(f);
         f.ghost = 0.36;
-        this.hit(target!, f, 27);
+        this.hit(target!, f, 39);
         break;
       }
       case 54: {
@@ -2118,7 +2117,7 @@ class Battle extends combat.tacticalRules({
             b.f = f;
             b.color = c;
           }
-        this.blast(f, f, 225, 30, 700, c);
+        this.blast(f, f, 225, 31, 700, c);
         break;
       }
       case 55: {
@@ -2154,16 +2153,16 @@ class Battle extends combat.tacticalRules({
         this.zone(f, point, 176, 3.4, 'web', 8);
         break;
       case 60:
-        this.blast(f, f, 164, 35, 345, c, 80);
+        this.blast(f, f, 164, 31, 345, c, 80);
         break;
       case 61:
-        f.block = 2.5;
+        f.block = 1.6;
         f.boost = 2.7;
         this.ring(f, c, 81);
         break;
       case 62:
-        f.fury = 5;
-        f.rapid = 1.8;
+        f.fury = 3.5;
+        f.rapid = 1.2;
         this.blast(f, f, 180, 18, 240, c);
         break;
       case 63:
@@ -2182,7 +2181,7 @@ class Battle extends combat.tacticalRules({
           560,
         );
         const dest = locked || aim;
-        this.shoot(f, angle(f, dest), 25, 900, 'aim', c);
+        this.shoot(f, angle(f, dest), 35, 900, 'aim', c);
         this.effect('line', f, c, 4, 0.2, { to: dest });
         break;
       }
@@ -2211,7 +2210,7 @@ class Battle extends combat.tacticalRules({
         split(this, f, i, aim);
         break;
       case 68:
-        this.shoot(f, a, 48, 1050, 'pierce', c);
+        this.shoot(f, a, 62, 1050, 'pierce', c);
         this.shots[this.shots.length - 1].pierce = 2;
         this.shots[this.shots.length - 1].hitTargets = [];
         break;
@@ -2454,7 +2453,7 @@ class Battle extends combat.tacticalRules({
       f.direction *= -1;
       if (arena) f.nextTurn = this.time + 0.65;
     }
-    const ideal = f.p === 4 ? 140 : [5, 20].includes(f.p) ? 115 : [10, 15, 21].includes(f.p) ? 74 : 255;
+    const ideal = Math.max(74, basicRange(f.p) - 80);
     let heading = dir;
     if (d < ideal - 54) heading = dir + Math.PI * 0.81 * f.direction;
     else if (d < ideal + 72) heading = dir + (Math.PI / 2) * f.direction;
@@ -2467,8 +2466,8 @@ class Battle extends combat.tacticalRules({
     f.last = { x: f.x, y: f.y };
     const ahead = offset(f, heading, 42);
     const obstacle = this.blocks.find((b) => touchRect(ahead, b, 20));
-    f.shooting = d < (f.p === 21 ? 115 : 510);
-    if (!this.teamGame && (urgent || loot || obstacle || d > 460 || !this.clearLine(f, v))) {
+    f.shooting = d <= basicRange(f.p);
+    if (!this.teamGame && (urgent || loot || obstacle || d > Math.max(460, basicRange(f.p)) || !this.clearLine(f, v))) {
       const dest = urgent ? CENTER : loot || v;
       const step = this.waypoint(f, dest);
       heading = angle(f, step);
@@ -2594,7 +2593,7 @@ class Battle extends combat.tacticalRules({
   botShot(f: Fighter) {
     this.fire(f, f.angle);
     const rate = this.ai.rate + 0.12 * this.combatAI.offense;
-    f.nextShot = this.time + (f.rapid ? 0.16 : 0.34) / rate / (1 + 0.2 * combat.gearPower(f, 9));
+    f.nextShot = this.time + basicInterval(f.p) * (f.rapid ? 0.16 : 0.34) / 0.3 / rate / (1 + 0.2 * combat.gearPower(f, 9));
   }
   walkSpeed(f: Fighter) {
     let speed = baseMoveSpeed(f.p) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);

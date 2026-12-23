@@ -61,14 +61,16 @@ for (const mode of ['solo', 'duel'] as const) {
 }
 
 test('爆破和推塔的普通 AI 比同档单挑更快接上普攻，伤害倍率不变', () => {
-  const interval = (mode: 'bomb' | 'tower' | 'duel') => {
+  const interval = (mode: 'bomb' | 'tower' | 'duel', p: number) => {
     const b = new Battle(0, 1, undefined, null, { mode });
     const f = b.fighters[1];
+    f.p = p; // 比较相同角色，排除随机分配的普攻间隔差异。
     b.botShot(f);
     assert.equal(b.ai.damage, 0.92);
     return f.nextShot - b.time;
   };
-  for (const mode of ['bomb', 'tower'] as const) assert.ok(interval(mode) < interval('duel'));
+  for (const p of [4, 13, 21, 22])
+    for (const mode of ['bomb', 'tower'] as const) assert.ok(interval(mode, p) < interval('duel', p));
 });
 
 test('快递和卧底跳过冷却中的技能，体力不足时不强行施放', (t) => {

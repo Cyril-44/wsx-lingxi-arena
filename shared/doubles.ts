@@ -1,5 +1,7 @@
 import { type Battle, type Fighter, type Point, angle, closest, distance, offset, timers, touchRect } from './battle.ts';
 
+import { basicRange } from './powers.ts';
+
 export const UDON = 23;
 export const reach = 450;
 export const tint = '#32e1bd';
@@ -136,8 +138,8 @@ function plan(b: Battle, v: Double, f: Fighter) {
     else goal = offset(enemy, dir + v.direction * 1.85, 156);
     const predicted = b.intercept(v, enemy);
     v.angle = angle(v, predicted) + (Math.random() - 0.5) * b.ai.error / 170;
-    if (v.fireAt <= b.time + 1e-8 && distance(v, enemy) < 500 && b.clearLine(v, enemy)) {
-      b.shoot(v, v.angle, 7.5);
+    if (v.fireAt <= b.time + 1e-8 && distance(v, enemy) <= basicRange(v.p) && b.clearLine(v, enemy)) {
+      b.shoot(v, v.angle, 10);
       v.attack = 0.3;
       v.fireAt = b.time + 0.6;
     }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle, distance, offset } from '../battle.ts';
 import { copies, exchange, readDoubles, UDON, tickDoubles } from '../doubles.ts';
-import { CAST } from '../powers.ts';
+import { CAST, baseMoveSpeed } from '../powers.ts';
 import { job } from '../freight.ts';
 import { undercover } from '../undercover.ts';
 import { FrameDecoder, FrameEncoder, FullID, DeltaID, type Mode } from '../protocol.ts';
@@ -69,7 +69,7 @@ test('E 短闪不会射击或拾取，换位有距离限制，超距不消费', 
   assert.equal(v.x, 1220);
   assert.equal(f.ghost, 0.25);
   assert.equal(f.swapSpeed, 1.5);
-  assert.equal(b.walkSpeed(v), 198 * 1.2);
+  assert.equal(b.walkSpeed(v), baseMoveSpeed(f.p) * 1.2);
   advance(b, 91);
   assert.equal(f.swapSpeed, 0);
   assert.equal(f.ghost, 0);

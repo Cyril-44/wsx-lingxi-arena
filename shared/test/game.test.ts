@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arenas, layout, WORLD, HALF, spawns, laneY } from '../maps.ts';
 import { Battle, baseHealth, distance } from '../battle.ts';
-import { POWERS, LEVELS, CAST } from '../powers.ts';
+import { POWERS, LEVELS, CAST, basicDamage, basicRange, basicInterval, baseMoveSpeed } from '../powers.ts';
 import { undercover } from '../undercover.ts';
 import { equipment } from '../tactics.ts';
 import { capacity, packInput, unpackInput, type Input } from '../protocol.ts';
@@ -126,7 +126,7 @@ test('回溯恢复位置和生命', () => {
   assert.ok(me.x > 1500);
   b.cast(me, 0, target);
   assert.ok(me.x < 1030);
-  assert.equal(me.hp, 85);
+  assert.equal(me.hp, 40 + me.max * 0.25);
 });
 test('五档难度各跑完一局，七名 AI 能移动且有唯一名次', () => {
   for (const l of LEVELS.keys()) {
@@ -304,6 +304,52 @@ test('爆破超时守方得分，消灭守方攻方得分', () => {
   assert.deepEqual(b.score, [0, 2]);
   assert.equal(b.reason, '守方全灭');
 });
+test('每位角色都有独立定位，基础移速、普攻伤害、间隔及射程与配置一致', () => {
+  assert.equal(new Set(CAST.map(c => c.role)).size, CAST.length);
+  for (const { p, role } of CAST) {
+    assert.equal(role, POWERS[p].role);
+    assert.ok(POWERS[p].playstyle);
+    const { b, me, target } = duel(p);
+    assert.equal(b.walkSpeed(me), baseMoveSpeed(p));
+    target.x = me.x + 80;
+    b.fire(me, 0);
+    assert.equal(me.attack, basicInterval(p));
+    if (p !== 21) {
+      assert.equal(b.shots[0].damage, basicDamage(p));
+      assert.ok(Math.abs(b.shots[0].life * 570 - basicRange(p)) < 1e-6);
+    } else assert.ok(target.hp < target.max);
+  }
+});
+
+test('无兵线仍能拆塔，只有夏天与游侠能在防御塔和水晶反击范围外普攻命中', () => {
+  for (const core of [false, true]) for (const { p, alias } of CAST) {
+    const b = teamBattle('tower');
+    const f = b.me;
+    f.p = p;
+    b.fighters = [f];
+    b.blocks = [];
+    b.camps = [];
+    if (core) for (const t of b.towers) if (!t.core) t.hp = 0;
+    const tower = b.front(1)!;
+    assert.equal(tower.core, core);
+    const shoot = (gap: number) => {
+      Object.assign(f, { x: tower.x - gap, y: tower.y, attack: 0 });
+      const before = tower.hp;
+      b.fire(f, 0);
+      for (let i = 0; i < 70; i++) b.moveShots(1 / 60);
+      return tower.hp < before;
+    };
+    const shooter = alias === '夏天' || alias === '游侠';
+    assert.equal(shoot(362), shooter, alias);
+    b.tickTower(1 / 60);
+    assert.equal(f.hp, f.max);
+    if (shooter) assert.ok(shoot(basicRange(p)));
+    assert.ok(shoot(100), alias);
+    b.tickTower(1 / 60);
+    assert.ok(f.hp < f.max);
+  }
+});
+
 test('兵线交战、防御塔优先攻击小兵、英雄复活、逐塔解锁核心', () => {
   const b = teamBattle('tower', 5);
   const [outer, inner, core] = b.towers.filter((u) => u.team === 1 && (u.core || u.lane === 1));
@@ -458,6 +504,14 @@ test('借力每次只吸回最近一份补给', () => {
   assert.equal(b.items.length, 1);
   assert.equal(b.items[0].x, me.x + 170);
 });
+test('乱斗生命可独立平衡，卧底沿用单挑，快递沿用推塔', () => {
+  assert.notEqual(baseHealth(0, 'solo'), baseHealth(0, 'duel'));
+  for (const { p } of CAST) {
+    assert.equal(baseHealth(p, 'spy'), baseHealth(p, 'duel'));
+    assert.equal(baseHealth(p, 'freight'), baseHealth(p, 'tower'));
+  }
+});
+
 test('基础生命按玩法设置，复活与换边后不变，真人与 AI 共用', () => {
   for (const mode of ['solo', 'bomb', 'tower'] as const) {
     for (const p of [4, 5, 20, 21]) {
@@ -466,7 +520,7 @@ test('基础生命按玩法设置，复活与换边后不变，真人与 AI 共�
       const bot = new Battle(0, 1, () => {}, roster, { mode, size: 5 }).fighters[1];
       assert.equal(bot.p, p);
       assert.equal(bot.human, false);
-      assert.equal(b.me.max, POWERS[p].health?.[mode] ?? 180);
+      assert.equal(b.me.max, POWERS[p].health[mode]);
       assert.equal(bot.hp, b.me.max);
       if (mode === 'solo') continue;
       const max = b.me.max;
@@ -482,9 +536,9 @@ test('难度只调整 AI 对真人的伤害，真人互相攻击的伤害相同'
     const b = new Battle(0, level, () => {}, CAST, { online: true, seats: [{ p: 0 }, { p: 4 }] });
     const [host, guest, bot] = b.fighters;
     b.hit(host, guest, 100);
-    assert.equal(host.hp, 111);
+    assert.equal(host.hp, host.max - 69);
     b.hit(host, bot, 100);
-    assert.ok(Math.abs(host.hp - (111 - 69 * LEVELS[level].damage)) < 1e-6);
+    assert.ok(Math.abs(host.hp - (host.max - 69 - 69 * LEVELS[level].damage)) < 1e-6);
   }
 });
 
@@ -1031,7 +1085,7 @@ test('水晶减伤按近两秒实际攻击者去重，最多 55%，小兵不叠�
     b.damageUnit(core, 100, f);
     b.damageUnit(core, 100, f);
     assert.equal(core.guard, Math.min(25 + n * 10, 55));
-    assert.ok(Math.abs(hp - core.hp - 36 * f.dmg * (1 - core.guard / 100)) < 1e-6);
+    assert.ok(Math.abs(hp - core.hp - 176 * f.dmg * (1 - core.guard / 100)) < 1e-6);
   }
   b.time = 2.01;
   b.tickTower(0.01);
@@ -1304,7 +1358,7 @@ test('单人卧底只在与快递员交手时有加成，不改变血量、野�
       b.hit(target, attacker, 20);
       assert.ok(Math.abs(before - target.hp - damage) < 1e-6);
     };
-    assert.equal(spy.max, baseHealth(spy.p, 'solo'));
+    assert.equal(spy.max, baseHealth(spy.p, 'duel'));
     hit(v, spy, 13.8 * (size <= 6 ? 1.15 : 1));
     hit(spy, a, 13.8 * (size <= 6 ? 0.9 : 1));
     hit(v, a, 13.8);
