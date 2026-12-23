@@ -5,7 +5,7 @@ import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
 import {checkPanel} from '../../backend/test/panel.ts';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
-import { CAST, CHARLOTTE } from '../../shared/powers.ts';
+import { CAST, CHARLOTTE, POWERS } from '../../shared/powers.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
 import { chromium, type Page } from 'playwright-core';
 import { createServer as staticServer } from 'node:http';
@@ -201,7 +201,12 @@ try {
     await offline.click('[data-hero="' + p + '"]');
     assert.equal(await offline.textContent('.heroSheet h3'), alias);
     assert.equal(await offline.locator('.heroSheet .moveNote').count(), 3);
-    assert.equal(await offline.locator('.heroSheet [role=meter]').count(), 6);
+    const q = POWERS[p];
+    assert.equal(await offline.textContent('.heroBanner p'), q.playstyle);
+    assert.ok((await offline.innerText('.heroBanner')).includes('普攻每 ' + q.interval + ' 秒一次'));
+    const stats = await offline.locator('.heroSheet [role=meter]').evaluateAll(nodes =>
+      nodes.map(el => Number(el.getAttribute('aria-valuenow'))));
+    assert.deepEqual(stats, [q.damage, q.range, q.speed, q.health.solo, q.health.duel, q.health.bomb, q.health.tower]);
     if (p % 2 === 0) await offline.keyboard.press('Escape');
     else await offline.click('#galleryBack');
     assert.equal(await offline.locator('.heroGallery button:focus').getAttribute('data-hero'), String(p));

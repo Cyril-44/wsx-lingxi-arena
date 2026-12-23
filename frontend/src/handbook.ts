@@ -1,6 +1,6 @@
 import type { Mode } from '../../shared/protocol';
 import { baseHealth } from '../../shared/battle';
-import { basicDamage, basicRange, baseMoveSpeed } from '../../shared/powers';
+import { POWERS, basicInterval, basicDamage, basicRange, baseMoveSpeed } from '../../shared/powers';
 import { players, fillCanvas } from './portraits';
 import './handbook.css';
 
@@ -9,7 +9,8 @@ const attributes: [string, (p: number) => number][] = [
   ['普攻伤害', basicDamage],
   ['攻击距离', basicRange],
   ['移动速度', baseMoveSpeed],
-  ['乱斗 · 卧底 · 单挑', p => baseHealth(p, 'solo')],
+  ['乱斗', p => baseHealth(p, 'solo')],
+  ['卧底 · 单挑', p => baseHealth(p, 'duel')],
   ['爆破', p => baseHealth(p, 'bomb')],
   ['推塔 · 快递', p => baseHealth(p, 'tower')],
 ];
@@ -17,7 +18,7 @@ const attributes: [string, (p: number) => number][] = [
 function meter(p: number, [label, get]: typeof attributes[number], compact = false) {
   const max = Math.max(...players.map(hero => get(hero.p)));
   const value = get(p);
-  return `<span class="heroStat"><span>${label}</span>
+  return `<span class="heroStat"><span>${label}${compact ? '' : ' · ' + value}</span>
     <span role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${value}">
       <i style="width:${100 * value / max}%"></i>
     </span>${compact ? `<strong>${value}</strong>` : ''}</span>`;
@@ -75,6 +76,8 @@ function showHero(panel: HTMLElement, hero: Hero, skills: string, returnLabel: s
     <div class="heroBanner">
       <canvas width="360" height="420" aria-hidden="true"></canvas>
       <div><b></b><h3 class="heroName"></h3><span class="heroAbility"></span> · ${hero.role}
+        <p>${POWERS[hero.p].playstyle}</p>
+        <div>普攻每 ${basicInterval(hero.p)} 秒一次</div>
         <div class="heroStats">
           <div><h4>基础属性</h4>${attributes.slice(0, 3).map(a => meter(hero.p, a)).join('')}</div>
           <div><h4>基础生命</h4>${attributes.slice(3).map(a => meter(hero.p, a)).join('')}</div>
