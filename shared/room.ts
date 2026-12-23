@@ -75,10 +75,11 @@ export class ArenaRoom {
     if (quick && o.casual) this.config.casual = true;
     if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : (o.firstSide ?? 0);
   }
-  join(ws: RoomLink, maxWait: number = matchWait.default, p?: number) {
+  join(ws: RoomLink, maxWait: number = matchWait.default, p?: number, name?: string) {
     const slot = this.config.seats.indexOf(null);
     if (slot < 0 || this.game) throw Error('房间已满或已开局');
     const seat = this.assign(ws, slot, p != null && !this.taken(p) ? p : null);
+    if (name) this.config.seats[slot]!.name = name;
     if (this.quick) seat.matchUntil = performance.now() + maxWait * 1000;
     this.roster();
     return seat;
@@ -195,6 +196,11 @@ export class ArenaRoom {
     if (s.input && now - s.stamp < 350) {
       input.keys = [...new Set([...s.input.keys, ...input.keys])];
       input.casts = { ...s.input.casts, ...input.casts };
+    }
+    // Keep the first directed shot if the release arrives before the next tick.
+    if (input.attack && input.heading != null && !s.input?.attack && !input.keys.includes('strike')) {
+      input.keys.push('strike');
+      input.casts.strike = { x: Math.cos(input.heading), y: Math.sin(input.heading) };
     }
     s.input = input;
     s.stamp = now;

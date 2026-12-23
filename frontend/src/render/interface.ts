@@ -5,7 +5,7 @@ type Brush = CanvasRenderingContext2D;
 const controls =
   'button, input:not([type=hidden]), select, textarea, summary, a[href], [role=slider], .filePick';
 const panels =
-  '.roomBrowser, .emptyRooms, .settingRow, .serverCheck, .seat, #casePanel, #freightPanel, #storyHud, #gearHud, #chat, #store, #liveBoard, #debate, #tutorialCoach, #netDebug';
+  '.roomBrowser, #gearPreview, #messageFeed > div, .emptyRooms, .settingRow, .serverCheck, .seat, #battleLine .playerFace, #matchIntro .playerFace, #casePanel, #freightPanel, #storyHud, #gearHud, #chat, #store, #liveBoard, #debate, #tutorialCoach, #netDebug';
 const lines =
   'p, .help-grid span, .moveNote, #chatLog > *, tr, .invite strong, #menuTitle, #chatLog:empty, [role=status]';
 const targets = [controls, panels, lines, 'progress'].join(',');
@@ -72,7 +72,8 @@ function drawControl(c: Brush, el: HTMLElement, box: DOMRect, index: number) {
     icon(c, key, x, top + h * 0.38, Math.min(h * 0.39, 44));
     for (let i = 0; i < n; i++)
       dot(c, x + (i - (n - 1) * 0.5) * 15, top + h * 0.77, 4, i < Number(el.dataset.players));
-    if (el.dataset.quick === 'true') icon(c, 'browseQuick', box.right - 21, top + 19, 17);
+    if (el.dataset.kind) icon(c, el.dataset.kind === 'competitive' ? 'duel' : el.dataset.kind === 'casual' ? 'multi' : 'host', box.right-21,top+19,17);
+    if (el.dataset.rtc === 'true') icon(c,'direct',left+21,top+19,17);
   } else if (el.matches('input[type=checkbox],input[type=radio]')) {
     if (active) icon(c, 'check', x, y, Math.min(w, h));
   } else if (seed !== undefined) {
@@ -136,11 +137,12 @@ function layer(c: Brush, root: HTMLElement) {
       c.fillRect(box.x + 1, box.y + 1, (box.width - 2) * el.position, box.height - 2);
     } else if (el.matches(panels)) {
       border(c, box, 9, ink, el.matches('.current') ? paper : '#777');
-      if (el.matches('.seat')) {
+      if (el.matches('.playerFace')) {
         c.strokeStyle = c.fillStyle = paper;
         const x = box.x + box.width / 2,
           y = box.y + box.height / 2;
-        if (el.dataset.slot === 'empty') dot(c, x, y, 4, false);
+        if (el.matches('.out')) icon(c, 'close', x, y, 16);
+        else if (el.dataset.slot === 'empty') dot(c, x, y, 4, false);
         else if (el.dataset.slot === 'away') icon(c, 'pause', x, y, 18);
         else {
           icon(c, 'single', x, y, 22);

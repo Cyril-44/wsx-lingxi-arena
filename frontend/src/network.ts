@@ -9,10 +9,9 @@ import {
   type Command,
   type Hello,
 } from '../../shared/protocol';
-import { pref } from './preferences';
 import { endpoints } from './config';
 
-type Ticket = { code: string; ticket: string; expires: number; quick: boolean };
+type Ticket = { code: string; ticket: string; expires: number; quick: boolean; autoRTC: boolean };
 const ticketKey = () => 'lx.room.' + endpoints.rooms;
 export function readReturn(): Ticket | null {
   try {
@@ -34,7 +33,8 @@ export class InputStream {
   private lastSent = 0;
   next(input: Input, now: number, buffered: number) {
     const dt = now - this.lastSent;
-    if (!input.keys.length && (dt < 32 || buffered > 2048)) return;
+    const changed = input.attack !== !!(this.lastInput && (this.lastInput[0] & 1));
+    if (!input.keys.length && !changed && (dt < 32 || buffered > 2048)) return;
     const bytes = packInput(input);
     if (
       !input.keys.length &&
@@ -49,7 +49,7 @@ export class InputStream {
   }
 }
 export class Session {
-  readonly autoRTC = typeof RTCPeerConnection==='function' && pref('autoRTC','1')==='1';
+  readonly autoRTC: boolean;
   private ws?: WebSocket;
   private admitted = false;
   private timer?: number;
@@ -67,7 +67,9 @@ export class Session {
   private jitter = 0;
   private probes: boolean[] = [];
   averagePing?: number;
-  constructor(private events: Events) {}
+  constructor(private events: Events, allowRTC = false) {
+    this.autoRTC = allowRTC && typeof RTCPeerConnection === 'function';
+  }
   get open() {
     return this.admitted && this.ws?.readyState === WebSocket.OPEN;
   }
@@ -135,7 +137,7 @@ export class Session {
       if (m.type === 'roster' || m.type === 'begin') {
         this.admitted = true;
         this.deadline = 0;
-        this.ticket = { code: m.code, ticket: m.ticket, expires: 0, quick: m.quick };
+        this.ticket = { code: m.code, ticket: m.ticket, expires: 0, quick: m.quick, autoRTC: this.autoRTC };
         this.save();
         this.events.status(false);
       }

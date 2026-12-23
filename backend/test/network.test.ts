@@ -282,7 +282,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   host.send({ type: 'create', options, listed: true, admission: await admit('丙丙') });
   const publicSeat = await host.wait('roster');
   const {mode,size,map,level} = options;
-  assert.deepEqual(await listing(), [{ code:publicSeat.code, mode,size,map,level,players:1,playing:false }]);
+  assert.deepEqual(await listing(), [{ code:publicSeat.code, mode,size,map,level,players:1,playing:false,kind:"custom",rtc:false }]);
   const auto = await client();
   auto.send({type:'queue', options, maxWait:60, p:1, admission:await admit('丁丁')});
   const autoSeat = await auto.wait('roster');
@@ -293,10 +293,10 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   const casualSeat = await casual.wait('roster');
   assert.notEqual(casualSeat.code, autoSeat.code);
   assert.equal(casualSeat.config.casual, true);
-  assert.deepEqual((await listing()).map(r => r.code), [publicSeat.code]);
+  assert.deepEqual((await listing()).map(r => r.kind), ['custom','competitive','casual']);
   const visitor = await client();
   visitor.send({type:'join',code:autoSeat.code,admission:await admit('戊戊')});
-  assert.match((await visitor.wait('error')).message, /房间不存在/);
+  assert.equal((await visitor.wait('roster')).quick,true);
   host.send({ type:'pick', p:0 });
   host.send({ type:'launch' });
   await host.wait('begin');
@@ -308,7 +308,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.equal(joined.quick, false);
   assert.ok(joined.ticket);
   assert.ok(new FrameDecoder().decode(await substitute.packet(FullID)));
-  for (const peer of [host,substitute,auto,casual]) {
+  for (const peer of [host,substitute,auto,casual,visitor]) {
     peer.send({type:'leave'});
     await once(peer.ws,'close');
   }

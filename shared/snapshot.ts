@@ -53,6 +53,9 @@ export function isWorldFrame(frame: Frame): frame is WorldFrame {
     ) && Number.isFinite(Reflect.get(frame, 'clock'))
   );
 }
+// Retain the same ordering for server visibility checks and the public effect list.
+export const recentEffects = (b: Battle) => b.fx.slice(-46);
+
 function publicCase(c: import('./battle.ts').Battle['caseFile'], slot?: number) {
   if (!c?.pack) return c;
   const hidden = c.pack.owner != null && c.pack.owner !== slot;
@@ -73,7 +76,7 @@ function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: numb
     f.history[0]?.y,
   ]);
   const shots = b.shots.map((s) => [s.x, s.y, s.vx, s.vy, s.r, s.color]);
-  const fx = b.fx.slice(-46).map(({ type, x, y, r, color, life, d, msg, dx, to }) => ({
+  const fx = recentEffects(b).map(({ type, x, y, r, color, life, d, msg, dx, to }) => ({
     type,
     x,
     y,

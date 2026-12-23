@@ -1,3 +1,6 @@
+import { portrait, updateLineup } from './render/lineup';
+import { rosterStats } from './handbook';
+import './draft.css';
 import { bindWait, waitPicker } from './match-wait';
 import { readPack } from '../../shared/beasts.ts';
 import { readDoubles } from '../../shared/doubles.ts';
@@ -129,6 +132,7 @@ function resetChat() {
   $('#chatToggle').setAttribute('aria-expanded', 'false');
   $('#chatInput').value = '';
   $('#chatLog').textContent = '';
+  $('#messageFeed').replaceChildren();
   $('#muteChat').setAttribute('aria-pressed', String(false));
   $('#muteChat').textContent = '屏蔽消息';
 }
@@ -169,7 +173,16 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
   log.append(row);
   if (log.childElementCount > 40) log.firstChild?.remove();
   log.scrollTop = log.scrollHeight;
-  if ($('#chat').hidden) $('#chatToggle').classList.add('unread');
+  if ($('#chat').hidden) {
+    $('#chatToggle').classList.add('unread');
+    if (state === 'battle') {
+      const feed = $('#messageFeed');
+      const notice = row.cloneNode(true) as HTMLElement;
+      feed.append(notice);
+      if (feed.childElementCount > 4) feed.firstElementChild?.remove();
+      window.setTimeout(() => notice.remove(), 5000);
+    }
+  }
 }
 function toggleChat(open: boolean) {
   if (open && state === 'battle' && !$('#store').hidden) showShop(false);
@@ -177,6 +190,7 @@ function toggleChat(open: boolean) {
   $('#chat').hidden = !open;
   $('#chatToggle').setAttribute('aria-expanded', String(open));
   if (open) {
+    $('#messageFeed').replaceChildren();
     $('#chatToggle').classList.remove('unread');
     $('#chatLog').scrollTop = $('#chatLog').scrollHeight;
     $('#chatInput').focus();
@@ -194,7 +208,10 @@ function bindChat() {
     room.muted = !room.muted;
     $('#muteChat').setAttribute('aria-pressed', String(room.muted));
     $('#muteChat').textContent = room.muted ? '恢复消息' : '屏蔽消息';
-    if (room.muted) $('#chatLog').textContent = '';
+    if (room.muted) {
+      $('#chatLog').textContent = '';
+      $('#messageFeed').replaceChildren();
+    }
   };
   $('#chatForm').onsubmit = (event) => {
     event.preventDefault();
@@ -231,6 +248,7 @@ function onlineMenu(invite = '') {
   show(
     '邀请码连接',
     button('back', icon('cross'), 'close') +
+      '<label class="autoRoute"><input type="checkbox" id="codeRTC"> 同意辅助直连。可能暴露网络地址，房主退出会结束直连对局，不计正式战绩。</label>' +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
       '<p>仅与信任的朋友分享房间码。已开战时将直接接管存活的 AI，沿用其角色和当前状态。</p><p id="netStatus" role="status"></p>',
   );
@@ -254,7 +272,7 @@ function joinRoom() {
     $('#netStatus').textContent = '请输入 8 位房间码';
     return;
   }
-  connectRoom(code);
+  connectRoom(code, null, null, undefined, !!document.querySelector<HTMLInputElement>('#codeRTC')?.checked);
 }
 function closeRoom() {
   if (room) {
@@ -312,6 +330,7 @@ function connectRoom(
   maxWait: number | null = null,
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
+  joinRTC = false,
 ) {
   if (!direct && !requireLogin()) return;
   const ice = direct ? readIceSettings() : null;
@@ -356,7 +375,7 @@ function connectRoom(
           if (!r.server.autoRTC) return r.server.send({type:'rtc',step:'fail',id:m.id});
           r.negotiation?.cancel();
           r.negotiation=new Negotiation(m,c=>r.server.send(c));
-          $('#netStatus').textContent='服务器繁忙，正在建立直连…';
+          $('#netStatus').textContent='正在建立 WebRTC 直连…';
           r.negotiation.start();
           return;
         case 'signal':
@@ -415,7 +434,10 @@ function connectRoom(
       }
     },
   };
-  const server = ice ? new DirectSession(events, ice) : new Session(events);
+  const allowRTC = saved ? saved.autoRTC === true : code ? joinRTC :
+    format !== 'spy' && (quick ? navigation.casual && navigation.autoRTC : navigation.assisted);
+  navigation.joinRTC = false;
+  const server = ice ? new DirectSession(events, ice) : new Session(events, allowRTC);
   const r: ClientRoom = {
     direct: server instanceof DirectSession ? server : undefined,
     quick,
@@ -477,15 +499,11 @@ function buildPicker(r: ClientRoom) {
           : '<div class="invite"><strong>' +
             r.code +
             '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
-      '<div class="draft"><section><h3>选择出战角色</h3><div id="castPicks"></div>' +
-      '</section>' +
-      '<section class="teamList"><h3>' +
-      modeTitle(conf.mode, conf.size) +
-      ' · ' +
-      LEVELS[conf.level].name +
-      ' · ' +
-      arenas[conf.map].name +
-      '</h3><div class="seats"></div><p id="roomCount"></p></section></div>' +
+      '<div class="seats"></div><div class="roomSummary">' + modeTitle(conf.mode, conf.size) +
+      ' · AI 难度 ' + LEVELS[conf.level].name + ' · ' + arenas[conf.map].name +
+      '<span id="roomCount"></span></div>' +
+      '<div class="draft"><section class="teamList"><div id="pickPreview"></div></section>' +
+      '<section><h3>选择出战角色</h3><div id="castPicks"></div></section></div>' +
       '<div class="roomFooter"><div><strong id="myPick"></strong><div id="netStatus" role="status"></div></div>' +
       (r.quick
         ? button('back', '取消匹配', 'secondary')
@@ -527,7 +545,7 @@ function showSeats() {
     solo = ['solo', 'spy', 'duel'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
   if (!r.quick)
-    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : '常驻服掉线保留席位 3 分钟，繁忙时可自动转直连';
+    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : conf.assisted ? '辅助直连 · 全员同意时尝试连接' : '服务器主持';
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;
@@ -536,22 +554,30 @@ function showSeats() {
     (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : i % 2 ? '红 · ' : '蓝 · ') +
     'P' +
     (i + 1);
-  $('.seats').innerHTML = conf.seats
-    .map(
-      (s, i) =>
-        '<div data-slot="' + (!s ? 'empty' : s.away ? 'away' : s.p === null ? 'picking' : 'ready') + '" class="seat ' +
-        (i === r.slot ? 'current' : '') +
-        '"><span style="color:' +
-        (solo ? WHITE : TEAM_COLORS[team(i)]) +
-        '">' +
-        seatName(i) +
-        '</span><b>' +
-        (s ? (s.p === null ? '选人中' : abilityLabel(s.p)) : '空位') +
-        '</b><small>' +
-        (i === r.slot ? '你' : i === 0 ? '房主' : s?.away ? '重连中' : s ? '' : r.direct && conf.mode === 'duel' ? '等待对手' : 'AI 补位') +
-        '</small></div>',
-    )
-    .join('');
+  const seats = $('.seats');
+  seats.replaceChildren();
+  conf.seats.forEach((s,i) => {
+    if (!s) return;
+    const face = portrait(s.p, s.name || seatName(i), solo ? undefined : TEAM_COLORS[team(i)]);
+    face.classList.add('seat');
+    face.classList.toggle('current',i===r.slot);
+    face.dataset.slot = s.away ? 'away' : s.p===null ? 'picking' : 'ready';
+    const tag = document.createElement('small');
+    tag.textContent = [i===r.slot ? '你' : i===0 ? '房主' : '',s.away ? '离线' : s.p===null ? '选人中' : players.find(c=>c.p===s.p)?.alias].filter(Boolean).join(' · ');
+    face.append(tag);
+    seats.append(face);
+  });
+  const preview = $('#pickPreview');
+  const card = players.find(c=>c.p===(mine ?? selected));
+  if (card && preview.dataset.id !== String(card.p)) {
+    preview.dataset.id = String(card.p);
+    preview.style.setProperty('--hero',card.color);
+    preview.innerHTML = `<canvas width="460" height="460"></canvas><div><h3></h3>
+      ${rosterStats(card.p,conf.mode)}<div class="pickedSkills">${POWERS[card.p].skills.map(([n,d],i)=>
+        `<span title="${d}"><kbd>${keyLabel('qer'[i])}</kbd> ${n}</span>`).join('')}</div></div>`;
+    preview.querySelector('h3')!.textContent = card.alias+' · '+card.ability;
+    fillCanvas(preview.querySelector('canvas')!,card);
+  }
   for (const btn of modal.querySelectorAll<HTMLButtonElement>('[data-pick]')) {
     const owner = conf.seats.findIndex((s) => s?.p === Number(btn.dataset.pick));
     btn.disabled = owner >= 0 && owner !== r.slot;
@@ -745,6 +771,7 @@ function readWorld(m: Frame) {
         : null;
     f.to = { x: f.x, y: f.y };
   });
+  updateLineup(b,room.config);
   readDoubles(b, m.doubles, moving);
   readPack(b, m.beasts, m.hunts, moving);
   b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
@@ -760,6 +787,9 @@ function readWorld(m: Frame) {
     flash,
   }));
   for (const k of ['fx', 'fields', 'items', 'news', 'towers', 'minions'] as const) Reflect.set(b, k, m[k]);
+  for (const e of b.fx) {
+    if (e.type === 'expire' || e.type === 'wall' || e.type === 'impact') e.received = now;
+  }
   if (b.me.ultTime != null && oldUlt !== b.me.ultTime && b.me.profile)
     b.special = { profile: b.me.profile, title: b.me.profile.ability, time: b.time };
   if (b.me.hp < oldHP) beep('hit');
@@ -792,7 +822,7 @@ function smoothGuests(now: number, input: Input) {
       for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
   predictWalk(room, match, clock, now, input);
   match.me.aim = aimPoint() || match.autoAim(match.me);
-  match.me.angle = angle(match.me, match.me.aim);
+  match.me.angle = input.heading ?? angle(match.me, match.me.aim);
 }
 
 export {

@@ -111,3 +111,21 @@ test('狼王不提供额外视野，猎物标记只随本队可见目标发送',
   Object.assign(b.beasts[0], {x:3200,y:3300});
   assert.equal(visibleFrame(b, 0, 1).beasts.length, 0);
 });
+
+test('裁剪弹体不产生终结特效，目标隐身移动后也不泄露旧命中位置', () => {
+  const b = battle('solo'), enemy = b.fighters[1];
+  b.blocks = [];
+  b.shoot(enemy,0);
+  assert.equal(visibleFrame(b,0,0).shots.length,0);
+  assert.equal(visibleFrame(b,0,0).fx.length,0);
+  Object.assign(enemy,{x:890,y:700});
+  b.effect('impact',enemy,'#ffffff',6,.15);
+  b.text(enemy,12);
+  const before = visibleFrame(b,0,0);
+  assert.equal(before.fx.length,2);
+  assert.ok(before.fx.every(e=>!('subject' in e)));
+  enemy.invis = 1;
+  enemy.x += 15;
+  assert.equal(visibleFrame(b,0,0).fx.length,0);
+  assert.equal(visibleFrame(b,0,1).fx.length,2);
+});

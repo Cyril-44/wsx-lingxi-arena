@@ -197,3 +197,14 @@
     margin-top: 5px;
   }
 }
+.roomFilters {display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;}
+.roomFilters select {color:white; border:1px solid #ffffff40; background:#1d2443; font:inherit; padding:7px; border-radius:6px;}
+.roomFilters .autoRoute {flex:1 1 260px; margin:0; color:#d1daf3;}
+.autoRoute input {accent-color:var(--lime); cursor:pointer;}
+.setup .autoRoute {margin:6px 0; font-size:clamp(11px,1.4svh,14px); color:#d1daf3;}
+#lobby.characterMode .setup:has(.autoRoute) #powers {max-height:40svh;}
+@media(max-height:600px) {
+  #lobby.characterMode .setup:has(.autoRoute) #powers {max-height:28svh;}
+  .roomFilters select {font-size:12px;}
+  .roomBrowser .publicCards {max-height:36svh;}
+}

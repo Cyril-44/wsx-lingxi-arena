@@ -129,7 +129,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <RuleSlider v-else v-model="prefs.team" label="每队人数" :options="teams" />
     </div>
     <h2 class="small">
-      {{ nav.multi && nav.intent === 'quick' ? 'AI 难度 · ' + LEVELS[quickLevel].name : '对战难度' }}
+      {{ nav.multi && nav.intent === 'quick' ? 'AI 难度 · ' + LEVELS[quickLevel].name : 'AI 难度' }}
       <button id="mapPick" data-action="maps" title="选择地图">随机地图</button>
       <button :disabled="nav.multi && !directory.online" id="presence" data-action="presence" title="本服在线人数设置">在线人数</button>
     </h2>
@@ -139,6 +139,14 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
         :disabled="id !== 'direct' && !directory.online" :aria-pressed="nav.hosting===id"
         @click="nav.hosting=id">{{name}}</button>
     </div>
+    <template v-if="nav.multi && prefs.mode !== 'spy' && directory.online">
+      <label v-if="nav.intent==='quick' && nav.casual" class="autoRoute">
+        <input type="checkbox" v-model="nav.autoRTC"> 满员且服务器繁忙时可自动直连。可能暴露网络地址，房主退出会结束对局，不计正式战绩。
+      </label>
+      <label v-if="nav.intent==='host' && nav.hosting!=='direct'" class="autoRoute">
+        <input id="assistHost" type="checkbox" v-model="nav.assisted"> 服务端辅助 WebRTC 直连 · 全员同意时启用，未连通由服务器主持。可能暴露网络地址，房主退出会结束直连对局，不计正式战绩。
+      </label>
+    </template>
     <div class="launch">
       <button v-if="!nav.multi" data-action="start" class="primary">
         开始对战 <svg><use href="#arrow" /></svg>

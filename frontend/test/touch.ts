@@ -80,6 +80,17 @@ export async function checkTouch(browser: Browser, url: string) {
     await dispatch('touchMove', { ...skill, y: skill.y - 50 });
     await dispatch('touchEnd');
     await page.waitForSelector('[data-input=q].cooling');
+    await page.reload();
+    await closeBulletin(page);
+    await page.tap('[data-action=single]');
+    await page.tap('[data-format=bomb]');
+    await page.tap('[data-action=start]');
+    await page.locator('#matchIntro h2').waitFor({state:'attached'});
+    await page.tap('[data-buy="1"]');
+    assert.match(await page.innerText('#itemPreview'), /受到伤害/);
+    assert.equal(await page.innerText('#balance'),'850');
+    await page.tap('#confirmBuy');
+    await page.locator('#balance',{hasText:'300'}).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
