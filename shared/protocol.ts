@@ -7,12 +7,15 @@ export type Options = { casual?: boolean; firstSide?: number; mode: Mode; size: 
 export type Config = Options & {
   online: true;
   directId?: string;
-  seats: ({ p: number | null; away?: boolean } | null)[];
+  assisted?: boolean;
+  seats: ({ p: number | null; name?: string; away?: boolean } | null)[];
 };
 export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   code: string;
   players: number;
   playing: boolean;
+  kind: 'competitive' | 'casual' | 'custom';
+  rtc: boolean;
 };
 export type Hello =
   | { type: 'create'; options: Options; listed?: boolean }

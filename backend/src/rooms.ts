@@ -28,12 +28,12 @@ export class Room extends ArenaRoom {
     if (!this.game || this.finished || this.game.rank || this.handoff ||
         ![...this.members.values()].some(s => s.ws?.readyState === WebSocket.OPEN)) return;
     return this.game.fighters.find(f =>
-      !f.dead && !f.human && this.config.seats[f.id] === null && (!this.quick || f.p === p));
+      !f.dead && !f.human && this.config.seats[f.id] === null && (p === undefined || !this.quick || f.p === p));
   }
 
-  admit(ws: RoomLink, playerId: number, maxWait?: number, p?: number) {
+  admit(ws: RoomLink, playerId: number, maxWait?: number, p?: number, name?: string) {
     if (!this.game) {
-      const seat = this.join(ws, maxWait, p);
+      const seat = this.join(ws, maxWait, p, name);
       seat.playerId = playerId;
       return seat;
     }
@@ -41,6 +41,7 @@ export class Room extends ArenaRoom {
     if (!f) throw Error('暂无可接管的 AI 席位');
     const seat = this.assign(ws, f.id, f.p);
     seat.playerId = playerId;
+    if (name) this.config.seats[f.id]!.name = name;
     this.players.set(f.id, playerId);
     this.inherited.set(f.id, counters(f));
     f.human = true;
@@ -88,10 +89,15 @@ export class Room extends ArenaRoom {
     if (this.handoff && now>=this.handoff.expires) this.fallback();
     return super.advance(now);
   }
+  get allowsRTC() {
+    return !this.game && this.config.mode !== 'spy' &&
+      (this.quick ? !!this.config.casual : !!this.config.assisted) &&
+      [...this.members.values()].every(s => s.ws && capable.has(s) && s.playerId);
+  }
   override launch() {
     if (this.game || this.handoff) return;
-    if (!this.attempted && this.members.size === capacity(this.config) && this.config.mode !== 'spy' && this.overloaded() &&
-        [...this.members.values()].every(s=>s.ws && capable.has(s) && s.playerId) && this.prepareLaunch()) {
+    const eligible = this.quick ? this.members.size === capacity(this.config) && this.overloaded() : this.members.size >= 2;
+    if (!this.attempted && eligible && this.allowsRTC && this.prepareLaunch()) {
       this.attempted=true;
       this.handoff = new Handoff(this.members,this.config,this.matchId);
       return;
@@ -135,11 +141,12 @@ export function listenRooms(
   function directory(): Notice {
     const entries: PublicRoom[] = [];
     for (const r of rooms.values()) {
-      if (r.quick || !r.listed || r.handoff || !r.members.size) continue;
+      if ((!r.quick && !r.listed) || r.handoff || !r.members.size) continue;
       const players = [...r.members.values()].filter(s => s.ws?.readyState === WebSocket.OPEN).length;
       if (r.game ? !r.replacement() : players !== r.members.size || players >= capacity(r.config)) continue;
       const { mode, size, level, map } = r.config;
-      entries.push({ code: r.code, mode, size, level, map, players, playing: !!r.game });
+      entries.push({ code: r.code, mode, size, level, map, players, playing: !!r.game,
+        kind: !r.quick ? 'custom' : r.config.casual ? 'casual' : 'competitive', rtc: r.allowsRTC });
     }
     return { type: 'directory', rooms: entries };
   }
@@ -305,10 +312,11 @@ export function listenRooms(
           send(ws, { type: 'error', message: '账号已有对局，请先返回原房间。' });
           return ws.close(4000);
         }
+        const name = db.one<{ name: string }>('SELECT name FROM players WHERE id=?',playerId)?.name;
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
-          if (!room || room.handoff || (m.type === 'join' && room.quick)) throw Error('房间不存在或已关闭');
-          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.admit(ws, playerId);
+          if (!room || room.handoff) throw Error('房间不存在或已关闭');
+          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.admit(ws, playerId, undefined, undefined, name);
           if (m.autoRTC===true) capable.add(seat);
           else capable.delete(seat);
           return;
@@ -331,10 +339,11 @@ export function listenRooms(
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
           room.overloaded=()=>overloaded;
+          if (m.type === 'create' && m.autoRTC === true && o.mode !== 'spy') room.config.assisted = true;
           room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);
         }
-        seat = m.type === 'queue' ? room.admit(ws, playerId, m.maxWait, m.p) : room.admit(ws, playerId);
+        seat = m.type === 'queue' ? room.admit(ws, playerId, m.maxWait, m.p, name) : room.admit(ws, playerId, undefined, undefined, name);
         if (m.autoRTC===true) capable.add(seat);
         else capable.delete(seat);
       } catch (e) {
