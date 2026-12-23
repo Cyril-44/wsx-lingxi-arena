@@ -325,7 +325,12 @@ const skillNotes = [
    '蓄力后向前方长 750、宽 280 的区域发起冲锋。把敌人撞上墙壁可追加眩晕。存活的狼王回满生命，攻速翻倍 3 秒。'],
 ];
 // p 对应 POWERS 中的能力序号，alias 和 ability 分别是人物名和超能力名。
-const namedCast = [
+function rosterCard(p: number, alias: string, ability = POWERS[p].title) {
+  return { p, alias, ability, role: POWERS[p].type, color: POWERS[p].color };
+}
+
+// 数组顺序对应已发布的头像编号。
+const CAST = [
   {
     p: 0,
     alias: '夏一跳',
@@ -382,20 +387,24 @@ const namedCast = [
     role: '攻防强化',
     color: '#ff736a',
   },
-  { p: 21, alias: '刺客', ability: '八极拳', role: '近战爆发', color: '#ffce43' },
+  { p: 21, alias: '柳生变', ability: '八极拳', role: '近战爆发', color: '#ffce43' },
   { p: 22, alias: '夏天', ability: '百步穿杨', role: '精准追击', color: '#f4b85e' },
   { p: 23, alias: '乌冬', ability: '分身', role: '欺骗 · 拉扯 · 围攻', color: '#32e1bd' },
   { p: CHARLOTTE, alias: '夏萝可', ability: '君临百兽', role: '召唤 · 追猎 · 统御', color: POWERS[CHARLOTTE].color },
+  rosterCard(1, '卓热'),
+  rosterCard(2, '辛烈'),
+  rosterCard(3, '花枝'),
+  rosterCard(8, '青空羽鹤', '风舞苍穹'),
+  rosterCard(9, '寒鸦', '千年极寒'),
+  rosterCard(10, '铁块', '钢铁之躯'),
+  rosterCard(11, '能咪', '显微之瞳'),
+  rosterCard(12, '白尼', '探囊取命'),
+  rosterCard(13, '游侠', '断罪之枪'),
+  rosterCard(14, '灵响', '物换星移'),
+  rosterCard(15, '零', '无人之境'),
+  rosterCard(16, '薄荷', '时迁'),
+  rosterCard(17, '夜雾重', '形影相调'),
 ];
-// Keep published portrait numbers stable. A power has exactly one roster slot.
-const CAST = [...namedCast];
-for (const [p, power] of POWERS.entries()) {
-  if (CAST.some(card => card.p === p)) continue;
-  CAST.push({
-    p, alias: '选手' + String(CAST.length + 1).padStart(2, '0'),
-    ability: power.title, role: power.type, color: power.color,
-  });
-}
 const LEVELS = [
   {
     name: '新手',

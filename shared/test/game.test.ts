@@ -196,13 +196,20 @@ test('心灵引擎牵引补给、定住弹幕，千丝万缕拉人，魔高万�
 });
 test('角色模式按人物名识别选手，自定名称不改变绑定的超能力', () => {
   const cards = CAST.map((entry) => ({ ...entry }));
-  assert.deepEqual(cards.slice(0, 12).map(({ alias, ability }) => [alias, ability]), [
+  assert.deepEqual(cards.map(({ alias, ability }) => [alias, ability]), [
     ['夏一跳', '翻天覆地'], ['唐不甩', '吞噬天地'], ['骆泽', '镜花水月'],
     ['夏娃', '心灵引擎'], ['柯格勃', '暴力无双'], ['马赫', '神行鬼步'],
-    ['梅丽莎', '千丝万缕'], ['麦蛇伦', '魔高万丈'], ['刺客', '八极拳'],
+    ['梅丽莎', '千丝万缕'], ['麦蛇伦', '魔高万丈'], ['柳生变', '八极拳'],
     ['夏天', '百步穿杨'], ['乌冬', '分身'], ['夏萝可', '君临百兽'],
+    ['卓热', '火焰召唤'], ['辛烈', '雷电召唤'], ['花枝', '植物召唤'],
+    ['青空羽鹤', '风舞苍穹'], ['寒鸦', '千年极寒'], ['铁块', '钢铁之躯'],
+    ['能咪', '显微之瞳'], ['白尼', '探囊取命'], ['游侠', '断罪之枪'],
+    ['灵响', '物换星移'], ['零', '无人之境'], ['薄荷', '时迁'],
+    ['夜雾重', '形影相调'],
   ]);
-  for (const { p, ability } of cards.slice(12)) assert.equal(ability, POWERS[p].title);
+  assert.deepEqual(cards.map(card => card.p), [
+    0, 6, 7, 18, 5, 4, 19, 20, 21, 22, 23, 24, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+  ]);
   for (const { p, alias } of cards) assert.equal(new Battle(p, 1, () => {}, cards).me.name, alias);
   cards[0].alias = '自定名称';
   const custom = new Battle(0, 1, () => {}, cards);
