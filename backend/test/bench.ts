@@ -26,6 +26,7 @@ console.log('application bytes per input (RTC / WebSocket at sequence 500)');
 for (const [name, sample] of Object.entries({
   walk: { ...input, aim: null },
   aim: input,
+  fire: { ...input, attack:true, aim:null, heading: Math.PI/3 },
   stick: { ...input, mx: 0.32, my: 0.77, aim: null },
   stickAim: { ...input, mx: 0.32, my: 0.77 },
   dash: { ...input, aim: null, keys: [' '] },

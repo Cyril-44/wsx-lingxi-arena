@@ -197,6 +197,11 @@ export class ArenaRoom {
       input.keys = [...new Set([...s.input.keys, ...input.keys])];
       input.casts = { ...s.input.casts, ...input.casts };
     }
+    // Keep the first directed shot if the release arrives before the next tick.
+    if (input.attack && input.heading != null && !s.input?.attack && !input.keys.includes('strike')) {
+      input.keys.push('strike');
+      input.casts.strike = { x: Math.cos(input.heading), y: Math.sin(input.heading) };
+    }
     s.input = input;
     s.stamp = now;
   }

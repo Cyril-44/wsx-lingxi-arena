@@ -64,9 +64,13 @@ export interface Input {
   sprint: boolean;
   interact: boolean;
   aim: Point | null;
+  heading?: number;
   keys: string[];
   casts: Record<string, Point | null>;
 }
+// Direction codes occupy [-32768, -18369], disjoint from legal x values [-17600, 17600].
+const halfTurn = 7200;
+const dueEast = -32768 + halfTurn;
 const actions = [
   'q',
   'e',
@@ -86,6 +90,7 @@ const actions = [
   ...equipment.map((_, i) => 'buy' + i),
   'deal1',
   'deal2',
+  'strike',
 ];
 if (actions.length > 128) throw Error('Action codes must fit seven bits');
 const axis = (v: number) => Math.round(Math.min(1, Math.max(-1, v || 0)) * 127);
@@ -110,15 +115,21 @@ export function packInput(input: Input) {
     y = axis(input.my);
   const dir = x % 127 || y % 127 ? analog : 4 + x / 127 + 3 * (y / 127);
   let offset = dir === analog ? 3 : 1;
-  const length = offset + (input.aim ? 4 : 0) + keys.reduce((n, k) => n + (input.casts[k] ? 5 : 1), 0);
+  const aimSize = input.heading != null ? 2 : input.aim ? 4 : 0;
+  const length = offset + aimSize + keys.reduce((n, k) => n + (input.casts[k] ? 5 : 1), 0);
   const data = new Uint8Array(length),
     v = new DataView(data.buffer);
-  data[0] = (dir << 4) | +input.attack | (+input.sprint << 1) | (+input.interact << 2) | (+!!input.aim << 3);
+  data[0] = (dir << 4) | +input.attack | (+input.sprint << 1) | (+input.interact << 2) | (aimSize ? 8 : 0);
   if (dir === analog) {
     v.setInt8(1, x);
     v.setInt8(2, y);
   }
-  if (input.aim) {
+  if (input.heading != null) {
+    if (!Number.isFinite(input.heading) || Math.abs(input.heading) > Math.PI) throw Error('Invalid heading');
+    const turn = Math.round(input.heading * halfTurn / Math.PI);
+    v.setInt16(offset, dueEast + (turn === halfTurn ? -halfTurn : turn));
+    offset += 2;
+  } else if (input.aim) {
     putPoint(v, offset, input.aim);
     offset += 4;
   }
@@ -145,8 +156,10 @@ export function unpackInput(data: Uint8Array): Input {
     my = v.getInt8(offset++) / 127;
     if (mx < -1 || my < -1) throw Error('Invalid axis');
   }
-  const aim = flags & 8 ? point(v, offset) : null;
-  if (aim) offset += 4;
+  const directional = !!(flags & 8) && v.getInt16(offset) < dueEast + halfTurn;
+  const heading = directional ? (v.getInt16(offset) - dueEast) * Math.PI / halfTurn : undefined;
+  const aim = (flags & 8) && !directional ? point(v, offset) : null;
+  offset += directional ? 2 : aim ? 4 : 0;
   const keys: string[] = [],
     casts: Input['casts'] = {};
   while (offset < data.length) {
@@ -157,7 +170,7 @@ export function unpackInput(data: Uint8Array): Input {
     casts[key] = action & 128 ? point(v, offset) : null;
     if (action & 128) offset += 4;
   }
-  return { mx, my, attack: !!(flags & 1), sprint: !!(flags & 2), interact: !!(flags & 4), aim, keys, casts };
+  return { mx, my, attack: !!(flags & 1), sprint: !!(flags & 2), interact: !!(flags & 4), aim, ...(directional ? { heading } : {}), keys, casts };
 }
 
 export type Frame = { type: 'frame'; people: unknown[][]; state: { time: number }; result: number[] | null };

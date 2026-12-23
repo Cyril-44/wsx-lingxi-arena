@@ -1,3 +1,4 @@
+import { boltRadius, melee, muzzle, placementRange, punchHalfAngle, trace } from './ballistics.ts';
 import { combatProfile } from './bot-combat.ts';
 import { capacity, type Mode, type Config, type Input } from './protocol.ts';
 import { type Double, UDON, copies, dismiss, exchange, shatter, split, tickDoubles } from './doubles.ts';
@@ -1428,7 +1429,9 @@ class Battle extends combat.tacticalRules({
     return this.combatants().filter((o) => o.team !== f.team && !o.dead);
   }
   effect(type: string, p: Point, color: string, r = 0, life = 0.34, extra = {}) {
-    this.fx.push({ type, x: p.x, y: p.y, color, r, d: life, life, ...extra });
+    // Only the authority uses the actor link for visibility. Never serialize it.
+    const subject = (type === 'impact' || type === 'text') && 'id' in p && typeof p.id === 'number' ? p.id : undefined;
+    this.fx.push({ type, x: p.x, y: p.y, color, r, d: life, life, subject, ...extra });
   }
   ring(p: Point, color: string, r: number) {
     this.effect('ring', p, color, r);
@@ -1530,7 +1533,7 @@ class Battle extends combat.tacticalRules({
         if (this.teamGame && amount > 0) v.contributors[f.id] = this.time;
         f.charge = clamp(f.charge + amount * 0.27, 0, 100);
       }
-      if (v === this.me || f === this.me || amount > 8)
+      if (v === this.me || f === this.me || f.human || amount > 8)
         this.text(v, Math.max(1, Math.round(amount)), v.id ? '#fff6b6' : '#ff8984');
     }
     if (!f) amount *= Math.max(0.35, armor);
@@ -1642,7 +1645,8 @@ class Battle extends combat.tacticalRules({
   shoot(f: Fighter, a: number, damage = 12, speed = 570, type = 'bolt', color = f.color) {
     const vel = polar(a, speed);
     this.shots.push({
-      ...offset(f, a, 18),
+      ...offset(f, a, muzzle),
+      origin: { x: f.x, y: f.y },
       firedAt: this.time,
       vx: vel.x,
       vy: vel.y,
@@ -1651,7 +1655,7 @@ class Battle extends combat.tacticalRules({
       type,
       color,
       life: (type === 'bolt' ? basicRange(f.p) : 610) / speed,
-      r: type === 'bolt' ? 6 : type === 'nova' ? 12 : 9,
+      r: type === 'bolt' ? boltRadius : type === 'nova' ? 12 : 9,
     });
   }
   spend(f: Fighter, cost: number) {
@@ -1707,7 +1711,7 @@ class Battle extends combat.tacticalRules({
   martialStrike(f: Fighter, a: number, r: number, damage: number, type: string) {
     const sweep = type === 'sweep';
     const reaches = (v: Entity, extra = 0) =>
-      distance(f, v) <= r + extra && (sweep || Math.cos(angle(f, v) - a) >= 0.5);
+      distance(f, v) <= r + extra && (sweep || Math.cos(angle(f, v) - a) >= Math.cos(punchHalfAngle) - 1e-9);
     for (const v of this.enemies(f)) {
       if (!reaches(v) || !this.clearLine(f, v)) continue;
       const bonus = type === 'shoulder' && v.hp <= v.max * 0.4 ? 38 : 0;
@@ -1723,7 +1727,7 @@ class Battle extends combat.tacticalRules({
   fire(f: Fighter, a: number) {
     if (f.owner != null || f.attack || f.dead || f.stun || f.windup) return;
     f.attack = (basicInterval(f.p) * (f.rapid ? 0.145 / 0.3 : 1) * (f.awake ? 0.74 : 1)) / (1 + 0.2 * combat.gearPower(f, 9));
-    if (f.p === 21) this.martialStrike(f, a, basicRange(f.p), basicDamage(f.p) + 3 * combat.gearPower(f, 21), 'punch');
+    if (melee(f.p)) this.martialStrike(f, a, basicRange(f.p), basicDamage(f.p) + 3 * combat.gearPower(f, 21), 'punch');
     else
       this.shoot(
         f,
@@ -1748,7 +1752,7 @@ class Battle extends combat.tacticalRules({
     const a = angle(f, aim);
     return {
       a,
-      point: offset(f, a, Math.min(435, distance(f, aim))),
+      point: offset(f, a, Math.min(placementRange, distance(f, aim))),
       target: closest(
         aim,
         this.targets(f).filter((v) => distance(f, v) <= 600),
@@ -2230,8 +2234,8 @@ class Battle extends combat.tacticalRules({
   }
   moveShots(dt: number) {
     for (const b of this.shots) {
-      b.life -= dt;
       if (b.life <= 0) continue;
+      const step = Math.min(b.life, dt);
       let suspended = false;
       for (const z of this.fields) {
         if (distance(z, b) > z.r) continue;
@@ -2250,10 +2254,7 @@ class Battle extends combat.tacticalRules({
         }
       }
       if (b.life <= 0) continue;
-      if (suspended) {
-        b.life += dt;
-        continue;
-      }
+      if (suspended) continue;
       if (
         b.type === 'homing' &&
         b.homingLife > 0 &&
@@ -2272,16 +2273,25 @@ class Battle extends combat.tacticalRules({
         b.vy = vel.y;
         b.homingLife -= dt;
       } else if (b.type === 'homing') b.homingLife = 0;
-      b.x += b.vx * dt;
-      b.y += b.vy * dt;
-      const catcher = this.fighters.find(
+      // Include the initial muzzle gap, but never follow the shooter's later position.
+      const start = b.origin ?? b;
+      const dx = b.x - start.x + b.vx * step, dy = b.y - start.y + b.vy * step;
+      const length = Math.hypot(dx, dy);
+      const ux = length ? dx / length : 0, uy = length ? dy / length : 0;
+      const { wall, blocked, distance: travel } = trace(this.blocks, start, ux, uy, length, b.r);
+      b.x = start.x + ux * travel;
+      b.y = start.y + uy * travel;
+      b.origin = undefined;
+      b.life -= step;
+      if (b.life <= 1e-9) b.life = 0;
+      const catcher = !blocked && this.fighters.find(
         (v) => !v.dead && v.team !== b.f.team && v.absorb && distance(b, v) < 100,
       );
       if (catcher) {
         this.takeShot(catcher, b);
         continue;
       }
-      const reflector = this.fighters.find(
+      const reflector = !blocked && this.fighters.find(
         (v) => !v.dead && v.team !== b.f.team && v.counter && distance(b, v) < 64,
       );
       if (reflector) {
@@ -2293,9 +2303,8 @@ class Battle extends combat.tacticalRules({
         this.ring(reflector, b.color, 60);
         continue;
       }
-      const wall = this.blocks.find((o) => touchRect(b, o, b.r));
       const victim =
-        !wall &&
+        !blocked &&
         this.combatants().find(
           (o) =>
             !o.dead &&
@@ -2304,8 +2313,11 @@ class Battle extends combat.tacticalRules({
             !o.ghost &&
             !(b.hitTargets || []).includes(o),
         );
-      const unit = !wall && !victim && this.units(b.f).find((u) => distance(u, b) < u.r + b.r);
-      if (!wall && !victim && !unit && b.x > 0 && b.x < WORLD && b.y > 0 && b.y < WORLD) continue;
+      const unit = !blocked && !victim && this.units(b.f).find((u) => distance(u, b) < u.r + b.r);
+      if (!blocked && !victim && !unit) {
+        if (!b.life) this.effect('expire', b, b.color, b.r, 0.14);
+        continue;
+      }
       if (b.pierce > 0 && victim && !b.hitTargets.includes(victim)) {
         b.hitTargets.push(victim);
         this.hit(victim, b.f, b.damage);
@@ -2315,7 +2327,11 @@ class Battle extends combat.tacticalRules({
         continue;
       }
       b.life = 0;
-      this.effect('burst', b, b.color, 25, 0.19);
+      if (blocked) this.effect('wall', b, b.color, b.r, 0.13, { dx: Math.atan2(-uy, -ux) });
+      else {
+        const hit = victim || unit;
+        if (hit) this.effect('impact', hit, b.color, b.r, 0.15);
+      }
       if (b.type === 'nova') {
         this.blast(b.f, b, 86, b.damage, 190, b.color);
         this.zone(b.f, b, 68, 1.5, 'fire', 4);
@@ -2696,9 +2712,11 @@ class Battle extends combat.tacticalRules({
     f.my = my / length;
     f.sprint = sprint;
     f.interact = !!input.interact;
-    f.aim = aim || this.autoAim(f);
-    f.angle = angle(f, f.aim);
-    if (attack) this.fire(f, f.angle);
+    const tap = keys.includes('strike') && input.casts?.strike;
+    const direction = tap ? Math.atan2(tap.y, tap.x) : input.heading;
+    f.aim = direction != null ? offset(f, direction, basicRange(f.p)) : aim || this.autoAim(f);
+    f.angle = direction ?? angle(f, f.aim);
+    if (attack || tap) this.fire(f, f.angle);
     for (const key of keys) {
       if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
@@ -2706,10 +2724,10 @@ class Battle extends combat.tacticalRules({
       if (key === 'g') this.dropBomb(f);
       if (key === 'storySupply' && !this.caseFile) this.buyStorySupply(f);
       if (combat.utilityKeys.includes(key))
-        this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || f.aim);
+        this.throwItem(f, combat.utilityIndex(key), input.casts?.[key] || (direction != null ? this.autoAim(f) : f.aim));
       if (/^buy\d{1,2}$/.test(key)) this.purchase(f, Number(key.slice(3)));
       const index = ['q', 'e', 'r'].indexOf(key);
-      if (index !== -1) this.cast(f, index, input.casts?.[key] || f.aim);
+      if (index !== -1) this.cast(f, index, input.casts?.[key] || (direction != null ? this.autoAim(f) : f.aim));
     }
   }
   step(dt: number, input: Partial<Input> = {}, remote: Record<number, Partial<Input>> = {}) {

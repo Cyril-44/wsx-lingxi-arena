@@ -1,6 +1,6 @@
 import { type Battle, type Entity, type Point, clamp } from '../../shared/battle';
 import { WORLD, viewWidth, viewHeight } from '../../shared/maps';
-import { encodeWorld, fighterFields, type WorldFrame } from '../../shared/snapshot';
+import { encodeWorld, recentEffects, fighterFields, type WorldFrame } from '../../shared/snapshot';
 
 // One fixed camera per living teammate, independent of browser resolution and zoom.
 function interest(game: Battle, slot: number) {
@@ -55,7 +55,12 @@ export function visibleFrame(game: Battle, clock: number, slot: number, common?:
   const concealed = game.fighters.filter((f) => !seen[f.id] && point(f));
   const effectPoint = (p: Point) =>
     point(p) && !concealed.some((f) => Math.abs(f.x - p.x) < 0.01 && Math.abs(f.y - p.y) < 0.01);
-  frame.fx = frame.fx.filter((e) => effectPoint(e) && (!e.to || effectPoint(e.to)));
+  const effects = recentEffects(game);
+  frame.fx = frame.fx.filter((e, i) => {
+    const id = effects[i]?.subject;
+    if (id != null && !(id < 0 ? visibleIds.has(id) : seen[id])) return false;
+    return effectPoint(e) && (!e.to || effectPoint(e.to));
+  });
   frame.items = frame.items.filter(point);
   frame.fields = frame.fields.filter(point);
   state.camps = state.camps.filter(point);
