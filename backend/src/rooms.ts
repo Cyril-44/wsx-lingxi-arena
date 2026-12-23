@@ -1,3 +1,5 @@
+import {Witnesses} from './rooms/relay';
+import {rules} from '../../shared/simulation/kernel';
 import { Pressure } from './pressure';
 import { Handoff, capable } from './handoff';
 import { allowsQueue } from '../../shared/modes';
@@ -10,14 +12,25 @@ import { capacity, matchWait, readInput, type Command, type Frame, type Notice, 
 import { ArenaRoom, valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
-import { counters, settle } from './results';
-import type { Battle } from '../../shared/battle';
-import { encodeWorld } from '../../shared/snapshot';
+import { counters, settle, writeScores } from './results';
 import { visibleFrame } from './visibility';
 import { audit } from './security';
 
 export class Room extends ArenaRoom {
+  protected override dedicated=true;
+  private witnesses=new Witnesses();
   listed = false;
+  private connected() {
+    return [...this.members.values()].filter(s=>s.ws?.readyState===WebSocket.OPEN);
+  }
+  summary(s:Seat,m:Extract<Command,{type:'summary'}>,now:number) {
+    if(!this.timeline?.relay||this.finished)return;
+    if(Array.isArray(m.available))m.available=m.available.map((v,i)=>this.config.seats[i]?null:v);
+    const peers=this.connected();
+    const result=this.witnesses.accept(m,s,peers,this.tick,this.config.seats.length,now);
+    if(result==='end') this.witnesses.endAt=now;
+    if(result==='recover') for(const peer of peers) this.command(peer,{type:'resync'},now);
+  }
   readonly players = new Map<number, number>();
   readonly matchId = crypto.randomUUID();
   readonly inherited = new Map<number, ReturnType<typeof counters>>();
@@ -25,6 +38,11 @@ export class Room extends ArenaRoom {
   // Only original AI seats are empty in config. A disconnected player's fighter
   // can also be AI-controlled, but its ticket and settlement must stay intact.
   replacement(p?: number) {
+    if(this.timeline?.relay) {
+      if(this.finished)return;
+      const candidate=this.witnesses.replacement(this.tick,this.connected(),p);
+      return candidate&&this.config.seats[candidate.id]===null?candidate:undefined;
+    }
     if (!this.game || this.finished || this.game.rank || this.handoff ||
         ![...this.members.values()].some(s => s.ws?.readyState === WebSocket.OPEN)) return;
     return this.game.fighters.find(f =>
@@ -32,7 +50,7 @@ export class Room extends ArenaRoom {
   }
 
   admit(ws: RoomLink, playerId: number, maxWait?: number, p?: number, name?: string) {
-    if (!this.game) {
+    if (!this.started) {
       const seat = this.join(ws, maxWait, p, name);
       seat.playerId = playerId;
       return seat;
@@ -43,34 +61,27 @@ export class Room extends ArenaRoom {
     seat.playerId = playerId;
     if (name) this.config.seats[f.id]!.name = name;
     this.players.set(f.id, playerId);
-    this.inherited.set(f.id, counters(f));
-    f.human = true;
-    f.name = f.name.replace(/^AI·/, 'P' + (f.id + 1) + '·');
+    if(this.game) {
+      const actor=this.game.fighters[f.id];
+      this.inherited.set(f.id,counters(actor));
+      actor.human=true;
+      actor.name=actor.name.replace(/^AI·/, 'P' + (f.id + 1) + '·');
+    }
+    this.witnesses.reset();
     this.begin(seat);
     return seat;
   }
 
   override carrier(s: Seat) {
-    const b = this.game!;
+    if (!this.game) return;
+    const b = this.game;
     return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
   }
   override snapshot(s: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
     super.snapshot(s, frame ?? visibleFrame(this.game!, this.clock, s.slot), cache);
   }
-  override publish(b: Battle) {
-    // Serialize once per tick. The private case file is always generated for its recipient.
-    const common = b.mode === 'spy' ? undefined : encodeWorld(b, this.clock);
-    const groups = new Map<number, { frame: Frame; cache: Map<Frame | null, Uint8Array> }>();
-    for (const seat of this.members.values()) {
-      if (!seat.ws) continue;
-      const team = b.fighters[seat.slot].team;
-      let group = groups.get(team);
-      if (!group) {
-        group = { frame: visibleFrame(b, this.clock, seat.slot, common), cache: new Map() };
-        groups.set(team, group);
-      }
-      this.snapshot(seat, group.frame, group.cache);
-    }
+  override publish() {
+    for (const seat of this.members.values()) if(seat.ws) this.snapshot(seat);
   }
   overloaded = () => false;
   handoff?: Handoff;
@@ -83,19 +94,22 @@ export class Room extends ArenaRoom {
   override drop(s:Seat, leave:boolean) {
     this.handoff?.cancel();
     this.handoff=undefined;
+    this.witnesses.reset();
     super.drop(s,leave);
   }
   override advance(now:number) {
     if (this.handoff && now>=this.handoff.expires) this.fallback();
+    if(this.timeline?.relay && this.witnesses.timedOut(now))return false;
+    if(this.witnesses.endAt && !this.finished) this.finished=this.witnesses.endAt;
     return super.advance(now);
   }
   get allowsRTC() {
-    return !this.game && this.config.mode !== 'spy' &&
+    return !this.started && this.config.mode !== 'spy' &&
       (this.quick ? !!this.config.casual : !!this.config.assisted) &&
       [...this.members.values()].every(s => s.ws && capable.has(s) && s.playerId);
   }
   override launch() {
-    if (this.game || this.handoff) return;
+    if (this.started || this.handoff) return;
     const eligible = this.quick ? this.members.size === capacity(this.config) && this.overloaded() : this.members.size >= 2;
     if (!this.attempted && eligible && this.allowsRTC && this.prepareLaunch()) {
       this.attempted=true;
@@ -103,7 +117,7 @@ export class Room extends ArenaRoom {
       return;
     }
     super.launch();
-    if (this.game)
+    if (this.started)
       for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
   }
 }
@@ -143,9 +157,9 @@ export function listenRooms(
     for (const r of rooms.values()) {
       if ((!r.quick && !r.listed) || r.handoff || !r.members.size) continue;
       const players = [...r.members.values()].filter(s => s.ws?.readyState === WebSocket.OPEN).length;
-      if (r.game ? !r.replacement() : players !== r.members.size || players >= capacity(r.config)) continue;
+      if (r.started ? !r.replacement() : players !== r.members.size || players >= capacity(r.config)) continue;
       const { mode, size, level, map } = r.config;
-      entries.push({ code: r.code, mode, size, level, map, players, playing: !!r.game,
+      entries.push({ code: r.code, mode, size, level, map, players, playing: r.started,
         kind: !r.quick ? 'custom' : r.config.casual ? 'casual' : 'competitive', rtc: r.allowsRTC });
     }
     return { type: 'directory', rooms: entries };
@@ -173,6 +187,9 @@ export function listenRooms(
         const ended = !!r.finished;
         const keep = r.advance(now);
         if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited);
+        if(!ended && r.finished && r.timeline?.relay) writeScores(db,[],{
+          uuid:r.matchId,mode:r.config.mode,played:Date.now(),seconds:Math.round(r.tick/60),participants:r.players.size,
+        });
         if (keep) continue;
       } catch (e) {
         console.error('Room simulation failed', e);
@@ -217,7 +234,6 @@ export function listenRooms(
         }
         if (++count > 100 || presence.has(ws)) {
           log.report(seat?.playerId, '发包过频');
-          log.strike(seat?.playerId);
           return ws.close(4013);
         }
         if (browsers.has(ws)) {
@@ -232,14 +248,14 @@ export function listenRooms(
           if (!input) {
             log.report(seat.playerId, '输入序号异常');
             if (++faults >= 3) {
-              log.strike(seat.playerId);
               ws.close(4000);
             }
             return;
           }
           serial++;
           const game = room?.game;
-          if (!room || !game || room.finished) return;
+          if (!room?.started || room.finished) return;
+          if(!game)return room.control(seat,input,now);
           input.keys = input.keys.filter((key) => {
             if (room!.clock > 0) return game.teamGame && (key === 'ready' || key.startsWith('buy'));
             if (key === 'ready' || key.startsWith('buy')) return false;
@@ -257,6 +273,7 @@ export function listenRooms(
             ws.close();
             return;
           }
+          if(m.type==='summary')return room.summary(seat,m,now);
           if (m.type==='rtc') {
             const result=room.handoff?.process(seat,m,db);
             if (result==='cancel') room.fallback();
@@ -277,7 +294,7 @@ export function listenRooms(
           ) {
             log.report(seat.playerId, '无效房间指令');
             if (++faults >= 3) {
-              log.strike(seat.playerId);
+              log.strike(seat.playerId,'无效房间指令');
               ws.close(4000);
             }
             return;
@@ -312,6 +329,10 @@ export function listenRooms(
           send(ws, { type: 'error', message: '账号已有对局，请先返回原房间。' });
           return ws.close(4000);
         }
+        if(!('rules' in m)||m.rules!==rules) {
+          send(ws,{type:'error',message:'游戏版本已更新，请刷新网页后重新进入。'});
+          return ws.close(4000);
+        }
         const name = db.one<{ name: string }>('SELECT name FROM players WHERE id=?',playerId)?.name;
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
@@ -330,7 +351,7 @@ export function listenRooms(
             r.quick && !r.handoff && !r.finished && r.config.mode === o.mode &&
             !!r.config.casual === !!o.casual && capacity(r.config) === capacity(o));
           room = candidates.find(r => r.replacement(m.p)) ??
-            candidates.find(r => !r.game && r.members.size < capacity(o) &&
+            candidates.find(r => !r.started && r.members.size < capacity(o) &&
               [...r.members.values()].every(s => s.ws));
         }
         if (!room) {
@@ -348,7 +369,7 @@ export function listenRooms(
         else capable.delete(seat);
       } catch (e) {
         log.report(seat?.playerId, '消息格式异常');
-        log.strike(seat?.playerId);
+        log.strike(seat?.playerId,'消息格式异常');
         const message =
           e instanceof Error &&
           ['暂无可接管的 AI 席位', '房间已满', '房间不存在或已关闭', '席位已过期', '房间已满或已开局'].includes(e.message)
@@ -385,14 +406,14 @@ export function listenRooms(
         map: arenas[r.config.map].name,
         status: r.finished
           ? '已结束'
-          : r.game
+          : r.started
             ? online
               ? '对战中'
               : '暂停'
             : r.deadline
               ? '倒计时'
               : '等待中',
-        seconds: Math.floor(r.game?.time ?? 0),
+        seconds: Math.floor(r.game?.time ?? r.tick / 60),
         online,
         away: r.members.size - online,
         capacity: r.config.seats.length,

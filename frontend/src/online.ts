@@ -702,7 +702,7 @@ function readWorld(m: Frame) {
   const oldUlt = b.me.ultTime,
     oldHP = b.me.hp,
     oldAttack = b.me.attack;
-  b.screened = !room.direct && !m.result;
+  b.screened = !m.result;
   m.people.forEach((values, id) => {
     const f = b.fighters[id],
       n = fighterFields.length;

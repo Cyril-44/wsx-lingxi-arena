@@ -15,7 +15,7 @@ import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { Pressure } from '../../backend/src/pressure';
 import { createServer } from '../../backend/src/server.ts';
-import { FrameDecoder } from '../../shared/protocol.ts';
+import { Receiver } from '../../shared/lockstep/receiver.ts';
 
 const html = new URL('../../gh-pages/index.html', import.meta.url);
 let backend: string;
@@ -483,7 +483,7 @@ try {
       restored = false,
       latest: import('../../shared/protocol').Frame | undefined;
     b.on('websocket', (ws) => {
-      const decoder = new FrameDecoder();
+      const decoder = new Receiver();
       ws.on('framesent', ({ payload }) => {
         if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
       });

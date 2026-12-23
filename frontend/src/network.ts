@@ -1,5 +1,7 @@
+import {Playback} from './network/playback';
+import {rules} from '../../shared/simulation/kernel';
 import {
-  FrameDecoder,
+
   holdMs,
   packInput,
   numberedInput,
@@ -78,8 +80,7 @@ export class Session {
     if (hello.type === 'resume') this.ticket = readReturn() ?? this.ticket;
     const ws = (this.ws = new WebSocket(endpoints.rooms));
     ws.binaryType = 'arraybuffer';
-    let decoder = new FrameDecoder(),
-      recovering = false;
+    const playback=new Playback(true,()=>this.ws===ws,frame=>this.events.world(frame),m=>this.send(m),()=>ws.close(4002));
     this.serial = 0;
     this.stream = new InputStream();
     this.probe = 0;
@@ -92,7 +93,7 @@ export class Session {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
-      ws.send(JSON.stringify({ ...hello, admission: token,
+      ws.send(JSON.stringify({ ...hello, rules, admission: token,
         autoRTC: this.autoRTC }));
     };
     ws.onmessage = ({ data }) => {
@@ -100,18 +101,7 @@ export class Session {
       this.lastSeen = performance.now();
       if (data instanceof ArrayBuffer) {
         this.received += data.byteLength;
-        try {
-          const frame = decoder.decode(new Uint8Array(data));
-          if (!frame) throw Error('missing baseline');
-          this.events.world(frame);
-          recovering = false;
-        } catch {
-          if (recovering) return;
-          recovering = true;
-          decoder = new FrameDecoder();
-          this.send({ type: 'resync' });
-        }
-        return;
+        return playback.push(new Uint8Array(data));
       }
       let m: Notice;
       try {

@@ -65,3 +65,24 @@ test('休闲满员、繁忙且所有人同意后才可分流，卧底排除',()=
     assert.equal(!!room.handoff, mode==='solo');
   }
 });
+
+test('休闲仅转发，席位报告一致才开放补位，分歧不处罚也不结算',()=>{
+  const r=new Room('ABCDEFGH',{mode:'tower',map:1,size:3,level:1,casual:true},true);
+  const link=()=>({readyState:1,bufferedAmount:0,send(){},close(){},terminate(){}});
+  const a=r.admit(link(),1,5,0), b=r.admit(link(),2,5,1);
+  r.launch();
+  assert.equal(r.game,undefined);
+  assert.equal(r.timeline?.relay,true);
+  r.advance(r.next+51);
+  const report={type:'summary' as const,tick:4,digest:1,available:[null,null,3,4,5,6],end:false};
+  r.summary(a,report,1);
+  assert.equal(r.replacement(3),undefined);
+  r.summary(b,{...report,digest:2},1);
+  assert.equal(r.replacement(3),undefined);
+  assert.equal(r.finished,0);
+  r.advance(r.next+51);
+  for(const s of [a,b])r.summary(s,{...report,tick:8},2);
+  assert.equal(r.replacement(3)?.id,2);
+  assert.equal(r.admit(link(),3,5,3).slot,2);
+  assert.equal(r.replacement(3),undefined);
+});

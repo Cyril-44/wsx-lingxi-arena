@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { createServer } from '../../backend/src/server.ts';
-import { FrameDecoder } from '../../shared/protocol';
+import { Receiver } from '../../shared/lockstep/receiver';
 import { isWorldFrame } from '../../shared/snapshot';
 import { Pressure } from '../../backend/src/pressure';
 
@@ -51,7 +51,7 @@ try {
     const a=await open(url+'?debug=1'), b=await open(url,true);
     let upward = false;
     if (fallback) b.on('websocket', ws => {
-      const decoder = new FrameDecoder();
+      const decoder = new Receiver();
       ws.on('framereceived', ({payload}) => {
         if (typeof payload === 'string') return;
         const frame = decoder.decode(payload);

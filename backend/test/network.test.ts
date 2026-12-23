@@ -1,3 +1,6 @@
+import {Receiver} from '../../shared/lockstep/receiver.ts';
+import {rules} from '../../shared/simulation/kernel.ts';
+import {batchID,startID} from '../../shared/lockstep/batch.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -11,7 +14,6 @@ import {
   FrameEncoder,
   FrameDecoder,
   FullID,
-  DeltaID,
   packInput, numberedInput, readInput,
   unpackInput,
   chatText,
@@ -107,14 +109,13 @@ function game(mode: Mode) {
   return { r, a, b, first, second };
 }
 for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight', 'duel'] as const) {
-  test(mode + ' 双连接独立基准，拥塞期间跳帧，恢复后逐帧对照服务端', () => {
+  test(mode + ' 双连接独立基准，拥塞后按序恢复并逐批对照服务端', () => {
     const { r, a, b } = game(mode);
     const clients = [a, b].map(({ sent }, slot) => {
-      const dec = new FrameDecoder();
+      const dec = new Receiver();
       assert.deepEqual(dec.decode(sent.at(-1) as Uint8Array), visibleFrame(r.game!, r.clock, slot));
       return dec;
     });
-    r.clock = 0;
     for (let i = 1; i <= 60; i++) {
       a.sent.length = b.sent.length = 0;
       b.socket.bufferedAmount = i % 4 ? 0 : 20000;
@@ -124,8 +125,9 @@ for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight', 'duel'] as const)
           assert.equal(c.sent.length, 0);
           continue;
         }
-        const packet = c.sent.at(-1) as Uint8Array;
-        assert.deepEqual(clients[slot].decode(packet), visibleFrame(r.game!, r.clock, slot));
+        let frame: Frame|undefined;
+        for(const packet of c.sent) frame=clients[slot].decode(packet as Uint8Array);
+        assert.deepEqual(frame, visibleFrame(r.game!, r.clock, slot));
       }
     }
   });
@@ -160,7 +162,7 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight'] as const)
     assert.equal(r.config.level, 1);
     assert.equal(battle.fighters.filter(f => f.human).length, 1);
     const ai = battle.fighters[1];
-    const hp = --ai.hp;
+    const hp = ai.hp;
     assert.equal(r.replacement(0), undefined);
     assert.equal(r.replacement(ai.p), ai);
     ai.dead = true;
@@ -176,13 +178,16 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight'] as const)
     assert.equal(begin.type, 'begin');
     assert.equal(begin.ticket, newcomer.ticket);
     assert.equal(begin.config.seats[1].p, ai.p);
-    const decoder = new FrameDecoder();
-    assert.deepEqual(decoder.decode(client.sent[1] as Uint8Array), visibleFrame(battle, r.clock, ai.id));
+    const decoder = new Receiver();
+    if(mode!=='spy')r.advance(r.next+(3-r.tick%4)*1000/60+0.01);
+    let view:Frame|undefined;
+    for(const packet of client.sent.slice(1)) view=decoder.decode(packet as Uint8Array);
+    assert.deepEqual(view,visibleFrame(battle,r.clock,ai.id));
     r.drop(newcomer, false);
     assert.equal(r.replacement(ai.p), undefined);
     const back = fake();
     r.resume(back.ws, newcomer.ticket, 2);
-    assert.equal((back.sent[1] as Uint8Array)[0], FullID);
+    assert.equal((back.sent[1] as Uint8Array)[0], mode==='spy'?FullID:startID);
     r.drop(host, true);
     assert.equal(r.replacement(0), undefined);
     r.finished = 1;
@@ -250,7 +255,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
         if (Buffer.isBuffer(m) && m[0] === op) return m;
       }
     }
-    return { ws, wait, packet, send: (v: object) => ws.send(JSON.stringify(v)) };
+    return { ws, wait, packet, send: (v: object) => ws.send(JSON.stringify({...v,rules})) };
   }
   const a = await client(),
     b = await client(),
@@ -307,7 +312,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.equal(joined.slot, 1);
   assert.equal(joined.quick, false);
   assert.ok(joined.ticket);
-  assert.ok(new FrameDecoder().decode(await substitute.packet(FullID)));
+  assert.ok(new Receiver().decode(await substitute.packet(startID)));
   for (const peer of [host,substitute,auto,casual,visitor]) {
     peer.send({type:'leave'});
     await once(peer.ws,'close');
@@ -322,7 +327,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   const solo = await queue('辛辛', 0);
   const start = await solo.wait('begin');
   assert.equal(start.config.level, 1);
-  const ai = new FrameDecoder().decode(await solo.packet(FullID))!.people[1];
+  const ai = new Receiver().decode(await solo.packet(startID))!.people[1];
   const role = ai[ai[0] === null ? 1 : fighterFields.indexOf('p')];
   assert.ok(typeof role === 'number' && role !== 0);
   const mismatch = await queue('壬壬', 0);
@@ -348,21 +353,23 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.equal(overview.json().rooms[0].code,code);
   assert.deepEqual(overview.json().rooms[0].players.map((p:{name:string})=>p.name),['甲甲','乙乙']);
   assert.ok(!overview.body.includes(ticket));
-  const dec = new FrameDecoder();
-  assert.ok(dec.decode(await b.packet(FullID)));
+  const dec = new Receiver();
+  assert.ok(dec.decode(await b.packet(startID)));
   b.ws.send(numberedInput(packInput(input),1));
-  assert.ok(dec.decode(await b.packet(DeltaID)));
+  assert.ok(dec.decode(await b.packet(batchID)));
   a.send({ type: 'leave' });
   await once(a.ws, 'close');
   b.send({ type: 'resync' });
-  const world = dec.decode(await b.packet(FullID))!;
+  dec.decode(await b.packet(startID));
+  let world:Frame;
+  do {world=dec.decode(await b.packet(batchID))!;} while(dec.replica.tick<=dec.replica.target);
   assert.equal(world.people[0][world.people[0][0]===null?2:fighterFields.indexOf('human')], false);
   b.ws.close();
   await once(b.ws, 'close');
   const c = await client();
   c.send({ type: 'resume', code, ticket, admission: await admit('乙乙', false) });
   assert.equal((await c.wait('begin')).slot, 1);
-  assert.ok(dec.decode(await c.packet(FullID)));
+  assert.ok(dec.decode(await c.packet(startID)));
 });
 test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'lx-test-'));
@@ -437,10 +444,17 @@ test('单挑满员提前开战，拒绝第三人，返房后能按两席结算',
   assert.equal(game.fighters[1].human, false);
   const back = fake();
   r.resume(back.ws, s.ticket);
-  const decoder = new FrameDecoder();
-  assert.deepEqual(decoder.decode(back.sent.at(-1) as Uint8Array), visibleFrame(game, r.clock, 1));
-  r.clock = 0;
-  game.hit(game.me, game.fighters[1], 1000);
-  r.advance(r.next + 20);
-  assert.deepEqual(decoder.decode(back.sent.at(-1) as Uint8Array)?.result, [2, 1]);
+  const decoder = new Receiver();
+  r.advance(r.next+(3-r.tick%4)*1000/60+0.01);
+  let restored:Frame|undefined;
+  for(const packet of back.sent.slice(1))restored=decoder.decode(packet as Uint8Array);
+  assert.deepEqual(restored, visibleFrame(game, r.clock, 1));
+  let result:Frame['result']=null;
+  for(let i=0;i<2400&&!game.rank;i++){
+    back.sent.length=0;
+    r.advance(r.next+51);
+    for(const packet of back.sent) result=decoder.decode(packet as Uint8Array)?.result??null;
+  }
+  assert.ok(game.rank);
+  assert.deepEqual(result,game.fighters.map(f=>f.rank));
 });

@@ -1,7 +1,7 @@
+import {Playback} from '../network/playback';
 import { ArenaRoom, valid, type Seat, type RoomLink } from '../../../shared/room';
 import {
-  FrameDecoder,
-  unpackInput,
+  numberedInput,readInput,
   type Command,
   type Input,
   type Notice,
@@ -32,6 +32,7 @@ export class DirectSession {
   private timer?: number;
   private probe?: number;
   private latency: number | null = null;
+  private serial=0;
   private stream = new InputStream();
   private closed = false;
   dismiss = () => {};
@@ -133,7 +134,9 @@ export class DirectSession {
   private attach(peer: RTCPeerConnection, ch: RTCDataChannel, restore?: Seat, assigned?:number) {
     const h = this.host;
     let seat: Seat | undefined;
-    let decoder = new FrameDecoder();
+    let serial=0;
+    const playback=new Playback(false,()=>!this.closed&&this.peers.has(peer),frame=>this.events.world(frame),
+      m=>this.send(m),()=>ch.close());
     const link: RoomLink = {
       get readyState() {
         return ch.readyState === 'open' ? 1 : 3;
@@ -182,7 +185,7 @@ export class DirectSession {
     ch.onmessage = ({ data }) => {
       try {
         if (this.closed || !this.peers.has(peer)) return;
-        if (this.automatic) {
+        if (h || typeof data==='string') {
           const now=performance.now();
           if (now-since>=1000) { since=now; messages=0; }
           if (++messages>120 || (h && data instanceof ArrayBuffer && data.byteLength>4096)) throw Error();
@@ -190,20 +193,17 @@ export class DirectSession {
         if (h) {
           if (!seat || seat.ws !== link) return;
           const now = performance.now();
-          if (data instanceof ArrayBuffer) return h.control(seat, unpackInput(new Uint8Array(data)), now);
+          if(data instanceof ArrayBuffer) {
+            const input=readInput(new Uint8Array(data),++serial);
+            if(!input)throw Error();
+            return h.control(seat,input,now);
+          }
           if (typeof data !== 'string' || data.length > 4096) throw Error();
           const m: Command = JSON.parse(data);
           if (m.type === 'leave') return ch.close();
           return h.command(seat, m, now);
         }
-        if (data instanceof ArrayBuffer) {
-          const frame = decoder.decode(new Uint8Array(data));
-          if (!frame) {
-            decoder = new FrameDecoder();
-            return this.send({ type: 'resync' });
-          }
-          return this.events.world(frame);
-        }
+        if(data instanceof ArrayBuffer)return playback.push(new Uint8Array(data));
         if (typeof data !== 'string' || data.length>4096) throw Error();
         const m: Notice = JSON.parse(data);
         if (this.plan) {
@@ -243,7 +243,7 @@ export class DirectSession {
     if (!ch || ch.readyState !== 'open') return;
     if (ch.bufferedAmount > 65536) return ch.close();
     const data = this.stream.next(input, now, ch.bufferedAmount);
-    if (data) ch.send(data);
+    if (data) ch.send(numberedInput(data,++this.serial));
   }
   get open() {
     return !!this.host || this.channel?.readyState === 'open';
