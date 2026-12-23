@@ -62,3 +62,9 @@
 [架构与协议](architecture.md) · [部署与数据](deployment.md) · [返回文档库](README.md)
 
 [乌冬的单挑与五模式模拟记录](udon.md)
+
+## 指令同步回归
+
+- `node --import tsx frontend/test/determinism.ts 100000` 使用 Playwright 的 Chromium、Firefox、WebKit 对照 Node。单挑和推塔各累计 10 万步，每 180 步采样一次，结算或每 2400 步重开并轮换首选角色。其余玩法各 3600 步。分歧时重跑至首个异常采样，逐步定位字段。需预装对应浏览器和系统运行库。
+- `node --import tsx shared/test/replay.ts record /tmp/arena-demo.log tower` 录制固定输入。文件必须尚不存在。以 `node --import tsx shared/test/replay.ts play /tmp/arena-demo.log 720` 回放至指定步所在批次末，省略步号播放至结束。仅供当前版本脚本调试，不采集线上玩家操作。
+- `node --import tsx backend/test/command-bench.ts` 对照 [旧版样本与测量说明](measurements/README.md)。`shared/test/link.test.ts` 模拟可靠有序通道的延迟、拥塞与重传等待，不能替代公网与触控真机测试。
