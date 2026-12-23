@@ -403,18 +403,6 @@ function groupInvite() {
     '</strong></div><button type="button" data-action="copyGroup" aria-live="polite">复制群号</button></div>'
   );
 }
-function showStartupMessage() {
-  const notice = 'oray-20261223';
-  if (pref('serviceNotice', '') === notice) return showBulletin('welcome');
-  state = 'help';
-  show('服务器故障通知',
-    '<p id="serviceNotice">由于花生壳服务器故障，暂时无法注册账号、登录或通过服务器联机。恢复时间待定。</p>' +
-    '<p><strong>单人游戏和好友直连不受影响。</strong></p>' +
-    '<p>给大家带来不便，我们深表歉意。感谢大家的理解！</p>' +
-    button('back', '我知道了'));
-  modal.addEventListener('close', () => save('serviceNotice', notice), { once: true });
-}
-
 function showBulletin(request?: number | 'welcome') {
   state = 'help';
   const pages = bulletins(keyLabel('f'));
@@ -1834,7 +1822,7 @@ function boot() {
         });
       } else {
         void restoring.then(() => {
-          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showStartupMessage();
+          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showBulletin('welcome');
         });
       }
     });

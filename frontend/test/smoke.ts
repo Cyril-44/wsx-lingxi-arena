@@ -50,19 +50,11 @@ async function open(address: string) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
-  const reminder = await browser.newPage();
-  await reminder.addInitScript(() => localStorage.setItem('lx.sleepNotice', String(Date.parse('2026-12-23T06:45:00+08:00'))));
-  await reminder.goto(url);
-  await reminder.locator('#modal[open]:not(.bulletin) #serviceNotice').waitFor();
-  const message = await reminder.innerText('#modal');
-  assert.match(message, /花生壳服务器故障.*注册账号、登录或通过服务器联机。恢复时间待定/);
-  assert.match(message, /单人游戏和好友直连不受影响/);
-  assert.doesNotMatch(message, /休眠|6:45/);
-  await reminder.getByRole('button', { name: '我知道了' }).click();
-  await reminder.waitForFunction(() => !!localStorage.getItem('lx.serviceNotice'));
-  await reminder.reload();
-  await reminder.locator('.betaPages[data-welcome]').waitFor();
-  await reminder.close();
+  const startup = await browser.newPage();
+  await startup.goto(url);
+  await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();
+  assert.equal(await startup.locator('#serviceNotice').count(), 0);
+  await startup.close();
   await checkTheme(browser, html.href);
   console.log('wire theme and blackout ok');
   await checkTraining(browser, html.href);
