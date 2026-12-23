@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import { createServer } from '../../backend/src/server.ts';
+import { FrameDecoder } from '../../shared/protocol';
+import { isWorldFrame } from '../../shared/snapshot';
 import { Pressure } from '../../backend/src/pressure';
 
 const html = new URL('../../gh-pages/index.html', import.meta.url);
@@ -29,8 +31,10 @@ const click = (p: Page, a: string) =>
     .locator('[data-action=' + a + ']:visible')
     .first()
     .click();
-async function open(address: string) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+async function open(address: string, mobile = false) {
+  const page = await browser.newPage(mobile
+    ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }
+    : { viewport: { width: 1440, height: 960 } });
   page.setDefaultTimeout(18000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
@@ -44,7 +48,17 @@ try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
 
   for (const fallback of [true,false]) {
-    const a=await open(url+'?debug=1'), b=await open(url);
+    const a=await open(url+'?debug=1'), b=await open(url,true);
+    let upward = false;
+    if (fallback) b.on('websocket', ws => {
+      const decoder = new FrameDecoder();
+      ws.on('framereceived', ({payload}) => {
+        if (typeof payload === 'string') return;
+        const frame = decoder.decode(payload);
+        if (frame && isWorldFrame(frame) && frame.shots.some(([, , vx, vy]) => Math.abs(vx) < 2 && vy < -500))
+          upward = true;
+      });
+    });
     const mode=fallback?'fallback':'direct';
     const outcomes: number[]=[];
     const saved = new Set<number>();
@@ -91,6 +105,26 @@ try {
     await a.click('#debugButton');
     assert.match(await a.locator('#netDebug').innerText(),fallback?/WebSocket/:/自动分流/);
     console.log(mode,'started');
+    await b.waitForTimeout(3450);
+    const fire = b.locator('[data-input=attack]');
+    const rect = await fire.boundingBox();
+    assert.ok(rect);
+    const cdp = await b.context().newCDPSession(b);
+    const finger = {x:rect.x+rect.width/2,y:rect.y+rect.height/2,id:1};
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...finger,y:finger.y-55}]});
+    await b.locator('[data-input=attack].aiming').waitFor();
+    await b.waitForTimeout(850);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await b.locator('[data-input=attack].aiming').waitFor({state:'detached'});
+    await cdp.detach();
+    if (fallback) assert.ok(upward,'手动拖动方向应出现在权威快照中');
+    await a.mouse.move(860,480);
+    await a.keyboard.down('c');
+    await a.mouse.down();
+    await a.waitForTimeout(400);
+    await a.mouse.up();
+    await a.keyboard.up('c');
     if (fallback) {
       await a.keyboard.press('Enter');
       await a.fill('#chatInput','准备出发');

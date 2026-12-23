@@ -1,3 +1,4 @@
+import { AttackSight, resolveAttack } from './attack';
 import { buildShop } from './shop';
 import { resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
@@ -106,6 +107,7 @@ const keyActions: Record<string, string> = {
   s: '向下',
   d: '向右',
   j: '普攻',
+  c: '按住显示普攻范围',
   shift: '冲刺',
   ' ': '闪避',
   q: '技能一',
@@ -119,7 +121,7 @@ const keyActions: Record<string, string> = {
   2: '扫描 / 闪光弹',
   3: '交易 / 燃烧弹',
 };
-const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3'];
+const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3', 'c'];
 const defaultBindings = () => Object.fromEntries(keyOrder.map((k) => [k, k]));
 const keySymbols: Record<string, string> = {
   ' ': '空格',
@@ -135,6 +137,7 @@ let bindings = defaultBindings(),
   recording: string | null = null;
 try {
   const saved = JSON.parse(pref('bindings', 'null'));
+  if (saved && saved.c == null) saved.c = [...'cvxznhklabcdefghijklmnopqrstuvwxyz'].find(k => !Object.values(saved).includes(k));
   const keys = keyOrder.map((k) => saved?.[k]);
   if (keys.every(allowedBinding) && new Set(keys).size === keyOrder.length)
     bindings = Object.fromEntries(keyOrder.map((k) => [k, saved[k]]));
@@ -376,20 +379,23 @@ choose(selected, difficulty);
 showSound();
 
 const held = new Set<string>();
+let attackSight = new AttackSight();
 let casts: Input['casts'] = {},
   previewKey = '';
 let queue: string[] = [],
   mouse: Point | null = null,
   shooting = false,
+  clickPending = false,
   clock = 0,
   lastTick = 0;
 function clearInput() {
   $('#liveBoard').hidden = true;
   held.clear();
+  attackSight = new AttackSight();
   previewKey = '';
   casts = {};
   queue = [];
-  shooting = false;
+  clickPending = shooting = false;
   touch.reset();
 }
 const button = (action: string, txt: string, css = 'primary') =>
@@ -635,6 +641,7 @@ function helpText() {
       [
         [keyGroup('wasd'), '移动'],
         ['左键 / ' + keyLabel('j'), '持续普攻'],
+        [keyLabel('c'), '按住查看普攻范围'],
         [keyGroup('qer'), '松开施放'],
         [keyLabel('f'), '安放 / 拆除'],
         [keyLabel('g'), '丢下炸药包'],
@@ -651,7 +658,7 @@ function helpText() {
       '</div>' +
       '<p>按住 ' +
       keyGroup('qer') +
-      ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机拖动技能键瞄准，轻点自动选敌。</p>' +
+      ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机点按普攻自动选敌，长按连射，拖动手动瞄准，松手停火。拖动技能键瞄准，轻点自动选敌。</p>' +
       '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。红蓝守卫提供 35 秒增益，击败后 180 秒刷新。普通野怪 120 秒刷新。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
       '<p><strong>' +
       LEVELS[helpLevel].name +
@@ -1523,7 +1530,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch' || e.button !== 0) return;
   mouse = { x: e.clientX, y: e.clientY };
-  shooting = true;
+  clickPending = shooting = true;
 });
 canvas.oncontextmenu = (e) => e.preventDefault();
 window.addEventListener('mouseup', (e) => {
@@ -1533,6 +1540,7 @@ window.addEventListener('pointerup', (e) => {
   if (e.pointerType !== 'touch' && e.button === 0) shooting = false;
 });
 const touch = bindTouch({
+  activate: () => { mouse = null; },
   playing: () => !!match && state === 'battle',
   prepare(key) {
     if (!match || previewKey) return false;
@@ -1681,15 +1689,26 @@ function frame(now: number) {
   const practiceBefore = tutorialPractice ? { x: match.me.x, y: match.me.y, attack: match.me.attack || 0, cd: match.me.cd.slice(), dash: match.me.dash || 0 } : null;
   const practiceKeys = tutorialPractice ? [...queue] : [];
   if (clock > 0 || room) match.noticeTime -= dt;
-  const input = {
+  const gesture = touch.attack.read(now);
+  const synchronized = !room || !!room.direct?.host || room.motionAt != null;
+  const shot = resolveAttack(match, gesture, mouse && !touch.aim ? aim : null, shooting || clickPending || held.has('j'), synchronized);
+  const single = shot.tap || (clickPending && !shooting);
+  clickPending = false;
+  const firing = canPractice('attack') && shot.fire;
+  if (firing && single && shot.angle != null) {
+    queue.push('strike');
+    casts.strike = { x: Math.cos(shot.angle) * 1024, y: Math.sin(shot.angle) * 1024 };
+  }
+  const input: Input = {
     mx: +held.has('d') - +held.has('a') + touch.move.x,
     my: +held.has('s') - +held.has('w') + touch.move.y,
     sprint: canPractice('shift') && (held.has('shift') || touch.move.sprint),
     keys: queue,
     casts,
     interact: held.has('f') || touch.interacting,
-    attack: canPractice('attack') && (touch.attack() || shooting || held.has('j')),
-    aim,
+    attack: firing && !single,
+    heading: firing && !single ? shot.angle : undefined,
+    aim: firing ? null : aim,
   };
   if (room?.rejoining) {
     match.hint('网络中断 · 自动重连中');
@@ -1753,7 +1772,10 @@ function frame(now: number) {
   refreshStory();
   if (match.caseFile) refreshCase();
   if (match.freight) refreshFreight(match);
-  renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1);
+  const sight = canPractice('attack') && synchronized
+    ? attackSight.update(now, match.me.attack, shot.angle, shot.manual, gesture.held || held.has('c'))
+    : undefined;
+  renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1, sight);
   tutorialPractice?.spotlight(renderer, match);
   guidePanel?.draw(match, renderer, guide, clock);
   if (match.rank) finish();

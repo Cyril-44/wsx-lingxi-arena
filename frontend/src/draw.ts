@@ -1,3 +1,6 @@
+import { drawSight, drawTerminal } from './render/attack';
+import type { Sight } from './attack';
+import { placementRange } from '../../shared/ballistics';
 import { basic, configure, standard, wire, paintPath, options } from './render/brush';
 import { dial, dots, figure, marker, meter, stipple } from './render/basic';
 import { display } from './render/display';
@@ -747,11 +750,14 @@ function area(c: CanvasRenderingContext2D, z: Entity, t: number) {
   }
   c.restore();
 }
-function effect(c: CanvasRenderingContext2D, e: Entity) {
+function effect(c: CanvasRenderingContext2D, e: Entity, now: number) {
   if (basic(c) && ['shards', 'text', 'burst'].includes(e.type)) return;
-  const p = 1 - e.life / e.d;
+  const life = e.received == null ? e.life : e.life - Math.max(0, now - e.received) / 1000;
+  if (life <= 0) return;
+  const p = 1 - life / e.d;
   c.save();
   c.globalAlpha = 1 - p * p;
+  if (e.type === 'wall' || e.type === 'expire' || e.type === 'impact') drawTerminal(c, e, p);
   if (['sweep', 'punch', 'shoulder'].includes(e.type)) {
     c.translate(e.x, e.y);
     c.rotate(e.dx);
@@ -1270,7 +1276,7 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
     }
   }
   if (radius || code === 44) {
-    range(435);
+    range(placementRange);
     if (code === 40) b.free(point);
     line(point);
     area(point, radius || 152);
@@ -1392,14 +1398,15 @@ class View {
       y: this.y + (my - rect.top - this.h / 2) / this.s,
     };
   }
-  draw(b: Battle, aim: Point | null, countdown: number, preview = -1) {
+  draw(b: Battle, aim: Point | null, countdown: number, preview = -1, sight?: Sight) {
     if (display.black) return;
     this.camera(b);
     const shake = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : b.shake;
     const dx = shake * (Math.random() - 0.5), dy = shake * (Math.random() - 0.5);
+    const now = performance.now();
     const field = this.c;
     configure(field, display.wire ? wire : standard);
-    this.paint(b, aim, countdown, preview, dx, dy);
+    this.paint(b, aim, countdown, preview, dx, dy, now, sight);
     if (!display.observing) return;
     if (!this.lens) {
       const layer = document.createElement('canvas');
@@ -1416,12 +1423,12 @@ class View {
     // Both passes have the exact same camera, shake and interpolation time.
     this.c = this.lens;
     try {
-      this.paint(b, aim, countdown, preview, dx, dy);
+      this.paint(b, aim, countdown, preview, dx, dy, now, sight);
     } finally {
       this.c = field;
     }
   }
-  private paint(b: Battle, aim: Point | null, countdown: number, preview: number, dx: number, dy: number) {
+  private paint(b: Battle, aim: Point | null, countdown: number, preview: number, dx: number, dy: number, now: number, sight?: Sight) {
     const { c, w, h, s, dpr, x, y } = this, t = b.time;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.lineJoin = 'round';
@@ -1511,15 +1518,9 @@ class View {
       glow(c, q.x, q.y, q.r * 3.1, q.color);
       circle(c, q.x, q.y, q.r, WHITE, q.color, 2);
     }
-    for (let e of b.fx) effect(c, e);
+    for (let e of b.fx) effect(c, e, now);
     if (preview >= 0 && countdown <= 0 && !b.pauseRound) previewSkill(c, b, preview, aim || b.autoAim(b.me));
-    else if (aim && !b.me.dead) {
-      const dst = offset(b.me, angle(b.me, aim), Math.min(distance(aim, b.me), 435));
-      c.setLineDash([4, 8]);
-      path(c, [b.me.x, b.me.y, dst.x, dst.y], null, '#ffffff5e', 2);
-      c.setLineDash([]);
-      circle(c, dst.x, dst.y, 10, null, '#ffffffad', 2);
-    }
+    else if (sight && preview < 0) drawSight(c, b, sight, s);
     c.restore();
     if (!b.me.dead && (b.me.flash || distance(b.me, CENTER) > b.radius)) {
       if (basic(c)) {

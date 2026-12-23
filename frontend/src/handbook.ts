@@ -1,13 +1,14 @@
+import { basicReach } from '../../shared/ballistics';
 import type { Mode } from '../../shared/protocol';
 import { baseHealth } from '../../shared/battle';
-import { POWERS, basicInterval, basicDamage, basicRange, baseMoveSpeed } from '../../shared/powers';
+import { POWERS, basicInterval, basicDamage, baseMoveSpeed } from '../../shared/powers';
 import { players, fillCanvas } from './portraits';
 import './handbook.css';
 
 type Hero = (typeof players)[number];
 const attributes: [string, (p: number) => number][] = [
   ['普攻伤害', basicDamage],
-  ['攻击距离', basicRange],
+  ['攻击距离', basicReach],
   ['移动速度', baseMoveSpeed],
   ['乱斗', p => baseHealth(p, 'solo')],
   ['卧底 · 单挑', p => baseHealth(p, 'duel')],
@@ -27,7 +28,7 @@ function meter(p: number, [label, get]: typeof attributes[number], compact = fal
 export function rosterStats(p: number, mode: Mode) {
   return meter(p, ['生命', id => baseHealth(id, mode)], true) +
     meter(p, ['普攻', basicDamage], true) +
-    meter(p, ['射程', basicRange], true) +
+    meter(p, ['射程', basicReach], true) +
     meter(p, ['移速', baseMoveSpeed], true);
 }
 

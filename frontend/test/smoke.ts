@@ -1,3 +1,4 @@
+import { basicReach } from '../../shared/ballistics';
 import { checkTheme } from './theme.ts';
 import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
@@ -218,7 +219,7 @@ try {
     assert.ok((await offline.innerText('.heroBanner')).includes('普攻每 ' + q.interval + ' 秒一次'));
     const stats = await offline.locator('.heroSheet [role=meter]').evaluateAll(nodes =>
       nodes.map(el => Number(el.getAttribute('aria-valuenow'))));
-    assert.deepEqual(stats, [q.damage, q.range, q.speed, q.health.solo, q.health.duel, q.health.bomb, q.health.tower]);
+    assert.deepEqual(stats, [q.damage, basicReach(p), q.speed, q.health.solo, q.health.duel, q.health.bomb, q.health.tower]);
     if (p % 2 === 0) await offline.keyboard.press('Escape');
     else await offline.click('#galleryBack');
     assert.equal(await offline.locator('.heroGallery button:focus').getAttribute('data-hero'), String(p));

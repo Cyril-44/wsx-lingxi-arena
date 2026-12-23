@@ -33,7 +33,8 @@ export class InputStream {
   private lastSent = 0;
   next(input: Input, now: number, buffered: number) {
     const dt = now - this.lastSent;
-    if (!input.keys.length && (dt < 32 || buffered > 2048)) return;
+    const changed = input.attack !== !!(this.lastInput && (this.lastInput[0] & 1));
+    if (!input.keys.length && !changed && (dt < 32 || buffered > 2048)) return;
     const bytes = packInput(input);
     if (
       !input.keys.length &&

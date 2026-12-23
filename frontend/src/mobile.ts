@@ -1,9 +1,11 @@
+import { AttackGesture } from './attack';
 import './mobile.css';
 
 type Drag = { id: number; x: number; y: number; startX: number; startY: number; element: HTMLElement };
 
 export function bindTouch(actions: {
   playing: () => boolean;
+  activate: () => void;
   prepare: (key: string) => boolean;
   release: (key: string) => void;
   cancel: () => void;
@@ -17,7 +19,7 @@ export function bindTouch(actions: {
     interacting: number | null = null;
   let cast: Drag | null = null,
     fire: Drag | null = null;
-  let tapped = false;
+  const attack = new AttackGesture();
   function resetStick() {
     walking = null;
     move.x = move.y = 0;
@@ -59,6 +61,7 @@ export function bindTouch(actions: {
     const scale = 18 / Math.max(36, Math.hypot(d.x, d.y));
     d.element.style.setProperty('--dx', d.x * scale + 'px');
     d.element.style.setProperty('--dy', d.y * scale + 'px');
+    if (d === fire) attack.move(d.x, d.y);
     if (d === cast) {
       const r = cancel.getBoundingClientRect();
       cancel.classList.toggle(
@@ -78,6 +81,7 @@ export function bindTouch(actions: {
     el.onpointerdown = (e) => {
       if (!actions.playing() || e.button !== 0) return;
       e.preventDefault();
+      actions.activate();
       const drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0, element: el };
       if (key === 'f') {
         if (interacting !== null) return;
@@ -85,7 +89,7 @@ export function bindTouch(actions: {
       } else if (key === 'attack') {
         if (fire) return;
         fire = drag;
-        tapped = true;
+        attack.begin(e.timeStamp);
       } else if (['q', 'e', 'r', '1', '2', '3'].includes(key)) {
         if (cast || !actions.prepare(key)) return;
         cast = drag;
@@ -112,7 +116,10 @@ export function bindTouch(actions: {
         resetCast();
       }
       if (fire?.id === e.pointerId) {
-        if (e.type !== 'pointerup') tapped = false;
+        if (e.type === 'pointerup') {
+          update(fire, e);
+          attack.end();
+        } else attack.reset();
         fire = null;
         el.classList.remove('aiming');
       }
@@ -124,22 +131,18 @@ export function bindTouch(actions: {
     move,
     resetCast,
     get aim() {
-      return cast ?? fire;
+      return cast;
     },
     get interacting() {
       return interacting !== null;
     },
-    attack() {
-      const active = tapped || !!fire;
-      tapped = false;
-      return active;
-    },
+    attack,
     reset() {
       resetStick();
       resetCast();
       fire?.element.classList.remove('aiming');
       fire = null;
-      tapped = false;
+      attack.reset();
       interacting = null;
     },
   };

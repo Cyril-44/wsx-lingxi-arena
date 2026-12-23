@@ -787,6 +787,9 @@ function readWorld(m: Frame) {
     flash,
   }));
   for (const k of ['fx', 'fields', 'items', 'news', 'towers', 'minions'] as const) Reflect.set(b, k, m[k]);
+  for (const e of b.fx) {
+    if (e.type === 'expire' || e.type === 'wall' || e.type === 'impact') e.received = now;
+  }
   if (b.me.ultTime != null && oldUlt !== b.me.ultTime && b.me.profile)
     b.special = { profile: b.me.profile, title: b.me.profile.ability, time: b.time };
   if (b.me.hp < oldHP) beep('hit');
@@ -819,7 +822,7 @@ function smoothGuests(now: number, input: Input) {
       for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
   predictWalk(room, match, clock, now, input);
   match.me.aim = aimPoint() || match.autoAim(match.me);
-  match.me.angle = angle(match.me, match.me.aim);
+  match.me.angle = input.heading ?? angle(match.me, match.me.aim);
 }
 
 export {
