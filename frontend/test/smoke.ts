@@ -155,6 +155,20 @@ try {
     assert.equal(await offline.locator('#detail [role=meter]').count(), 4);
     assert.equal(await offline.locator('#detail kbd').count(), 3);
   }
+  // 每张版画都有纸白色高光，纯色编号占位图和未加载的空画布均不应通过。
+  await offline.waitForFunction(() => {
+    const sample = document.createElement('canvas');
+    sample.width = sample.height = 48;
+    const ctx = sample.getContext('2d')!;
+    return [...document.querySelectorAll<HTMLCanvasElement>('.portrait[data-power] canvas')].every(canvas => {
+      ctx.clearRect(0, 0, 48, 48);
+      ctx.drawImage(canvas, 0, 0, 48, 48);
+      const pixels = ctx.getImageData(0, 0, 48, 48).data;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i] > 235 && pixels[i + 1] > 230 && pixels[i + 2] > 205) return true;
+      return false;
+    });
+  });
   await offline.click('[data-power="23"]');
   assert.equal(await offline.locator('#callSign').innerText(), '乌冬');
   assert.match(await offline.locator('#detail').innerText(), /千人千面/);
