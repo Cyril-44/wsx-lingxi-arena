@@ -38,6 +38,7 @@ export type Action = {
   nextKey?: string;
   code?: string;
   suggestion?: Suggestion;
+  direct?: import('./direct-score').DirectScore;
   progress?: import('./training').Checkpoint[];
 };
 
@@ -50,7 +51,7 @@ export type HistoryPage = {
   wins: number;
   mvp: number;
   silver: number;
-  history: (Omit<Score, 'uuid'> & { id: number; verified: number })[];
+  history: (Omit<Score, 'uuid'> & { id: number; verified: number; direct?: number; agreement?: number | null })[];
   more: boolean;
   recovery?: string;
 };

@@ -1,3 +1,4 @@
+import { saveDirect } from './direct-score';
 import { recordActivity } from './activity';
 import { validProgress } from '../../shared/training';
 import { syncTraining } from './training';
@@ -75,7 +76,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   if (
     !validName(name) ||
     !validKey(key) ||
-    !['register', 'training', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
+    !['register', 'direct', 'training', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -152,6 +153,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     manager = isManager(accounts, player);
   if (action === 'change' || action === 'reset') accounts.online?.revoke(id);
   recordActivity(db, id);
+  if (action === 'direct') return saveDirect(db,id,body.direct) ? json({ok:true}) : fail('无效直连记录');
   if (action === 'training') {
     if (!validProgress(body.progress)) return fail('无效的教程进度');
     return json({ progress: syncTraining(db, id, body.progress) });
@@ -216,7 +218,9 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     id,
   );
   const results = db.many<Omit<Score, 'uuid'> & { id: number }>(
-    'SELECT id,verified,played,mode,arena,power,online,won,(won AND mvp) AS mvp,(NOT won AND (mvp OR silver)) AS silver,siege,towers,kills,deaths,assists,damage,rank FROM matches WHERE player=? AND (?=0 OR id<?) ORDER BY id DESC LIMIT 21',
+    `SELECT id,verified,(uuid LIKE 'rtc:%' OR uuid LIKE 'auto:%') AS direct,
+      (SELECT CASE WHEN count(DISTINCT outcome)>1 THEN -1 WHEN count(outcome)=count(*) AND count(*)>0 THEN 1 ELSE 0 END
+       FROM direct_seats WHERE uuid=matches.uuid) AS agreement,played,mode,arena,power,online,won,(won AND mvp) AS mvp,(NOT won AND (mvp OR silver)) AS silver,siege,towers,kills,deaths,assists,damage,rank FROM matches WHERE player=? AND (?=0 OR id<?) ORDER BY id DESC LIMIT 21`,
     id,
     cursor,
     cursor,

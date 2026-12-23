@@ -3,7 +3,7 @@ import type { DirectSession } from './session';
 import './menu.css';
 
 export const directHelp = (hosting: boolean) => `<p>房主为每位好友单独发邀请。好友粘贴邀请，生成回执发给房主。</p>
-<p>仅与信任的好友连接。直连可能向对方透露网络地址，房主离开将结束对局。双方请保持页面在前台。</p>
+<p>仅与信任的好友连接。直连可能向对方透露网络地址，房主离开将结束对局。双方请保持页面在前台。登录后直连战绩自动同步，不计正式统计。</p>
 ${iceSettings}
 ${hosting ? '' : '<textarea class="rtcText" id="rtcOffer" placeholder="粘贴好友的邀请链接或文本" aria-label="好友邀请"></textarea>'}`;
 export function settings(offer: string) {

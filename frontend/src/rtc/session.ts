@@ -19,6 +19,7 @@ class Host extends ArenaRoom {
 }
 export class DirectSession {
   host?: Host;
+  automatic = false;
   private peers = new Set<RTCPeerConnection>();
   private channel?: RTCDataChannel;
   private pending?: { peer: RTCPeerConnection; id: string };
@@ -37,6 +38,7 @@ export class DirectSession {
   constructor(private events: Events, private ice: RTCConfiguration) {}
   create(o: Options) {
     this.host = new Host('DIRECT', o, false);
+    this.host.config.directId = crypto.randomUUID();
     this.host.join({
       readyState: 1,
       bufferedAmount: 0,

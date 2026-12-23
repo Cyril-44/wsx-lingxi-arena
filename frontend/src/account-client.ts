@@ -9,6 +9,7 @@ export function accountError(error: unknown): Error & { status?: number; tempora
   return error instanceof Error ? error : Error(String(error));
 }
 type Replies = {
+  direct: { ok: boolean };
   training: { progress: import('../../shared/training').Checkpoint[] };
   admit: { admission: string };
   publish: { revision: number };
@@ -63,6 +64,7 @@ export function createAccountClient(
     try {
       const res = await request(target, {
         method: 'POST',
+        keepalive: action === 'direct',
         redirect: 'error',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',

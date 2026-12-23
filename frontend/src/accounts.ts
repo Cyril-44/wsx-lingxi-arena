@@ -1,3 +1,4 @@
+import { uploads } from './rtc/uploads';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
@@ -37,7 +38,10 @@ function profiles() {
       }
     }
   }
+  let queue: ReturnType<typeof uploads> | undefined;
   function stopTracking(){
+    queue?.stop();
+    queue=undefined;
     clearInterval(timer);
     void pulse(true);
     session='';
@@ -50,6 +54,8 @@ function profiles() {
     if(session) timer=window.setInterval(()=>void pulse(),30000);
     u.manager = page.manager === true;
     user = u;
+    if (playerId) queue = uploads(endpoints.profile + '/' + playerId + '/' + u.name.toLowerCase(), async direct =>
+      user === u && (await call(u,'direct',{direct})).ok === true);
     window.dispatchEvent(new Event('card-access'));
   }
   let user: Account | null=null;
@@ -577,7 +583,7 @@ function profiles() {
         const row = document.createElement('article'),
           title = document.createElement('strong'),
           detail = document.createElement('small');
-        const result = r.mode === 'solo' ? '第 ' + r.rank + ' 名' : r.won ? '胜利' : '失利';
+        const result = r.direct && !r.rank ? '平局' : r.mode === 'solo' ? '第 ' + r.rank + ' 名' : r.won ? '胜利' : '失利';
         title.textContent =
           result +
           (r.mvp ? ' · 金色 MVP' : r.silver ? ' · 银色 MVP' : '') +
@@ -586,7 +592,7 @@ function profiles() {
           ' · ' +
           arenas[r.arena].name;
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
-        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.verified ? '正式对局' : '历史记录 · 不计入统计');
+        detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.verified ? '正式对局' : r.direct ? '直连记录 · 不计入统计' + (r.agreement === -1 ? ' · 结算不一致' : r.agreement === 1 ? ' · 各方名次一致' : '') : '历史记录 · 不计入统计');
         row.append(
           title,
           document.createTextNode(
@@ -632,6 +638,7 @@ function profiles() {
     menu,
     restore,
     loggedIn: () => !!user,
+    uploadDirect(row: import('../../shared/direct-score').DirectScore) { queue?.add(row); },
     trainingAccount() {
       const current = user;
       if (!current) return null;

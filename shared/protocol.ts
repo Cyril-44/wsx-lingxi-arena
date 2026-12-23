@@ -6,6 +6,7 @@ export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
 export type Options = { casual?: boolean; firstSide?: number; mode: Mode; size: number; map: number; level: number };
 export type Config = Options & {
   online: true;
+  directId?: string;
   seats: ({ p: number | null; away?: boolean } | null)[];
   minimum: number;
 };

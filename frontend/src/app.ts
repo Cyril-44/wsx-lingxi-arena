@@ -943,6 +943,19 @@ function finish() {
     course?.played(trial);
   }
   else if (!match.caseFile && (!match.online || room?.direct)) recordLocal(match, !!room?.direct);
+  const directId = room?.config?.directId;
+  if (!trial && !match.caseFile && room?.direct && directId) {
+    const draw = match.mode === 'duel' && match.winner === -1;
+    const ranks = match.fighters.map(p => draw ? 0 : match!.teamGame ? (match!.winner === p.team ? 1 : 2) : p.rank);
+    gameProfiles.uploadDirect({
+      uuid: directId, auto: room.direct.automatic, played: Date.now(), slot: room.slot, ranks,
+      mode: match.mode, arena: match.map, power: f.p, rank: ranks[room.slot],
+      kills: f.kills, deaths: f.deaths, assists: f.assists, damage: Math.round(f.total),
+      siege: Math.round(f.siegeDamage), towers: f.towerTakes,
+      mvp: +(!draw && (match.mvpId ?? match.bestPlayer()?.id) === f.id),
+      silver: +(!draw && (match.silverId ?? match.bestPlayer(false,true)?.id) === f.id),
+    });
+  }
   const trialExit = trial ? button('courseTree', '体验赛结束 · 返回教程章节', 'secondary') : '';
   if (match.caseFile) return finishCase(won, trialExit);
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
