@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 import type { Battle, Entity, Fighter, Point } from './battle';
 import { WORLD } from './maps';
 import { basicRange } from './powers';
@@ -43,7 +44,7 @@ export function attackTarget(b: Battle, f: Fighter): Point | null {
   function nearest(candidates: Entity[], units: boolean) {
     let best: Entity | null = null, limit = reach;
     for (const v of candidates) {
-      const x = v.x - f.x, y = v.y - f.y, distance = Math.hypot(x, y);
+      const x = v.x - f.x, y = v.y - f.y, distance = sim.hypot(x, y);
       if (distance > limit || !distance || v.hidden || v.ghost || v.hp <= 0) continue;
       if (units && (b.concealed(v, f) || (v.core !== undefined && b.locked(v)))) continue;
       if (melee(f.p) ? !b.clearLine(f, v) : trace(b.blocks, f, x / distance, y / distance, distance).blocked) continue;

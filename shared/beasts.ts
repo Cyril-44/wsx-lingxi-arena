@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 import { type Battle, type Fighter, type Point, angle, closest, distance, offset, timers, touchRect } from './battle.ts';
 import { CHARLOTTE, POWERS } from './powers.ts';
 
@@ -42,7 +43,7 @@ function summon(b: Battle, f: Fighter, beast: Beast['beast'], at: Point) {
   b.ring(v, v.color, 45);
 }
 export function tame(b: Battle, f: Fighter, at: Point) {
-  if (f.p === CHARLOTTE && !f.dead && f.owner == null && Math.random() < 0.5) summon(b, f, 'tame', at);
+  if (f.p === CHARLOTTE && !f.dead && f.owner == null && b.rng.next() < 0.5) summon(b, f, 'tame', at);
 }
 export function scout(b: Battle, f: Fighter, at: Point) {
   b.effect('eagle', at, pack.gold, pack.radius, 0.62);
@@ -63,8 +64,8 @@ export function callWolf(b: Battle, f: Fighter, a: number) {
 }
 export function stampede(b: Battle, f: Fighter, a: number) {
   const inside = (v: Point) => {
-    const x = v.x - f.x, y = v.y - f.y, d = x * Math.cos(a) + y * Math.sin(a);
-    return d >= 0 && d <= pack.reach && Math.abs(y * Math.cos(a) - x * Math.sin(a)) <= pack.width / 2;
+    const x = v.x - f.x, y = v.y - f.y, d = x * sim.cos(a) + y * sim.sin(a);
+    return d >= 0 && d <= pack.reach && Math.abs(y * sim.cos(a) - x * sim.sin(a)) <= pack.width / 2;
   };
   b.effect('stampede', f, pack.gold, pack.reach, 0.42, { dx: a });
   const wolf = b.beasts.find(v => v.owner === f.id && v.beast === 'wolf');
@@ -99,8 +100,8 @@ function track(b: Battle, v: Beast, f: Fighter) {
   v.think = 0.1;
   v.angle = angle(v, b.waypoint(v, goal));
   const move = distance(v, goal) > (target ? 32 : 25) ? 1 : 0;
-  v.mx = Math.cos(v.angle) * move;
-  v.my = Math.sin(v.angle) * move;
+  v.mx = sim.cos(v.angle) * move;
+  v.my = sim.sin(v.angle) * move;
   if (!target || v.attack > 1e-8 || !b.clearLine(v, target, 12)) return;
   const pounce = wolf && !v.pounced && !v.root && marked(b, target.id, f.team);
   if (distance(v, target) > (pounce ? 136 : 58)) return;

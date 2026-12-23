@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 import { tryCombatSkill } from './bot-combat.ts';
 import type { Battle, Point, Fighter, Entity } from './battle.ts';
 import { clearPack } from './beasts.ts';
@@ -21,8 +22,8 @@ const undercover = (() => {
   const soloAttack = 15,
     soloDefense = 10;
   const events = ['全城停电', '紧急快递', '能力失控', '身份调查', '神秘入侵'];
-  const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-  const choose = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+  const dist = (a: Point, b: Point) => sim.hypot(a.x - b.x, a.y - b.y);
+  const choose = <T>(b:Battle, a: T[]): T => a[Math.floor(b.rng.next() * a.length)];
   const spot = (p: Point) => ({ x: p.x, y: p.y });
   const tag = (id: number) => 'P' + (id + 1);
   const alive = (b: Battle) => b.fighters.filter((f: Fighter) => !f.dead);
@@ -64,7 +65,7 @@ const undercover = (() => {
     const nodes = stations.map(spot);
     for (let i = 0; i < 4; i++) {
       const a = ((i * 2 + 1) * Math.PI) / 4 + ((map % 3) - 1) * 0.16;
-      nodes.push({ x: Math.round(center.x + 1370 * Math.cos(a)), y: Math.round(center.y + 1370 * Math.sin(a)) });
+      nodes.push({ x: Math.round(center.x + 1370 * sim.cos(a)), y: Math.round(center.y + 1370 * sim.sin(a)) });
     }
     return nodes;
   }
@@ -74,7 +75,7 @@ const undercover = (() => {
     const meeting = spot(center);
     const spawn = b.fighters.map((_, i) => {
       const a = (i / n) * 2 * Math.PI + b.map * 0.4;
-      return { x: Math.round(center.x + 820 * Math.cos(a)), y: Math.round(center.y + 820 * Math.sin(a)) };
+      return { x: Math.round(center.x + 820 * sim.cos(a)), y: Math.round(center.y + 820 * sim.sin(a)) };
     });
     // 清出站点周围的可走区域，保留原地图街巷和掩体。
     b.blocks = b.blocks.filter(
@@ -114,7 +115,7 @@ const undercover = (() => {
     const ids = b.fighters.map((f) => f.id),
       spies = [];
     while (spies.length < rooms[n].spies)
-      spies.push(ids.splice(Math.floor(Math.random() * ids.length), 1)[0]);
+      spies.push(ids.splice(Math.floor(b.rng.next() * ids.length), 1)[0]);
     b.secret = {
       spies,
       cds: b.fighters.map(() => skills.map(() => 0)),
@@ -138,8 +139,8 @@ const undercover = (() => {
   }
   function parcel(b: Battle) {
     const c = b.caseFile!;
-    const from = choose<Point>(c.nodes.filter((p: Point) => p !== c.to && (!c.to || dist(p, c.to) > 600)));
-    c.to = choose<Point>(c.nodes.filter((p: Point) => dist(p, from) > 1650));
+    const from = choose<Point>(b, c.nodes.filter((p: Point) => p !== c.to && (!c.to || dist(p, c.to) > 600)));
+    c.to = choose<Point>(b, c.nodes.filter((p: Point) => dist(p, from) > 1650));
     c.pack = { ...spot(from), owner: null, checked: false };
     c.serial++;
     b.secret!.fake = false;
@@ -339,7 +340,7 @@ const undercover = (() => {
     } else if (name === '调查') {
       if (s.scanned.includes(f.id)) return tell(b, f.id, '本次已调查');
       s.scanned.push(f.id);
-      const target = choose(alive(b).filter((o) => o !== f));
+      const target = choose(b, alive(b).filter((o) => o !== f));
       if (target) {
         (s.investigated[f.id] ??= {})[target.id] = spy(b, target.id);
         s.intel[f.id] = tag(target.id) + ' 是' + (spy(b, target.id) ? '卧底' : '快递员');
@@ -352,8 +353,8 @@ const undercover = (() => {
       q = c.pack;
     if (!spy(b, f.id) || f.dead || f.stun || f.windup || c.poll || !(s.cds[f.id][i] <= b.time)) return;
     const pos = aim && Number.isFinite(aim.x + aim.y) ? aim : f;
-    const a = Math.atan2(pos.y - f.y, pos.x - f.x);
-    const p = { x: f.x + Math.cos(a) * 145, y: f.y + Math.sin(a) * 145 };
+    const a = sim.atan2(pos.y - f.y, pos.x - f.x);
+    const p = { x: f.x + sim.cos(a) * 145, y: f.y + sim.sin(a) * 145 };
     let detail = '';
     if (i === 0) {
       const holder = b.fighters[q.owner] || q;
@@ -372,7 +373,7 @@ const undercover = (() => {
       note(b, '现场痕迹 · ' + tag(target.id) + ' 曾靠近包裹');
       detail = ' → ' + tag(target.id);
     } else if (i === 4) {
-      const wide = Math.abs(Math.sin(a)) > 0.7;
+      const wide = Math.abs(sim.sin(a)) > 0.7;
       const wall = {
         ...p,
         w: wide ? 260 : 38,
@@ -393,7 +394,7 @@ const undercover = (() => {
       b.blocks.push(wall);
       b.grid = null;
     } else if (i === 5)
-      c.alert = { ...choose<Point>(c.nodes.filter((o: Entity) => dist(o, q) > 500)), until: b.time + 16 };
+      c.alert = { ...choose<Point>(b, c.nodes.filter((o: Entity) => dist(o, q) > 500)), until: b.time + 16 };
     else return;
     if (i === 0) {
       for (const id of s.spies) s.cds[id][0] = b.time + rooms[b.size].swap;
@@ -468,11 +469,11 @@ const undercover = (() => {
           (i !== 1 || c.jam <= t) && (i !== 2 || c.black <= t) &&
           (i !== 4 || (q.checked && !holding && dist(f, q) < 400)) && (i !== 5 || !c.alert));
         if (options.length) {
-          const skill = choose(options);
+          const skill = choose(b, options);
           const suspect = live.filter(o => !spy(b, o.id)).sort((a, d) => s.suspicion[d.id] - s.suspicion[a.id])[0];
           sabotage(b, f, skill, skill === 3 ? suspect : goal);
         }
-        s.nextTrick[id] = t + 14 + Math.random() * 18;
+        s.nextTrick[id] = t + 14 + b.rng.next('bot') * 18;
       }
     }
     if (
@@ -519,10 +520,10 @@ const undercover = (() => {
     if (!target) target = nearest(c.monsters.filter((o: Entity) => o.hp && dist(o, f) < 320));
     if (target && dist(f, target) < Math.max(455, basicRange(f.p)) && b.visible(target, f) && b.clearLine(f, target)) {
       f.aim = target.neutral ? spot(target) : spot(b.intercept(f, target as Fighter));
-      const dir = Math.atan2(f.aim.y - f.y, f.aim.x - f.x);
+      const dir = sim.atan2(f.aim.y - f.y, f.aim.x - f.x);
       f.angle = dir;
       if (!(s.nextShoot[id] > t) && dist(f, target) <= basicRange(f.p)) {
-        b.fire(f, dir + ((Math.random() - 0.5) * b.ai.error) / 180);
+        b.fire(f, dir + ((b.rng.next('bot') - 0.5) * b.ai.error) / 180);
         s.nextShoot[id] = t + basicInterval(f.p) / 0.3 * (0.63 - 0.21 * b.combatAI.offense) / b.ai.rate;
       }
       if (!(s.nextAttack[id] > t) && !target.neutral) {
@@ -532,11 +533,11 @@ const undercover = (() => {
     }
     const evade = target && !holding ? b.evade(f, goal) : null;
     const point = evade || b.waypoint(f, goal) || goal;
-    const ang = Math.atan2(point.y - f.y, point.x - f.x);
+    const ang = sim.atan2(point.y - f.y, point.x - f.x);
     const stop = goal === q && q.owner != null ? (agent ? 88 : 150 + id * 12) : 35;
     const move = evade || dist(f, goal) > stop ? 0.88 : 0;
-    f.mx = Math.cos(ang) * move;
-    f.my = Math.sin(ang) * move;
+    f.mx = sim.cos(ang) * move;
+    f.my = sim.sin(ang) * move;
     f.sprint = !!move && dist(f, goal) > 650 && f.energy > 55;
   }
   function eventStep(b: Battle, dt: number) {
@@ -548,8 +549,8 @@ const undercover = (() => {
       c.monsters = [];
     }
     if (t >= c.next) {
-      c.event = choose(events);
-      c.next = t + 54 + Math.random() * 18;
+      c.event = choose(b, events);
+      c.next = t + 54 + b.rng.next() * 18;
       c.until = t + 20;
       note(b, '突发事件 · ' + c.event);
       if (c.event === '全城停电') c.black = t + 12;

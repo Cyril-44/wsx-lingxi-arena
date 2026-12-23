@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 import { type Battle, type Fighter, type Point, angle, closest, distance, offset, timers, touchRect } from './battle.ts';
 
 import { basicRange } from './powers.ts';
@@ -49,7 +50,7 @@ function spawn(b: Battle, f: Fighter, at: Point, a: number, hp: number, seconds:
 
 function spread(b: Battle, center: Point, dir: number, others: Point[]) {
   for (let i = 0; i < 36; i++) {
-    const p = offset(center, dir + (i ? Math.random() * Math.PI * 2 : 0), 70 + Math.random() * 60);
+    const p = offset(center, dir + (i ? b.rng.next() * Math.PI * 2 : 0), 70 + b.rng.next() * 60);
     b.free(p);
     if (distance(center, p) <= 130 && !others.some(o => distance(p, o) < 52) &&
         !b.blocks.some(w => touchRect(p, w, 17)) && b.clearLine(center, p, 16)) return p;
@@ -61,7 +62,7 @@ export function split(b: Battle, f: Fighter, i: number, aim: Point) {
   const a = angle(f, aim);
   const origin = { x: f.x, y: f.y };
   if (i === 0) {
-    const side = Math.random() < 0.5 ? -1 : 1;
+    const side = b.rng.next() < 0.5 ? -1 : 1;
     const v = spawn(b, f, origin, a, 35, 5, side > 0 ? 'bait' : 'flank', side);
     b.lunge(v, a, 72, 0, tint, 0, false);
   } else if (i === 1) {
@@ -80,9 +81,9 @@ export function split(b: Battle, f: Fighter, i: number, aim: Point) {
     }
   } else {
     dismiss(b, f);
-    const spots: Point[] = [], start = Math.random() * Math.PI * 2;
+    const spots: Point[] = [], start = b.rng.next() * Math.PI * 2;
     for (let j = 0; j < 3; j++) spots.push(spread(b, origin, start + j * Math.PI * 2 / 3, spots));
-    Object.assign(f, spots.splice(Math.floor(Math.random() * 3), 1)[0]);
+    Object.assign(f, spots.splice(Math.floor(b.rng.next() * 3), 1)[0]);
     f.route = null;
     for (const [j, p] of spots.entries()) {
       const v = spawn(b, f, p, angle(p, aim), 45, 6, 'flank', j ? 1 : -1);
@@ -137,7 +138,7 @@ function plan(b: Battle, v: Double, f: Fighter) {
     else if (v.style === 'bait') goal = offset(enemy, angle(enemy, v), 65);
     else goal = offset(enemy, dir + v.direction * 1.85, 156);
     const predicted = b.intercept(v, enemy);
-    v.angle = angle(v, predicted) + (Math.random() - 0.5) * b.ai.error / 170;
+    v.angle = angle(v, predicted) + (b.rng.next('bot') - 0.5) * b.ai.error / 170;
     if (v.fireAt <= b.time + 1e-8 && distance(v, enemy) <= basicRange(v.p) && b.clearLine(v, enemy)) {
       b.shoot(v, v.angle, 10);
       v.attack = 0.3;
@@ -151,8 +152,8 @@ function plan(b: Battle, v: Double, f: Fighter) {
   const next = (!cover && b.evade(v, goal)) || b.waypoint(v, goal);
   const dir = angle(v, next);
   const move = distance(v, goal) > 10 ? 1 : 0;
-  v.mx = Math.cos(dir) * move;
-  v.my = Math.sin(dir) * move;
+  v.mx = sim.cos(dir) * move;
+  v.my = sim.sin(dir) * move;
   if (!enemy) v.angle = dir;
 }
 

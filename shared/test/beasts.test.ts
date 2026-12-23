@@ -1,3 +1,4 @@
+import { Streams } from '../simulation/random.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Battle, distance, offset } from '../battle.ts';
@@ -87,7 +88,7 @@ test('普通野怪不反击夏萝可，驯服有上限，增益野怪除外，�
   const b = arena('tower'), f = b.me;
   const normal = b.camps.filter(c => !c.buff);
   const boss = b.camps.find(c => c.buff)!;
-  t.mock.method(Math, 'random', () => 0.25);
+  t.mock.method(Streams.prototype, 'next', () => 0.25);
   b.damageUnit(normal[0], 1, f);
   assert.equal(normal[0].mark, null);
   b.damageUnit(boss, 1, f);

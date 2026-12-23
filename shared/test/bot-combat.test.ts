@@ -1,3 +1,4 @@
+import { Streams } from '../simulation/random.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle, CENTER, siegeTime } from '../battle.ts';
@@ -5,7 +6,7 @@ import { tryCombatSkill } from '../bot-combat.ts';
 
 for (const mode of ['solo', 'duel'] as const) {
   test(mode + ' 五档交火移速逐级提升，急转减速，入门不躲弹', (t) => {
-    t.mock.method(Math, 'random', () => 0.5);
+    t.mock.method(Streams.prototype, 'next', () => 0.5);
     let previous = 0;
     for (const level of [4, 0, 1, 2, 3]) {
       const b = new Battle(0, level, undefined, null, { mode });
@@ -41,7 +42,7 @@ for (const mode of ['solo', 'duel'] as const) {
     Object.assign(enemy, CENTER, { x: CENTER.x - 260 });
     Object.assign(bot, CENTER);
     let roll = 0;
-    t.mock.method(Math, 'random', () => roll);
+    t.mock.method(Streams.prototype, 'next', () => roll);
     b.shoot(enemy, 0);
     assert.equal(b.evade(bot, CENTER), null);
     b.time += 0.18;
@@ -81,7 +82,7 @@ test('快递和卧底跳过冷却中的技能，体力不足时不强行施放',
     assert.equal(tryCombatSkill(b, f, CENTER), false);
     assert.ok(!f.over);
     f.energy = 100;
-    const random = t.mock.method(Math, 'random', () => 0.5);
+    const random = t.mock.method(Streams.prototype, 'next', () => 0.5);
     assert.ok(tryCombatSkill(b, f, CENTER));
     random.mock.restore();
     assert.ok(f.cd[0] > 0);

@@ -19,7 +19,7 @@ export function combatProfile(mode: Mode, level: number) {
 
 // 卧底与快递已自行选择合法目标。只在能量足够且技能可用时尝试，失败不浪费整轮出手机会。
 export function tryCombatSkill(b: Battle, f: Fighter, aim: Point) {
-  const first = Math.floor(Math.random() * 3);
+  const first = Math.floor(b.rng.next('bot') * 3);
   for (let k = 0; k < 3; k++) {
     const i = (first + k) % 3;
     if (f.cd[i] || f.energy < POWERS[f.p].skills[i][2] * (f.awake ? 0.65 : 1)) continue;

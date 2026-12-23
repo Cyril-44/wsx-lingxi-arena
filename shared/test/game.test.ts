@@ -1,3 +1,4 @@
+import { Streams } from '../simulation/random.ts';
 import { allowsQueue, modeNames, isMode } from '../modes.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -575,7 +576,7 @@ test('八张大图的出生点和目标无障碍，不同地图独立生成掩�
 
 test('3v3 和 5v5 首局任一席位都能持包，每回合换边并在新攻方重新抽取', (t) => {
   let roll = 0;
-  t.mock.method(Math, 'random', () => roll);
+  t.mock.method(Streams.prototype, 'next', () => roll);
   for (const size of [3, 5]) {
     for (let id = 0; id < 2 * size; id++) {
       roll = (id + 0.5) / (2 * size);

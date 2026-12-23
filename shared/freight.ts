@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 import { tryCombatSkill } from './bot-combat.ts';
 import type { Battle, Entity, Fighter, Point } from './battle.ts';
 import { basicRange, basicInterval } from './powers.ts';
@@ -71,7 +72,7 @@ export type Freight = {
   launches: number;
   extra: boolean;
 };
-const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const dist = (a: Point, b: Point) => sim.hypot(a.x - b.x, a.y - b.y);
 const pos = (f: Point) => ({ x: f.x, y: f.y });
 function closest<T extends Point>(f: Point, items: T[]) {
   let found: T | undefined,
@@ -235,7 +236,7 @@ export function job(b: Battle, f: Fighter): Job | null {
         return { kind: '采样', duration: rules.scan, q };
     } else if (q.owner>=0 && f.team === 1 && !q.stolen && b.time >= q.lock && near(b.fighters[q.owner], rules.reach)) {
       const v = b.fighters[q.owner];
-      const behind = (f.x - v.x) * Math.cos(v.angle) + (f.y - v.y) * Math.sin(v.angle) < -0.4 * dist(v, f);
+      const behind = (f.x - v.x) * sim.cos(v.angle) + (f.y - v.y) * sim.sin(v.angle) < -0.4 * dist(v, f);
       return { kind: '偷盗', duration: rules.steal * (behind ? 0.75 : 1), q };
     }
   }
@@ -454,7 +455,7 @@ export function tickFreight(b: Battle, dt: number) {
         b.fighters.filter((f) => f.team === i).reduce((n, f) => n + f.objectives, 0),
       );
       const tied = finalists.length > 1 && points[0] === points[1];
-      const winner = tied ? Math.floor(Math.random() * 2) : finalists[points.indexOf(Math.max(...points))];
+      const winner = tied ? Math.floor(b.rng.next() * 2) : finalists[points.indexOf(Math.max(...points))];
       end(b, winner, tied ? '加时仍同分，抽签决胜' : '加时按送件分、目标贡献决胜');
     }
   }
@@ -513,8 +514,8 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
   if (f.team === 2 && !defend && gap < 490) freightKey(b, f, 'g');
   if (q && !q.sampled && !s.truck && f.considered !== q.serial && vendor(b, f)) {
     f.considered = q.serial;
-    if (Math.random() < (b.score[2] === rules.samples - 1 ? 0.26 : 0.75))
-      freightKey(b, f, Math.random() < 0.65 ? 'deal1' : '3');
+    if (b.rng.next('bot') < (b.score[2] === rules.samples - 1 ? 0.26 : 0.75))
+      freightKey(b, f, b.rng.next('bot') < 0.65 ? 'deal1' : '3');
   }
   if (q && f.team === 0 && gap > 160) {
     const danger = threatened(b, f);
@@ -539,7 +540,7 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
   const aim = nearTruck ? s.truck : foe;
   if (aim && !f.interact && !(f.team === 1 && !q && !defend)) {
     f.aim = aim === foe ? pos(b.intercept(f, foe)) : pos(aim);
-    f.angle = Math.atan2(f.aim.y - f.y, f.aim.x - f.x);
+    f.angle = sim.atan2(f.aim.y - f.y, f.aim.x - f.x);
     if (b.time >= f.nextShot && dist(f, aim) <= basicRange(f.p) + (aim.r ?? 0)) {
       b.fire(f, f.angle);
       // 与思考周期解耦，避免新手和极限相差整轮射击。
@@ -557,9 +558,9 @@ export function freightBot(b: Battle, f: Fighter, dt: number) {
     return;
   }
   const point = (!f.interact && q && f.hp < 0.45 * f.max && b.evade(f, goal)) || b.waypoint(f, goal);
-  const angle = Math.atan2(point.y - f.y, point.x - f.x);
-  f.mx = Math.cos(angle) * 0.97;
-  f.my = Math.sin(angle) * 0.97;
+  const angle = sim.atan2(point.y - f.y, point.x - f.x);
+  f.mx = sim.cos(angle) * 0.97;
+  f.my = sim.sin(angle) * 0.97;
 }
 
 export function validFreight(s: Freight | undefined) {

@@ -1,3 +1,5 @@
+import * as sim from './simulation/math.ts';
+import { Streams } from './simulation/random.ts';
 import { boltRadius, melee, muzzle, placementRange, punchHalfAngle, trace } from './ballistics.ts';
 import { combatProfile } from './bot-combat.ts';
 import { capacity, type Mode, type Config, type Input } from './protocol.ts';
@@ -74,6 +76,7 @@ type MatchOptions = Partial<Omit<Config, 'online'>> & {
   online?: boolean;
   openingCarrier?: number;
   client?: boolean;
+  seed?: number;
 };
 
 import { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout, duel } from './maps.ts';
@@ -103,10 +106,10 @@ function laneHeight(id: number, lane: number, x: number) {
   return HALF + (laneY(id, lane) - HALF) * t;
 }
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
-const angle = (a: Point, b: Point) => Math.atan2(b.y - a.y, b.x - a.x);
-const polar = (a: number, r: number) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r });
-const offset = (p: Point, a: number, r: number) => ({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r });
+const distance = (a: Point, b: Point) => sim.hypot(a.x - b.x, a.y - b.y);
+const angle = (a: Point, b: Point) => sim.atan2(b.y - a.y, b.x - a.x);
+const polar = (a: number, r: number) => ({ x: sim.cos(a) * r, y: sim.sin(a) * r });
+const offset = (p: Point, a: number, r: number) => ({ x: p.x + sim.cos(a) * r, y: p.y + sim.sin(a) * r });
 const closest = <T extends Point>(p: Point, objects: T[], limit = Infinity) => {
   let found = null;
   for (const o of objects) {
@@ -155,7 +158,7 @@ const timers = [
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
 const baseHealth = (p: number, mode: Mode) => POWERS[p].health[mode === 'spy' ? 'duel' : mode === 'freight' ? 'tower' : mode];
-function fighter(id: number, p: number, pos: Point, mode: Mode) {
+function fighter(rng: Streams, id: number, p: number, pos: Point, mode: Mode) {
   const f: Fighter = {
     team: id,
     human: !id,
@@ -195,8 +198,8 @@ function fighter(id: number, p: number, pos: Point, mode: Mode) {
     windup: null,
     route: null,
     botLane: null,
-    think: 0.14 + Math.random() * 0.28,
-    direction: Math.random() > 0.5 ? 1 : -1,
+    think: 0.14 + rng.next('bot') * 0.28,
+    direction: rng.next('bot') > 0.5 ? 1 : -1,
     mx: 0,
     my: 0,
     aim: CENTER,
@@ -225,11 +228,13 @@ class Battle extends combat.tacticalRules({
   hunts: Hunt[] = [];
   summonId = 0;
   newSummon(f: Fighter, p: Point) {
-    return fighter(-1, f.p, p, this.mode);
+    return fighter(this.rng, -1, f.p, p, this.mode);
   }
   combatants(): Fighter[] {
     return this.doubles.length || this.beasts.length ? this.fighters.concat(this.doubles, this.beasts) : this.fighters;
   }
+  readonly rng: Streams;
+  elapsedTicks = 0;
   time: number;
   timer!: number;
   level: number;
@@ -312,6 +317,7 @@ class Battle extends combat.tacticalRules({
     config: MatchOptions = {},
   ) {
     super();
+    this.rng = new Streams(config.seed ?? Math.floor(Math.random()*4294967296));
     this.time = 0;
     this.fastForward = false;
     this.grenades = [];
@@ -363,9 +369,9 @@ class Battle extends combat.tacticalRules({
         let ability = i ? choice?.p : power;
         if (ability == null) {
           const pool = roles.length ? roles : this.online ? extras : [...defaults];
-          ability = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+          ability = pool.splice(Math.floor(this.rng.next() * pool.length), 1)[0];
         }
-        const p = fighter(i, ability, pos, this.mode);
+        const p = fighter(this.rng, i, ability, pos, this.mode);
         p.team = this.mode === 'freight' ? freightSide(i, config.firstSide) : this.teamGame ? i % 2 : i;
         p.human = !i || !!choice;
         p.deaths = 0;
@@ -405,7 +411,7 @@ class Battle extends combat.tacticalRules({
         openingCarrier !== undefined &&
         Number.isInteger(openingCarrier) &&
         this.fighters[openingCarrier];
-      const carrier = assigned || pool[Math.floor(Math.random() * pool.length)];
+      const carrier = assigned || pool[Math.floor(this.rng.next() * pool.length)];
       this.attacking = carrier.team;
       this.bomb = { owner: carrier.id, site: -1, x: 0, y: 0 };
     }
@@ -414,8 +420,8 @@ class Battle extends combat.tacticalRules({
     this.grid = null;
     this.roundStart = this.time;
     this.plan = {
-      site: Math.random() < 0.5 ? 0 : 1,
-      style: Math.floor(Math.random() * 3),
+      site: this.rng.next() < 0.5 ? 0 : 1,
+      style: Math.floor(this.rng.next() * 3),
       next: this.time + 5,
     };
     this.nextIncome = this.time + 0.9;
@@ -506,7 +512,7 @@ class Battle extends combat.tacticalRules({
       farm: null,
       healPopup: null,
     };
-    Object.assign(f, fighter(f.id, f.p, pos, this.mode), saved, {
+    Object.assign(f, fighter(this.rng, f.id, f.p, pos, this.mode), saved, {
       ghost: round ? 0 : 1.6,
       action: 0,
       interact: false,
@@ -641,7 +647,7 @@ class Battle extends combat.tacticalRules({
     }
     for (const f of this.fighters) {
       const task = this.bombAction(f);
-      if (!task || f.stun || f.interrupted || f.windup || !f.interact || Math.hypot(f.mx, f.my) > 0.12) {
+      if (!task || f.stun || f.interrupted || f.windup || !f.interact || sim.hypot(f.mx, f.my) > 0.12) {
         f.action = 0;
         continue;
       }
@@ -863,7 +869,7 @@ class Battle extends combat.tacticalRules({
       if (!target) {
         if (u.minion) {
           const slope = Math.min(u.x, WORLD - u.x) < gate ? (laneY(this.map, u.lane) - HALF) / (gate - 145) : 0;
-          u.x += ((u.team ? -1 : 1) * dt * minionRules.speed) / Math.hypot(1, slope);
+          u.x += ((u.team ? -1 : 1) * dt * minionRules.speed) / sim.hypot(1, slope);
           u.y = laneHeight(this.map, u.lane, u.x) + u.spread;
         }
         continue;
@@ -899,7 +905,7 @@ class Battle extends combat.tacticalRules({
         vx = shot.vx - f.vx,
         vy = shot.vy - f.vy;
       const t = (x * vx + y * vy) / (vx * vx + vy * vy || 1);
-      if (t <= 0 || t >= soon || t > shot.life || Math.hypot(x - t * vx, y - t * vy) > 31 + shot.r) continue;
+      if (t <= 0 || t >= soon || t > shot.life || sim.hypot(x - t * vx, y - t * vy) > 31 + shot.r) continue;
       if (!this.clearLine(shot, f)) continue;
       threat = shot;
       soon = t;
@@ -907,8 +913,8 @@ class Battle extends combat.tacticalRules({
     if (!threat) return null;
     // 没反应过来的弹道也占用一次判断，不能每次思考都重新抽取闪避。
     if (arena) f.nextEvade = this.time + pause;
-    if (Math.random() >= (arena ? avoid : this.ai.dodge)) return null;
-    const dir = Math.atan2(threat.vy, threat.vx);
+    if (this.rng.next('bot') >= (arena ? avoid : this.ai.dodge)) return null;
+    const dir = sim.atan2(threat.vy, threat.vx);
     const options = [-1, 1]
       .map((side) => offset(f, dir + (side * Math.PI) / 2, 116))
       .filter(
@@ -925,7 +931,7 @@ class Battle extends combat.tacticalRules({
     if (safe && soon < 0.19 && !f.dash && f.energy >= 34) {
       // 普通来弹以侧移为主，重击或残血时才更愿意消耗体力。
       const danger = threat.damage >= 24 || f.hp < f.max * 0.3;
-      if (!arena || (soon > 0.07 && Math.random() < avoid * (danger ? 1 : 0.10)))
+      if (!arena || (soon > 0.07 && this.rng.next('bot') < avoid * (danger ? 1 : 0.10)))
         this.dodge(f, angle(f, safe));
     }
     return safe;
@@ -1095,7 +1101,7 @@ class Battle extends combat.tacticalRules({
       return home;
     }
     if (this.time >= f.nextRotate) {
-      f.nextRotate = this.time + 3 + Math.random() * 2;
+      f.nextRotate = this.time + 3 + this.rng.next('bot') * 2;
       const lane = [1, 0, 2, 0, 2][Math.floor(f.id / 2)];
       f.botLane = lane;
       const urgent = this.towers.find(
@@ -1288,8 +1294,8 @@ class Battle extends combat.tacticalRules({
     const step = this.waypoint(f, goal);
     const heading = angle(f, step),
       speed = 0.6 + this.ai.rate * 0.4;
-    f.mx = Math.cos(heading) * speed;
-    f.my = Math.sin(heading) * speed;
+    f.mx = sim.cos(heading) * speed;
+    f.my = sim.sin(heading) * speed;
     const block = this.blocks.find((b) => touchRect(offset(f, heading, 36), b, 17));
     if (block && (f.stuck || !foe)) this.botAttack(f, block);
   }
@@ -1437,7 +1443,7 @@ class Battle extends combat.tacticalRules({
     this.effect('ring', p, color, r);
   }
   text(p: Point, msg: string | number, color = '#fff') {
-    this.effect('text', p, color, 0, 0.73, { msg, dx: Math.random() * 24 - 12 });
+    this.effect('text', p, color, 0, 0.73, { msg, dx: this.rng.next('display') * 24 - 12 });
   }
   hint(t: string, d = 1.25) {
     this.notice = t;
@@ -1458,8 +1464,8 @@ class Battle extends combat.tacticalRules({
       this.ring(b, '#ff933f', 132);
       this.zone(owner, b, 132, 2, 'fire', 6);
     }
-    if (b.type !== 'ice' && (b.type === 'box' || Math.random() < 0.42))
-      this.drop(b, Math.random() < 0.54 ? 'hp' : 'energy');
+    if (b.type !== 'ice' && (b.type === 'box' || this.rng.next() < 0.42))
+      this.drop(b, this.rng.next() < 0.54 ? 'hp' : 'energy');
   }
   heal(f: Fighter, n: number) {
     const amount = Math.min(n, f.max - f.hp);
@@ -1502,14 +1508,14 @@ class Battle extends combat.tacticalRules({
       const defense = v.block ? 0.44 : v.fury ? 0.72 : 1;
       if (f.fury) amount *= 1.3;
       if (v.block && distance(v, f) < 160) {
-        f.kx += Math.cos(angle(v, f)) * 280;
-        f.ky += Math.sin(angle(v, f)) * 280;
+        f.kx += sim.cos(angle(v, f)) * 280;
+        f.ky += sim.sin(angle(v, f)) * 280;
       }
       if (knock) {
         if (Math.abs(knock) >= 180) this.interrupt(v);
         let a = angle(from ?? f, v);
-        v.kx += Math.cos(a) * knock;
-        v.ky += Math.sin(a) * knock;
+        v.kx += sim.cos(a) * knock;
+        v.ky += sim.sin(a) * knock;
       }
       if (f.red) amount *= 1.15;
       if (v.hp < v.max * 0.35) amount *= 1 + 0.15 * combat.gearPower(f, 17);
@@ -1711,7 +1717,7 @@ class Battle extends combat.tacticalRules({
   martialStrike(f: Fighter, a: number, r: number, damage: number, type: string) {
     const sweep = type === 'sweep';
     const reaches = (v: Entity, extra = 0) =>
-      distance(f, v) <= r + extra && (sweep || Math.cos(angle(f, v) - a) >= Math.cos(punchHalfAngle) - 1e-9);
+      distance(f, v) <= r + extra && (sweep || sim.cos(angle(f, v) - a) >= sim.cos(punchHalfAngle) - 1e-9);
     for (const v of this.enemies(f)) {
       if (!reaches(v) || !this.clearLine(f, v)) continue;
       const bonus = type === 'shoulder' && v.hp <= v.max * 0.4 ? 38 : 0;
@@ -1957,7 +1963,7 @@ class Battle extends combat.tacticalRules({
         break;
       case 28: {
         const o = offset(f, a, clamp(distance(f, point), 102, 284)),
-          vertical = Math.abs(Math.cos(a)) > 0.707;
+          vertical = Math.abs(sim.cos(a)) > 0.707;
         const wall = {
           ...o,
           w: vertical ? 28 : 158,
@@ -2263,10 +2269,10 @@ class Battle extends combat.tacticalRules({
         b.target.team !== b.f.team &&
         this.clearLine(b, b.target)
       ) {
-        const speed = Math.hypot(b.vx, b.vy);
+        const speed = sim.hypot(b.vx, b.vy);
         const desired = angle(b, b.target);
-        const current = Math.atan2(b.vy, b.vx);
-        const delta = Math.atan2(Math.sin(desired - current), Math.cos(desired - current));
+        const current = sim.atan2(b.vy, b.vx);
+        const delta = sim.atan2(sim.sin(desired - current), sim.cos(desired - current));
         const next = current + clamp(delta, -b.turn * dt, b.turn * dt);
         const vel = polar(next, speed);
         b.vx = vel.x;
@@ -2276,7 +2282,7 @@ class Battle extends combat.tacticalRules({
       // Include the initial muzzle gap, but never follow the shooter's later position.
       const start = b.origin ?? b;
       const dx = b.x - start.x + b.vx * step, dy = b.y - start.y + b.vy * step;
-      const length = Math.hypot(dx, dy);
+      const length = sim.hypot(dx, dy);
       const ux = length ? dx / length : 0, uy = length ? dy / length : 0;
       const { wall, blocked, distance: travel } = trace(this.blocks, start, ux, uy, length, b.r);
       b.x = start.x + ux * travel;
@@ -2327,7 +2333,7 @@ class Battle extends combat.tacticalRules({
         continue;
       }
       b.life = 0;
-      if (blocked) this.effect('wall', b, b.color, b.r, 0.13, { dx: Math.atan2(-uy, -ux) });
+      if (blocked) this.effect('wall', b, b.color, b.r, 0.13, { dx: sim.atan2(-uy, -ux) });
       else {
         const hit = victim || unit;
         if (hit) this.effect('impact', hit, b.color, b.r, 0.15);
@@ -2436,7 +2442,7 @@ class Battle extends combat.tacticalRules({
       if (f.shooting && !f.interact && this.time > f.nextShot) this.botShot(f);
       return;
     }
-    f.think = a.think * (0.75 + Math.random() * 0.45);
+    f.think = a.think * (0.75 + this.rng.next('bot') * 0.45);
     if (this.bombAction(f)) {
       f.shooting = false;
       f.nextPlan = 0;
@@ -2452,7 +2458,7 @@ class Battle extends combat.tacticalRules({
     const d = distance(f, v),
       dir = angle(f, v),
       error = a.error * (1 - 0.30 * this.combatAI.offense) * Math.min(1, 0.32 + d / 340);
-    const moving = polar(Math.random() * Math.PI * 2, error * Math.sqrt(Math.random()));
+    const moving = polar(this.rng.next('bot') * Math.PI * 2, error * Math.sqrt(this.rng.next('bot')));
     const predicted = f.p !== 21 && d < 580 ? this.intercept(f, v) : v;
     f.aim = { x: predicted.x + moving.x, y: predicted.y + moving.y };
     f.angle = angle(f, f.aim);
@@ -2465,7 +2471,7 @@ class Battle extends combat.tacticalRules({
       a.loot,
     );
     const { arena, pace } = this.combatAI;
-    if ((!arena || this.time >= (f.nextTurn ?? 0)) && Math.random() < 0.16) {
+    if ((!arena || this.time >= (f.nextTurn ?? 0)) && this.rng.next('bot') < 0.16) {
       f.direction *= -1;
       if (arena) f.nextTurn = this.time + 0.65;
     }
@@ -2476,7 +2482,7 @@ class Battle extends combat.tacticalRules({
     else if (d > 610) heading = angle(f, CENTER) + f.direction * 0.31;
     if (loot) heading = angle(f, loot);
     const hazard = this.fields.find((z) => z.f.team !== f.team && distance(f, z) < z.r + 20);
-    if (hazard && Math.random() < a.dodge + 0.13) heading = angle(hazard, f);
+    if (hazard && this.rng.next('bot') < a.dodge + 0.13) heading = angle(hazard, f);
     if (urgent) heading = angle(f, CENTER);
     f.stuck = distance(f, f.last) < 8 ? f.stuck + 1 : 0;
     f.last = { x: f.x, y: f.y };
@@ -2509,18 +2515,18 @@ class Battle extends combat.tacticalRules({
       const group = this.targets(f).filter(o => distance(f, o) < 590 && this.clearLine(f, o));
       if (group.length > 1) {
         const away = group.reduce((p, o) => ({ x: p.x + f.x - o.x, y: p.y + f.y - o.y }), { x: 0, y: 0 });
-        const escape = Math.atan2(away.y, away.x) + f.direction * 0.32;
+        const escape = sim.atan2(away.y, away.x) + f.direction * 0.32;
         const next = offset(f, escape, 120);
         if (distance(next, CENTER) < this.radius - 40) heading = angle(f, this.waypoint(f, next));
       }
     }
     // 近战走位留出转身减速，跑圈、赶路仍按原速度。
-    const turning = f.mx * Math.cos(heading) + f.my * Math.sin(heading) < -0.25;
+    const turning = f.mx * sim.cos(heading) + f.my * sim.sin(heading) < -0.25;
     const speed = arena && !urgent && d <= 460 && !loot
       ? pace * (turning ? 0.72 : 1)
       : 0.6 + 0.4 * a.rate;
-    f.mx = Math.cos(heading) * speed;
-    f.my = Math.sin(heading) * speed;
+    f.mx = sim.cos(heading) * speed;
+    f.my = sim.sin(heading) * speed;
     if (f.charge >= 100 && d < 410) this.awaken(f);
     if (f.shooting && this.time >= f.nextShot) this.botShot(f);
     if (
@@ -2551,7 +2557,7 @@ class Battle extends combat.tacticalRules({
       order.splice(0, 3, ...(active.length ? (danger ? [1] : []) : [2, 0, ...(danger ? [1] : [])]));
     } else if (f.p === CHARLOTTE) order.splice(0, 3, 0, 1, 2);
     else if (f.p === 21) order.splice(0, 3, ...(v.hp <= v.max * 0.4 ? [2, 1, 0] : [0, 1, 2]));
-    else if (!punish && Math.random() > 0.55) order.reverse();
+    else if (!punish && this.rng.next('bot') > 0.55) order.reverse();
     for (const i of order) {
       const ranges = [
         [460, 170, 460],
@@ -2596,12 +2602,12 @@ class Battle extends combat.tacticalRules({
         : i === 2 && !punish
           ? offset(
               v,
-              Math.atan2(v.vy, v.vx),
-              Math.min(110, Math.hypot(v.vx, v.vy) * combat.windupSeconds * a.lead),
+              sim.atan2(v.vy, v.vx),
+              Math.min(110, sim.hypot(v.vx, v.vy) * combat.windupSeconds * a.lead),
             )
           : f.aim;
       if (this.cast(f, i, skillAim)) {
-        f.nextSkill = this.time + (0.42 + Math.random() * 0.35) / a.rate;
+        f.nextSkill = this.time + (0.42 + this.rng.next('bot') * 0.35) / a.rate;
         break;
       }
     }
@@ -2663,8 +2669,8 @@ class Battle extends combat.tacticalRules({
     f.vy = f.my * speed;
     f.x += (f.vx + f.kx) * dt;
     f.y += (f.vy + f.ky) * dt;
-    f.kx *= Math.exp(-6 * dt);
-    f.ky *= Math.exp(-6 * dt);
+    f.kx *= (dt === 1/60 ? 0.9048374180359595 : Math.exp(-6 * dt));
+    f.ky *= (dt === 1/60 ? 0.9048374180359595 : Math.exp(-6 * dt));
     this.free(f);
     if ((f.boost || f.sprint || f.awake) && !f.trail) {
       this.effect('ring', f, f.color, 24, 0.23);
@@ -2707,18 +2713,18 @@ class Battle extends combat.tacticalRules({
   }
   control(f: Fighter, input: Partial<Input>) {
     let { mx = 0, my = 0, attack = false, aim, keys = [], sprint = false } = input;
-    let length = Math.max(1, Math.hypot(mx, my));
+    let length = Math.max(1, sim.hypot(mx, my));
     f.mx = mx / length;
     f.my = my / length;
     f.sprint = sprint;
     f.interact = !!input.interact;
     const tap = keys.includes('strike') && input.casts?.strike;
-    const direction = tap ? Math.atan2(tap.y, tap.x) : input.heading;
+    const direction = tap ? sim.atan2(tap.y, tap.x) : input.heading;
     f.aim = direction != null ? offset(f, direction, basicRange(f.p)) : aim || this.autoAim(f);
     f.angle = direction ?? angle(f, f.aim);
     if (attack || tap) this.fire(f, f.angle);
     for (const key of keys) {
-      if (key === ' ') this.dodge(f, mx || my ? Math.atan2(my, mx) : f.angle);
+      if (key === ' ') this.dodge(f, mx || my ? sim.atan2(my, mx) : f.angle);
       if (key === 't') this.awaken(f);
       if (this.freight) freightKey(this, f, key);
       if (key === 'g') this.dropBomb(f);
@@ -2754,7 +2760,10 @@ class Battle extends combat.tacticalRules({
       if (this.pauseRound <= 0) this.initTeams();
       return;
     }
-    this.time += dt;
+    if (dt === 1/60 && this.online) {
+      if (this.time !== this.elapsedTicks/60) this.elapsedTicks = Math.round(this.time*60);
+      this.time = ++this.elapsedTicks/60;
+    } else this.time += dt;
     if (this.teamGame) this.tickEconomy(dt);
     if (this.mode === 'duel')
       this.radius = duel.radius * clamp(1 - (this.time - duel.delay) / duel.shrink, 0, 1);
@@ -2811,7 +2820,7 @@ class Battle extends combat.tacticalRules({
     if (this.mode === 'duel') return;
     for (const f of this.fighters) {
       if (!f.dead && f.level < 2 && f.total + f.xp + this.time * 2 >= [130, 370][f.level]) {
-        if (f.id || this.online) this.evolve(f, Math.floor(Math.random() * 3));
+        if (f.id || this.online) this.evolve(f, Math.floor(this.rng.next() * 3));
         else this.upgrade = true;
       }
     }

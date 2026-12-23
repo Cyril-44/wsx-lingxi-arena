@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 export const viewWidth=1340,viewHeight=940;
 import type { Mode } from './protocol.ts';
 import type { Point, Entity } from './battle.ts';
@@ -451,9 +452,9 @@ const arenaData = (() => {
           const a = (i * Math.PI) / 6;
           for (const r of [555, 950, 1310]) {
             const t = a + (r === 950 ? 0 : Math.PI / 12);
-            put(HALF + r * Math.cos(t), HALF + r * Math.sin(t), 166, 166);
+            put(HALF + r * sim.cos(t), HALF + r * sim.sin(t), 166, 166);
           }
-          box(HALF + 740 * Math.cos(a), HALF + 740 * Math.sin(a));
+          box(HALF + 740 * sim.cos(a), HALF + 740 * sim.sin(a));
         }
       } else {
         for (const side of [-1, 1])
@@ -482,8 +483,8 @@ const arenaData = (() => {
       for (let i = 0; i < 8; i++) {
         const a = (i * Math.PI) / 4,
           t = a + Math.PI / 8;
-        box(HALF + Math.cos(a) * 260, HALF + Math.sin(a) * 260);
-        supply(HALF + Math.cos(t) * 655, HALF + Math.sin(t) * 655, i % 2 ? 'energy' : 'hp');
+        box(HALF + sim.cos(a) * 260, HALF + sim.sin(a) * 260);
+        supply(HALF + sim.cos(t) * 655, HALF + sim.sin(t) * 655, i % 2 ? 'energy' : 'hp');
       }
       supply(HALF, HALF, 'hp');
     }
@@ -496,7 +497,7 @@ const arenaData = (() => {
           if (blocks.some((b) => Math.abs(p.x - b.x) < b.w / 2 + r && Math.abs(p.y - b.y) < b.h / 2 + r)) continue;
           if (
             [...camps, ...brush, ...supplies, ...clear].some(
-              (b) => Math.hypot(b.x - p.x, b.y - p.y) < r + (b.r || 55),
+              (b) => sim.hypot(b.x - p.x, b.y - p.y) < r + (b.r || 55),
             )
           )
             continue;

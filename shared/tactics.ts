@@ -1,3 +1,4 @@
+import * as sim from './simulation/math.ts';
 import type { Mode } from './protocol.ts';
 import type { Battle, Point, Entity, Fighter, Tower } from './battle.ts';
 ('use strict');
@@ -86,7 +87,7 @@ function tacticalRules({
     const x = b.x - a.x,
       y = b.y - a.y;
     const t = clamp(((p.x - a.x) * x + (p.y - a.y) * y) / (x * x + y * y || 1), 0, 1);
-    return Math.hypot(a.x + t * x - p.x, a.y + t * y - p.y) < p.r;
+    return sim.hypot(a.x + t * x - p.x, a.y + t * y - p.y) < p.r;
   }
   return class Tactics {
     clearLine(this: Battle, a: Point, b: Point, pad = 0) {
