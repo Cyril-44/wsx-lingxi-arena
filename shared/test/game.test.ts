@@ -15,13 +15,14 @@ function cleanInput(keys: string[]) {
   );
 }
 function duel(p = 0, other = 0) {
-  const b = new Battle(p, 1);
+  // 在创建选手时确定对手，避免更换能力后保留随机角色的生命上限。
+  const b = new Battle(p, 1, undefined, null, { seats: [null, { p: other }] });
   b.fighters.length = 2;
   b.blocks = [];
   b.items = [];
   const [me, target] = b.fighters;
   Object.assign(me, { x: 1000, y: 1000 });
-  Object.assign(target, { x: 1130, y: 1000, p: other, think: 100 });
+  Object.assign(target, { x: 1130, y: 1000, human: false, think: 100 });
   b.drop({ x: 1080, y: 1100 }, 'hp');
   return { b, me, target };
 }
