@@ -1,7 +1,8 @@
+import {Levels} from './anticheat/levels.ts';
 import type { Database } from './database.ts';
 export function audit(db: Database, kick: (id: number) => void) {
   const pending = new Map<string, { player: number; reason: string; hits: number }>();
-  const strikes = new Map<number, number[]>();
+  const levels = new Levels();
   const minute = () => Math.floor(Date.now() / 60000);
   function flush() {
     if (!pending.size) return;
@@ -18,7 +19,7 @@ export function audit(db: Database, kick: (id: number) => void) {
     }
   }
   function prune() {
-    for (const [id, t] of strikes) if (t.at(-1)! < Date.now() - 600000) strikes.delete(id);
+    levels.prune();
     db.run('DELETE FROM violations WHERE minute<?', minute() - 43200);
   }
   prune();
@@ -26,18 +27,12 @@ export function audit(db: Database, kick: (id: number) => void) {
   const timer = setInterval(flush, 5000).unref();
   return {
     clear(player: number) {
-      strikes.delete(player);
+      levels.clear(player);
     },
-    strike(player: number | undefined) {
-      if (!player) return;
-      const now = Date.now(),
-        times = (strikes.get(player) ?? []).filter((t) => now - t < 600000);
-      times.push(now);
-      if (times.length < 3) {
-        strikes.set(player, times);
-        return;
-      }
-      strikes.delete(player);
+    strike(player: number | undefined,check='协议违规') {
+      if (!player || levels.add(player,check)<3) return;
+      const now=Date.now();
+      levels.clear(player);
       db.run('UPDATE players SET banned_until=? WHERE id=?', now + 900000, player);
       this.report(player, '自动禁赛 15 分钟');
       kick(player);
@@ -53,7 +48,7 @@ export function audit(db: Database, kick: (id: number) => void) {
       flush();
       return db.many<{ player: number; name: string; reason: string; minute: number; hits: number }>(
         'SELECT v.*,p.name FROM violations v JOIN players p ON v.player=p.id ORDER BY minute DESC LIMIT 100',
-      );
+      ).map(row=>({...row,level:levels.read(row.player,row.reason)}));
     },
     stop() {
       clearInterval(cleanup);

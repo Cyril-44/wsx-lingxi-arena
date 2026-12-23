@@ -106,3 +106,17 @@ test('中途补位仅记录接管后的个人数据', (t) => {
   settle(db, b, new Map([[1, 1]]), 'replacement', 90, false, inherited);
   assert.deepEqual({ ...db.many<object>('SELECT kills,damage FROM matches')[0] }, { kills: 1, damage: 25 });
 });
+
+test('分项违规等级独立衰减，解除后清零',async()=>{
+  const {Levels}=await import('../src/anticheat/levels.ts');
+  let time=0;
+  const levels=new Levels(()=>time);
+  assert.equal(levels.add(7,'格式'),1);
+  assert.equal(levels.add(7,'席位'),1);
+  assert.equal(levels.add(7,'格式'),2);
+  time+=300000;
+  assert.equal(levels.read(7,'格式'),1);
+  assert.equal(levels.read(7,'席位'),0);
+  levels.clear(7);
+  assert.equal(levels.read(7,'格式'),0);
+});

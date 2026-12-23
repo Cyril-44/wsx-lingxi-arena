@@ -293,8 +293,8 @@ async function audit() {
   const incidents = el('incidents');
   incidents.replaceChildren();
   for (const e of data.incidents)
-    row(incidents, [stamp(e.minute * 60000), e.name + ' #' + e.player, e.reason, e.hits]);
-  empty(incidents, '暂无异常', 4);
+    row(incidents, [stamp(e.minute * 60000), e.name + ' #' + e.player, e.reason, e.hits, e.level]);
+  empty(incidents, '暂无异常', 5);
 }
 const list = el('list') as HTMLTextAreaElement;
 async function origins(body?: object) {
