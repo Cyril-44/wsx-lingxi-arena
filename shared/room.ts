@@ -114,7 +114,7 @@ export class ArenaRoom {
         remaining: this.deadline ? Math.max(0, this.deadline - now) : -1,
       });
   }
-  launch() {
+  protected prepareLaunch() {
     if (this.game || this.members.size < this.config.minimum) return;
     const free = POWERS.map((_, i) => i).filter((i) => !this.taken(i));
     for (const seat of this.members.values()) {
@@ -122,6 +122,10 @@ export class ArenaRoom {
       if (!seat.ws || (!this.quick && s.p === null)) return;
       if (s.p === null) s.p = free.splice(randomInt(free.length), 1)[0];
     }
+    return true;
+  }
+  launch() {
+    if (!this.prepareLaunch()) return;
     this.game = new Battle(this.config.seats[0]!.p!, this.config.level, () => {}, CAST, this.config);
     this.clock = this.game.teamGame ? shoppingSeconds : 3;
     this.next = performance.now();

@@ -5,6 +5,7 @@ const hour = 3600000;
 export function trackOnline(db: Database, seats: () => Set<number>) {
   const sessions = new Map<string, { id: number; until: number }>();
   db.raw.exec('CREATE TEMP TABLE connected(id INTEGER PRIMARY KEY, since INTEGER NOT NULL)');
+  let current = 0;
   function sample(now = Date.now(), flush = false) {
     const active = seats();
     for (const [key, s] of sessions) {
@@ -30,6 +31,7 @@ export function trackOnline(db: Database, seats: () => Set<number>) {
         count,
       );
       db.raw.exec('COMMIT');
+      current = count;
       return count;
     } catch (e) {
       db.raw.exec('ROLLBACK');
@@ -41,6 +43,7 @@ export function trackOnline(db: Database, seats: () => Set<number>) {
   timer.unref();
   return {
     sample,
+    count: () => current,
     login(id: number) {
       const key = crypto.randomUUID(),
         now = Date.now();

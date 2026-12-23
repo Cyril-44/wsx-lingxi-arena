@@ -24,12 +24,16 @@ export type Hello =
   | { type: 'directory' }
   | { type: 'presence' };
 export type Command =
-  | (Hello & { admission?: string })
+  | (Hello & { admission?: string; autoRTC?: boolean })
+  | ({ type:'rtc'; id:string } & ({ step:'ready'|'fail' } | { step:'signal'; to:number; data:string }))
   | { type: 'pick'; p: number }
   | { type: 'swap' | 'launch' | 'leave' | 'resync' }
   | { type: 'ping'; stamp: number }
   | { type: 'chat'; text: string; secret: boolean };
 export type Notice =
+  | { type:'prepare'; id:string; slot:number; config:Config }
+  | { type:'signal'; id:string; from:number; data:string }
+  | { type:'cancelRTC'|'commitRTC'; id:string }
   | { type: 'directory'; rooms: PublicRoom[] }
   | { type: 'roster'; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
   | { type: 'begin'; config: Config; slot: number; openingCarrier?: number }

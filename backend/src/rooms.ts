@@ -1,3 +1,5 @@
+import { Pressure } from './pressure';
+import { Handoff, capable } from './handoff';
 import { allowsQueue } from '../../shared/modes';
 import { randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -40,8 +42,31 @@ export class Room extends ArenaRoom {
       this.snapshot(seat, group.frame, group.cache);
     }
   }
+  overloaded = () => false;
+  handoff?: Handoff;
+  private attempted = false;
+  fallback() {
+    this.handoff?.cancel();
+    this.handoff = undefined;
+    this.launch();
+  }
+  override drop(s:Seat, leave:boolean) {
+    this.handoff?.cancel();
+    this.handoff=undefined;
+    super.drop(s,leave);
+  }
+  override advance(now:number) {
+    if (this.handoff && now>=this.handoff.expires) this.fallback();
+    return super.advance(now);
+  }
   override launch() {
-    if (this.game) return;
+    if (this.game || this.handoff) return;
+    if (!this.attempted && this.config.mode!=='spy' && this.overloaded() &&
+        [...this.members.values()].every(s=>capable.has(s) && s.playerId) && this.prepareLaunch()) {
+      this.attempted=true;
+      this.handoff = new Handoff(this.members,this.config,this.matchId);
+      return;
+    }
     super.launch();
     if (this.game)
       for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
@@ -61,6 +86,8 @@ export function listenRooms(
   db: Database,
   revoke: (id: number) => void,
   consume: (token: string) => number | undefined,
+  online = () => 0,
+  pressure = new Pressure(),
 ) {
   const log = audit(db, kick);
   const rooms = new Map<string, Room>(),
@@ -79,7 +106,7 @@ export function listenRooms(
   function directory(): Notice {
     const entries: PublicRoom[] = [];
     for (const r of rooms.values()) {
-      if ((!r.quick && !r.listed) || r.game || !r.members.size || r.members.size >= capacity(r.config)) continue;
+      if ((!r.quick && !r.listed) || r.game || r.handoff || !r.members.size || r.members.size >= capacity(r.config)) continue;
       if ([...r.members.values()].some((s) => s.ws?.readyState !== WebSocket.OPEN)) continue;
       const { mode, size, level, map, minimum } = r.config;
       entries.push({ code: r.code, mode, size, level, map, minimum, players: r.members.size, quick: r.quick, casual: r.config.casual });
@@ -98,8 +125,12 @@ export function listenRooms(
       }
     }
   }, 1500);
+  let overloaded=false;
   const loop = setInterval(() => {
     const now = performance.now();
+    let queued=false;
+    for (const ws of hub.clients) if (ws.bufferedAmount>=16384) { queued=true; break; }
+    overloaded=pressure.sample(now,hub.clients.size,Math.max(presence.size,online()),queued);
     for (const [key, r] of rooms) {
       try {
         const ended = !!r.finished;
@@ -189,6 +220,20 @@ export function listenRooms(
             ws.close();
             return;
           }
+          if (m.type==='rtc') {
+            const result=room.handoff?.process(seat,m,db);
+            if (result==='cancel') room.fallback();
+            if (result==='commit') {
+              rooms.delete(room.code);
+              for (const s of room.members.values()) {
+                const link=s.ws;
+                s.ws=undefined;
+                link?.close();
+              }
+            }
+            return;
+          }
+          if (room.handoff && m.type!=='ping' && m.type!=='chat') return;
           if (
             !['chat', 'resync', 'ping', 'pick', 'launch', 'swap'].includes(m.type) ||
             (m.type === 'launch' && seat.slot !== 0)
@@ -232,9 +277,11 @@ export function listenRooms(
         }
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
-          if (!room) throw Error('房间不存在或已关闭');
+          if (!room || room.handoff) throw Error('房间不存在或已关闭');
           seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.join(ws);
           seat.playerId = playerId;
+          if (m.autoRTC===true) capable.add(seat);
+          else capable.delete(seat);
           return;
         }
         if ((m.type !== 'create' && m.type !== 'queue') || !valid(m.options)) return ws.close(4000);
@@ -245,7 +292,7 @@ export function listenRooms(
           room = [...rooms.values()].find(
             (r) =>
               r.quick &&
-              !r.game &&
+              !r.game && !r.handoff &&
               r.config.mode === o.mode &&
               !!r.config.casual === !!o.casual &&
               capacity(r.config) === capacity(o) &&
@@ -258,11 +305,14 @@ export function listenRooms(
           let key = code();
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
+          room.overloaded=()=>overloaded;
           room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);
         }
         seat = m.type === 'queue' ? room.join(ws, m.minimum, m.p) : room.join(ws);
         seat.playerId = playerId;
+        if (m.autoRTC===true) capable.add(seat);
+        else capable.delete(seat);
       } catch (e) {
         log.report(seat?.playerId, '消息格式异常');
         log.strike(seat?.playerId);

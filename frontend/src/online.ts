@@ -40,6 +40,7 @@ import { equipment, gearLimit } from '../../shared/tactics.ts';
 import { gameProfiles } from './accounts.ts';
 import { readIceSettings } from './rtc/ice-settings';
 import { directHelp, settings, exchange } from './rtc/menu';
+import { Negotiation } from './rtc/handoff';
 import { DirectSession } from './rtc/session';
 import { disablePresence } from './presence-ui';
 import { Session, readReturn, type Events } from './network.ts';
@@ -49,6 +50,7 @@ import { isWorldFrame } from '../../shared/snapshot.ts';
 import { predictWalk, type Motion } from './prediction.ts';
 type ClientRoom = Motion & {
   direct?: DirectSession;
+  negotiation?: Negotiation;
   quick: boolean;
   active: boolean;
   ready: boolean;
@@ -266,6 +268,7 @@ function joinRoom() {
 function closeRoom() {
   if (room) {
     clearInterval(room.countdown);
+    room.negotiation?.cancel();
     room.server.close();
     room = null;
     navigation.connected = false;
@@ -343,6 +346,8 @@ function connectRoom(
     status(retrying) {
       r.rejoining = retrying;
       if (retrying) {
+        r.negotiation?.cancel();
+        r.negotiation=undefined;
         r.prediction = null;
         r.motionAt = null;
         clearInput();
@@ -355,6 +360,35 @@ function connectRoom(
     notice(m) {
       if (r !== room) return;
       switch (m.type) {
+        case 'prepare':
+          if (!(r.server instanceof Session) || r.active || m.slot!==r.slot) return;
+          if (!r.server.autoRTC) return r.server.send({type:'rtc',step:'fail',id:m.id});
+          r.negotiation?.cancel();
+          r.negotiation=new Negotiation(m,c=>r.server.send(c));
+          $('#netStatus').textContent='服务器繁忙，正在建立直连…';
+          r.negotiation.start();
+          return;
+        case 'signal':
+          if (r.negotiation?.plan.id===m.id) void r.negotiation.receive(m.from,m.data);
+          return;
+        case 'cancelRTC':
+          if (r.negotiation?.plan.id===m.id) {
+            r.negotiation.cancel();
+            r.negotiation=undefined;
+          }
+          return;
+        case 'commitRTC': {
+          const pending=r.negotiation;
+          if (!pending || pending.plan.id!==m.id) return;
+          r.server.close();
+          r.negotiation=undefined;
+          disablePresence();
+          const next=new DirectSession(events,{});
+          r.direct=r.server=next;
+          try { next.adopt(pending); }
+          catch { pending.cancel(); netFail('直连已中断，请重新进入房间。'); }
+          return;
+        }
         case 'roster': {
           const changedLeader = r.slot !== m.slot && (m.slot === 0 || r.slot === 0);
           Object.assign(r, {
@@ -502,7 +536,7 @@ function showSeats() {
     solo = ['solo', 'spy', 'duel'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
   if (!r.quick)
-    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : '掉线后保留席位 3 分钟';
+    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : '常驻服掉线保留席位 3 分钟，繁忙时可自动转直连';
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;

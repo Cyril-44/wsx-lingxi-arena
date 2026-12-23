@@ -11,12 +11,13 @@ export function createServer(options: {
   adminId?: string;
   adminName?: string;
   adminToken?: string;
+  pressure?: import('./pressure').Pressure;
 }) {
   const app = Fastify({ bodyLimit: 4096 });
   const db = openDatabase(options.file);
   const allowed = new Set(options.origins.filter((origin) => origin && origin !== 'null'));
   const admissions = new Map<string, { playerId: number; expires: number }>();
-  const live = listenRooms(
+  const live: ReturnType<typeof listenRooms> = listenRooms(
     app.server,
     allowed,
     db,
@@ -33,6 +34,8 @@ export function createServer(options: {
         Date.now(),
       )?.id;
     },
+    () => online.count(),
+    options.pressure,
   );
   const online = trackOnline(db, live.connectedIds);
   const accounts = {

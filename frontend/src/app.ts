@@ -893,7 +893,7 @@ function pauseMenu() {
       button('full', '切换全屏', 'secondary') +
       button('settings', '设置', 'secondary') +
       (trial || tutorialPractice || guide ? button('courseTree', '返回教程章节', 'secondary') : '') +
-      (room?.direct?.host ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
+      (room?.direct?.host && !room.direct.automatic ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
       button('home', match.online ? '离开对局' : '返回主页面', 'secondary') + '</div>',
   );
 }
@@ -946,7 +946,7 @@ function finish() {
   const directId = room?.config?.directId;
   if (!trial && !match.caseFile && room?.direct && directId) {
     const draw = match.mode === 'duel' && match.winner === -1;
-    const ranks = match.fighters.map(p => draw ? 0 : match!.teamGame ? (match!.winner === p.team ? 1 : 2) : p.rank);
+    const ranks = finished.fighters.map(p => draw ? 0 : finished.teamGame ? (finished.winner === p.team ? 1 : 2) : p.rank);
     gameProfiles.uploadDirect({
       uuid: directId, auto: room.direct.automatic, played: Date.now(), slot: room.slot, ranks,
       mode: match.mode, arena: match.map, power: f.p, rank: ranks[room.slot],

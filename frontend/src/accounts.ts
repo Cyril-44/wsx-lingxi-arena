@@ -32,6 +32,8 @@ function profiles() {
       if (session === token && (status === 401 || status === 403)) {
         clearInterval(timer);
         session = '';
+        queue?.stop();
+        queue=undefined;
         user = null;
         window.dispatchEvent(new Event('card-access'));
         update();

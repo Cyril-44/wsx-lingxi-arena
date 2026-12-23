@@ -9,6 +9,7 @@ import {
   type Command,
   type Hello,
 } from '../../shared/protocol';
+import { pref } from './preferences';
 import { endpoints } from './config';
 
 type Ticket = { code: string; ticket: string; expires: number; quick: boolean };
@@ -48,6 +49,7 @@ export class InputStream {
   }
 }
 export class Session {
+  readonly autoRTC = typeof RTCPeerConnection==='function' && pref('autoRTC','1')==='1';
   private ws?: WebSocket;
   private admitted = false;
   private timer?: number;
@@ -88,7 +90,8 @@ export class Session {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
-      ws.send(JSON.stringify({ ...hello, admission: token }));
+      ws.send(JSON.stringify({ ...hello, admission: token,
+        autoRTC: this.autoRTC }));
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;

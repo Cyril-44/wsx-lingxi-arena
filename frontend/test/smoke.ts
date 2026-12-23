@@ -12,6 +12,7 @@ import { createServer as staticServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
+import { Pressure } from '../../backend/src/pressure';
 import { createServer } from '../../backend/src/server.ts';
 import { FrameDecoder } from '../../shared/protocol.ts';
 
@@ -29,7 +30,9 @@ web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
 const adminToken=crypto.randomUUID();
-const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
+// This suite asserts authoritative snapshots and reconnection even on busy CI machines.
+class Healthy extends Pressure { override sample() { return false; } }
+const app = createServer({ pressure: new Healthy(), file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
 const alternative = createServer({ file: ':memory:', origins: [url] });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>

@@ -8,8 +8,9 @@ export function uploads(scope: string, send: (score: DirectScore)=>Promise<boole
   let busy = false, stopped = false, retry = 0;
   try {
     for (let i=0;i<localStorage.length;i++) {
-      const key = localStorage.key(i)?.slice(3);
-      if (!key?.startsWith(prefix)) continue;
+      const stored = localStorage.key(i);
+      if (!stored?.startsWith('lx.' + prefix)) continue;
+      const key = stored.slice(3);
       try {
         const row = JSON.parse(pref(key,'null'));
         if (validDirect(row)) pending.set(key,row);
@@ -24,7 +25,12 @@ export function uploads(scope: string, send: (score: DirectScore)=>Promise<boole
         if (stopped) break;
         try {
           if (!await send(row)) break;
-        } catch { break; }
+        } catch (e) {
+          // An expired match must not block later reports. Older backends may reject all direct saves.
+          if (e instanceof Error && 'status' in e && e.status===400) {
+            if (Date.now()-row.played < 30*86400000) continue;
+          } else break;
+        }
         pending.delete(key);
         try { localStorage.removeItem('lx.'+key); } catch {}
       }

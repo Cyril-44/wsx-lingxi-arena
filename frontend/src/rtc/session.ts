@@ -13,6 +13,8 @@ import { InputStream, type Events } from '../network';
 
 // The host renders its own simulation directly. Only guests need serialized frames.
 class Host extends ArenaRoom {
+  silent = false;
+  override roster() { if (!this.silent) super.roster(); }
   override snapshot(seat: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
     if (seat.slot !== 0) super.snapshot(seat, frame, cache);
   }
@@ -36,8 +38,29 @@ export class DirectSession {
     void text;
   };
   constructor(private events: Events, private ice: RTCConfiguration) {}
+  private plan?: import('./handoff').Negotiation['plan'];
+  adopt(negotiation: import('./handoff').Negotiation) {
+    const links=negotiation.take();
+    const plan=this.plan=negotiation.plan;
+    this.automatic=true;
+    if (!plan.slot) this.create(plan.config);
+    if (plan.slot) this.timer=window.setTimeout(()=>{
+      if (!this.closed) this.events.error('房主未能开战，请重新进入房间。');
+    },10000);
+    for (const [slot,{peer,channel,early}] of links) {
+      this.peers.add(peer);
+      peer.onconnectionstatechange=()=>{ if (peer.connectionState==='failed') this.drop(peer); };
+      this.attach(peer,channel!,undefined,slot);
+      for (const e of early) channel!.onmessage?.(e);
+    }
+    if (this.host) {
+      Object.assign(this.host.config,plan.config,{directId:plan.id});
+      this.host.launch();
+    }
+  }
   create(o: Options) {
     this.host = new Host('DIRECT', o, false);
+    this.host.silent=this.automatic;
     this.host.config.directId = crypto.randomUUID();
     this.host.join({
       readyState: 1,
@@ -103,7 +126,7 @@ export class DirectSession {
     await peer.setRemoteDescription({ type, sdp });
     return describe(peer, id);
   }
-  private attach(peer: RTCPeerConnection, ch: RTCDataChannel, restore?: Seat) {
+  private attach(peer: RTCPeerConnection, ch: RTCDataChannel, restore?: Seat, assigned?:number) {
     const h = this.host;
     let seat: Seat | undefined;
     let decoder = new FrameDecoder();
@@ -126,14 +149,15 @@ export class DirectSession {
       terminate: () => ch.close(),
     };
     ch.binaryType = 'arraybuffer';
-    ch.onopen = () => {
+    const opened = () => {
       if (this.closed || !this.peers.has(peer)) return ch.close();
-      clearTimeout(this.timer);
+      if (!this.automatic) clearTimeout(this.timer);
       if (h) {
-        if (peer !== this.pending?.peer) return ch.close();
+        if (assigned===undefined && peer !== this.pending?.peer) return ch.close();
         this.pending = undefined;
         try {
           seat = restore ? h.resume(link, restore.ticket) : h.join(link);
+          if (assigned!==undefined && assigned!==seat.slot) h.move(seat,assigned);
           this.progress('好友已连接');
         } catch {
           ch.close();
@@ -144,13 +168,21 @@ export class DirectSession {
         this.probe = window.setInterval(() => this.send({ type: 'ping', stamp: performance.now() }), 1500);
       }
     };
+    ch.onopen=opened;
+    if (assigned!==undefined) opened();
     ch.onclose = () => {
       if (h && seat?.ws === link) h.drop(seat, !h.game);
       this.drop(peer);
     };
+    let messages=0, since=performance.now();
     ch.onmessage = ({ data }) => {
       try {
         if (this.closed || !this.peers.has(peer)) return;
+        if (this.automatic) {
+          const now=performance.now();
+          if (now-since>=1000) { since=now; messages=0; }
+          if (++messages>120 || (h && data instanceof ArrayBuffer && data.byteLength>4096)) throw Error();
+        }
         if (h) {
           if (!seat || seat.ws !== link) return;
           const now = performance.now();
@@ -168,7 +200,15 @@ export class DirectSession {
           }
           return this.events.world(frame);
         }
+        if (typeof data !== 'string' || data.length>4096) throw Error();
         const m: Notice = JSON.parse(data);
+        if (this.plan) {
+          if (m.type==='begin') {
+            if (m.slot!==this.plan.slot) throw Error();
+            clearTimeout(this.timer);
+            m.config={...this.plan.config,directId:this.plan.id};
+          } else if (m.type!=='chat' && m.type!=='pong') return;
+        }
         if (m.type === 'pong') {
           this.latency = Math.round(performance.now() - m.stamp);
           return;
@@ -208,6 +248,7 @@ export class DirectSession {
     return this.host ? 0 : this.latency;
   }
   debug() {
+    if (this.automatic) return this.host ? 'WebRTC · 自动分流 · 房主' : 'WebRTC · 自动分流';
     return this.host ? '好友直连 · 房主' : '好友直连';
   }
   close() {

@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue';
+import { pref, save } from './preferences';
 import { capacity } from '../../shared/protocol';
 import { arenas } from '../../shared/maps';
 import { LEVELS } from '../../shared/powers';
 import { directory, checkServer } from './directory';
 import { navigation as nav, modeTitle } from './lobby';
 import './room-browser.css';
+const automatic=ref(pref('autoRTC','1')==='1');
+watch(automatic,value=>save('autoRTC',value?'1':'0'));
 </script>
 <template>
   <section class="roomBrowser">
@@ -71,5 +75,8 @@ import './room-browser.css';
         <button class="secondary" data-action="host" @click="nav.configure('host')">创建服务器</button>
       </div>
     </template>
+    <label v-if="directory.online" class="autoRoute">
+      <input type="checkbox" v-model="automatic"> 服务器繁忙时自动直连。对方可能看到网络地址，房主退出会结束对局，战绩同步但不计正式统计。
+    </label>
   </section>
 </template>

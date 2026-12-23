@@ -1,3 +1,5 @@
+.autoRoute { display:block; margin-top:12px; font-size:13px; line-height:1.5; }
+.autoRoute input { width:auto; min-height:0; vertical-align:middle; }
 .entry:has(.roomBrowser) {
   padding: 84px 5vw 34px;
   justify-content: center;
