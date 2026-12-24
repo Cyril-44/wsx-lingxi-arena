@@ -83,6 +83,14 @@ export function circle(
   c.arc(x, y, r, 0, Math.PI * 2);
   paintPath(c, color, stroke, w);
 }
+// Only explicit control captions and public HUD values bypass the detail text filter.
+export function monoCaption(c: Brush, text: string, x: number, y: number, size: number, width: number, inverse = false) {
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = 'bold ' + size + 'px Arial,"Microsoft YaHei",sans-serif';
+  c.fillStyle = inverse ? '#000' : '#fff';
+  c.fillText(text, x, y, width);
+}
 export function label(
   c: CanvasRenderingContext2D,
   str: string | number,

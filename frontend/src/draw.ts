@@ -1,7 +1,7 @@
 import { drawSight, drawTerminal } from './render/attack';
 import type { Sight } from './attack';
 import { placementRange } from '../../shared/ballistics';
-import { basic, configure, standard, wire, paintPath, options } from './render/brush';
+import { basic, monoCaption, configure, standard, wire, paintPath, options } from './render/brush';
 import { dial, dots, figure, marker, meter, stipple } from './render/basic';
 import { display } from './render/display';
 import { lesson, Lesson } from './training';
@@ -1080,15 +1080,17 @@ function teamHud(c: CanvasRenderingContext2D, b: Battle, mid: number, compact: b
   glass(mid - d, 16, d * 2, 65);
   const live = (t: number) => b.fighters.filter((f: Fighter) => f.team === t && !f.dead).length;
   const stat = (t: number) => (bomb ? b.score[t] : b.towers.filter((u) => u.team === t && u.hp).length);
+  const center = bomb ? timeText(Math.ceil(b.timer)) : timeText(b.time);
   if (basic(c)) {
     for (const t of [0, 1]) {
-      const x = mid + (t ? 1 : -1) * d / 2;
-      dots(c, x, 37, b.size, live(t));
-      dots(c, x, 58, Math.min(12, stat(t)), stat(t), 7);
+      const x = mid + (t ? 1 : -1) * (d - 27);
+      monoCaption(c, String(stat(t)), x, 36, 20, 42);
+      dots(c, mid + (t ? 1 : -1) * d / 2, 61, b.size, live(t));
     }
+    monoCaption(c, center, mid, 36, 17, 72);
+    return;
   }
   for (const t of [0, 1]) label(c, stat(t), mid + (t ? 1 : -1) * (d - 23), 37, 23, TEAM_COLORS[t]);
-  const center = bomb ? timeText(Math.ceil(b.timer)) : timeText(b.time);
   label(c, center, mid, 36, 19, bomb && b.bomb.site >= 0 ? '#ff806c' : WHITE);
   const role = bomb ? (m.team === b.attacking ? '进攻' : '防守') : m.team ? '红方' : '蓝方';
   const status = bomb
@@ -1561,7 +1563,10 @@ class View {
     }
     this.hud(b);
     if (countdown > 0 && (w >= 1150 || !b.teamGame || $('#store').hidden)) {
-      if (basic(c)) dial(c, w / 2, h / 2 - 99, 24, countdown % 1);
+      if (basic(c)) {
+        dial(c, w / 2, h / 2 - 99, 24, countdown % 1);
+        monoCaption(c, String(Math.ceil(countdown)), w / 2, h / 2 - 99, 22, 36);
+      }
       label(c, Math.ceil(countdown), w / 2, h / 2 - 99, 60, LIME, 'center', 7);
       label(c, arenas[b.map].name, w / 2, h / 2 - 48, 21, WHITE, 'center', 5);
       if (w > 660) label(c, arenas[b.map].story, w / 2, h / 2 + 54, 15, '#ffdc80', 'center', 4);
@@ -1702,7 +1707,10 @@ class View {
           3,
         );
       this.glass(mid - 78, 16, 156, 55);
-      if (basic(c)) dots(c, mid, 44, b.fighters.length, live.length, 13);
+      if (basic(c)) {
+        monoCaption(c, timeText(b.time), mid, 33, 17, 112);
+        dots(c, mid, 54, b.fighters.length, live.length, 13);
+      }
       const head = b.mode === 'duel' ? '1v1 单挑' : '存活 ' + live.length + '/' + b.fighters.length;
       const delay = b.mode === 'duel' ? duel.delay : 20;
       label(c, head + '    ' + timeText(b.time), mid, 33, 16, WHITE);
@@ -1776,7 +1784,9 @@ class View {
           circle(c, cx, row + 31, 22, INK, WHITE);
           c.setLineDash([]);
           dial(c, cx, row + 31, 27, progress);
-          dots(c, cx, row + 31, i + 1, i + 1, 7);
+          const value = cd > 0 ? cd.toFixed(1) : i === 4 && m.charge < 100 ? Math.floor(m.charge) + '%' : '';
+          monoCaption(c, key, cx, row + (value ? 23 : 31), key.length > 1 ? 11 : 15, 34);
+          if (value) monoCaption(c, value, cx, row + 39, 12, 32);
           return;
         }
         this.glass(x, row, skillWidth - 8, 62, locked ? '#d8e6ff44' : col);

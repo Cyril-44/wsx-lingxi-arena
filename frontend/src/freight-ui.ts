@@ -1,5 +1,5 @@
-import { basic } from './render/brush';
-import { dots, meter } from './render/basic';
+import { monoCaption, basic } from './render/brush';
+import { meter } from './render/basic';
 import { $, queue, held, keyLabel, clock, state } from './app.ts';
 import { type HudPanel, circle, label, panel, rect, path, TEAM_COLORS, INK, WHITE, LIME, timeText } from './draw.ts';
 import { distance, angle, type Battle, type Point } from '../../shared/battle.ts';
@@ -276,7 +276,9 @@ export function freightHud(c: Brush, b: Battle, width: number, glass: HudPanel) 
     y = 16;
   if (basic(c)) {
     glass(mid - 150, y, 300, 54);
-    for (const i of [0, 1, 2]) dots(c, mid + (i - 1) * 90, y + 20, goal(i), b.score[i]);
+    for (const i of [0, 1, 2])
+      monoCaption(c, b.score[i] + '/' + goal(i), mid - 110 + i * 70, y + 18, 15, 64);
+    monoCaption(c, s.extra ? '加时' : timeText(Math.ceil(b.timer)), mid + 102, y + 18, 15, 74);
     const action = job(b, b.me);
     if (action) meter(c, mid - 64, y + 34, 128, 10, b.me.action / action.duration);
     if (threatened(b, b.me)) path(c, [mid-9, y+78, mid, y+62, mid+9, y+78], INK, WHITE, 2);

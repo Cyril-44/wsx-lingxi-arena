@@ -61,7 +61,10 @@ function positionLens() {
     node.toggleAttribute('data-aperture', true);
   });
 }
+// A binding changed while previewing applies to the next press.
+let heldCode: string | undefined;
 function observe(on: boolean) {
+  heldCode = on ? keys[key][0] : undefined;
   if (display.observing === on) return;
   display.observing = on;
   if (on) {
@@ -141,7 +144,7 @@ function keyboard(e: KeyboardEvent) {
       paint();
     }
   } else if (display.black) block(e);
-  else if (e.code === keys[key][0] && (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))) {
+  else if (e.code === (heldCode ?? keys[key][0]) && (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))) {
     block(e);
     if (!e.repeat) observe(down);
   } else if (e.target instanceof HTMLSelectElement && (e.altKey || [' ', 'Enter', 'F4'].includes(e.key)))
@@ -260,7 +263,10 @@ function enable(on: boolean) {
     },
     options,
   );
-  window.addEventListener('blur', () => observe(false), options);
+  // Neither event bubbles. Capturing them would also dismiss the lens when
+  // focus changes or the pointer leaves any descendant (including a replaced dialog).
+  const boundary = { signal: events.signal };
+  window.addEventListener('blur', () => observe(false), boundary);
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -268,7 +274,7 @@ function enable(on: boolean) {
     },
     options,
   );
-  document.addEventListener('pointerleave', () => observe(false), options);
+  document.addEventListener('pointerleave', () => observe(false), boundary);
   repaintField();
   paint();
 }
@@ -286,7 +292,7 @@ export function themeSettings() {
     <div class="settingRow">按住观察<button type="button" id="themeKey"></button></div>
     <label class="settingRow" for="themeRadius"><span>观察半径 <output>${radius}</output> px</span>
     <input type="range" min="60" max="200" step="5" value="${radius}" id="themeRadius"></label>
-    <small>线稿隐藏文字和颜色。按住观察键查看鼠标附近的原画，松开收起。F8 黑屏静音，再按恢复。联机对战不会暂停。</small>
+    <small>线稿保留常用操作、模式、键位、冷却、比分和时间。按住观察键查看鼠标附近的原画，松开收起。F8 黑屏静音，再按恢复。联机对战不会暂停。</small>
   </div>`;
 }
 export function bindTheme() {
@@ -310,7 +316,6 @@ export function bindTheme() {
     update();
   };
   change.onclick = () => {
-    observe(false);
     key = (key + 1) % keys.length;
     save('lensKey', keys[key][0]);
     update();
