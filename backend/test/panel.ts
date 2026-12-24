@@ -9,6 +9,10 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.click('#login button');
     await page.waitForSelector('#total');
     assert.ok(Number(await page.innerText('#dau')) >= 1);
+    await page.click('[data-tab=network]');
+    await page.waitForSelector('#rates article');
+    assert.equal(await page.locator('#trafficTrend div').count(),24);
+    assert.equal(await page.inputValue('#budget'),'1000');
     await page.click('[data-tab=stats]');
     await page.waitForSelector('#modeRows tr');
     assert.equal(await page.locator('#modeRows tr').count(), 6);

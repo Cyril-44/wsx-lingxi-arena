@@ -43,6 +43,20 @@ test('批内连续变向保留每一模拟步方向和技能，摇杆不丢轴',
     const received = Buffer.from(binary);
     assert.deepEqual(decodeBatch(received, 1), batch);
     assert.deepEqual(new Uint8Array(received), binary);
-    assert.equal(binary.length,5+8+2*(mx===1?4:6)+4+1);
+    assert.equal(binary.length,5+4+2*(mx===1?4:6)+4+1);
   }
+});
+
+test('跨批次只传方向，需要正确基线，接管时强制全量',()=>{
+ const c=new Commands(1);
+ c.apply(c.record({0:{...stop,mx:1,attack:true,heading:0}},1));
+ const change=c.record({0:{...stop,mx:1,attack:true,heading:1}},1);
+ const batch={first:4,steps:[change],digest:undefined,final:false};
+ const bytes=encodeBatch(batch,c.held);
+ assert.equal(bytes.length,encodeBatch(batch).length-2);
+ assert.throws(()=>decodeBatch(bytes,1));
+ assert.deepEqual(decodeBatch(bytes,1,c.held),batch);
+ assert.throws(()=>decodeBatch(bytes.slice(0,-1),1,c.held));
+ change.control=0;
+ assert.deepEqual(encodeBatch(batch,c.held),encodeBatch(batch));
 });

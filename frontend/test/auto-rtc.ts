@@ -87,7 +87,7 @@ try {
     if (fallback) b.on('websocket', ws => {
       const decoder = new Receiver();
       ws.on('framereceived', ({payload}) => {
-        if (typeof payload === 'string') return;
+        if (typeof payload === 'string'||(payload.length===1&&payload[0]>=128)) return;
         const frame = decoder.decode(payload);
         if (frame && isWorldFrame(frame) && frame.shots.some(([, , vx, vy]) => Math.abs(vx) < 2 && vy < -500))
           upward = true;

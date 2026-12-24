@@ -18,6 +18,7 @@ export function digest(game: Battle, clock: number, tick: number, commands: Comm
 
 export class Timeline {
   readonly commands: Commands;
+  private base: Inputs={};
   private pending: Change[] = [];
   private archive: Uint8Array[] = [];
   private bytes = 0;
@@ -29,6 +30,7 @@ export class Timeline {
     config: Config,
     readonly seed: number,
     readonly relay = false,
+    private readonly phase=0,
   ) {
     this.origin = {
       mode: config.mode,
@@ -62,6 +64,7 @@ export class Timeline {
     return [this.boot(slot,base), ...(this.point ? [this.point] : []), ...this.archive.slice(base / 4)];
   }
   take(samples: Inputs, mask: number) {
+    if(!this.pending.length)this.base={...this.commands.held};
     const change = this.commands.record(samples, mask);
     this.pending.push(change);
     this.tick++;
@@ -75,12 +78,12 @@ export class Timeline {
       steps: this.pending,
       final,
       digest:
-        game && (this.tick % 180 === 0 || final) ? digest(game, clock, this.tick, this.commands) : undefined,
-    });
+        game && ((this.tick+this.phase) % 180 === 0 || final) ? digest(game, clock, this.tick, this.commands) : undefined,
+    },this.base);
     this.pending = [];
     this.archive.push(packet);
     this.bytes += packet.length;
-    if (game && (this.tick % 720 === 0 || this.bytes > 128 * 1024)) {
+    if (game && ((this.tick+(this.phase?this.phase+88:0)) % 720 === 0 || this.bytes > 128 * 1024)) {
       this.point = save(game, this.tick, clock, this.commands.control, this.commands.held);
       this.archive = [];
       this.bytes = 0;
@@ -157,7 +160,7 @@ export class Replica {
   advance(data: Uint8Array) {
     const game = this.game;
     if (!game) throw Error('Missing bootstrap');
-    const batch = decodeBatch(data, game.fighters.length);
+    const batch = decodeBatch(data, game.fighters.length,this.commands.held);
     if (batch.first !== this.tick) throw Error('Out of order');
     for (const change of batch.steps) {
       const samples = this.commands.apply(change);

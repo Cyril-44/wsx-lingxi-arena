@@ -1,4 +1,4 @@
-import { routes } from '../../shared/routes';
+import { refreshCards } from './card-cache';
 import { validCard, type Card } from '../../shared/cards.ts';
 import { endpoints } from './config.ts';
 import { CAST, POWERS } from '../../shared/powers.ts';
@@ -260,14 +260,14 @@ function cardLabel(p: number) {
   const c = players.find(v => v.p === p);
   return c ? [c.alias, c.ability].filter(Boolean).join(' · ') : POWERS[p].name;
 }
-async function applyCard(card: Card) {
+async function applyCard(card: Card, replace=false) {
   if (!validCard(card)) throw Error('角色资料无效');
   const target = players.find(v => v.p === card.p)!;
-  if (target.revision >= card.revision) return;
+  if (!replace && target.revision >= card.revision) return;
   const image = new Image();
   image.src = card.image || target.url;
   await image.decode();
-  if (target.revision >= card.revision) return;
+  if (!replace && target.revision >= card.revision) return;
   Object.assign(target, {
     image, custom: !!card.image, revision: card.revision,
     alias: card.alias || CAST[target.index].alias,
@@ -275,22 +275,26 @@ async function applyCard(card: Card) {
   });
   window.dispatchEvent(new Event('cards-updated'));
 }
-let since = 0, syncing = false;
+let syncing=false;
 async function syncCards() {
   if (!endpoints.profile || syncing || document.hidden) return;
   syncing = true;
+  const initial=players.map(p=>p.revision);
   try {
-    const response = await fetch(new URL(routes.cards + '?since=' + since, endpoints.profile), {
-      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
+    await refreshCards(endpoints.profile,async cards=>{
+      for(const target of players){
+        if(target.revision!==initial[target.index])continue;
+        const card=cards.find(c=>c.p===target.p);
+        if(card)await applyCard(card,true);
+        else if(target.revision){
+          const image=new Image();
+          image.src=target.url;
+          Object.assign(target,CAST[target.index],{image,revision:0,custom:false});
+          window.dispatchEvent(new Event('cards-updated'));
+        }
+        initial[target.index]=target.revision;
+      }
     });
-    if (!response.ok) return;
-    const { cards } = await response.json();
-    if (!Array.isArray(cards) || cards.length > players.length) return;
-    for (const card of cards) {
-      if (!validCard(card) || card.revision <= since) return;
-      await applyCard(card);
-      since = card.revision;
-    }
   } catch {
     // Keep the most recent working portraits during a network outage.
   } finally {

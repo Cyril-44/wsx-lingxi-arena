@@ -12,7 +12,30 @@ const valid = (condition: boolean) => {
 
 // Absolute first tick plus offset identifies each step. Each seat has at most
 // one sample per step, so (tick, slot, action) also identifies a discrete intent.
-export function encodeBatch(batch: Batch) {
+// A baseline is the confirmed held state immediately before the first tick.
+// Discrete actions are never inherited. A change of control invalidates references.
+// Only cache canonical objects owned by Commands. Callers may mutate raw samples.
+const canonicalBytes = new WeakMap<Input, Uint8Array>();
+function packed(input: Input) {
+  return canonicalBytes.get(input) ?? packInput(input);
+}
+function references(base: Inputs) {
+  const prior = new Map<number, Uint8Array>();
+  let reset = false;
+  return {
+    clear() {
+      reset = true;
+      prior.clear();
+    },
+    get(id: number) {
+      return prior.get(id) ?? (!reset && base[id]?.heading != null ? packed(base[id]) : undefined);
+    },
+    set(id: number, data: Uint8Array) {
+      prior.set(id, data);
+    },
+  };
+}
+export function encodeBatch(batch: Batch, base: Inputs = {}) {
   const { first, steps, digest, final } = batch;
   valid(Number.isInteger(first) && first >= 0 && first < 0x1000000 && steps.length > 0 && steps.length <= 4);
   const out = [
@@ -24,8 +47,11 @@ export function encodeBatch(batch: Batch) {
   ];
   const word = (n: number) => out.push((n >>> 8) & 255, n & 255);
   // Repeated movement with a changing shot heading needs only the two
-  // direction bytes. The high bit marks a heading within this batch.
-  const prior = new Map<number, Uint8Array>();
+  // direction bytes. The high bit marks a heading relative to the previous confirmed input.
+  const prior = references(base);
+  // At 30 Hz a seat normally changes on alternate 60 Hz ticks.
+  const masks: number[] = [],
+    positions: number[] = [];
   steps.forEach(({ inputs, control }, offset) => {
     const slots = Object.keys(inputs).map(Number);
     if (!slots.length && control == null) return;
@@ -35,19 +61,31 @@ export function encodeBatch(batch: Batch) {
       valid(Number.isInteger(id) && id >= 0 && id < 10);
       mask |= 1 << id;
     }
-    word(mask | (control == null ? 0 : 1024));
+    if (control == null && mask === masks[offset - 2]) {
+      out[positions[offset - 2]] |= 8;
+    } else {
+      positions[offset] = out.length;
+      if (control == null) masks[offset] = mask;
+      word(mask | (control == null ? 0 : 1024));
+    }
     if (control != null) {
       valid(Number.isInteger(control) && control >= 0 && control < 1024);
       word(control);
+      prior.clear();
     }
     for (const id of slots) {
-      const bytes = packInput(inputs[id]);
+      const bytes = packed(inputs[id]);
       valid(bytes.length <= 255);
       const old = prior.get(id);
       const prefix = bytes[0] >>> 4 === 9 ? 3 : 1;
-      if (old && inputs[id].heading != null && bytes.length === prefix + 2 &&
-          old.length === bytes.length && old.subarray(0,prefix).every((v,i)=>bytes[i] === v)) {
-        out.push(bytes[prefix], bytes[prefix+1]);
+      if (
+        old &&
+        inputs[id].heading != null &&
+        bytes.length === prefix + 2 &&
+        old.length === bytes.length &&
+        old.subarray(0, prefix).every((v, i) => bytes[i] === v)
+      ) {
+        out.push(bytes[prefix], bytes[prefix + 1]);
       } else {
         // 128+ is reserved for direction-only changes. Larger commands
         // use a zero escape followed by their original unsigned length.
@@ -63,7 +101,7 @@ export function encodeBatch(batch: Batch) {
   }
   return Uint8Array.from(out);
 }
-export function decodeBatch(data: Uint8Array, count: number): Batch {
+export function decodeBatch(data: Uint8Array, count: number, base: Inputs = {}): Batch {
   valid(
     data.length >= 5 &&
       data.length <= 10305 &&
@@ -83,15 +121,22 @@ export function decodeBatch(data: Uint8Array, count: number): Batch {
     return v.getUint16(p - 2);
   };
   const steps: Change[] = [];
-  const prior = new Map<number,Uint8Array>();
+  const repeats: number[] = [];
+  const prior = references(base);
   for (let i = 0; i < length; i++) {
     const inputs: Inputs = {};
     const change: Change = { inputs };
     steps.push(change);
     if (!(flags & (16 << i))) continue;
-    const mask = word();
+    let mask = repeats[i] ?? word();
+    if (mask & 2048) {
+      valid(i < 2 && !!(flags & (16 << (i + 2))) && !(mask & 1024));
+      mask ^= 2048;
+      repeats[i + 2] = mask;
+    }
     valid(mask > 0 && mask < 2048 && (mask & 1023) < 1 << count);
     if (mask & 1024) {
+      prior.clear();
       change.control = word();
       valid(change.control < 1 << count);
     }
@@ -103,19 +148,20 @@ export function decodeBatch(data: Uint8Array, count: number): Batch {
           const old = prior.get(id);
           valid(!!old && old.length === (old[0] >>> 4 === 9 ? 5 : 3) && !!(old[0] & 8));
           bytes = new Uint8Array(old!);
-          bytes[bytes.length-2] = n;
-          bytes[bytes.length-1] = v.getUint8(p++);
+          bytes[bytes.length - 2] = n;
+          bytes[bytes.length - 1] = v.getUint8(p++);
         } else {
           if (!n) {
             n = v.getUint8(p++);
             valid(n >= 128);
           }
           valid(p + n <= data.length);
-          bytes = data.subarray(p,p+n);
+          bytes = data.subarray(p, p + n);
           p += n;
         }
         inputs[id] = unpackInput(bytes);
-        prior.set(id,bytes);
+        if (n >= 128 && bytes.length <= 5) valid(inputs[id].heading != null);
+        prior.set(id, bytes);
       }
   }
   const digest = flags & 8 ? word() * 65536 + word() : undefined;
@@ -158,7 +204,9 @@ export class Commands {
     for (let i = 0; i < 10; i++) {
       const current = samples[i] ?? stop;
       if (!current.keys.length && same(current, this.held[i] ?? stop)) continue;
-      const canonical = unpackInput(packInput(current));
+      const bytes = packInput(current);
+      const canonical = unpackInput(bytes);
+      canonicalBytes.set(canonical, bytes);
       if (!canonical.keys.length && same(canonical, this.held[i] ?? stop)) continue;
       inputs[i] = canonical;
     }

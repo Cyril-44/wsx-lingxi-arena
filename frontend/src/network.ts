@@ -3,7 +3,7 @@ import {rules} from '../../shared/simulation/kernel';
 import {
 
   holdMs,
-  packInput,
+  probeByte,
   numberedInput,
   type Input,
   type Frame,
@@ -29,32 +29,8 @@ export interface Events {
   status: (retrying: boolean) => void;
   error: (message: string) => void;
 }
-// Keep discrete actions, coalesce continuous motion, refresh held input before host timeout.
-export class InputStream {
-  private lastInput?: Uint8Array;
-  private lastSent = 0;
-  next(input: Input, now: number, buffered: number) {
-    const dt = now - this.lastSent;
-    const changed = input.attack !== !!(this.lastInput && (this.lastInput[0] & 1));
-    if (!input.keys.length && !changed && (dt < 32 || buffered > 2048)) return;
-    const bytes = packInput(input);
-    // Idle cursor movement is cosmetic. Never throttle press/release, casts,
-    // movement, or a direction change while actually firing.
-    const prior = this.lastInput;
-    if (!changed && !input.attack && !input.keys.length && dt < 100 && input.aim &&
-        prior?.length === bytes.length && bytes.subarray(0,bytes.length-4).every((v,i)=>prior[i]===v)) return;
-    if (
-      !input.keys.length &&
-      dt < 150 &&
-      bytes.length === this.lastInput?.length &&
-      bytes.every((b, i) => b === this.lastInput![i])
-    )
-      return;
-    this.lastInput = bytes;
-    this.lastSent = now;
-    return bytes;
-  }
-}
+export {InputStream} from './network/input';
+import {InputStream} from './network/input';
 export class Session {
   readonly rtcOptIn: boolean;
   private ws?: WebSocket;
@@ -67,6 +43,9 @@ export class Session {
   private serial = 0;
   private lastSeen = 0;
   private probe = 0;
+  private nonce=0;
+  private battling=false;
+  private due=0;
   private sent = 0;
   private received = 0;
   private pingAt = 0;
@@ -111,7 +90,7 @@ export class Session {
     });
     this.serial = 0;
     this.stream = new InputStream();
-    this.probe = 0;
+    this.probe = this.due = 0;
     this.lastSeen = performance.now();
     // 申请入场票和连接并行。确认席位之前，禁止心跳和战斗输入抢先成为首包。
     this.admitted = false;
@@ -128,6 +107,16 @@ export class Session {
       if (this.ws !== ws) return;
       this.lastSeen = performance.now();
       if (data instanceof ArrayBuffer) {
+        if(data.byteLength===1){
+          if(!this.probe||new Uint8Array(data)[0]!==this.nonce)return;
+          const ms = Math.round(performance.now() - this.probe);
+          if (this.rtt != null) this.jitter = this.jitter * 0.75 + Math.abs(ms - this.rtt) * 0.25;
+          this.rtt = ms;
+          this.averagePing = this.averagePing == null ? ms : this.averagePing * 0.8 + ms * 0.2;
+          this.pingAt = performance.now();
+          this.record(true);
+          return;
+        }
         this.received += data.byteLength;
         return playback.push(new Uint8Array(data));
       }
@@ -141,16 +130,9 @@ export class Session {
         return this.events.error('服务器响应异常，请检查高级设置中的地址。');
       }
       if (m.type === 'error') return this.events.error(m.message);
-      if (m.type === 'pong') {
-        if (m.stamp === this.probe && this.probe) {
-          const ms = Math.round(performance.now() - this.probe);
-          if (this.rtt != null) this.jitter = this.jitter * 0.75 + Math.abs(ms - this.rtt) * 0.25;
-          this.rtt = ms;
-          this.averagePing = this.averagePing == null ? ms : this.averagePing * 0.8 + ms * 0.2;
-          this.pingAt = performance.now();
-          this.record(true);
-        }
-        return;
+      if(m.type==='begin'||m.type==='roster'){
+        this.battling=m.type==='begin';
+        if(this.battling)this.stream=new InputStream();
       }
       if (m.type === 'liveChoices' || (m.type === 'begin' && m.spectator)) {
         this.admitted = true;
@@ -176,10 +158,12 @@ export class Session {
       }
       if (!this.open) return;
       if (!this.deadline) this.save();
-      if (this.probe && now - this.probe >= 3000) this.record(false);
-      if (!this.probe && ws.bufferedAmount < 8192) {
+      if (this.probe && now - this.probe >= 3000) {this.record(false);this.due=0;}
+      if (!this.probe && now>=this.due && ws.bufferedAmount < 8192) {
         this.probe = now;
-        this.send({ type: 'ping', stamp: now });
+        this.nonce=probeByte(this.nonce+1);
+        ws.send(Uint8Array.of(this.nonce));
+        this.due=now+(this.probes.at(-1)===false||(this.rtt??0)>600?1000:this.battling?3000:5000);
       }
     }, 1000);
   }
@@ -213,21 +197,21 @@ export class Session {
   send(m: Command) {
     if (this.open) this.ws!.send(JSON.stringify(m));
   }
-  input(input: Input, now: number) {
+  input(input: Input, now: number, facing=false) {
     if (!this.open) return;
     const ws = this.ws!;
     if (ws.bufferedAmount > 65536) {
       ws.close();
       return;
     }
-    const bytes = this.stream.next(input, now, ws.bufferedAmount);
+    const bytes = this.stream.next(input, now, ws.bufferedAmount,facing);
     if (!bytes) return;
     const packet = numberedInput(bytes, ++this.serial);
     this.sent += packet.length;
     ws.send(packet);
   }
   ping(now: number) {
-    return now - this.pingAt < 5000 ? this.rtt : null;
+    return now - this.pingAt < 8500 ? this.rtt : null;
   }
   debug() {
     return (

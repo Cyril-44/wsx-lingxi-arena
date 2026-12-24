@@ -1552,10 +1552,16 @@ window.addEventListener('keyup', (e) => {
   held.delete(key);
   releaseSkill(key);
 });
-window.addEventListener('blur', () => (match?.online ? clearInput() : pause()));
+function lostFocus(){
+  if(!match?.online)return pause();
+  clearInput();
+  if(room&&!room.direct&&!room.spectator&&!room.rejoining&&state==='battle')
+    room.server.input({mx:0,my:0,attack:false,sprint:false,interact:false,keys:[],casts:{},aim:null},performance.now());
+}
+window.addEventListener('blur',lostFocus);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    match?.online ? clearInput() : pause();
+    lostFocus();
   } // Reliable ordered playback detects gaps and requests recovery when necessary.
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -1749,7 +1755,7 @@ function frame(now: number) {
     queue = [];
     casts = {};
   } else if (room) {
-    if (!room.spectator) room.server.input(input, now);
+    if (!room.spectator) room.server.input(input, now, match.me.p===CHARLOTTE && match.beasts.some(v=>v.owner===match!.me.id));
     queue = [];
     casts = {};
     if (room.direct?.host) clock = room.direct.host.clock;
@@ -1822,7 +1828,7 @@ function boot() {
   const syncLobby = () => { if (!match && !room) void syncCards(); };
   document.addEventListener('visibilitychange', syncLobby);
   window.addEventListener('online', syncLobby);
-  window.setInterval(syncLobby, 15000);
+  window.setInterval(syncLobby, 120000);
 
   gameProfiles.update();
 

@@ -22,7 +22,7 @@
       <div hidden id="panel">
         <nav>
           <button data-tab="rooms">在线对局</button><button data-tab="players">账号管理</button
-          ><button data-tab="stats">统计信息</button><button data-tab="audit">反作弊</button
+          ><button data-tab="stats">统计信息</button><button data-tab="network">网络统计</button><button data-tab="audit">反作弊</button
           ><button data-tab="origins">CORS 来源</button>
         </nav>
         <section id="rooms">
@@ -40,6 +40,18 @@
 
           <div id="games"></div>
           <p id="uptime"></p>
+        </section>
+        <section id="network" hidden>
+          <div class="bar"><h1>网络统计</h1><span>每 15 秒刷新 · 北京时间</span>
+            <label>月预算 <input type="number" id="budget" min="1" max="100000000"> MB</label>
+            <button id="saveBudget">保存</button>
+          </div>
+          <div class="stats" id="rates"></div>
+          <p id="timing"></p>
+          <h2>最近 24 小时　▣ 收到　▤ 发出</h2>
+          <div id="trafficTrend"></div>
+          <div class="trafficTables"><div id="usage"></div><div id="byMode"></div><div id="byRoom"></div></div>
+          <p>服务端收发口径，按十进制 MB 估算。HTTP 按 Content-Length 计正文，缺失按零计。WS 计应用消息载荷，包含回放。未计请求头、帧头、控制帧、TLS、TCP、穿透隧道和重传。含本机及管理访问，实际额度以服务商为准。</p>
         </section>
         <section id="stats" hidden>
           <div class="bar">

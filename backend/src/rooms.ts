@@ -1,3 +1,4 @@
+import type {Traffic} from './traffic';
 import {Witnesses} from './rooms/relay';
 import {rules} from '../../shared/simulation/kernel';
 import { Handoff, capable } from './handoff';
@@ -30,6 +31,7 @@ export class Room extends ArenaRoom {
     if(result==='recover') for(const peer of peers) this.command(peer,{type:'resync'},now);
   }
   readonly players = new Map<number, number>();
+  readonly trafficId=crypto.randomUUID().slice(0,12);
   matchId = crypto.randomUUID();
   protected override resetResult() {
     this.matchId = crypto.randomUUID();
@@ -157,6 +159,7 @@ export function listenRooms(
   server: Server,
   origins: Set<string>,
   db: Database,
+  meter: Traffic,
   revoke: (id: number) => void,
   consume: (token: string) => number | undefined,
 ) {
@@ -173,8 +176,9 @@ export function listenRooms(
     for (const ws of presence) send(ws, { type: 'count', count: presence.size });
   }
   // Expose only joinable rooms. Seats, tickets, account IDs and private rooms never enter this feed.
-  const browsers = new Map<WebSocket, string>();
-  function directory(): Notice {
+  const browsers = new Set<WebSocket>();
+  let revision=0,previous=new Map<string,string>();
+  function directory() {
     const entries: PublicRoom[] = [];
     for (const r of rooms.values()) {
       if ((!r.quick && !r.listed) || r.handoff || !r.members.size) continue;
@@ -184,20 +188,25 @@ export function listenRooms(
       entries.push({ code: r.code, mode, size, level, map, players, playing: r.started,
         kind: !r.quick ? 'custom' : r.config.casual ? 'casual' : 'competitive', rtc: r.allowsRTC });
     }
-    return { type: 'directory', rooms: entries };
+    return entries;
   }
-  const publishRooms = setInterval(() => {
-    if (!browsers.size) return;
-    const current = JSON.stringify(directory());
-    for (const [ws, previous] of browsers) {
-      if (current === previous) continue;
-      if (ws.bufferedAmount > 65536) ws.terminate();
-      else if (ws.readyState === WebSocket.OPEN) {
-        ws.send(current);
-        browsers.set(ws, current);
+  function publish(){
+    const entries=directory();
+    const current=new Map(entries.map(r=>[r.code,JSON.stringify(r)]));
+    const removed=[...previous.keys()].filter(code=>!current.has(code));
+    const changed=entries.filter(r=>previous.get(r.code)!==current.get(r.code));
+    if(removed.length||changed.length){
+      previous=current;
+      const message:Notice={type:'directoryDelta',version:++revision,rooms:changed,removed};
+      const delta=JSON.stringify(message);
+      for(const ws of browsers){
+        if(ws.bufferedAmount>65536)ws.terminate();
+        else if(ws.readyState===WebSocket.OPEN)ws.send(delta);
       }
     }
-  }, 1500);
+    return entries;
+  }
+  const publishRooms=setInterval(()=>{if(browsers.size)publish()},1500);
   // Visitors have no seat and cannot submit input, chat, votes or witness reports.
   const visitors = new Map<WebSocket, { room: Room; id: number; name?: string; expires: number; view?: Seat; last: string; next: number }>();
   const loop = setInterval(() => {
@@ -244,14 +253,18 @@ export function listenRooms(
       faults = 0,
       count = 0,
       alive = true;
+    meter.observe(ws,()=>room??visitors.get(ws)?.room);
+    let pingAt=0;
     // 允许入场接口的 15 秒超时先返回。
     const timer = setTimeout(() => ws.terminate(), 18000);
     const heartbeat = setInterval(() => {
       if (!alive) return ws.terminate();
       alive = false;
+      pingAt=performance.now();
       ws.ping();
     }, 15000);
     ws.on('pong', () => {
+      if(!alive)meter.pong(performance.now()-pingAt);
       alive = true;
     });
     ws.on('error', () => ws.terminate());
@@ -277,6 +290,8 @@ export function listenRooms(
           log.report(seat?.playerId, '发包过频');
           return ws.close(4013);
         }
+        if(binary && Buffer.isBuffer(raw) && raw.length===1 && raw[0]>=128 &&
+          (browsers.has(ws)||visitors.has(ws)||seat?.ws===ws))return ws.send(raw);
         if (browsers.has(ws)) {
           if (binary) return ws.close(4000);
           const request = JSON.parse(raw.toString());
@@ -366,8 +381,9 @@ export function listenRooms(
         }
         clearTimeout(timer);
         if (m.type === 'directory') {
-          const list = JSON.stringify(directory());
-          browsers.set(ws, list);
+          const entries=publish();
+          const list=JSON.stringify({type:"directory",version:revision,rooms:entries});
+          browsers.add(ws);
           return ws.send(list);
         }
         if (m.type === 'presence') {
@@ -435,6 +451,7 @@ export function listenRooms(
           let key = code();
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
+          room.metrics=meter;
           if (assisted) room.config.assisted = true;
           room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);

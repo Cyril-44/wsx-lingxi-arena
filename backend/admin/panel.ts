@@ -1,3 +1,5 @@
+import {renderTraffic} from './traffic';
+import type {Traffic} from '../src/traffic';
 import { modeComparison } from './comparison';
 import type { ModeSummary } from '../src/mode-stats';
 import { chart, stamp, type Trend } from './trend';
@@ -320,6 +322,13 @@ el('login').onsubmit = (e) => {
   run(overview);
 };
 el('exit').onclick = () => location.reload();
+async function network(body?:{mb:number}){
+ const data=await request<ReturnType<Traffic['snapshot']>>('network',body);
+ if(tab!=='network')return;
+ if(body||!input('budget').value)input('budget').value=String(data.budget);
+ renderTraffic(data);
+}
+el('saveBudget').onclick=()=>run(()=>network({mb:input('budget').valueAsNumber}));
 el('refresh').onclick = () => run(overview);
 el('search').onsubmit = (e) => {
   e.preventDefault();
@@ -348,7 +357,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
             ? players()
             : tab === 'stats'
               ? stats()
-              : tab === 'audit'
+              : tab === 'network' ? network() : tab === 'audit'
                 ? audit()
                 : origins(),
       );
@@ -359,5 +368,6 @@ setInterval(() => {
 }, 5000);
 
 setInterval(() => {
+  if(!document.hidden && tab==='network')run(network);
   if (!document.hidden && (tab === 'audit' || tab === 'stats')) run(tab === 'audit' ? audit : stats);
 }, 15000);

@@ -259,11 +259,20 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
     return result.rooms;
   }
   assert.deepEqual(await listing(), []);
+  const feed=await client();
+  feed.send({type:'directory'});
+  const firstList=await feed.wait('directory');
+  feed.ws.send(Buffer.from([140]));
+  assert.equal((await feed.packet(140)).length,1);
   const host = await client();
   host.send({ type: 'create', options, listed: true, admission: await admit('丙丙') });
   const publicSeat = await host.wait('roster');
   const {mode,size,map,level} = options;
   assert.deepEqual(await listing(), [{ code:publicSeat.code, mode,size,map,level,players:1,playing:false,kind:"custom",rtc:false }]);
+  const patch=await feed.wait('directoryDelta');
+  assert.equal(patch.version,firstList.version+1);
+  assert.deepEqual(patch.rooms.map(r=>r.code),[publicSeat.code]);
+  feed.ws.close();
   const auto = await client();
   auto.send({type:'queue', options,  p:1, admission:await admit('丁丁')});
   const autoSeat = await auto.wait('roster');
@@ -311,10 +320,10 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   const heard: string[] = [];
   host.ws.on('message',(data,binary)=>{ if (!binary) heard.push(String(data)); });
   spectator.send({type:'chat',text:'禁止发言'});
-  spectator.send({type:'ping',stamp:4});
-  await spectator.wait('pong');
-  host.send({type:'ping',stamp:5});
-  await host.wait('pong');
+  spectator.ws.send(Buffer.from([144]));
+  await spectator.packet(144);
+  host.ws.send(Buffer.from([145]));
+  await host.packet(145);
   assert.ok(!heard.some(s=>s.includes('禁止发言')));
   spectator.send({type:'leave'});
   await once(spectator.ws,'close');
@@ -379,7 +388,12 @@ test('HTTP 来源检查、SQLite 重启迁移与账号持久化', async (t) => {
         assert.equal((await send('publish', { card })).statusCode, 200);
       } else {
         assert.equal((await send('suggestions')).json().suggestions[0].content, '这是一条测试建议');
-        assert.equal((await app.inject({ method: 'GET', url: '/cards' })).json().cards[0].alias, '测试');
+        const {cards,version}=(await app.inject('/cards?manifest=1')).json();
+        assert.equal(cards[0].alias,'测试');
+        assert.ok(!('image' in cards[0]));
+        assert.equal((await app.inject('/cards?manifest=1&version='+version)).statusCode,204);
+        assert.equal((await app.inject('/cards?ids=23')).json().cards[0].image,'');
+        assert.equal((await app.inject('/cards?ids=23,invalid')).statusCode,400);
       }
       assert.equal(res.headers['access-control-allow-origin'], origin);
     } finally {

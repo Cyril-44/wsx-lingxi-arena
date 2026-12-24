@@ -32,7 +32,7 @@ export class DirectSession {
   private probe?: number;
   private latency: number | null = null;
   private serial=0;
-  private stream = new InputStream();
+  private stream = new InputStream(true);
   private closed = false;
   dismiss = () => {};
   leaveGuest() {

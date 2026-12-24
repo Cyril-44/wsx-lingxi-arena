@@ -451,6 +451,17 @@ try {
   await guest.click('[data-format=solo]');
   await guest.click('[data-power="23"]');
   await guest.locator('#callSign', { hasText: '新乌冬' }).waitFor();
+  const warm=guest.waitForResponse(r=>r.url().includes('/cards?manifest=1'));
+  const fetched:string[]=[];
+  guest.on('request',r=>{if(r.url().includes('/cards?ids='))fetched.push(r.url())});
+  await guest.reload();
+  assert.equal((await warm).status(),204);
+  await closeBulletin(guest);
+  await click(guest,'single');
+  await guest.click('[data-format=solo]');
+  await guest.click('[data-power="23"]');
+  await guest.locator('#callSign',{hasText:'新乌冬'}).waitFor();
+  assert.equal(fetched.length,0);
   assert.equal(await guest.locator('#signature').textContent(), '影分身');
   assert.equal(await guest.locator('[data-action=edit]').count(), 0);
   await click(owner, 'edit');
@@ -478,7 +489,7 @@ try {
         if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') return;
+        if (typeof payload === 'string'||(payload.length===1&&payload[0]>=128)) return;
         latest = decoder.decode(payload);
         if (!latest) errors.push('lost baseline');
         frames++;

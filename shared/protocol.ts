@@ -36,7 +36,8 @@ export type Notice =
   | { type:'prepare'; id:string; slot:number; config:Config }
   | { type:'signal'; id:string; from:number; data:string }
   | { type:'cancelRTC'|'commitRTC'; id:string }
-  | { type: 'directory'; rooms: PublicRoom[] }
+  | { type: 'directory'; version:number; rooms: PublicRoom[] }
+  | { type: 'directoryDelta'; version:number; rooms:PublicRoom[]; removed:string[] }
   | { type: 'liveChoices'; available: (number | null)[]; remaining: number }
   | { type: 'roster'; lockRemaining: number; rematch?: boolean; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
   | { type: 'votes'; ready: number; total: number; mine: boolean }
@@ -106,7 +107,9 @@ function point(view: DataView, offset: number) {
   if (Math.abs(x) > 17600 || Math.abs(y) > 17600) throw Error('Invalid point');
   return { x: x / 4, y: y / 4 };
 }
-// Client binary packets are always input. High nibble 0..8 covers the nine
+// Numbered inputs are at least two bytes. Probes have an independent 7-bit nonce.
+export const probeByte=(nonce:number)=>128|(nonce&127);
+// Input encoding. High nibble 0..8 covers the nine
 // keyboard vectors (including idle), 9 adds two signed analog axes.
 const analog = 9;
 export function packInput(input: Input) {
