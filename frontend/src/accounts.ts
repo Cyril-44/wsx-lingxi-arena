@@ -1,3 +1,4 @@
+import {performanceCharts} from './records';
 import { uploads } from './rtc/uploads';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
@@ -545,7 +546,7 @@ function profiles() {
         '<div id="accountTools"><button id="managePlayers" hidden>账号管理</button><button id="changePass">修改密码</button>' +
         '<button id="newCode">生成找回码</button>' +
         button('logout', '退出登录，切换游客', 'secondary') + '</div>' +
-        '<div class="recordNav"><h3>对局记录</h3>' + button('localHistory','本机战绩','secondary') +
+        '<div id="performanceCharts"></div><div class="recordNav"><h3>对局记录</h3>' + button('localHistory','本机战绩','secondary') +
         button('accounts', '刷新战绩', 'secondary') + '</div>' +
         '<div id="matchHistory"></div><button class="secondary" id="moreRecords" hidden>查看更多</button>',
     );
@@ -586,6 +587,7 @@ function profiles() {
         Number(data.silver || 0) +
         '</b>银色 MVP</div></section>';
       status.textContent = '仅统计服务器结算的竞技匹配和自建房对局。休闲匹配、卧底和单挑平局不计战绩。';
+      if(data.breakdown)performanceCharts($('#performanceCharts'), data.breakdown);
       for (const r of data.history) {
         const row = document.createElement('article'),
           title = document.createElement('strong'),

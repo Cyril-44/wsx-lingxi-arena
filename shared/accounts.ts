@@ -42,7 +42,9 @@ export type Action = {
   progress?: import('./training').Checkpoint[];
 };
 
+export type PerformanceRow = Pick<Score,'mode'|'power'|'kills'|'deaths'|'assists'|'damage'> & {games:number;wins:number};
 export type HistoryPage = {
+  breakdown?:PerformanceRow[];
   playerId?: number;
   session?: string;
   name: string;

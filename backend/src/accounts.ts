@@ -232,6 +232,9 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     manager,
     recovery,
     ...stats,
+    breakdown: cursor ? undefined : db.many(
+      `SELECT mode,power,count(*) games,sum(won) wins,sum(kills) kills,sum(deaths) deaths,
+       sum(assists) assists,sum(damage) damage FROM matches WHERE player=? AND verified=1 GROUP BY mode,power`,id),
     more: results.length > 20,
     history: results.slice(0, 20),
   });
