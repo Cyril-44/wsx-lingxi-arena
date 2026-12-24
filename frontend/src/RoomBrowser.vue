@@ -38,12 +38,13 @@ const filtered = computed(() => directory.rooms.filter(r =>
           <option value="">全部连接方式</option><option value="rtc">允许 WebRTC</option><option value="server">仅服务器</option>
         </select>
         <label v-if="filtered.some(r=>r.rtc)" class="autoRoute">
-          <input type="checkbox" id="assistJoin" v-model="nav.joinRTC"> 同意 WebRTC 直连 · 可能暴露网络地址，房主退出会结束直连对局，不计正式战绩
+          <input type="checkbox" id="assistJoin" v-model="nav.joinRTC"> 使用服务器辅助 RTC 直连
         </label>
       </div>
       <div class="publicCards" v-if="directory.online && filtered.length">
         <button
           v-for="r in filtered"
+          :disabled="r.kind === 'casual' && r.rtc && !nav.joinRTC"
           :data-kind="r.kind" :data-rtc="r.rtc"
           :key="r.code"
           :data-code="r.code"

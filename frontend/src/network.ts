@@ -13,7 +13,7 @@ import {
 } from '../../shared/protocol';
 import { endpoints } from './config';
 
-type Ticket = { code: string; ticket: string; expires: number; quick: boolean; autoRTC: boolean };
+type Ticket = { code: string; ticket: string; expires: number; quick: boolean; rtcOptIn: boolean };
 const ticketKey = () => 'lx.room.' + endpoints.rooms;
 export function readReturn(): Ticket | null {
   try {
@@ -56,7 +56,7 @@ export class InputStream {
   }
 }
 export class Session {
-  readonly autoRTC: boolean;
+  readonly rtcOptIn: boolean;
   private ws?: WebSocket;
   private admitted = false;
   private timer?: number;
@@ -75,7 +75,7 @@ export class Session {
   private probes: boolean[] = [];
   averagePing?: number;
   constructor(private events: Events, allowRTC = false) {
-    this.autoRTC = allowRTC && typeof RTCPeerConnection === 'function';
+    this.rtcOptIn = allowRTC && typeof RTCPeerConnection === 'function';
   }
   get open() {
     return this.admitted && this.ws?.readyState === WebSocket.OPEN;
@@ -122,7 +122,7 @@ export class Session {
       if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
       ws.send(JSON.stringify({ ...hello, rules, admission: token,
-        autoRTC: this.autoRTC }));
+        rtcOptIn: this.rtcOptIn }));
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;
@@ -155,7 +155,7 @@ export class Session {
       if (m.type === 'roster' || m.type === 'begin') {
         this.admitted = true;
         this.deadline = 0;
-        this.ticket = { code: m.code, ticket: m.ticket, expires: 0, quick: m.quick, autoRTC: this.autoRTC };
+        this.ticket = { code: m.code, ticket: m.ticket, expires: 0, quick: m.quick, rtcOptIn: this.rtcOptIn };
         this.save();
         this.events.status(false);
       }

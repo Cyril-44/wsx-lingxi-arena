@@ -141,10 +141,10 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
     </div>
     <template v-if="nav.multi && prefs.mode !== 'spy' && directory.online">
       <label v-if="nav.intent==='quick' && nav.casual" class="autoRoute">
-        <input type="checkbox" v-model="nav.autoRTC"> 满员且服务器繁忙时可自动直连。可能暴露网络地址，房主退出会结束对局，不计正式战绩。
+        <input type="checkbox" v-model="nav.rtcOptIn"> 允许创建/加入 RTC 直连房间
       </label>
       <label v-if="nav.intent==='host' && nav.hosting!=='direct'" class="autoRoute">
-        <input id="assistHost" type="checkbox" v-model="nav.assisted"> 服务端辅助 WebRTC 直连 · 全员同意时启用，未连通由服务器主持。可能暴露网络地址，房主退出会结束直连对局，不计正式战绩。
+        <input id="assistHost" type="checkbox" v-model="nav.assisted"> 使用服务器辅助 RTC 直连
       </label>
     </template>
     <div class="launch">

@@ -251,7 +251,7 @@ export class DirectSession {
     return this.host ? 0 : this.latency;
   }
   debug() {
-    if (this.automatic) return this.host ? 'WebRTC · 自动分流 · 房主' : 'WebRTC · 自动分流';
+    if (this.automatic) return this.host ? 'WebRTC · 服务器辅助直连 · 房主' : 'WebRTC · 服务器辅助直连';
     return this.host ? '好友直连 · 房主' : '好友直连';
   }
   close() {

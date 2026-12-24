@@ -87,6 +87,9 @@ function requireLogin() {
   );
   return false;
 }
+function wantsQuickRTC() {
+  return navigation.casual && format !== 'spy' && navigation.rtcOptIn;
+}
 function quickMenu() {
   if (!requireLogin()) return;
   setState('room');
@@ -119,7 +122,8 @@ function updateQueue(r: ClientRoom) {
     return;
   }
   const left = Math.ceil((r.deadline - now) / 1000);
-  status.textContent = left > 0 ? left + ' 秒后自动开战' : '准备开战…';
+  status.textContent = (r.config.assisted ? 'RTC 直连 · ' : '') +
+    (left > 0 ? left + ' 秒后自动开战' : '准备开战…');
 }
 
 const chatInterval = 800;
@@ -249,7 +253,7 @@ function onlineMenu(invite = '') {
   show(
     '邀请码连接',
     button('back', icon('cross'), 'close') +
-      '<label class="autoRoute"><input type="checkbox" id="codeRTC"> 同意辅助直连。可能暴露网络地址，房主退出会结束直连对局，不计正式战绩。</label>' +
+      '<label class="autoRoute"><input type="checkbox" id="codeRTC"> 使用服务器辅助 RTC 直连</label>' +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
       '<p>仅与信任的朋友分享房间码。已开战时将直接接管存活的 AI，沿用其角色和当前状态。</p><p id="netStatus" role="status"></p>',
   );
@@ -381,7 +385,7 @@ function connectRoom(
       switch (m.type) {
         case 'prepare':
           if (!(r.server instanceof Session) || r.active || m.slot!==r.slot) return;
-          if (!r.server.autoRTC) return r.server.send({type:'rtc',step:'fail',id:m.id});
+          if (!r.server.rtcOptIn) return r.server.send({type:'rtc',step:'fail',id:m.id});
           r.negotiation?.cancel();
           r.negotiation=new Negotiation(m,c=>r.server.send(c));
           $('#netStatus').textContent='正在建立 WebRTC 直连…';
@@ -456,8 +460,8 @@ function connectRoom(
       }
     },
   };
-  const allowRTC = saved ? saved.autoRTC === true : code ? joinRTC :
-    format !== 'spy' && (quick ? navigation.casual && navigation.autoRTC : navigation.assisted);
+  const allowRTC = saved ? saved.rtcOptIn === true : code ? joinRTC :
+    quick ? wantsQuickRTC() : format !== 'spy' && navigation.assisted;
   navigation.joinRTC = false;
   const server = ice ? new DirectSession(events, ice) : new Session(events, allowRTC);
   const r: ClientRoom = {
@@ -572,7 +576,7 @@ function showSeats() {
     solo = ['solo', 'spy', 'duel'].includes(conf.mode);
   if (!$('#castPicks')) buildPicker(r);
   if (!r.quick)
-    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : conf.assisted ? '辅助直连 · 全员同意时尝试连接' : '服务器主持';
+    $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : conf.assisted ? '使用服务器辅助 RTC 直连' : '服务器直连';
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;

@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { createServer } from '../../backend/src/server.ts';
 import { Receiver } from '../../shared/lockstep/receiver';
 import { isWorldFrame } from '../../shared/snapshot';
-import { Pressure } from '../../backend/src/pressure';
 
 const html = new URL('../../gh-pages/index.html', import.meta.url);
 let backend: string;
@@ -23,7 +22,7 @@ web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
 const adminToken=crypto.randomUUID();
-const app = createServer({ file: ':memory:', adminToken, pressure:new Pressure(1), origins: [url], adminName: '本地管理', adminId: '2' });
+const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
 
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
@@ -46,6 +45,39 @@ async function open(address: string, mobile = false) {
 }
 try {
   backend = await app.listen({ port: 0, host: '127.0.0.1' });
+
+  // Two clients should find each other even when the backend is idle and AI seats remain.
+  const group = await Promise.all([open(url+'?debug=1'), open(url+'?debug=1')]);
+  await Promise.all(group.map(async (page,i) => {
+    await page.evaluate(() => localStorage.setItem('lx.stun','0'));
+    await click(page,'accounts');
+    await page.fill('#gameName','casual' + i);
+    await page.fill('#gamePass','smoke-' + Date.now());
+    await page.click('#accountForm [type=submit]');
+    await page.locator('#recoveryCode').waitFor();
+    await page.locator('#modal [data-action=back]').last().click();
+    await click(page,'multi');
+    await click(page,'browseQuick');
+    await page.click('#casual');
+    await page.click('[data-format=solo]');
+    const consent = page.getByRole('checkbox',{name:'允许创建/加入 RTC 直连房间'});
+    assert.equal(await consent.isChecked(),false);
+    await consent.check();
+    await click(page,'quick');
+    await page.locator('#maxWait').press('Home');
+  }));
+  for (const page of group) {
+    await click(page,'match');
+    await page.locator('#queueStatus',{hasText:'RTC 直连'}).waitFor();
+  }
+  await Promise.all(group.map(async page => {
+    await page.locator('.seats .seat').nth(1).waitFor();
+    await page.waitForSelector('#game');
+    await page.click('#debugButton');
+    await page.locator('#netDebug',{hasText:'服务器辅助直连'}).waitFor();
+  }));
+  await Promise.all(group.map(p => p.close()));
+  console.log('casual assisted RTC with AI ok');
 
   for (const fallback of [true,false]) {
     const a=await open(url+'?debug=1'), b=await open(url,true);
@@ -103,7 +135,7 @@ try {
     await click(a,'launch');
     await b.locator('#game').waitFor();
     await a.click('#debugButton');
-    assert.match(await a.locator('#netDebug').innerText(),fallback?/WebSocket/:/自动分流/);
+    assert.match(await a.locator('#netDebug').innerText(),fallback?/WebSocket/:/服务器辅助直连/);
     console.log(mode,'started');
     await b.waitForTimeout(3450);
     const fire = b.locator('[data-input=attack]');

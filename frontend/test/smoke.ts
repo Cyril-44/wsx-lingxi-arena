@@ -13,7 +13,6 @@ import { createServer as staticServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { Pressure } from '../../backend/src/pressure';
 import { createServer } from '../../backend/src/server.ts';
 import { Receiver } from '../../shared/lockstep/receiver.ts';
 
@@ -31,9 +30,7 @@ web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
 const adminToken=crypto.randomUUID();
-// This suite asserts authoritative snapshots and reconnection even on busy CI machines.
-class Healthy extends Pressure { override sample() { return false; } }
-const app = createServer({ pressure: new Healthy(), file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
+const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
 const alternative = createServer({ file: ':memory:', origins: [url] });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
@@ -279,6 +276,8 @@ try {
   await directory.click('[data-format=tower]');
   await directory.click('[data-policy=public]');
   await directory.locator('[data-action=create]').waitFor();
+  assert.equal(await directory.isChecked('#assistHost'),false);
+  assert.equal((await directory.locator('label:has(#assistHost)').innerText()).trim(),'使用服务器辅助 RTC 直连');
   deny = true;
   await disconnect();
   await directory.locator('[data-action=prepareDirect]').waitFor();
@@ -312,6 +311,7 @@ try {
   await profile.fill('#gamePass', 'smoke-' + Date.now());
   await profile.click('#accountForm [type=submit]');
   await profile.locator('#recoveryCode').waitFor();
+  await profile.evaluate(() => localStorage.setItem('lx.autoRTC','1'));
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   await profile.locator('#modal.bulletin[open]').waitFor();
@@ -360,7 +360,10 @@ try {
   await click(profile, 'previous');
   await profile.click('#casual');
   await profile.click('[data-format=solo]');
-  assert.ok(await profile.isChecked('.setup .autoRoute input'));
+  const optIn = profile.getByRole('checkbox', {name:'允许创建/加入 RTC 直连房间'});
+  assert.equal(await optIn.isChecked(),false);
+  await optIn.check();
+  assert.ok(await optIn.isChecked());
   await click(profile,'previous');
   await profile.click('[data-format=spy]');
   assert.equal(await profile.locator('.setup .autoRoute').count(),0);
