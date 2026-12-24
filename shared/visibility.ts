@@ -1,6 +1,6 @@
 import { type Battle, type Entity, type Point, clamp } from './battle';
 import { WORLD, viewWidth, viewHeight } from './maps';
-import { encodeWorld, recentEffects, fighterFields, type WorldFrame } from './snapshot';
+import { worldView, recentEffects, fighterFields, type WorldFrame } from './snapshot';
 
 // One fixed camera per living teammate, independent of browser resolution and zoom.
 function interest(game: Battle, slot: number) {
@@ -25,9 +25,9 @@ function interest(game: Battle, slot: number) {
   return { actor, allied, point: (p: Point) => nearby(p) };
 }
 
-// Never edit the simulation or reuse another team's snapshot as a delta baseline.
-export function visibleFrame(game: Battle, clock: number, slot: number, common?: string): WorldFrame {
-  const frame: WorldFrame = JSON.parse(common ?? encodeWorld(game, clock, slot));
+// The local interpolated view must never write back into the simulation.
+export function visibleFrame(game: Battle, clock: number, slot: number): WorldFrame {
+  const frame = worldView(game, clock, slot);
   if (game.rank) return frame;
   const { actor, point, allied } = interest(game, slot);
   const state = frame.state;

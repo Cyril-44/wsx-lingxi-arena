@@ -1,6 +1,7 @@
-import { $, setState, show, button } from './app.ts';
+import { $ } from './app.ts';
 import { joinPresence } from './presence.ts';
-import { endpoints } from './config';
+import { pref, save } from './preferences';
+import { endpoints, configReady } from './config';
 let leavePresence: (() => void) | null = null;
 function renderPresence(count: number | false | null | '13+') {
   const el = $('#presence');
@@ -57,16 +58,43 @@ function disablePresence() {
   $('#presence').classList.remove('connected');
   $('#presence').textContent = '在线人数';
 }
-function presenceMenu() {
-  setState('help');
-  show(
-    '本服在线人数',
-    '<p>公开人数只统计已开启在线状态的玩家。登录后，管理员可查看账号在线状态和累计时长。</p>' +
-      '<p>统计不传输头像、名称或聊天记录。关闭此页面后自动退出统计。</p>' +
-      (leavePresence ? button('offline', '关闭在线状态') : button('presenceOn', '开启在线状态')) +
-      button('back', '返回', 'secondary'),
-  );
-}
-window.addEventListener('pagehide', disablePresence);
+let suspended = false;
+let visible = pref('presence', 'online') !== 'hidden';
+export const presenceSettings = `<div class="settingRow">在线状态
+  <div id="presenceOptions" role="group" aria-label="在线状态">
+    <button data-visibility="online">在线</button><button data-visibility="hidden">隐身</button>
+  </div></div><p>隐身后不计入公开在线人数。房间成员仍能看到你，管理员仍可查看已登录账号的在线状态。</p>`;
 
-export { presenceMenu, enablePresence, disablePresence };
+function refresh() {
+  document.querySelectorAll<HTMLButtonElement>('#presenceOptions button').forEach(b =>
+    b.setAttribute('aria-pressed', String(visible === (b.dataset.visibility === 'online'))));
+  if (visible && !suspended && endpoints.rooms) enablePresence();
+  else {
+    disablePresence();
+    $('#presence').textContent = visible ? '在线人数' : '隐身';
+  }
+}
+export function suspendPresence(value: boolean) {
+  suspended = value;
+  refresh();
+}
+export function bindPresence() {
+  refresh();
+  document.querySelectorAll<HTMLButtonElement>('#presenceOptions button').forEach(b => {
+    b.onclick = () => {
+      visible = b.dataset.visibility === 'online';
+      save('presence', visible ? 'online' : 'hidden');
+      refresh();
+    };
+  });
+}
+export function initPresence() {
+  void configReady.then(refresh);
+  window.addEventListener('pagehide', disablePresence);
+  window.addEventListener('pageshow', refresh);
+  window.addEventListener('storage', e => {
+    if (e.key !== 'lx.presence') return;
+    visible = e.newValue !== 'hidden';
+    refresh();
+  });
+}

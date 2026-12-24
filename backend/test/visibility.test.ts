@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Battle } from '../../shared/battle';
 import { CAST } from '../../shared/powers';
-import { FrameEncoder, FrameDecoder, type Mode } from '../../shared/protocol';
+import { type Mode } from '../../shared/protocol';
 import { visibleFrame } from '../src/visibility';
 
 function battle(mode: Mode) {
@@ -23,14 +23,7 @@ test('队友共享同一标准画面，远离、阵亡后立即撤销，恢复�
   const b = battle('tower'),
     ally = b.fighters[2],
     foe = b.fighters[1];
-  const enc = new FrameEncoder(),
-    dec = new FrameDecoder();
-  function receive(tick: number) {
-    const frame = visibleFrame(b, 0, 0);
-    const actual = dec.decode(enc.encode(frame, tick))!;
-    assert.deepEqual(actual, frame);
-    return actual.people[1][0];
-  }
+  const receive = (_tick: number) => visibleFrame(b, 0, 0).people[1][0];
   assert.equal(receive(1), null);
   Object.assign(ally, { x: foe.x - 670, y: foe.y - 470 });
   assert.equal(receive(2), foe.x);
@@ -40,7 +33,6 @@ test('队友共享同一标准画面，远离、阵亡后立即撤销，恢复�
   ally.x += 300;
   ally.dead = true;
   assert.equal(receive(4), null);
-  enc.reset();
   assert.equal(receive(5), null);
   ally.dead = false;
   foe.x++;

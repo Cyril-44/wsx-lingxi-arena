@@ -87,8 +87,14 @@ try {
   assert.equal(await offline.locator('.betaNotice [data-action=copyGroup]').count(), 1);
   await next.click();
   await offline.locator('.betaNotice [data-action=presence]').click();
-  await offline.locator('[data-action=presenceOn]').waitFor();
-  await click(offline, 'back');
+  const visibility = offline.locator('#presenceOptions');
+  await visibility.locator('[data-visibility=online][aria-pressed=true]').waitFor();
+  await visibility.getByText('隐身').click();
+  await click(offline, 'closeSettings');
+  await click(offline, 'settings');
+  assert.equal(await visibility.getByText('隐身').getAttribute('aria-pressed'), 'true');
+  await visibility.getByText('在线').click();
+  await click(offline, 'closeSettings');
   await click(offline, 'notice');
   for (let i = notices.length - 1; i > notices.indexOf('更新日志'); i--) await previous.click();
   await offline.locator('.betaNotice [data-action=changelog]').click();
@@ -145,6 +151,11 @@ try {
   await offline.getByRole('button', { name: '关闭更新日志' }).click();
   await click(offline, 'multi');
   await click(offline, 'previous');
+  await click(offline, 'localHistory');
+  await offline.waitForSelector('#modal.records[open] #matchHistory');
+  assert.ok(await offline.locator('#modal').evaluate(el =>
+    el.getBoundingClientRect().width === innerWidth && el.getBoundingClientRect().height === innerHeight));
+  await offline.click('#modal [data-action=back]');
   await click(offline, 'single');
   await offline.click('[data-format=solo]');
   await click(offline, 'previous');

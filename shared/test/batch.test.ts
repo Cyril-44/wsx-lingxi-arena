@@ -28,3 +28,21 @@ test('十人批次、按下松开、控制切换、空帧、截断和未知席�
   assert.equal(receiver.control, 1022);
   assert.ok(encodeBatch({ ...batch, steps: [first], digest: undefined }).length <= 60);
 });
+
+test('批内连续变向保留每一模拟步方向和技能，摇杆不丢轴',()=>{
+  for (const mx of [1,0.5]){
+    const commands=new Commands(1);
+    const steps=[0,1,2,3].map(i=>{
+      const step=commands.record({0:{...stop,mx,attack:true,heading:i-1.5,keys:i===3?['q']:[]}},1);
+      commands.apply(step);
+      return step;
+    });
+    const batch={first:0,steps,final:false,digest:undefined};
+    const binary=encodeBatch(batch);
+    assert.deepEqual(decodeBatch(binary,1),batch);
+    const received = Buffer.from(binary);
+    assert.deepEqual(decodeBatch(received, 1), batch);
+    assert.deepEqual(new Uint8Array(received), binary);
+    assert.equal(binary.length,5+8+2*(mx===1?4:6)+4+1);
+  }
+});

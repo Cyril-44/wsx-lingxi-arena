@@ -4,7 +4,7 @@ import { Battle, type Fighter, type Point } from '../battle.ts';
 import { arenas } from '../maps.ts';
 import { CAST } from '../powers.ts';
 import { rules, validFreight, job, threatened, beacon, freightBot, freightKey, dropFreight } from '../freight.ts';
-import { capacity, FrameDecoder, FrameEncoder, packInput, unpackInput } from '../protocol.ts';
+import { capacity, packInput, unpackInput } from '../protocol.ts';
 import { encodeWorld } from '../snapshot.ts';
 
 function game(firstSide = 0, map = 0) {
@@ -167,7 +167,7 @@ test('AI 体力紧张时交给前方队友，避免原地反复传件', () => {
   freightKey(b, ally, 'g');
   assert.equal(b.freight.parcels[0].owner, ally.id);
 });
-test('新指令与快照可往返，基准丢失拒绝增量帧，重连和结算取全量', () => {
+test('交易指令可往返，快递结算更新本地视图', () => {
   const b = take();
   const keys = ['deal1', 'deal2', 'g', '3'];
   assert.deepEqual(
@@ -176,22 +176,12 @@ test('新指令与快照可往返，基准丢失拒绝增量帧，重连和结�
     ).keys,
     keys,
   );
-  const enc = new FrameEncoder(),
-    dec = new FrameDecoder();
-  const packet = (tick: number) => enc.encode(JSON.parse(encodeWorld(b, 0)), tick);
-  const first = packet(1);
-  assert.ok(dec.decode(first));
   move(b.me, b.freight.parcels[0].to);
   hold(b, 2);
-  const delta = packet(3);
-  assert.equal(new FrameDecoder().decode(delta), undefined);
-  assert.deepEqual(dec.decode(delta), JSON.parse(encodeWorld(b, 0)));
-  enc.reset();
-  assert.ok(new FrameDecoder().decode(packet(4)));
   b.score[0] = 4;
   hold(b, 46, 0);
   assert.equal(b.winner, 0);
-  assert.ok(new FrameDecoder().decode(packet(51))?.result);
+  assert.ok(JSON.parse(encodeWorld(b, 0)).result);
   b.freight.parcels[0].owner = 12;
   assert.ok(!validFreight(b.freight));
 });

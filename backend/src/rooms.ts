@@ -8,12 +8,11 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, matchWait, readInput, type Command, type Frame, type Notice, type PublicRoom } from '../../shared/protocol.ts';
+import { capacity, matchWait, readInput, type Command, type Notice, type PublicRoom } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
 import { counters, settle, writeScores } from './results';
-import { visibleFrame } from './visibility';
 import { audit } from './security';
 
 export class Room extends ArenaRoom {
@@ -32,7 +31,15 @@ export class Room extends ArenaRoom {
     if(result==='recover') for(const peer of peers) this.command(peer,{type:'resync'},now);
   }
   readonly players = new Map<number, number>();
-  readonly matchId = crypto.randomUUID();
+  matchId = crypto.randomUUID();
+  protected override resetResult() {
+    this.matchId = crypto.randomUUID();
+    this.players.clear();
+    this.inherited.clear();
+    this.witnesses.reset();
+    // Keep the route already chosen for this room.
+    this.attempted = true;
+  }
   readonly inherited = new Map<number, ReturnType<typeof counters>>();
 
   // Only original AI seats are empty in config. A disconnected player's fighter
@@ -76,12 +83,6 @@ export class Room extends ArenaRoom {
     if (!this.game) return;
     const b = this.game;
     return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
-  }
-  override snapshot(s: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
-    super.snapshot(s, frame ?? visibleFrame(this.game!, this.clock, s.slot), cache);
-  }
-  override publish() {
-    for (const seat of this.members.values()) if(seat.ws) this.snapshot(seat);
   }
   overloaded = () => false;
   handoff?: Handoff;
@@ -289,7 +290,7 @@ export function listenRooms(
           }
           if (room.handoff && m.type!=='ping' && m.type!=='chat') return;
           if (
-            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap'].includes(m.type) ||
+            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap', 'rematch'].includes(m.type) ||
             (m.type === 'launch' && seat.slot !== 0)
           ) {
             log.report(seat.playerId, '无效房间指令');
@@ -333,11 +334,20 @@ export function listenRooms(
           send(ws,{type:'error',message:'游戏版本已更新，请刷新网页后重新进入。'});
           return ws.close(4000);
         }
+        // A new admission retires the old rematch seat, even in another tab.
+        if (m.type !== 'resume') for (const old of rooms.values()) {
+          if (!old.finished) continue;
+          for (const former of old.members.values()) if (former.playerId === playerId) {
+            const link = former.ws;
+            old.drop(former, true);
+            link?.close(4001);
+          }
+        }
         const name = db.one<{ name: string }>('SELECT name FROM players WHERE id=?',playerId)?.name;
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
           if (!room || room.handoff) throw Error('房间不存在或已关闭');
-          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.admit(ws, playerId, undefined, undefined, name);
+          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId, m.since) : room.admit(ws, playerId, undefined, undefined, name);
           if (m.autoRTC===true) capable.add(seat);
           else capable.delete(seat);
           return;

@@ -8,6 +8,7 @@ type AccountFields = HTMLFormControlsCollection &
 import { $, button, icon, show, state, setState, groupInvite, back } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
+import { portrait } from './render/lineup';
 import { cardLabel } from './portraits.ts';
 import { endpoints,configReady } from './config.ts';
 function profiles() {
@@ -542,9 +543,11 @@ function profiles() {
       close() +
         '<h3 id="who"></h3><div id="cloudStats"></div><p id="syncState" role="status">正在同步…</p>' +
         '<div id="accountTools"><button id="managePlayers" hidden>账号管理</button><button id="changePass">修改密码</button>' +
-        '<button id="newCode">生成找回码</button></div><div id="matchHistory"></div><button class="secondary" id="moreRecords" hidden>查看更多</button>' +
-        button('accounts', '刷新战绩', 'secondary') +
-        button('logout', '退出登录，切换游客', 'secondary'),
+        '<button id="newCode">生成找回码</button>' +
+        button('logout', '退出登录，切换游客', 'secondary') + '</div>' +
+        '<div class="recordNav"><h3>对局记录</h3>' + button('localHistory','本机战绩','secondary') +
+        button('accounts', '刷新战绩', 'secondary') + '</div>' +
+        '<div id="matchHistory"></div><button class="secondary" id="moreRecords" hidden>查看更多</button>',
     );
     $('#who').textContent = u.name;
     const list = $('#matchHistory'),
@@ -576,6 +579,8 @@ function profiles() {
         '</b>场次</div><div><b>' +
         Number(data.wins) +
         '</b>胜场</div><div><b>' +
+        (data.games ? Math.round(data.wins / data.games * 100) + '%' : '—') +
+        '</b>胜率</div><div><b>' +
         Number(data.mvp) +
         '</b>金色 MVP</div><div><b>' +
         Number(data.silver || 0) +
@@ -595,7 +600,9 @@ function profiles() {
           arenas[r.arena].name;
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
         detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.verified ? '正式对局' : r.direct ? '直连记录 · 不计入统计' + (r.agreement === -1 ? ' · 结算不一致' : r.agreement === 1 ? ' · 各方名次一致' : '') : '历史记录 · 不计入统计');
+        row.className = 'recordRow';
         row.append(
+          portrait(r.power,cardLabel(r.power)),
           title,
           document.createTextNode(
             cardLabel(r.power) +
@@ -614,6 +621,7 @@ function profiles() {
         );
         list.append(row);
       }
+      if (!list.childElementCount) list.textContent = '还没有账号战绩，完成一场联机对局后可在这里查看。';
       more.hidden = !data.more;
       more.onclick = async () => {
         more.disabled = true;

@@ -15,7 +15,7 @@ export function bulletins(interact: string): Bulletin[] {
     {
       title: '查看<br>在线人数',
       body: '<p><strong>玩游戏时，请大家尽量保持在线，让其他人知道现在有多少人一起玩。</strong></p>' +
-        '<p>点「在线人数」可以开启或关闭在线状态。只统计已开启的玩家，其他人看不到你的昵称。</p>',
+        '<p>默认在线。可在「设置 → 常规」切换为隐身，退出公开人数统计。</p>',
       action: 'presence',
     },
     {

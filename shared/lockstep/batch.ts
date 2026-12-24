@@ -23,6 +23,9 @@ export function encodeBatch(batch: Batch) {
     (steps.length - 1) | (final ? 4 : 0) | (digest == null ? 0 : 8),
   ];
   const word = (n: number) => out.push((n >>> 8) & 255, n & 255);
+  // Repeated movement with a changing shot heading needs only the two
+  // direction bytes. The high bit marks a heading within this batch.
+  const prior = new Map<number, Uint8Array>();
   steps.forEach(({ inputs, control }, offset) => {
     const slots = Object.keys(inputs).map(Number);
     if (!slots.length && control == null) return;
@@ -40,7 +43,18 @@ export function encodeBatch(batch: Batch) {
     for (const id of slots) {
       const bytes = packInput(inputs[id]);
       valid(bytes.length <= 255);
-      out.push(bytes.length, ...bytes);
+      const old = prior.get(id);
+      const prefix = bytes[0] >>> 4 === 9 ? 3 : 1;
+      if (old && inputs[id].heading != null && bytes.length === prefix + 2 &&
+          old.length === bytes.length && old.subarray(0,prefix).every((v,i)=>bytes[i] === v)) {
+        out.push(bytes[prefix], bytes[prefix+1]);
+      } else {
+        // 128+ is reserved for direction-only changes. Larger commands
+        // use a zero escape followed by their original unsigned length.
+        if (bytes.length >= 128) out.push(0);
+        out.push(bytes.length, ...bytes);
+      }
+      prior.set(id, bytes);
     }
   });
   if (digest != null) {
@@ -69,6 +83,7 @@ export function decodeBatch(data: Uint8Array, count: number): Batch {
     return v.getUint16(p - 2);
   };
   const steps: Change[] = [];
+  const prior = new Map<number,Uint8Array>();
   for (let i = 0; i < length; i++) {
     const inputs: Inputs = {};
     const change: Change = { inputs };
@@ -82,10 +97,25 @@ export function decodeBatch(data: Uint8Array, count: number): Batch {
     }
     for (let id = 0; id < count; id++)
       if (mask & (1 << id)) {
-        const n = v.getUint8(p++);
-        valid(n > 0 && p + n <= data.length);
-        inputs[id] = unpackInput(data.subarray(p, p + n));
-        p += n;
+        let n = v.getUint8(p++);
+        let bytes: Uint8Array;
+        if (n >= 128) {
+          const old = prior.get(id);
+          valid(!!old && old.length === (old[0] >>> 4 === 9 ? 5 : 3) && !!(old[0] & 8));
+          bytes = new Uint8Array(old!);
+          bytes[bytes.length-2] = n;
+          bytes[bytes.length-1] = v.getUint8(p++);
+        } else {
+          if (!n) {
+            n = v.getUint8(p++);
+            valid(n >= 128);
+          }
+          valid(p + n <= data.length);
+          bytes = data.subarray(p,p+n);
+          p += n;
+        }
+        inputs[id] = unpackInput(bytes);
+        prior.set(id,bytes);
       }
   }
   const digest = flags & 8 ? word() * 65536 + word() : undefined;

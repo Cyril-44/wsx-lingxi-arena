@@ -134,14 +134,33 @@ try {
       await b.locator('#messageFeed div').waitFor({state:'detached',timeout:7000});
       assert.match(await b.textContent('#chatLog') || '',/准备出发/);
     }
+    await a.keyboard.down('d');
+    await a.waitForTimeout(1500);
+    await a.keyboard.up('d');
+    await a.keyboard.down('j');
+    const again = (p:Page) => p.locator('#modal.records[open] [data-action=rematch]');
+    await Promise.all([a,b].map(p => again(p).waitFor({timeout:135000})));
+    await a.keyboard.up('j');
     if (!fallback) {
-      await a.keyboard.down('d');
-      await a.waitForTimeout(1500);
-      await a.keyboard.up('d');
-      await a.keyboard.down('j');
-      for (let i=0;i<130 && outcomes.length<2;i++) await a.waitForTimeout(1000);
+      for (let i=0;i<20 && outcomes.length<2;i++) await a.waitForTimeout(500);
       assert.deepEqual(outcomes,[200,200]);
       assert.equal(saved.size,2);
+    }
+    await again(a).click();
+    await again(b).filter({hasText:'1 / 2'}).waitFor();
+    await again(a).click();
+    await again(b).filter({hasText:'0 / 2'}).waitFor();
+    await again(a).click();
+    await again(b).click();
+    for (const p of [a,b]) {
+      await p.locator('#modal').waitFor({state:'hidden'});
+      await p.locator('#battleLine .playerFace').first().waitFor();
+      assert.equal(await p.locator('#battleLine .playerFace').count(),2);
+    }
+    await a.waitForTimeout(3600);
+    assert.deepEqual(errors,[]);
+    console.log(mode,'rematch ok');
+    if (!fallback) {
       await b.reload();
       await closeBulletin(b);
       await b.locator('#accountBtn',{hasText:'direct1'}).waitFor();
@@ -152,7 +171,28 @@ try {
     await a.close();
     await b.close();
   }
+  const player = await open(url);
+  await click(player,'accounts');
+  await player.fill('#gameName','queue');
+  await player.fill('#gamePass','smoke-' + Date.now());
+  await player.click('#accountForm [type=submit]');
+  await player.locator('#recoveryCode').waitFor();
+  await player.locator('#modal [data-action=back]').last().click();
+  await click(player,'multi');
+  await click(player,'browseQuick');
+  await player.click('[data-format=duel]');
+  await click(player,'quick');
+  await player.locator('#maxWait').press('Home');
+  await click(player,'match');
+  await player.waitForSelector('#game');
+  await player.keyboard.down('j');
+  await player.locator('.resultActions [data-action=rematch]').waitFor({timeout:135000});
+  await player.keyboard.up('j');
+  await click(player,'rematch');
+  await player.locator('#queueStatus').waitFor();
+  await player.waitForSelector('#game');
   assert.deepEqual(errors,[]);
+  console.log('quick rematch ok');
 } finally {
   await browser.close();
   await app.close();

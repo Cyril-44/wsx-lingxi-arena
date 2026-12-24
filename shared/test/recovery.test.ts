@@ -10,9 +10,8 @@ import { load } from '../lockstep/checkpoint.ts';
 for (const mode of modes)
   test(mode + ' 掉线追帧、版本和摘要检查', () => {
     const config = setup(mode, false);
-    if (mode === 'spy') return assert.throws(() => new Timeline(config, 25));
     const game = createGame(config, 25);
-    const log = new Timeline(config, 25, false, true);
+    const log = new Timeline(config, 25, false);
     let clock = initialClock(game);
     let peer = new Receiver();
     for (const packet of log.recover(0)) peer.decode(packet);
@@ -32,7 +31,8 @@ for (const mode of modes)
           assert.throws(() => load(packets[1].slice(0, 10)));
           const guest = new Receiver(false);
           guest.decode(packets[0]);
-          assert.throws(() => guest.decode(packets[1]));
+          guest.decode(packets[1]);
+          assert.ok(guest.replica.tick > 0);
         }
         peer = new Receiver();
         for (const frame of packets) peer.decode(frame);
@@ -45,3 +45,61 @@ for (const mode of modes)
         );
     }
   });
+
+import { save } from '../lockstep/checkpoint.ts';
+import { groupHistory, readHistory, historyID } from '../lockstep/history.ts';
+import { isWorldFrame } from '../snapshot.ts';
+
+test('休闲本机检查点只补发缺失批次，冷加入按块压缩，拒绝远端注入检查点',()=>{
+  const cfg=setup('tower',true);
+  const log=new Timeline(cfg,52,true);
+  const original=new Receiver();
+  original.decode(log.recover(1)[0]);
+  const sim=original.replica;
+  let local: Uint8Array | undefined;
+  for(let t=4;t<=760;t+=4) {
+    for(let j=0;j<4;j++)log.take({0:sample('fire',t,0)},log.initial);
+    original.decode(log.flush(undefined,0)!);
+    if(t===720)local=save(sim.game!,t,sim.clock,sim.commands.control,sim.commands.held);
+  }
+  assert.ok(local);
+  const resumed=new Receiver(true,local);
+  const [boot,...rest]=log.recover(1,720);
+  assert.equal(rest.length,10);
+  assert.equal(log.recover(1,1440).length,191);
+  assert.throws(()=>new Receiver().decode(boot));
+  resumed.decode(boot);
+  assert.throws(()=>resumed.decode(local!));
+  for(const packet of rest) resumed.decode(packet);
+  const cold=new Receiver();
+  const [start,...raw]=log.recover(1);
+  cold.decode(start);
+  const groups=groupHistory(raw);
+  assert.equal(groups[0][0],historyID);
+  assert.throws(()=>readHistory(groups[0].subarray(0,5)));
+  for(const packet of groups)
+    for(const batch of packet[0]===historyID?readHistory(packet):[packet]) cold.decode(batch);
+  for(const peer of [cold.replica,resumed.replica]){
+    assert.equal(peer.tick,760);
+    assert.equal(digest(peer.game!,peer.clock,peer.tick,peer.commands),digest(sim.game!,sim.clock,sim.tick,sim.commands));
+  }
+});
+
+test('卧底各席按共同种子模拟，只向本地界面投影自己的提示',()=>{
+  const cfg=setup('spy',true);
+  const log=new Timeline(cfg,2527);
+  const game=createGame(cfg,2527);
+  for(const slot of cfg.seats.keys()){
+    const peer=new Receiver();
+    const view=peer.decode(log.recover(slot)[0])!;
+    assert.ok(isWorldFrame(view));
+    assert.ok(view.personal && view.caseFile);
+    const spies=game.secret!.spies;
+    assert.equal(view.personal.agent,spies.includes(slot));
+    assert.deepEqual(view.personal.partners,spies.includes(slot)?spies:[]);
+    const before=digest(peer.replica.game!,3,0,peer.replica.commands);
+    view.caseFile.down[slot]=true;
+    view.personal.partners.push(99);
+    assert.equal(digest(peer.replica.game!,3,0,peer.replica.commands),before);
+  }
+});

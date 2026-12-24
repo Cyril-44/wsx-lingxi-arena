@@ -1,3 +1,4 @@
+import './records.css';
 import { AttackSight, resolveAttack } from './attack';
 import { buildShop } from './shop';
 import { resetLineup, updateLineup } from './render/lineup';
@@ -30,7 +31,7 @@ import {
   room,
   startBattleChat,
   closeRoom,
-  quickMenu,
+  quickMenu, repeatQueue,
   connectRoom,
   resumeGame,
   onlineMenu,
@@ -52,7 +53,7 @@ import { setupFreight, refreshFreight, freightSummary, freightStats } from './fr
 import { factions } from '../../shared/freight.ts';
 import { setupCase, finishCase, refreshCase } from './case-ui.ts';
 import { gameProfiles } from './accounts.ts';
-import { presenceMenu, enablePresence, disablePresence } from './presence-ui.ts';
+import { presenceSettings, bindPresence, initPresence } from './presence-ui.ts';
 import { navigation, preferences } from './lobby.ts';
 import { watch } from 'vue';
 import { readReturn } from './network.ts';
@@ -161,14 +162,14 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
       keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
       '</div><p role="status" id="keyNote"></p>' + button('resetKeys', '恢复默认', 'secondary');
   } else {
-    content = '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
+    content = presenceSettings + '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
       (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
   show('设置', settingsView(tab, content));
   if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves, initialPower);
   if (tab === 'bindings') renderBindings();
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
-  if (tab === 'settings') { showSound(); bindTheme(); }
+  if (tab === 'settings') { showSound(); bindTheme(); bindPresence(); }
 }
 function renderBindings(message = '更改自动保存在本机') {
   modal.querySelectorAll<HTMLButtonElement>('[data-bind]').forEach((b) => {
@@ -461,6 +462,7 @@ function show(title: string, html: string) {
   clearInput();
   modal.innerHTML = '<h2 id="menuTitle">' + title + '</h2>' + html;
   modal.classList.toggle('bulletin', !!modal.querySelector('.betaNotice'));
+  modal.classList.toggle('records', !!modal.querySelector('#matchHistory, .resultActions'));
   modal.classList.toggle('picker', !!modal.querySelector('.roomPanel'));
   modal.scrollTop = 0;
   if (modal.hasAttribute('open')) return;
@@ -842,11 +844,8 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
     !practice && !trial ? players : null,
     opts,
   );
-  if (hosted) {
-    hosted.play = beep;
-    hosted.castList = players;
-    for (const f of hosted.fighters) f.profile = players.find((c) => c.p === f.p);
-  }
+  // Keep DOM images out of the host simulation and its checkpoints.
+  if (hosted) hosted.play = beep;
   if (config) match.me = match.fighters[room!.slot];
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
@@ -918,6 +917,28 @@ function pickUpgrade(i: number) {
   resume();
   beep('start');
 }
+let previousRoute: 'single' | 'queue' | 'server' | 'direct' = 'single';
+function returnToMode() {
+  if (!match) return;
+  const { mode, size: count, me } = match;
+  back();
+  preferences.mode = mode;
+  if (mode === 'spy') preferences.spy = count;
+  if (mode === 'tower' || mode === 'bomb') preferences.team = count;
+  navigation.multi = previousRoute !== 'single';
+  navigation.intent = previousRoute === 'queue' ? 'quick' : 'host';
+  if (previousRoute === 'direct') navigation.hosting = 'direct';
+  else if (previousRoute === 'server' && navigation.hosting === 'direct') navigation.hosting = 'private';
+  navigation.step = 'ready';
+  choose(me.p, difficulty);
+}
+function resultActions() {
+  const again = button('rematch', '再来一局');
+  const leave = trial ? button('courseTree', '返回教程章节', 'secondary') :
+    button('returnMode', '返回' + modeNames[match!.mode] + '准备页', 'secondary') +
+    button('home', '返回主页面', 'secondary');
+  return '<footer class="resultActions">' + again + leave + '</footer>';
+}
 function finish() {
   if (tutorialPractice) return course?.menu();
   if (!match || match.rank == null) return;
@@ -936,7 +957,7 @@ function finish() {
     const draw = match.mode === 'duel' && match.winner === -1;
     const ranks = finished.fighters.map(p => draw ? 0 : finished.teamGame ? (finished.winner === p.team ? 1 : 2) : p.rank);
     gameProfiles.uploadDirect({
-      uuid: directId, auto: room.direct.automatic, played: Date.now(), slot: room.slot, ranks,
+      uuid: directId, auto: room.direct.automatic && !room.continued, played: Date.now(), slot: room.slot, ranks,
       mode: match.mode, arena: match.map, power: f.p, rank: ranks[room.slot],
       kills: f.kills, deaths: f.deaths, assists: f.assists, damage: Math.round(f.total),
       siege: Math.round(f.siegeDamage), towers: f.towerTakes,
@@ -944,8 +965,12 @@ function finish() {
       silver: +(!draw && (match.silverId ?? match.bestPlayer(false,true)?.id) === f.id),
     });
   }
-  const trialExit = trial ? button('courseTree', '体验赛结束 · 返回教程章节', 'secondary') : '';
-  if (match.caseFile) return finishCase(won, trialExit);
+  previousRoute = room?.direct ? 'direct' : room?.quick ? 'queue' : room ? 'server' : 'single';
+  if (previousRoute === 'queue') {
+    navigation.casual = !!room?.config?.casual;
+    closeRoom();
+  }
+  if (match.caseFile) return finishCase(won, resultActions());
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   const draw = match.mode === 'duel' && match.winner === -1;
@@ -1008,19 +1033,16 @@ function finish() {
           '</span></div>',
       )
       .join('');
-    const online = m.online;
-    if (online) closeRoom();
     show(
       result,
-      trialExit + medal +
+      medal +
         '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
         '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' +
         (m.mode === 'tower' ? '英雄 / 攻城' : '伤害') +
         '</span></div>' +
         rows +
-        (online ? '' : button('start', '再来一局')) +
-        (trial ? '' : button('home', '返回主页面', online ? 'primary' : 'secondary')),
+        resultActions(),
     );
     showMedal();
     $('#summary').textContent =
@@ -1055,8 +1077,7 @@ function finish() {
       '</b>击败</div><div><b>' +
       Math.round(f.total) +
       '</b>伤害</div></section>' +
-      button('start', '再来一局') +
-      button('home', match.online ? '离开对局' : '返回主页面', 'secondary'),
+      resultActions(),
   );
   showMedal();
 }
@@ -1147,7 +1168,10 @@ document.addEventListener('click', async (e) => {
       break;
     case 'localHistory':
       setState('help');
-      show('本机战绩', '<div id="matchHistory"></div>' + button('back', '返回主页面'));
+      show('本机战绩', button('back', icon('cross') + '<span class="sr">返回</span>', 'close') +
+        '<div class="recordNav"><h3>单人游戏与好友直连</h3>' +
+        (gameProfiles.loggedIn() ? button('accounts','个人战绩','secondary') : '') +
+        '</div><div id="matchHistory"></div>');
       localHistory($('#matchHistory'));
       break;
     case 'accounts':
@@ -1170,15 +1194,7 @@ document.addEventListener('click', async (e) => {
       back();
       break;
     case 'presence':
-      presenceMenu();
-      break;
-    case 'presenceOn':
-      enablePresence();
-      back();
-      break;
-    case 'offline':
-      disablePresence();
-      back();
+      openSettings();
       break;
     case 'quick':
       quickMenu();
@@ -1272,6 +1288,17 @@ document.addEventListener('click', async (e) => {
       if (v) editor(v);
       break;
     }
+    case 'rematch':
+      if (state !== 'end') break;
+      if (previousRoute === 'single') start();
+      else if (previousRoute === 'queue') {
+        returnToMode();
+        repeatQueue();
+      } else room?.server.send({ type: 'rematch', ready: el.dataset.ready !== 'true' });
+      break;
+    case 'returnMode':
+      returnToMode();
+      break;
     case 'home':
       navigation.step = 'home';
       back();
@@ -1312,7 +1339,8 @@ modal.addEventListener('cancel', (e) => {
     else resume();
   }
   else if ((state === 'end' && trial) || modal.querySelector('#courseDone')) course?.menu();
-  else if (['help', 'end', 'room'].includes(state)) back();
+  else if (state === 'end') returnToMode();
+  else if (['help', 'room'].includes(state)) back();
 });
 function aimPoint() {
   if (!match) return null;
@@ -1522,7 +1550,7 @@ window.addEventListener('blur', () => (match?.online ? clearInput() : pause()));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     match?.online ? clearInput() : pause();
-  } else room?.server.send({ type: 'resync' });
+  } // Reliable ordered playback detects gaps and requests recovery when necessary.
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };
@@ -1793,6 +1821,7 @@ function boot() {
   gameProfiles.update();
 
   bindChat();
+  initPresence();
   $('#bootStatus')?.remove();
   $('#lobby').hidden = false;
   installTheme(() => {

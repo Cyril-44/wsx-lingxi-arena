@@ -38,6 +38,11 @@ export class InputStream {
     const changed = input.attack !== !!(this.lastInput && (this.lastInput[0] & 1));
     if (!input.keys.length && !changed && (dt < 32 || buffered > 2048)) return;
     const bytes = packInput(input);
+    // Idle cursor movement is cosmetic. Never throttle press/release, casts,
+    // movement, or a direction change while actually firing.
+    const prior = this.lastInput;
+    if (!changed && !input.attack && !input.keys.length && dt < 100 && input.aim &&
+        prior?.length === bytes.length && bytes.subarray(0,bytes.length-4).every((v,i)=>prior[i]===v)) return;
     if (
       !input.keys.length &&
       dt < 150 &&
@@ -80,7 +85,30 @@ export class Session {
     if (hello.type === 'resume') this.ticket = readReturn() ?? this.ticket;
     const ws = (this.ws = new WebSocket(endpoints.rooms));
     ws.binaryType = 'arraybuffer';
-    const playback=new Playback(true,()=>this.ws===ws,frame=>this.events.world(frame),m=>this.send(m),()=>ws.close(4002));
+    // Relay clients only restore their own state. No peer can upload a world
+    // for other browsers to hydrate. A cold join still starts from the seed.
+    const cacheKey = ticketKey()+'.point';
+    let local: Uint8Array | undefined;
+    if (hello.type === 'resume') {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+        if (saved?.ticket === hello.ticket && saved.rules === rules && saved.body.length < 200000) {
+          local = Uint8Array.from(atob(saved.body), c=>c.charCodeAt(0));
+          hello = {...hello,since:saved.tick};
+        }
+      } catch { /* A missing cache simply triggers a cold start. */ }
+    }
+    const playback=new Playback(true,()=>this.ws===ws,frame=>this.events.world(frame),m=>this.send(m),()=>ws.close(4002), {
+      local,
+      put:(tick,data)=>{
+        if (data.length>120000 || !this.ticket) return;
+        try {
+          let raw = '';
+          for(let i=0;i<data.length;i+=8192) raw+=String.fromCharCode(...data.subarray(i,i+8192));
+          sessionStorage.setItem(cacheKey,JSON.stringify({ticket:this.ticket.ticket,rules,tick,body:btoa(raw)}));
+        } catch { /* Storage is optional. */ }
+      },
+    });
     this.serial = 0;
     this.stream = new InputStream();
     this.probe = 0;
@@ -168,7 +196,7 @@ export class Session {
     clearInterval(this.timer);
     this.ws = undefined;
     const t = this.ticket;
-    if (!t || code === 4001 || code === 4000 || Date.now() > t.expires)
+    if (!t || code === 4001 || code === 4000 || code === 4004 || Date.now() > t.expires)
       return this.events.error(
         code === 4001 ? '该席位已在其他页面恢复。' : '连接已关闭，请检查网络后重新进房。',
       );

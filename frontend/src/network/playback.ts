@@ -1,5 +1,7 @@
+import { historyID, readHistory } from '../../../shared/lockstep/history.ts';
 import { Receiver } from '../../../shared/lockstep/receiver.ts';
 import { startID, batchID } from '../../../shared/lockstep/batch.ts';
+import { save } from '../../../shared/lockstep/checkpoint.ts';
 import { digest } from '../../../shared/lockstep/timeline.ts';
 import type { Frame, Command } from '../../../shared/protocol.ts';
 
@@ -18,14 +20,27 @@ export class Playback {
     private emit: (frame: Frame) => void,
     private send: (command: Command) => void,
     private fail: () => void,
+    private cache?: { local?: Uint8Array; put: (tick:number, data:Uint8Array)=>void },
   ) {
     this.receiver = new Receiver(server);
   }
   push(data: Uint8Array) {
-    if (this.recovering && data[0] === batchID) return;
+    if (this.recovering && data[0] !== startID) return;
+    if (data[0] === historyID) {
+      if (!this.server || !this.receiver.replica.relay) return this.fail();
+      try {
+        for (const batch of readHistory(data)) {
+          if (this.queue.length>=55000 || (this.bytes+=batch.length)>5*1024*1024) return this.fail();
+          this.queue.push(batch);
+        }
+      } catch { return this.fail(); }
+      if (!this.pending) this.pump();
+      return;
+    }
     if (data[0] === startID) {
       this.recovering = false;
-      this.receiver = new Receiver(this.server);
+      this.pending = false;
+      this.receiver = new Receiver(this.server,this.cache?.local);
       this.queue = [];
       this.bytes = 0;
     }
@@ -58,6 +73,13 @@ export class Playback {
                 end: !!game.rank,
               });
             }
+            if (this.cache && game && sim.relay && sim.tick && sim.tick%720===0 && !game.rank) {
+              try {
+                this.cache.put(sim.tick, save(game, sim.tick, sim.clock, sim.commands.control, sim.commands.held));
+              } catch {
+                // Optional local storage must never interrupt live playback.
+              }
+            }
             this.emit(frame);
           }
         }
@@ -69,10 +91,11 @@ export class Playback {
       if (performance.now() - this.lastRecovery < 1500) return this.fail();
       this.lastRecovery = performance.now();
       this.recovering = true;
-      this.receiver = new Receiver(this.server);
+      this.receiver = new Receiver(this.server,this.cache?.local);
       this.send({ type: 'resync' });
     }
-    if (this.queue.length) setTimeout(() => this.pump(), 0);
+    const owner = this.receiver;
+    if (this.queue.length) setTimeout(() => { if (owner === this.receiver) this.pump(); }, 0);
     else this.pending = false;
   }
 }
