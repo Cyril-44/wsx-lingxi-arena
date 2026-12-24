@@ -40,7 +40,7 @@ export type WorldFrame = Frame &
     beasts: BeastView[];
     hunts: Hunt[];
     stories: Array<{ visited: number; safe: number; actions: number; done: number }>;
-    shots: Array<[number, number, number, number, number, string]>;
+    shots: Array<[number, number, number, number, number, string, string]>;
     blocks: Array<[number, number, number, number, string, number, number, number, number]>;
     mvp: number | null;
     silver: number | null;
@@ -75,7 +75,7 @@ function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: numb
     f.history[0]?.x,
     f.history[0]?.y,
   ]);
-  const shots = b.shots.map((s) => [s.x, s.y, s.vx, s.vy, s.r, s.color]);
+  const shots = b.shots.map((s) => [s.x, s.y, s.vx, s.vy, s.r, s.color, s.type]);
   const fx = recentEffects(b).map(({ type, x, y, r, color, life, d, msg, dx, to }) => ({
     type,
     x,

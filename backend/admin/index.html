@@ -21,9 +21,12 @@
       </form>
       <div hidden id="panel">
         <nav>
-          <button data-tab="rooms">在线对局</button><button data-tab="players">账号管理</button
-          ><button data-tab="stats">统计信息</button><button data-tab="audit">反作弊</button
-          ><button data-tab="origins">CORS 来源</button>
+          <button data-tab="rooms">在线对局</button>
+          <button data-tab="players">账号管理</button>
+          <button data-tab="suggestions">玩家建议</button>
+          <button data-tab="stats">统计信息</button>
+          <button data-tab="audit">反作弊</button>
+          <button data-tab="origins">CORS 来源</button>
         </nav>
         <section id="rooms">
           <div class="bar">
@@ -40,6 +43,29 @@
 
           <div id="games"></div>
           <p id="uptime"></p>
+        </section>
+        <section id="suggestions" hidden>
+          <div class="bar">
+            <h1>玩家建议</h1>
+            <span id="suggestionStatus" role="status"></span>
+            <button id="refreshSuggestions">刷新</button>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>编号</th>
+                  <th>提交时间（北京）</th>
+                  <th>玩家</th>
+                  <th>类型</th>
+                  <th>标题与内容</th>
+                  <th>提交位置</th>
+                </tr>
+              </thead>
+              <tbody id="suggestionRows"></tbody>
+            </table>
+          </div>
+          <button id="moreSuggestions" hidden>加载更早的建议</button>
         </section>
         <section id="stats" hidden>
           <div class="bar">

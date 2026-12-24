@@ -1,6 +1,6 @@
 import { basic, WHITE } from './render/brush';
 import { dots, meter } from './render/basic';
-import { localChat, room, toggleChat, closeRoom } from './online.ts';
+import { localChat, room, toggleChat, offerRematch } from './online.ts';
 import {
   match,
   $,
@@ -226,16 +226,16 @@ function finishCase(won: boolean, trialExit: string) {
   const b = match!,
     info = undercover.brief(b, b.me.id)!;
   $('#debate').hidden = $('#casePanel').hidden = true;
-  if (b.online) closeRoom();
   beep(won ? 'win' : 'lose');
   const outcome = (b.winner ? '卧底' : '快递员') + '获胜';
   show(
     won ? '任务成功' : '任务失败',
     trialExit + '<p id="caseOutcome"></p><div id="caseRoster"></div>' +
       '<details class="caseReport" open><summary>作案与行动记录</summary><p></p></details>' +
-      (b.online ? '' : button('start', '再来一局')) +
+      (b.online ? '<div id="again"></div>' : button('start', '再来一局')) +
       (trialExit ? '' : button('home', '返回主页面', 'secondary')),
   );
+  if (b.online) offerRematch(false);
   $('#caseOutcome').textContent = outcome + ' · ' + b.reason + '　真件 ' + b.score[0] + ' / 假件 ' + b.score[1];
   for (const f of b.fighters) {
     const row = document.createElement('div'),

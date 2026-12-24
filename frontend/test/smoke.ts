@@ -283,6 +283,10 @@ try {
   await directory.close();
   console.log('server outage and recovery ok');
   const profile = await open(url);
+  await click(profile, 'suggestions');
+  assert.equal(await profile.locator('#suggestionForm').count(), 0);
+  await profile.locator('#modal [data-action=signIn]').waitFor();
+  await click(profile, 'back');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
   for (const casual of [true, false]) {
@@ -313,6 +317,27 @@ try {
   assert.equal(await profile.locator('#modal [data-action=signIn]').count(), 0);
   await closeBulletin(profile);
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
+  await click(profile, 'suggestions');
+  await profile.selectOption('#suggestionCategory', { label: '玩法建议' });
+  await profile.fill('#suggestionTitle', '改进大厅');
+  await profile.fill('#suggestionContent', '     ');
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '去掉首尾空白' }).waitFor();
+  const suggestionText = '希望能直接查看地图。\n保留 <b>原文</b>';
+  await profile.fill('#suggestionContent', suggestionText);
+  assert.equal(await profile.innerText('#suggestionCount'), suggestionText.length + ' / 1200');
+  await profile.route('**/profile', route =>
+    route.request().postDataJSON()?.action === 'suggestion' ? route.abort() : route.continue(),
+  );
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '内容已保留' }).waitFor();
+  assert.equal(await profile.inputValue('#suggestionContent'), suggestionText);
+  await profile.unroute('**/profile');
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '提交成功' }).waitFor();
+  assert.equal(await profile.inputValue('#suggestionContent'), '');
+  assert.equal(await profile.innerText('#suggestionCount'), '0 / 1200');
+  await profile.click('#modal .close');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');

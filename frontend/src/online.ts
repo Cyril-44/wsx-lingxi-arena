@@ -100,6 +100,7 @@ function quickMenu() {
       waitPicker +
       '<p>优先接管同角色的存活 AI，沿用当前血量和装备。没有合适的对局时进入等待房，按最早到期的时间开战。</p>' +
       '<p>只有你也能开战，空位由普通 AI 补齐。掉线后 3 分钟内可返房。</p>' +
+      (navigation.casual ? '' : '<p>排位仅限全员真人开局。胜 +25，负 −15，乱斗前四加分。补位、再战均不计排位。</p>') +
       button('match', '开始匹配') +
       button('back', '返回', 'secondary'),
   );
@@ -166,8 +167,8 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
   if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
   const team =
     r.config.mode === 'freight'
-      ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide)
-      : slot % 2;
+      ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide, r.local ? 0 : r.config.rotation)
+      : (slot + (r.local ? 0 : r.config.rotation ?? 0)) % 2;
   sender.style.color = ['solo', 'spy', 'duel'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
   row.append(sender, document.createTextNode(text));
   log.append(row);
@@ -286,6 +287,12 @@ function closeRoom() {
   updateChannel();
 }
 function netFail(msg: string) {
+  if (state === 'end') {
+    closeRoom();
+    const buttons = document.getElementById('again');
+    if (buttons) buttons.textContent = '房间已关闭，仍可查看本局战绩。';
+    return;
+  }
   const direct = !!room?.direct;
   const quick = room?.quick;
   closeRoom();
@@ -306,7 +313,28 @@ function netFail(msg: string) {
 }
 function canLaunch(config: Config) {
   const people = config.seats.filter((s) => s !== null);
-  return people.length >= (room?.direct ? 2 : 1) && people.every((s) => !s.away && validPower(s.p));
+  return people.length >= (room?.direct || config.opponent ? 2 : 1) && people.every((s) => !s.away && validPower(s.p));
+}
+
+export function offerRematch(team: boolean) {
+  const box = document.getElementById('again'), r = room;
+  if (!box || !r) return;
+  box.innerHTML = '<small role="status"></small>';
+  box.querySelector('small')!.textContent = (r.direct ? '房主离开后关闭' : '保留房间 90 秒') + ' · 全员确认后再战，不计排位';
+  const labels = { keep: '原班人马再战', pick: '重新选角', swap: '交换阵营' };
+  for (const choice of ['keep','pick','swap'] as const) {
+    if (choice === 'swap' && !team) continue;
+    const btn = document.createElement('button');
+    btn.textContent = labels[choice];
+    btn.dataset.again = choice;
+    btn.className = choice === 'keep' ? 'primary' : 'secondary';
+    btn.onclick = () => {
+      if (r !== room || state !== 'end') return;
+      for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === btn));
+      r.server.send({ type: 'again', choice });
+    };
+    box.append(btn);
+  }
 }
 
 function directMenu(offer = '', hosting = false) {
@@ -331,6 +359,7 @@ function connectRoom(
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
   joinRTC = false,
+  opponent?: string,
 ) {
   if (!direct && !requireLogin()) return;
   const ice = direct ? readIceSettings() : null;
@@ -339,9 +368,10 @@ function connectRoom(
   if (direct) disablePresence();
   closeRoom();
   const quick = saved?.quick ?? maxWait !== null;
-  const options: Options = { mode: format, size, level: maxWait === null ? difficulty : quickLevel, map: resolveMap() };
+  const options: Options = opponent ? { mode: 'duel', size: 2, map: 0, level: quickLevel } :
+    { mode: format, size, level: maxWait === null ? difficulty : quickLevel, map: resolveMap() };
   if (maxWait !== null) options.casual = navigation.casual;
-  if (format === 'freight') options.firstSide = preferences.firstSide;
+  if (options.mode === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
   show(
@@ -369,7 +399,26 @@ function connectRoom(
     },
     notice(m) {
       if (r !== room) return;
+      if ((m.type === 'roster' || m.type === 'begin') && state === 'end') {
+        r.active = false;
+        r.prediction = null;
+        r.motionAt = null;
+        r.secretChat = false;
+        if (r.direct) r.direct.automatic = false;
+        resetChat();
+        clearInput();
+        clearMatch();
+        setState('room');
+        $('#game').hidden = true;
+        $('#lobby').hidden = false;
+      }
       switch (m.type) {
+        case 'rematch': {
+          const label = document.querySelector('#again small');
+          if (label) label.textContent = [m.ready + ' / ' + m.total + ' 已确认', m.pick && '重新选角',
+            m.swap && '交换阵营', '再战不计排位'].filter(Boolean).join(' · ');
+          return;
+        }
         case 'prepare':
           if (!(r.server instanceof Session) || r.active || m.slot!==r.slot) return;
           if (!r.server.autoRTC) return r.server.send({type:'rtc',step:'fail',id:m.id});
@@ -435,7 +484,7 @@ function connectRoom(
     },
   };
   const allowRTC = saved ? saved.autoRTC === true : code ? joinRTC :
-    format !== 'spy' && (quick ? navigation.casual && navigation.autoRTC : navigation.assisted);
+    !opponent && format !== 'spy' && (quick ? navigation.casual && navigation.autoRTC : navigation.assisted);
   navigation.joinRTC = false;
   const server = ice ? new DirectSession(events, ice) : new Session(events, allowRTC);
   const r: ClientRoom = {
@@ -462,7 +511,7 @@ function connectRoom(
         ? { type: 'queue', options, maxWait, p: selected }
         : code
           ? { type: 'join', code }
-          : { type: 'create', options, listed: navigation.hosting === 'public' },
+          : { type: 'create', options, opponent, listed: !opponent && navigation.hosting === 'public' },
   );
 }
 function resumeGame() {
@@ -549,9 +598,9 @@ function showSeats() {
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s?.p === null).length;
   const mine = conf.seats[r.slot]!.p;
-  const team = (i: number) => (conf.mode === 'freight' ? freightSide(i, conf.firstSide) : i % 2);
+  const team = (i: number) => (conf.mode === 'freight' ? freightSide(i, conf.firstSide, conf.rotation) : (i + (conf.rotation ?? 0)) % 2);
   const seatName = (i: number) =>
-    (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : i % 2 ? '红 · ' : '蓝 · ') +
+    (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : team(i) ? '红 · ' : '蓝 · ') +
     'P' +
     (i + 1);
   const seats = $('.seats');
@@ -593,7 +642,7 @@ function showSeats() {
   if (r.quick) {
     $('#netStatus').textContent = mine === null
       ? '首选已被占用，请改选。开战时未选将随机分配。'
-      : '可改选，空位由普通 AI 补齐。';
+      : conf.casual ? '可改选，空位由普通 AI 补齐。' : '全员真人开局才计排位，AI 补位不计分。';
     updateQueue(r);
     return;
   }
@@ -610,6 +659,7 @@ function showSeats() {
             ? '全员就位，可以开战。'
             : '全员就位，等待房主开始。';
   const launch = $('[data-action=launch]');
+  if (conf.opponent && count < 2) $('#netStatus').textContent = '等待 ' + conf.opponent + ' 在「角色与排位」中应战。';
   if (launch) launch.disabled = !canLaunch(conf);
   const swap = $('[data-action=switchTeam]');
   if (swap) swap.disabled = !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
@@ -774,7 +824,7 @@ function readWorld(m: Frame) {
   updateLineup(b,room.config);
   readDoubles(b, m.doubles, moving);
   readPack(b, m.beasts, m.hunts, moving);
-  b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
+  b.shots = m.shots.map(([x, y, vx, vy, r, color, type]) => ({ x, y, vx, vy, r, color, type }));
   b.blocks = m.blocks.map(([x, y, w, h, type, hp, max, style, flash]) => ({
     x,
     y,
@@ -787,9 +837,7 @@ function readWorld(m: Frame) {
     flash,
   }));
   for (const k of ['fx', 'fields', 'items', 'news', 'towers', 'minions'] as const) Reflect.set(b, k, m[k]);
-  for (const e of b.fx) {
-    if (e.type === 'expire' || e.type === 'wall' || e.type === 'impact') e.received = now;
-  }
+  for (const e of b.fx) e.received = now;
   if (b.me.ultTime != null && oldUlt !== b.me.ultTime && b.me.profile)
     b.special = { profile: b.me.profile, title: b.me.profile.ability, time: b.time };
   if (b.me.hp < oldHP) beep('hit');

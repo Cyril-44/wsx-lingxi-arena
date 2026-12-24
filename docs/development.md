@@ -63,6 +63,10 @@
 
 [乌冬的单挑与五模式模拟记录](udon.md)
 
+## 生涯与再战回归
+
+构建后运行 `node --import tsx frontend/test/career.ts`。使用本地浏览器时可设置 `CHROME_PATH`。两个独立浏览器会话连接临时内存后端，检查所有角色皮肤预览、关注、真人单挑、双向累计比分、再战、重新选角、榜单和宿敌应战。可选的 `CAREER_PREVIEW` 指定测试截图的 PNG 路径。
+
 ## 指令同步回归
 
 - `node --import tsx frontend/test/determinism.ts 100000` 使用 Playwright 的 Chromium、Firefox、WebKit 对照 Node。单挑和推塔各累计 10 万步，每 180 步采样一次，结算或每 2400 步重开并轮换首选角色。其余玩法各 3600 步。分歧时重跑至首个异常采样，逐步定位字段。需预装对应浏览器和系统运行库。

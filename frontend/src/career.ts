@@ -1,0 +1,153 @@
+import { feats, levelOf, milestones, thresholds, tier, tiers, titleOf, type Career } from '../../shared/career';
+import { players } from './portraits';
+import { trim, drawStars } from './render/mastery';
+import { crest, mark } from './render/honors';
+import './career.css';
+
+export type Challenge = (opponent?: string, code?: string) => void;
+type Load = (power: number, action?: 'follow'|'unfollow', name?: string) => Promise<Career>;
+const hero = (p?: number) => players.find(c => c.p === p)?.alias || '暂无';
+const tabs = ['角色名片','好友排行','角色排行','宿敌','赛季'];
+function escape(text: string) {
+  const el = document.createElement('span');
+  el.textContent = text;
+  return el.innerHTML;
+}
+function gauge(value: number, max: number) {
+  return '<div class="gauge"><i style="width:' + Math.min(100,value / max * 100) + '%"></i></div>';
+}
+export function openCareer(box: HTMLElement, me: string, initial: number, load: Load, challenge: Challenge) {
+  let p = initial, tab = 0, loaded = -1, sequence = 0;
+  let page: Career;
+  box.innerHTML = '<header></header><div class="duelInvites"></div><nav></nav><div class="careerBody"></div><small role="status"></small>';
+  const content = box.querySelector<HTMLElement>('.careerBody')!, message = box.querySelector<HTMLElement>('[role=status]')!;
+  async function refresh(action?: 'follow'|'unfollow', name?: string) {
+    const request = ++sequence, which = p;
+    message.textContent = '正在同步…';
+    try {
+      const result = await load(which,action,name);
+      if (request !== sequence || !box.isConnected) return;
+      page = result;
+      loaded = which;
+      message.textContent = '';
+      render();
+    } catch (e) {
+      if (request === sequence) message.textContent = e instanceof Error ? e.message : '请稍后重试';
+    }
+  }
+  const choose = () => '<select aria-label="选择角色">' + players.map(c =>
+    `<option value="${c.p}" ${p === c.p ? 'selected' : ''}>${escape(c.alias)} · ${escape(c.ability)}</option>`).join('') + '</select>';
+  function card() {
+    const c = players.find(q => q.p === p)!;
+    const row = page.heroes.find(m => m.power === p);
+    const xp = row?.xp ?? 0, level = levelOf(xp), next = thresholds[level];
+    const [feat,desc] = feats[p];
+    const data = page.heroes.filter(m => m.feat).length;
+    return `<div class="careerHeading">${choose()}<small>已获成就　${data} / ${players.length}</small></div>
+      <section class="heroPass" style="--hero:${c.color}">
+        <div class="passArt"><canvas width="360" height="360"></canvas></div>
+        <div>${mark(p)}<small>LV. ${level}　·　${titleOf(level)}</small><h3>${escape(c.alias)}</h3>
+        <b>${escape(c.ability)}</b><p>${row?.games ?? 0} 场　${row?.wins ?? 0} 胜</p>
+        ${gauge(next ? xp - thresholds[level-1] : 1, next ? next - thresholds[level-1] : 1)}
+        <small>${next ? xp + ' / ' + next + ' 熟练度' : xp + ' 熟练度 · 已满级'}</small></div>
+      </section>
+      <div class="milestones">${milestones.map(([n,t,r]) =>
+        `<button data-preview="${n}" class="${level >= n ? 'lit' : ''}"><b><span>Lv.${n}</span> ${t}</b><small>${r}</small></button>`).join('')}</div>
+      <small class="previewTip">点选等级预览奖励，实际穿戴以已解锁等级为准。</small>
+      <div class="personalFeat ${row?.feat ? 'lit' : ''}" style="--hero:${c.color}"><b>${mark(p)}${row?.feat ? '已达成' : '待达成'}　·　${feat}</b><span>${desc}</span></div>
+      <p>服务器正式对局每场 +10，获胜 +4，MVP +2。奖励自动穿戴，只改变外观。单机、直连、休闲和卧底不计入。</p>`;
+  }
+  function board() {
+    if (tab === 1) return `<form><input name="friend" aria-label="好友昵称" required maxlength="12" placeholder="输入好友昵称"><button>添加好友</button></form>
+      <p>单向关注后即可比较本赛季积分。</p>` + page.friends.map((q,i) =>
+      `<div class="standing" data-place="${i+1}"><i>${i+1}</i>${crest(q.points)}<b>${escape(q.name)}</b><span>${tier(q.points)} · ${q.points} 分</span>
+      ${q.name === me ? '<strong>我</strong>' : '<button data-remove="'+i+'">移除</button>'}</div>`).join('');
+    if (tab === 2) return `<div class="careerHeading">${choose()}<small>累计熟练度 · 前 50 名</small></div>` +
+      (page.leaders.map((q,i) => `<div class="standing" data-place="${i+1}"><i>${i+1}</i>${mark(p)}<b>${escape(q.name)}<small>${q.feat ? feats[p][0] : titleOf(levelOf(q.xp))}</small></b>
+        <span>${q.wins} 胜 / ${q.games} 场</span><strong>Lv.${levelOf(q.xp)} · ${q.xp}</strong></div>`).join('') ||
+        '<p>还没有人用这个角色完成正式对局。</p>');
+    if (tab === 3) return '<p>按最近交手排序，优势角色取双方各自赢得最多的角色。</p>' +
+      (page.rivals.map((q,i) => `<article class="rival"><div><b>${escape(q.name)}</b>　${q.wins} 胜 ${q.losses} 负
+      <strong>${q.streak ? Math.abs(q.streak) + ' 连' + (q.streak > 0 ? '胜' : '败') : ''}</strong>
+      <small>我的优势角色　${escape(hero(q.mine))}　·　对方　${escape(hero(q.theirs))}</small>
+      ${q.duel ? '<small>历次单挑　' + q.duel.wins.join(' ∶ ') + '　' + q.duel.draws + ' 平</small>' : ''}</div>
+      <button data-versus="${i}">发起单挑</button></article>`).join('') || '<p>与其他真人完成服务器正式对局，即可在这里查看交手记录。</p>');
+    return `<div class="rankRoad">${tiers.map((t,i) => '<div class="' + (tier(page.current.points) === t ? 'current' : '') + '">' +
+      crest(i*100) + '<b>' + t + '</b><small>' + (i*100) + ' 分</small></div>').join('')}</div>
+      <p>北京时间每季度开启新赛季。仅全员真人开局的竞技匹配计分，胜 +25，负 −15，最低 0 分。乱斗前四加分。离线至结算按负计分，补位和再战不计排位。</p>
+      <h3>历季最高段位</h3>` + (page.seasons.map(s => `<div class="standing"><b>${s.season}</b>
+        <span>${s.games} 场</span><strong>${tier(s.peak)} · ${s.peak} 分</strong></div>`).join('') || '<p>完成第一场排位后会记录赛季最高段位。</p>');
+  }
+  function render() {
+    const s = page.current;
+    box.querySelector('header')!.innerHTML = `${crest(s.points)}<div><small>${s.season}　·　${escape(me)}</small>
+      <h3>${tier(s.points)}　${s.points} 分</h3></div><div>赛季最高<span>　${tier(s.peak)} · ${s.peak} 分</span>
+      ${gauge(s.points >= 600 ? 100 : s.points % 100,100)}</div>`;
+    box.querySelector('.duelInvites')!.innerHTML = (page.invites ?? []).map((v,i) =>
+      `<button data-accept="${i}">${escape(v.name)} 向你发起单挑　·　应战</button>`).join('');
+    box.querySelector('nav')!.innerHTML = tabs.map((label,i) =>
+      `<button data-tab="${i}" aria-pressed="${i === tab}">${label}</button>`).join('');
+    if (tab === 2 && loaded !== p) {
+      content.replaceChildren();
+      void refresh();
+      return;
+    }
+    content.innerHTML = tab ? board() : card();
+    const select = content.querySelector('select');
+    if (select) select.onchange = () => { p = Number(select.value); render(); };
+    if (!tab) {
+      const c = players.find(q => q.p === p)!;
+      const art = content.querySelector<HTMLElement>('.passArt')!;
+      const level = levelOf(page.heroes.find(m => m.power === p)?.xp ?? 0);
+      trim(art,level,p,c.color);
+    }
+    const form = content.querySelector('form');
+    if (form) form.onsubmit = e => {
+      e.preventDefault();
+      void refresh('follow',form.querySelector('input')!.value.trim());
+    };
+  }
+  box.onclick = e => {
+    const el = (e.target as Element).closest('button');
+    if (!el || !page) return;
+    const d = el.dataset;
+    if (d.preview) {
+      const level = Number(d.preview);
+      const c = players.find(q => q.p === p)!;
+      const art = content.querySelector<HTMLElement>('.passArt')!;
+      const tip = content.querySelector<HTMLElement>('.previewTip')!;
+      const actual = levelOf(page.heroes.find(m => m.power === p)?.xp ?? 0);
+      for (const btn of content.querySelectorAll('[data-preview]')) btn.setAttribute('aria-pressed',String(btn === el));
+      tip.textContent = '预览 · ' + titleOf(level) + '　' + (level <= actual ? '已解锁' : '还需 ' +
+        (thresholds[level-1] - (page.heroes.find(m => m.power === p)?.xp ?? 0)) + ' 熟练度');
+      art.querySelector('.stars')?.remove();
+      art.classList.remove('debut');
+      void art.offsetWidth;
+      trim(art,level,p,c.color);
+      content.querySelector('.heroPass small')!.textContent = '预览　·　' + titleOf(level);
+      if (level !== 5) return;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 240;
+      canvas.className = 'stars';
+      art.append(canvas);
+      const ctx = canvas.getContext('2d')!;
+      const start = performance.now(), reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+      const paint = (now: number) => {
+        if (!canvas.isConnected) return;
+        const t = reduced ? 0.45 : Math.min(1,Math.max(0,(now-start)/900));
+        ctx.clearRect(0,0,240,240);
+        drawStars(ctx,p,c.color,120,120,t);
+        if (!reduced && t < 1) requestAnimationFrame(paint);
+      };
+      requestAnimationFrame(paint);
+    }
+    if (d.tab != null) {
+      if (tab === +d.tab) void refresh();
+      else { tab = +d.tab; render(); }
+    }
+    if (d.remove != null) void refresh('unfollow',page.friends[+d.remove].name);
+    if (d.versus != null) challenge(page.rivals[+d.versus].name);
+    if (d.accept != null) challenge(undefined,page.invites![+d.accept].code);
+  };
+  void refresh();
+}

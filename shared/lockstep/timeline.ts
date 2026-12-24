@@ -39,6 +39,7 @@ export class Timeline {
       level: config.level,
       online: true,
       firstSide: config.firstSide,
+      rotation: config.rotation,
       seats: config.seats.map((s) => (s ? { p: s.p } : null)),
     };
     this.initial = config.seats.reduce((m, s, i) => (s && !s.away ? m | (1 << i) : m), 0);

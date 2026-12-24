@@ -4,11 +4,20 @@ import { equipment } from './tactics.ts';
 
 export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
 export type Options = { casual?: boolean; firstSide?: number; mode: Mode; size: number; map: number; level: number };
+export type DuelScore = { wins: [number, number]; draws: number; local?: boolean };
+export function afterDuel(score: DuelScore, winner: number | null): DuelScore {
+  return { ...score, wins: [score.wins[0] + +(winner === 0), score.wins[1] + +(winner === 1)],
+    draws: score.draws + +(winner === -1) };
+}
 export type Config = Options & {
+  duelScore?: DuelScore;
   online: true;
+  rotation?: number;
+  opponent?: string;
+  resultId?: string;
   directId?: string;
   assisted?: boolean;
-  seats: ({ p: number | null; name?: string; away?: boolean } | null)[];
+  seats: ({ p: number | null; name?: string; away?: boolean; mastery?: number; points?: number; feat?: boolean } | null)[];
 };
 export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   code: string;
@@ -18,7 +27,7 @@ export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   rtc: boolean;
 };
 export type Hello =
-  | { type: 'create'; options: Options; listed?: boolean }
+  | { type: 'create'; options: Options; listed?: boolean; opponent?: string }
   | { type: 'queue'; options: Options; maxWait: number; p: number }
   | { type: 'join'; code: string }
   | { type: 'resume'; code: string; ticket: string }
@@ -29,10 +38,12 @@ export type Command =
   | ({ type:'rtc'; id:string } & ({ step:'ready'|'fail' } | { step:'signal'; to:number; data:string }))
   | { type:'summary'; tick:number; digest:number; available:(number|null)[]; end:boolean }
   | { type: 'pick'; p: number }
+  | { type: 'again'; choice: 'keep' | 'pick' | 'swap' }
   | { type: 'swap' | 'launch' | 'leave' | 'resync' }
   | { type: 'ping'; stamp: number }
   | { type: 'chat'; text: string; secret: boolean };
 export type Notice =
+  | { type: 'rematch'; ready: number; total: number; pick: boolean; swap: boolean }
   | { type:'prepare'; id:string; slot:number; config:Config }
   | { type:'signal'; id:string; from:number; data:string }
   | { type:'cancelRTC'|'commitRTC'; id:string }

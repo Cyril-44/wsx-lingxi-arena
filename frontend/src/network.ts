@@ -168,7 +168,7 @@ export class Session {
     clearInterval(this.timer);
     this.ws = undefined;
     const t = this.ticket;
-    if (!t || code === 4001 || code === 4000 || Date.now() > t.expires)
+    if (!t || code === 4001 || code === 4000 || code === 4004 || Date.now() > t.expires)
       return this.events.error(
         code === 4001 ? '该席位已在其他页面恢复。' : '连接已关闭，请检查网络后重新进房。',
       );

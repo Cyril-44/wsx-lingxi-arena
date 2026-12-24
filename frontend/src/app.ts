@@ -1,4 +1,6 @@
 import { AttackSight, resolveAttack } from './attack';
+import { dress, stage } from './render/mastery';
+import { series } from './render/honors';
 import { buildShop } from './shop';
 import { resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
@@ -16,6 +18,7 @@ import { configReady } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
+import { suggestionCategories } from '../../shared/accounts';
 import { bindTouch, toggleScreen } from './mobile';
 import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
@@ -23,12 +26,14 @@ import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
-import { players, fillCanvas, syncCards } from './portraits.ts';
+import { players, fillCanvas, syncCards, starCard } from './portraits.ts';
+import { headline } from './render/feedback';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
 import {
   toggleChat,directMenu,inviteFriend,
   room,
   startBattleChat,
+  offerRematch,
   closeRoom,
   quickMenu,
   connectRoom,
@@ -521,57 +526,69 @@ function moves(p: number) {
   );
 }
 function suggestionMenu() {
-  state = 'help';
+  const close = match ? 'resume' : 'back';
+  const dismiss = button(close, icon('cross') + '<span class="sr">关闭建议栏</span>', 'close');
+  if (match) {
+    toggleChat(false);
+    showShop(false);
+    state = 'paused';
+  } else state = 'help';
   if (!gameProfiles.loggedIn()) {
     show(
       '玩家建议',
-      button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-        '<p>提交建议需要先登录游戏账号，以便我们减少重复和恶意提交。</p>' +
-        button('signIn', '登录 / 注册账号') +
-        button('back', '稍后再说', 'secondary'),
+      dismiss + (match
+        ? '<p>请在对局结束后返回主页面，登录游戏账号再提交建议。</p>' + button('resume', '继续对战')
+        : '<p>登录游戏账号后就可以提交建议。</p>' + button('signIn', '登录 / 注册账号') +
+          button('back', '稍后再说', 'secondary')),
     );
     return;
   }
-  const mode = match?.mode || format;
-  const map = match ? arenas[match.map] : arenas[resolveMap()];
-  const context = modeNames[mode] + ' · ' + map.name + (match?.online ? ' · 联机' : '');
+  const context = match ? { mode: match.mode, arena: match.map } : { mode: 'lobby', arena: -1 } as const;
   show(
     '玩家建议',
-    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-      '<p>告诉我们你希望灵犀竞技场如何改进。提交后会进入开发者建议箱。</p>' +
+    dismiss + '<p>建议会连同你的昵称发给管理员，不会公开。请勿填写密码或找回码。</p>' +
       '<form id="suggestionForm" class="suggestionForm">' +
       '<label for="suggestionCategory">建议类型</label><select id="suggestionCategory" required>' +
-      '<option>玩法建议</option><option>平衡性</option><option>Bug 反馈</option><option>其他</option></select>' +
-      '<label for="suggestionTitle">标题</label><input id="suggestionTitle" maxlength="60" minlength="2" required placeholder="用一句话概括你的建议">' +
-      '<label for="suggestionContent">详细说明</label><textarea id="suggestionContent" maxlength="1200" minlength="5" required rows="6" placeholder="尽量描述具体场景、复现步骤或你期待的改动。请勿填写密码等隐私信息。"></textarea>' +
-      '<p class="suggestionContext">自动附带当前环境：' + context + '</p>' +
+      suggestionCategories.map((category) => '<option>' + category + '</option>').join('') + '</select>' +
+      '<label for="suggestionTitle">标题（2–60 字）</label><input id="suggestionTitle" maxlength="60" minlength="2" required placeholder="用一句话概括你的建议">' +
+      '<label for="suggestionContent">详细说明（至少 5 字）<span id="suggestionCount">0 / 1200</span></label>' +
+      '<textarea id="suggestionContent" maxlength="1200" minlength="5" required rows="5" placeholder="遇到了什么问题？你希望怎样改进？"></textarea>' +
+      (match ? '<p class="suggestionContext">随建议附上 ' + modeNames[match.mode] + ' · ' +
+        arenas[match.map].name + (match.online ? '。联机对战仍在进行。' : '') + '</p>' : '') +
       '<p id="suggestionStatus" role="status"></p><button class="primary" type="submit">提交建议</button></form>',
   );
   const form = $('#suggestionForm') as HTMLFormElement;
   const status = $('#suggestionStatus');
+  const category = $('#suggestionCategory') as HTMLSelectElement;
+  const title = $('#suggestionTitle') as HTMLInputElement;
+  const content = $('#suggestionContent') as HTMLTextAreaElement;
+  const count = $('#suggestionCount');
+  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const updateCount = () => { count.textContent = content.value.length + ' / ' + content.maxLength; };
+  form.oninput = () => {
+    updateCount();
+    status.textContent = '';
+  };
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
     if (submit.disabled) return;
-    const category = ($('#suggestionCategory') as HTMLSelectElement).value;
-    const title = ($('#suggestionTitle') as HTMLInputElement).value.trim();
-    const content = ($('#suggestionContent') as HTMLTextAreaElement).value.trim();
-    if (title.length < 2 || content.length < 5) {
-      status.textContent = '请填写标题和至少 5 个字的详细说明。';
+    const suggestion = { category: category.value, title: title.value.trim(), content: content.value.trim(), ...context };
+    if (suggestion.title.length < title.minLength || suggestion.content.length < content.minLength) {
+      status.textContent = '去掉首尾空白后，标题至少 2 个字，详细说明至少 5 个字。';
       return;
     }
-    submit.disabled = true;
+    submit.disabled = category.disabled = title.readOnly = content.readOnly = true;
     status.textContent = '正在提交…';
     try {
-      const result = await gameProfiles.submitSuggestion({ category, title, content, mode, arena: match?.map ?? arenas.indexOf(map) });
+      const result = await gameProfiles.submitSuggestion(suggestion);
       if (!form.isConnected) return;
       status.textContent = '提交成功！建议编号 #' + result.id + '，感谢你的反馈。';
-      ($('#suggestionTitle') as HTMLInputElement).value = '';
-      ($('#suggestionContent') as HTMLTextAreaElement).value = '';
+      form.reset();
+      updateCount();
     } catch (error) {
       if (form.isConnected) status.textContent = error instanceof Error ? error.message : '提交失败，请稍后重试。';
     } finally {
-      if (form.isConnected) submit.disabled = false;
+      submit.disabled = category.disabled = title.readOnly = content.readOnly = false;
     }
   };
 }
@@ -848,6 +865,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
     for (const f of hosted.fighters) f.profile = players.find((c) => c.p === f.p);
   }
   if (config) match.me = match.fighters[room!.slot];
+  dress(match, config ?? undefined);
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
   startBattleChat(!!config);
@@ -951,12 +969,33 @@ function finish() {
   const draw = match.mode === 'duel' && match.winner === -1;
   const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
+    const recent = finished.news.filter(n => finished.time - n.time < 2.15);
+    const last = recent.find(n => n.title || n.reversal);
+    const shutdown = recent.find(n => n.shutdown);
+    if (last || shutdown) {
+      const recap = document.createElement('div');
+      recap.className = 'finalCall';
+      recap.textContent = [last && last.by + ' · ' + headline(last), shutdown?.shutdown].filter(Boolean).join('　');
+      $('#medal').append(recap);
+    }
     for (const star of [gold, silver]) {
       if (!star) continue;
       const first = star === gold;
       const card = document.createElement('section');
       card.className = first ? 'gold' : 'silver';
       card.innerHTML = '<b>MVP</b><span></span><small></small>';
+      if (first) {
+        const portrait = players.find(p => p.p === star.p);
+        if (portrait) {
+          const art = document.createElement('canvas');
+          art.width = 330;
+          art.height = 300;
+          art.setAttribute('aria-hidden', 'true');
+          fillCanvas(art, stage(finished,star) >= 10 ? starCard(portrait) : portrait, true);
+          card.prepend(art);
+          card.style.setProperty('--hero', portrait.color);
+        }
+      }
       card.querySelector('span')!.textContent =
         (finished.teamGame ? (first ? '胜方' : '败方') : first ? '冠军' : '银牌') +
         ' · ' +
@@ -985,8 +1024,8 @@ function finish() {
         ? m.score[0] + ' ∶ ' + m.score[1] + '　' + m.reason
         : m.mode === 'tower'
           ? '敌我核心攻防 · ' + m.reason
-          : m.fastForward
-            ? '个人乱斗 · AI 残局已快进'
+          : m.reason === '真人全部出局'
+            ? '个人乱斗 · 存活 AI 按战绩排名'
             : '个人乱斗';
     const order = m.fighters
       .slice()
@@ -1009,10 +1048,9 @@ function finish() {
       )
       .join('');
     const online = m.online;
-    if (online) closeRoom();
     show(
       result,
-      trialExit + medal +
+      trialExit + medal + (online ? '<div id="earned" role="status"></div><div id="again"></div>' : '') +
         '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
         '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' +
@@ -1020,9 +1058,16 @@ function finish() {
         '</span></div>' +
         rows +
         (online ? '' : button('start', '再来一局')) +
-        (trial ? '' : button('home', '返回主页面', online ? 'primary' : 'secondary')),
+        (trial ? '' : button('home', online ? '返回大厅' : '返回主页面', 'secondary')),
     );
     showMedal();
+    if (online) {
+      offerRematch(m.teamGame);
+      const conf = room?.config;
+      if (m.mode === 'duel' && conf?.duelScore) $('#medal').prepend(series(conf,f.id,m.winner));
+      if (!draw && !room?.direct && !conf?.casual && conf?.resultId)
+        void gameProfiles.rewards(conf.resultId, f.p, $('#earned'));
+    }
     $('#summary').textContent =
       summary +
       (m.mode === 'bomb' && m.fighters[m.roundMvp ?? -1]
@@ -1091,9 +1136,10 @@ document.addEventListener('click', async (e) => {
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
-  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence'].includes(action)) {
+  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
+    if (action === 'suggestions' && !gameProfiles.loggedIn()) await restoring;
     if (state !== before) return;
   }
   switch (action) {
@@ -1156,6 +1202,10 @@ document.addEventListener('click', async (e) => {
       break;
     case 'logout':
       gameProfiles.logout();
+      break;
+    case 'career':
+      await restoring;
+      gameProfiles.career(selected, (name, code) => connectRoom(code, null, null, undefined, false, name));
       break;
     case 'suggestions':
       suggestionMenu();
@@ -1571,7 +1621,7 @@ function resetMetrics() {
   pingNode.classList.remove('slow');
 }
 function updateMetrics(now: number) {
-  // 只数实际绘制帧，10 倍速观战的模拟子步不计入帧率。
+  // 加速结算的模拟子步不计入帧率。
   const elapsed = now - sampleStart;
   frameCount++;
   if (elapsed < 500) return;
@@ -1730,7 +1780,7 @@ function frame(now: number) {
     const round = match.round;
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
-      match.step(step, input, {});
+      match.step(step, input, {}, !!previewKey);
       if (guide) {
         const event = guide.update();
         if (event === 'advance') course?.checkpoint(guide.stage);

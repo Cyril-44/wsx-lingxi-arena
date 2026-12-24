@@ -5,7 +5,7 @@ import {Timeline,initialClock} from './lockstep/timeline.ts';
 import { POWERS } from './powers.ts';
 import { visibleFrame } from './visibility.ts';
 import {
-  capacity, matchWait, quickLevel,
+  capacity, matchWait, quickLevel, afterDuel,
   chatText,
   FrameEncoder,
   holdMs,
@@ -31,6 +31,7 @@ function send(ws: RoomLink | undefined, msg: Notice) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(msg));
 }
 export interface Seat {
+  again?: 'keep' | 'pick' | 'swap';
   playerId?: number;
   slot: number;
   ws?: RoomLink;
@@ -61,7 +62,7 @@ export class ArenaRoom {
   constructor(
     readonly code: string,
     o: Options,
-    readonly quick: boolean,
+    public quick: boolean,
   ) {
     const { mode, size, map, level } = o;
     this.config = { mode, size, map, level: quick ? quickLevel : level, online: true, seats: Array(capacity(o)).fill(null) };
@@ -126,6 +127,8 @@ export class ArenaRoom {
   }
   launch() {
     if (!this.prepareLaunch()) return;
+    if (this.config.directId && this.config.mode === 'duel')
+      this.config.duelScore ??= { wins: [0,0], draws: 0, local: true };
     const seed = randomInt(4294967296);
     const relay = this.dedicated && this.quick && !!this.config.casual && this.config.mode!=='spy';
     if (this.config.mode !== 'spy') this.timeline = new Timeline(this.config,seed,relay,this.dedicated);
@@ -175,6 +178,7 @@ export class ArenaRoom {
     return s;
   }
   drop(s: Seat, leave: boolean) {
+    delete s.again;
     s.ws = undefined;
     s.input = undefined;
     s.expires = performance.now() + (leave ? 0 : holdMs);
@@ -182,6 +186,7 @@ export class ArenaRoom {
     this.config.seats[s.slot]!.away = true;
     if (leave) this.remove(s);
     else if (!this.started) this.roster();
+    if (this.finished) this.rematch(false);
   }
   remove(s: Seat) {
     this.members.delete(s.slot);
@@ -216,7 +221,56 @@ export class ArenaRoom {
     s.input = input;
     s.stamp = now;
   }
+  protected resetResult() {}
+  private rematch(launch: boolean) {
+    const online = [...this.members.values()].filter(s => s.ws?.readyState === 1);
+    const ready = online.filter(s => s.again).length;
+    const pick = online.some(s => s.again === 'pick');
+    const swap = online.some(s => s.again === 'swap');
+    const needsOpponent = this.config.mode === 'duel' && this.config.seats.every(Boolean);
+    const total = Math.max(online.length, needsOpponent || this.config.directId ? 2 : 1);
+    for (const s of online) send(s.ws, { type: 'rematch', ready, total, pick, swap });
+    if (!launch || ready !== total) return;
+    if (this.game && this.config.duelScore?.local)
+      this.config.duelScore = afterDuel(this.config.duelScore, this.game.winner);
+    this.game = this.timeline = undefined;
+    this.finished = this.deadline = this.clock = this.tick = this.next = 0;
+    this.quick = false;
+    this.resetResult();
+    const conf = this.config;
+    delete conf.assisted;
+    if (conf.directId) conf.directId = crypto.randomUUID();
+    if (swap) conf.rotation = ((conf.rotation ?? 0) + 1) % (conf.mode === 'freight' ? 5 : 2);
+    for (let i = 0; i < conf.seats.length; i++) {
+      const seat = this.members.get(i);
+      if (!seat || !online.includes(seat)) {
+        this.members.delete(i);
+        conf.seats[i] = null;
+        continue;
+      }
+      if (pick) {
+        const player = conf.seats[i]!;
+        player.p = null;
+        delete player.feat;
+        delete player.mastery;
+      }
+      delete seat.again;
+      seat.input = seat.backlog = undefined;
+      seat.encoder.reset();
+      seat.stamp = seat.matchUntil = 0;
+      seat.resyncAt = -Infinity;
+    }
+    if (!this.members.has(0)) this.move(online[0], 0);
+    if (pick) this.roster();
+    else this.launch();
+  }
   command(s: Seat, m: Command, now: number) {
+    if (m.type === 'again' && this.finished && this.members.get(s.slot) === s && s.ws &&
+        (m.choice === 'keep' || m.choice === 'pick' ||
+          (m.choice === 'swap' && ['tower','bomb','freight'].includes(this.config.mode)))) {
+      s.again = m.choice;
+      return this.rematch(true);
+    }
     if (m.type === 'ping' && Number.isFinite(m.stamp)) send(s.ws, { type: 'pong', stamp: m.stamp });
     if (m.type === 'chat') {
       const text = chatText(m.text),
@@ -249,10 +303,10 @@ export class ArenaRoom {
       this.roster();
     }
     if (m.type === 'swap' && !this.quick && s.slot !== 0 && this.config.mode === 'freight') {
-      const current = freightSide(s.slot, this.config.firstSide);
+      const current = freightSide(s.slot, this.config.firstSide, this.config.rotation);
       for (const team of [(current + 1) % 3, (current + 2) % 3]) {
         const dest = this.config.seats.findIndex(
-          (v, i) => !v && freightSide(i, this.config.firstSide) === team,
+          (v, i) => !v && freightSide(i, this.config.firstSide, this.config.rotation) === team,
         );
         if (dest < 0) continue;
         this.move(s, dest);
@@ -278,7 +332,7 @@ export class ArenaRoom {
   }
   advance(now: number) {
     for (const s of this.members.values()) if (!s.ws && s.expires <= now) this.remove(s);
-    if (!this.members.size || (this.finished && now - this.finished > 30000)) return false;
+    if (!this.members.size || (this.finished && now - this.finished > 90000)) return false;
     if (!this.started && this.deadline && this.deadline <= now) this.launch();
     const game = this.game;
     if (!this.started) return true;

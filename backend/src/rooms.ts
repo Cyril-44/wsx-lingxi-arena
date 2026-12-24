@@ -15,6 +15,9 @@ import type { Database } from './database';
 import { counters, settle, writeScores } from './results';
 import { visibleFrame } from './visibility';
 import { audit } from './security';
+import { validName } from '../../shared/accounts';
+import { levelOf } from '../../shared/career';
+import { mastery, duelScore, seasonAt } from './career';
 
 export class Room extends ArenaRoom {
   protected override dedicated=true;
@@ -32,7 +35,19 @@ export class Room extends ArenaRoom {
     if(result==='recover') for(const peer of peers) this.command(peer,{type:'resync'},now);
   }
   readonly players = new Map<number, number>();
-  readonly matchId = crypto.randomUUID();
+  matchId = crypto.randomUUID();
+  opponent?: number;
+  rated = false;
+  honors?: (player: number, power: number) => { mastery: number; points: number; feat: boolean };
+  scores?: (a: number, b: number) => import('../../shared/protocol').DuelScore;
+  protected override resetResult() {
+    this.matchId = crypto.randomUUID();
+    this.players.clear();
+    this.inherited.clear();
+    this.witnesses = new Witnesses();
+    this.attempted = true;
+    this.listed = false;
+  }
   readonly inherited = new Map<number, ReturnType<typeof counters>>();
 
   // Only original AI seats are empty in config. A disconnected player's fighter
@@ -110,8 +125,19 @@ export class Room extends ArenaRoom {
   }
   override launch() {
     if (this.started || this.handoff) return;
+    if (this.opponent && !this.members.get(1)?.ws) return;
+    if (!this.prepareLaunch()) return;
+    for (const s of this.members.values()) {
+      const pick = this.config.seats[s.slot]!;
+      if (this.honors && s.playerId) Object.assign(pick,this.honors(s.playerId, pick.p!));
+    }
+    this.config.resultId = this.matchId;
+    const a = this.members.get(0)?.playerId, b = this.members.get(1)?.playerId;
+    if (this.config.mode === 'duel') this.config.duelScore = a && b ? this.scores?.(a,b) : undefined;
+    this.rated = this.quick && !this.config.casual && this.members.size === capacity(this.config) &&
+      [...this.members.values()].every(s => s.playerId && s.ws?.readyState === 1);
     const eligible = this.quick ? this.members.size === capacity(this.config) && this.overloaded() : this.members.size >= 2;
-    if (!this.attempted && eligible && this.allowsRTC && this.prepareLaunch()) {
+    if (!this.attempted && eligible && this.allowsRTC) {
       this.attempted=true;
       this.handoff = new Handoff(this.members,this.config,this.matchId);
       return;
@@ -186,7 +212,7 @@ export function listenRooms(
       try {
         const ended = !!r.finished;
         const keep = r.advance(now);
-        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited);
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited, r.rated);
         if(!ended && r.finished && r.timeline?.relay) writeScores(db,[],{
           uuid:r.matchId,mode:r.config.mode,played:Date.now(),seconds:Math.round(r.tick/60),participants:r.players.size,
         });
@@ -289,7 +315,7 @@ export function listenRooms(
           }
           if (room.handoff && m.type!=='ping' && m.type!=='chat') return;
           if (
-            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap'].includes(m.type) ||
+            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap', 'again'].includes(m.type) ||
             (m.type === 'launch' && seat.slot !== 0)
           ) {
             log.report(seat.playerId, '无效房间指令');
@@ -321,8 +347,7 @@ export function listenRooms(
           m.type !== 'resume' &&
           Array.from(rooms.values()).some(
             (r) =>
-              !r.finished &&
-              (Array.from(r.players.values()).includes(playerId) ||
+              ((!r.finished && Array.from(r.players.values()).includes(playerId)) ||
                 Array.from(r.members.values()).some((s) => s.playerId === playerId)),
           )
         ) {
@@ -337,6 +362,7 @@ export function listenRooms(
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
           if (!room || room.handoff) throw Error('房间不存在或已关闭');
+          if (m.type === 'join' && room.opponent && room.opponent !== playerId) throw Error('房间不存在或已关闭');
           seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.admit(ws, playerId, undefined, undefined, name);
           if (m.autoRTC===true) capable.add(seat);
           else capable.delete(seat);
@@ -359,9 +385,22 @@ export function listenRooms(
           let key = code();
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
+          room.scores = (a,b) => duelScore(db,a,b);
+          room.honors = (id,p) => {
+            const row = mastery(db,id).find(m => m.power === p);
+            const points = db.one<{points:number}>('SELECT points FROM seasons WHERE player=? AND season=?',id,seasonAt(Date.now()))?.points ?? 0;
+            return {mastery: levelOf(row?.xp ?? 0), points, feat: !!row?.feat};
+          };
+          if (m.type === 'create' && m.opponent !== undefined) {
+            const target = o.mode === 'duel' && validName(m.opponent) &&
+              db.one<{id:number;name:string}>('SELECT id,name FROM players WHERE name=? AND disabled=0 AND id<>?',m.opponent,playerId);
+            if (!target) throw Error('房间不存在或已关闭');
+            room.opponent = target.id;
+            room.config.opponent = target.name;
+          }
           room.overloaded=()=>overloaded;
           if (m.type === 'create' && m.autoRTC === true && o.mode !== 'spy') room.config.assisted = true;
-          room.listed = m.type === 'create' && m.listed === true;
+          room.listed = m.type === 'create' && m.listed === true && !room.opponent;
           rooms.set(key, room);
         }
         seat = m.type === 'queue' ? room.admit(ws, playerId, m.maxWait, m.p, name) : room.admit(ws, playerId, undefined, undefined, name);
@@ -444,5 +483,10 @@ export function listenRooms(
       if (seat.playerId && seat.ws?.readyState === WebSocket.OPEN) ids.add(seat.playerId);
     return ids;
   }
-  return { overview, kick, clear: log.clear, stop, connectedIds, incidents: log.recent };
+  function invites(id: number) {
+    return [...rooms.values()].filter(r => r.opponent === id && !r.started &&
+      r.members.size === 1 && r.members.get(0)?.ws && r.members.get(0)?.playerId !== id)
+      .map(r => ({ name: r.config.seats[0]!.name!, code: r.code }));
+  }
+  return { overview, kick, clear: log.clear, stop, connectedIds, incidents: log.recent, invites };
 }

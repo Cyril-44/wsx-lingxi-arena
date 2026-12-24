@@ -18,6 +18,7 @@ let key = desktop
     )
   : 0;
 let radius = desktop ? Math.min(200, Math.max(60, Number(pref('lensSize', 110)) || 110)) : 110;
+let toggleLens = desktop && pref('lensToggle', '0') === '1';
 let x = innerWidth / 2,
   y = innerHeight / 2;
 let overlay: HTMLCanvasElement | undefined;
@@ -143,7 +144,7 @@ function keyboard(e: KeyboardEvent) {
   } else if (display.black) block(e);
   else if (e.code === keys[key][0] && (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))) {
     block(e);
-    if (!e.repeat) observe(down);
+    if (!e.repeat && (down || !toggleLens)) observe(toggleLens ? !display.observing : down);
   } else if (e.target instanceof HTMLSelectElement && (e.altKey || [' ', 'Enter', 'F4'].includes(e.key)))
     block(e);
 }
@@ -260,7 +261,8 @@ function enable(on: boolean) {
     },
     options,
   );
-  window.addEventListener('blur', () => observe(false), options);
+  // 只监听窗口本身，焦点和指针在按钮、对话框之间移动时保持观察。
+  window.addEventListener('blur', () => observe(false), { signal: events.signal });
   document.addEventListener(
     'visibilitychange',
     () => {
@@ -268,7 +270,7 @@ function enable(on: boolean) {
     },
     options,
   );
-  document.addEventListener('pointerleave', () => observe(false), options);
+  document.addEventListener('pointerleave', () => observe(false), { signal: events.signal });
   repaintField();
   paint();
 }
@@ -283,10 +285,11 @@ export function themeSettings() {
   if (!desktop) return '';
   return `<div id="themeControls">
     <div class="settingRow">画面主题<button type="button" id="themeToggle"></button></div>
-    <div class="settingRow">按住观察<button type="button" id="themeKey"></button></div>
+    <div class="settingRow">观察键<button type="button" id="themeKey"></button></div>
+    <div class="settingRow">观察方式<button type="button" id="themeMode"></button></div>
     <label class="settingRow" for="themeRadius"><span>观察半径 <output>${radius}</output> px</span>
     <input type="range" min="60" max="200" step="5" value="${radius}" id="themeRadius"></label>
-    <small>线稿隐藏文字和颜色。按住观察键查看鼠标附近的原画，松开收起。F8 黑屏静音，再按恢复。联机对战不会暂停。</small>
+    <small>观察键显示鼠标附近的原画。持续观察时再按一次收起，切出窗口自动收起。F8 黑屏静音，再按恢复。联机对战不会暂停。</small>
   </div>`;
 }
 export function bindTheme() {
@@ -294,11 +297,20 @@ export function bindTheme() {
   if (!controls) return;
   const toggle = controls.querySelector<HTMLButtonElement>('#themeToggle')!;
   const change = controls.querySelector<HTMLButtonElement>('#themeKey')!;
+  const mode = controls.querySelector<HTMLButtonElement>('#themeMode')!;
   const slider = controls.querySelector<HTMLInputElement>('#themeRadius')!;
   const update = () => {
     toggle.textContent = display.wire ? '黑白线稿' : '普通';
     toggle.setAttribute('aria-pressed', String(display.wire));
     change.textContent = keys[key][1];
+    mode.textContent = toggleLens ? '持续观察' : '按住观察';
+    mode.setAttribute('aria-pressed', String(toggleLens));
+  };
+  mode.onclick = () => {
+    observe(false);
+    toggleLens = !toggleLens;
+    save('lensToggle', toggleLens ? '1' : '0');
+    update();
   };
   toggle.onclick = (e) => {
     if (e.detail) {

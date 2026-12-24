@@ -3,6 +3,9 @@ import type { Config } from '../../../shared/protocol';
 import { players, fillCanvas } from '../portraits';
 import { modeTitle } from '../lobby';
 import './lineup.css';
+import { stage, trim } from './mastery';
+import { crest, series } from './honors';
+import { tier, feats, titleOf } from '../../../shared/career';
 
 const colors = ['#6dbfff','#ff7c87','#c69aff'];
 export function portrait(p: number | null, name: string, color?: string) {
@@ -52,6 +55,8 @@ function build(b: Battle, config?: Config) {
     const name = config?.seats[f.id]?.name || (f.human && config ? 'P'+(f.id+1) : card?.alias || 'AI');
     const tint = versus ? colors[f.team] : card?.color;
     const face = portrait(f.p,name,tint);
+    const level = stage(b,f);
+    trim(face,level,f.p,card?.color || f.color);
     face.classList.toggle('mine', f === b.me);
     if (versus && bar.lastElementChild && bar.lastElementChild.getAttribute('data-team')!==String(f.team))
       face.classList.add('newSide');
@@ -59,15 +64,30 @@ function build(b: Battle, config?: Config) {
     faces[f.id] = face;
     bar.append(face);
     const banner = portrait(f.p,name,tint);
+    trim(banner,level,f.p,card?.color || f.color);
     const caption = document.createElement('small');
-    caption.textContent = (f === b.me ? '你 · ' : f.human ? '' : 'AI · ') + (card?.ability || '');
+    caption.textContent = (level >= 10 ? '传说 · ' : f === b.me ? '你 · ' : f.human ? '' : 'AI · ') + (card?.ability || '');
     banner.append(caption);
+    const seat = config?.seats[f.id];
+    if (seat?.points != null && Number.isSafeInteger(seat.points) && seat.points >= 0) {
+      const honors = document.createElement('small');
+      honors.className = 'lineHonor';
+      honors.innerHTML = crest(seat.points);
+      honors.append(tier(seat.points) + ' · ' + (seat.feat ? feats[f.p][0] : titleOf(level)));
+      banner.append(honors);
+    }
     groups[versus ? f.team : 0].append(banner);
+  }
+  if (b.mode === 'duel' && config?.duelScore) {
+    const scoreboard = series(config,b.me.id);
+    if (b.me.id) bar.prepend(faces[b.me.id]);
+    bar.insertBefore(scoreboard,bar.lastElementChild);
   }
   if (b.time > 1 || b.round > 1) return;
   const heading = document.createElement('h2');
   heading.textContent = modeTitle(b.mode,b.size);
   intro.replaceChildren(heading,strip);
+  if (b.mode === 'duel' && config?.duelScore) intro.append(series(config,b.me.id));
   intro.hidden = false;
   introTimer = window.setTimeout(()=>{ intro.hidden = true; },1800);
 }

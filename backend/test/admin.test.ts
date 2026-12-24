@@ -4,6 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createServer } from '../src/server';
+import { openDatabase } from '../src/database';
+import { suggestionPage } from '../src/suggestions';
 
 const adminToken = 'test'.repeat(10);
 const headers = { authorization: 'Bearer ' + adminToken };
@@ -14,7 +16,7 @@ test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', 
   const page = await app.inject('/admin/');
   assert.equal(page.statusCode, 200);
   assert.ok(!page.body.includes(adminToken));
-  for (const route of ['overview', 'players', 'origins', 'stats', 'incidents']) {
+  for (const route of ['overview', 'players', 'origins', 'stats', 'incidents', 'suggestions']) {
     const res = await app.inject({
       url: '/admin/api/' + route,
       headers: { origin, authorization: 'Bearer wrong' },
@@ -47,6 +49,65 @@ test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', 
   assert.equal((await profile('history')).statusCode, 200);
   assert.match((await change('reset')).json().code, /^[0-9A-F]{32}$/);
 });
+test('普通玩家可以提交建议，只有管理员能读取，主页和对局的来源分开显示', async (t) => {
+  const app = createServer({ file: ':memory:', origins: [origin], adminToken });
+  t.after(() => app.close());
+  const url = '/admin/api/suggestions';
+  const read = (suffix = '') => app.inject({ url: url + suffix, headers });
+  assert.equal((await app.inject(url)).statusCode, 401);
+  assert.deepEqual((await read()).json(), { suggestions: [], more: false });
+  for (const value of ['0', '-1', '1.2', 'abc', '9007199254740992', '1&before=2'])
+    assert.equal((await read('?before=' + value)).statusCode, 400);
+
+  const account = { name: '普通玩家', key: 'a'.repeat(64) };
+  const send = (action: string, extra: object = {}) =>
+    app.inject({ method: 'POST', url: '/profile', headers: { origin }, payload: { ...account, action, ...extra } });
+  const suggestion = { category: '其他', title: '  大厅  ', content: '  希望增加快捷键  ', mode: 'lobby', arena: -1 };
+  assert.equal((await send('suggestion', { name: '未注册玩家', suggestion })).statusCode, 401);
+  assert.equal((await send('register')).statusCode, 200);
+  assert.equal((await send('suggestions')).statusCode, 403);
+  for (const change of [{ arena: 0 }, { content: '     ' }])
+    assert.equal((await send('suggestion', { suggestion: { ...suggestion, ...change } })).statusCode, 400);
+  const first = (await send('suggestion', { suggestion, player: 100 })).json();
+  const second = (await send('suggestion', { suggestion: { ...suggestion, mode: 'solo', arena: 0 } })).json();
+  const { suggestions, more } = (await read()).json();
+  assert.equal(more, false);
+  assert.equal(suggestions.length, 2);
+  assert.equal(suggestions[0].id, second.id);
+  assert.match(suggestions[0].context, /个人乱斗.*迷宫市/);
+  const older = (await read('?before=' + second.id)).json();
+  assert.deepEqual(older.suggestions, [suggestions[1]]);
+  assert.equal(suggestions[1].id, first.id);
+  assert.equal(suggestions[1].name, account.name);
+  assert.equal(suggestions[1].player, 1);
+  assert.equal(suggestions[1].context, '主页面');
+  assert.equal(suggestions[1].title, '大厅');
+  assert.equal(suggestions[1].content, '希望增加快捷键');
+  const disable = await app.inject({
+    method: 'POST', url: '/admin/api/players', headers, payload: { id: 1, action: 'disable' },
+  });
+  assert.equal(disable.statusCode, 200);
+  assert.equal((await send('suggestion', { suggestion })).statusCode, 401);
+  assert.deepEqual((await read()).json().suggestions, suggestions);
+});
+
+test('加载更早的建议时，新提交不会让旧建议重复或遗漏', (t) => {
+  const db = openDatabase(':memory:');
+  t.after(() => db.raw.close());
+  db.run("INSERT INTO players(name,salt,verifier,created) VALUES ('测试','','',0)");
+  const insert = () => db.run(
+    "INSERT INTO suggestions(player,category,title,content,mode,arena,created) VALUES (1,'其他','测试','这是一条建议','solo',0,0)",
+  );
+  for (let i = 0; i < 31; i++) insert();
+  const first = suggestionPage(db);
+  assert.equal(first.more, true);
+  assert.equal(first.suggestions.length, 30);
+  insert();
+  const last = suggestionPage(db, first.suggestions.at(-1)!.id);
+  assert.equal(last.more, false);
+  assert.deepEqual(last.suggestions.map((item) => item.id), [1]);
+});
+
 test('来源变更即时生效，拒绝错误来源，可重启和恢复', async (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'lx-admin-'));
   const open = () => createServer({ file: join(tmp, 'db.sqlite'), origins: [origin], adminToken });

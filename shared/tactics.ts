@@ -244,11 +244,13 @@ function tacticalRules({
       return true;
     }
     interrupt(this: Battle, f: Fighter) {
+      const ultimate = !!(f.windup || f.combo || f.rapidAim);
       const casting = f.windup || f.combo || f.rapidAim || f.action;
       f.windup = null;
       f.combo = f.rapidAim = f.action = 0;
       if (casting && !f.dead) {
-        this.text(f, '打断！', '#ffba65');
+        if (ultimate) this.effect('interrupt', f, '#ffac67', 44, 0.72, { subject: f.id, msg: '打断！' });
+        else this.text(f, '打断！', '#ffba65');
         f.interrupted = 0.55;
       }
     }

@@ -43,6 +43,7 @@ export const outlines: Record<string, string> = {
   input: 'M5 5v14M2 5h6M2 19h6m2-7h12',
 };
 const aliases: Record<string, string> = {
+  career: 'tower',
   accounts: 'single',
   tutorialPracticeStart: 'help',
   courseTree: 'previous',
@@ -78,6 +79,7 @@ const aliases: Record<string, string> = {
   backendReset: 'refresh',
   themeToggle: 'theme',
   themeKey: 'peek',
+  themeMode: 'peek',
 };
 const cache = new Map<string, Path2D>();
 export function icon(c: CanvasRenderingContext2D, key: string, x: number, y: number, size: number) {
