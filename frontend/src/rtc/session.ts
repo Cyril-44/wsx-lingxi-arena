@@ -13,6 +13,7 @@ import { InputStream, type Events } from '../network';
 // The host renders its own simulation directly. Only guests need serialized frames.
 class Host extends ArenaRoom {
   silent = false;
+  protected override minimumPlayers = 2;
   protected override prepareLaunch() {
     if (this.members.size < 2) return;
     return super.prepareLaunch();
@@ -208,6 +209,7 @@ export class DirectSession {
             if (m.slot!==this.plan.slot) throw Error();
             clearTimeout(this.timer);
             m.config={...this.plan.config,directId:this.plan.id};
+            this.plan=undefined;
           } else if (m.type!=='chat' && m.type!=='pong') return;
         }
         if (m.type === 'pong') {

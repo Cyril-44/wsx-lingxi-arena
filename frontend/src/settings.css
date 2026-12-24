@@ -121,3 +121,6 @@ dialog[open]:has(#settingsPanel) {
 .settingRow button[aria-pressed='true'] {
   color: var(--lime);
 }
+#presenceOptions { display:flex; padding:3px; background:#0a1025; border-radius:6px; }
+#presenceOptions button { width:auto; padding:7px 18px; color:#c1c8e3; border-radius:4px; background:transparent; }
+#presenceOptions [aria-pressed=true] { color:#0c1523; background:var(--lime); }

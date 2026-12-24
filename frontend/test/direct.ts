@@ -165,6 +165,21 @@ try {
       const d = await open(mode);
       await handshakeResume(a, d);
     }
+    if (mode === 'duel') {
+      await a.keyboard.down('j');
+      const again = (p: Page) => p.locator('#modal.records[open] [data-action=rematch]');
+      await Promise.all([a,b].map(p => again(p).waitFor({ timeout: 135000 })));
+      await a.keyboard.up('j');
+      await again(b).click();
+      await again(a).filter({ hasText: '1 / 2' }).waitFor();
+      await again(a).click();
+      for (const p of [a,b]) {
+        await p.locator('#modal').waitFor({ state: 'hidden' });
+        await p.waitForSelector('#battleLine .playerFace');
+        assert.equal(await p.locator('#battleLine .playerFace').count(), 2);
+      }
+      assert.deepEqual(errors, []);
+    }
     console.log('Direct RTC', mode, 'ok');
     for (const c of browser.contexts()) await c.close();
   }

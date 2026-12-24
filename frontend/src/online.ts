@@ -45,7 +45,7 @@ import { readIceSettings } from './rtc/ice-settings';
 import { directHelp, settings, exchange } from './rtc/menu';
 import { Negotiation } from './rtc/handoff';
 import { DirectSession } from './rtc/session';
-import { disablePresence } from './presence-ui';
+import { suspendPresence } from './presence-ui';
 import { Session, readReturn, type Events } from './network.ts';
 import { quickLevel, chatText as cleanChat } from '../../shared/protocol.ts';
 import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.ts';
@@ -54,6 +54,7 @@ import { predictWalk, type Motion } from './prediction.ts';
 type ClientRoom = Motion & {
   direct?: DirectSession;
   negotiation?: Negotiation;
+  continued?: boolean;
   quick: boolean;
   active: boolean;
   ready: boolean;
@@ -279,6 +280,7 @@ function closeRoom() {
     clearInterval(room.countdown);
     room.negotiation?.cancel();
     room.server.close();
+    if (room.direct) suspendPresence(false);
     room = null;
     navigation.connected = false;
   }
@@ -336,8 +338,8 @@ function connectRoom(
   const ice = direct ? readIceSettings() : null;
   if (direct && !ice) return;
   const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
-  if (direct) disablePresence();
   closeRoom();
+  if (direct) suspendPresence(true);
   const quick = saved?.quick ?? maxWait !== null;
   const options: Options = { mode: format, size, level: maxWait === null ? difficulty : quickLevel, map: resolveMap() };
   if (maxWait !== null) options.casual = navigation.casual;
@@ -351,7 +353,14 @@ function connectRoom(
   const events: Events = {
     admission: gameProfiles.admission,
     error: (msg) => {
-      if (r === room) netFail(msg);
+      if (r !== room) return;
+      if (state !== 'end') return netFail(msg);
+      closeRoom();
+      const again = document.querySelector<HTMLButtonElement>('[data-action=rematch]');
+      if (again) {
+        again.disabled = true;
+        again.textContent = '房间已关闭';
+      }
     },
     status(retrying) {
       r.rejoining = retrying;
@@ -392,7 +401,7 @@ function connectRoom(
           if (!pending || pending.plan.id!==m.id) return;
           r.server.close();
           r.negotiation=undefined;
-          disablePresence();
+          suspendPresence(true);
           const next=new DirectSession(events,{});
           r.direct=r.server=next;
           try { next.adopt(pending); }
@@ -417,7 +426,20 @@ function connectRoom(
           showSeats();
           break;
         }
+        case 'votes': {
+          const button = document.querySelector<HTMLButtonElement>('[data-action=rematch]');
+          if (!button || state !== 'end') return;
+          button.dataset.ready = String(m.mine);
+          button.textContent = r.direct && m.total < 2 ? '好友已离开' :
+            (m.mine ? '取消准备' : '再来一局') + ' · ' + m.ready + ' / ' + m.total;
+          button.disabled = !!r.direct && m.total < 2;
+          return;
+        }
         case 'begin':
+          if (m.rematch && state === 'end') {
+            resetChat();
+            Object.assign(r, { continued:true, active:false, prediction:null, motionAt:null, secretChat:false, muted:false });
+          }
           Object.assign(r, { ready: true, config: m.config, slot: m.slot });
           if (!r.direct) Object.assign(r, { quick: m.quick, code: m.code });
           if (!r.active) {
@@ -464,6 +486,11 @@ function connectRoom(
           ? { type: 'join', code }
           : { type: 'create', options, listed: navigation.hosting === 'public' },
   );
+}
+export function repeatQueue() {
+  quickMenu();
+  const wait = document.querySelector<HTMLInputElement>('#maxWait');
+  if (wait) connectRoom('', wait.valueAsNumber);
 }
 function resumeGame() {
   const t = readReturn();
