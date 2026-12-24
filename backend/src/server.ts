@@ -11,7 +11,6 @@ export function createServer(options: {
   adminId?: string;
   adminName?: string;
   adminToken?: string;
-  pressure?: import('./pressure').Pressure;
 }) {
   const app = Fastify({ bodyLimit: 4096 });
   const db = openDatabase(options.file);
@@ -34,8 +33,6 @@ export function createServer(options: {
         Date.now(),
       )?.id;
     },
-    () => online.count(),
-    options.pressure,
   );
   const online = trackOnline(db, live.connectedIds);
   const accounts = {

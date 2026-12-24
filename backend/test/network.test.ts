@@ -126,7 +126,6 @@ test('快速匹配采用最早到期时间，选人和掉线不延长其他人�
 for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight'] as const) {
   test(mode + ' 单人超时开战，同角色接管 AI，保留进度并按本人视野返房', () => {
     const r = new Room('ABCDEFGH', { ...options, level: 3, mode, size: mode === 'duel' ? 2 : 5 }, true);
-    r.overloaded = () => true;
     const host = r.admit(fake().ws, 1, 5, 0);
     r.advance(r.deadline - 1);
     assert.equal(!!r.game, false);
@@ -267,11 +266,22 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.equal(autoSeat.quick, true);
   assert.equal(autoSeat.config.level, 1);
   const casual = await client();
-  casual.send({type:'queue', options:{...options,casual:true}, maxWait:60, p:1, admission:await admit('己己')});
+  // The old client sent autoRTC by default. It is not explicit consent.
+  casual.send({type:'queue', autoRTC:true, options:{...options,casual:true}, maxWait:60, p:1, admission:await admit('己己')});
   const casualSeat = await casual.wait('roster');
   assert.notEqual(casualSeat.code, autoSeat.code);
   assert.equal(casualSeat.config.casual, true);
   assert.deepEqual((await listing()).map(r => r.kind), ['custom','competitive','casual']);
+  assert.equal(casualSeat.config.assisted,undefined);
+  const rtc = await client();
+  rtc.send({type:'queue',rtcOptIn:true,options:{...options,casual:true},maxWait:60,p:1,admission:await admit('直连房主')});
+  const rtcSeat = await rtc.wait('roster');
+  assert.notEqual(rtcSeat.code,casualSeat.code);
+  assert.ok(rtcSeat.config.assisted);
+  assert.equal((await listing()).find(r => r.code === rtcSeat.code)?.rtc,true);
+  const refused = await client();
+  refused.send({type:'join',code:rtcSeat.code,admission:await admit('未勾选')});
+  assert.match((await refused.wait('error')).message,/勾选/);
   const visitor = await client();
   visitor.send({type:'join',code:autoSeat.code,admission:await admit('戊戊')});
   assert.equal((await visitor.wait('roster')).quick,true);
@@ -286,7 +296,7 @@ test('实际 WebSocket 建房、同步、重发、建房者离开、席位重连
   assert.equal(joined.quick, false);
   assert.ok(joined.ticket);
   assert.ok(new Receiver().decode(await substitute.packet(startID)));
-  for (const peer of [host,substitute,auto,casual,visitor]) {
+  for (const peer of [host,substitute,auto,casual,rtc,visitor]) {
     peer.send({type:'leave'});
     await once(peer.ws,'close');
   }

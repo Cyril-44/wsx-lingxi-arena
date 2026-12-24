@@ -1,6 +1,5 @@
 import {Witnesses} from './rooms/relay';
 import {rules} from '../../shared/simulation/kernel';
-import { Pressure } from './pressure';
 import { Handoff, capable } from './handoff';
 import { allowsQueue } from '../../shared/modes';
 import { randomInt } from 'node:crypto';
@@ -8,7 +7,7 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, matchWait, readInput, type Command, type Notice, type PublicRoom } from '../../shared/protocol.ts';
+import { capacity, matchWait, readInput, type Command, type Notice, type PublicRoom, type Options } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
@@ -84,7 +83,6 @@ export class Room extends ArenaRoom {
     const b = this.game;
     return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
   }
-  overloaded = () => false;
   handoff?: Handoff;
   private attempted = false;
   fallback() {
@@ -105,14 +103,13 @@ export class Room extends ArenaRoom {
     return super.advance(now);
   }
   get allowsRTC() {
-    return !this.started && this.config.mode !== 'spy' &&
-      (this.quick ? !!this.config.casual : !!this.config.assisted) &&
+    return !this.started && !this.attempted && this.config.mode !== 'spy' &&
+      !!this.config.assisted && (!this.quick || !!this.config.casual) &&
       [...this.members.values()].every(s => s.ws && capable.has(s) && s.playerId);
   }
   override launch() {
     if (this.started || this.handoff) return;
-    const eligible = this.quick ? this.members.size === capacity(this.config) && this.overloaded() : this.members.size >= 2;
-    if (!this.attempted && eligible && this.allowsRTC && this.prepareLaunch()) {
+    if (this.members.size >= 2 && this.allowsRTC && this.prepareLaunch()) {
       this.attempted=true;
       this.handoff = new Handoff(this.members,this.config,this.matchId);
       return;
@@ -121,6 +118,26 @@ export class Room extends ArenaRoom {
     if (this.started)
       for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
   }
+}
+
+// RTC can only be negotiated before kickoff. Never divert opted-in players to
+// an in-progress server game or let a server-only request change an RTC queue.
+export function pickQueueRoom(rooms: Iterable<Room>, options: Options, power: number, assisted: boolean,
+  choose: (count: number) => number = randomInt) {
+  const waiting: Room[] = [];
+  for (const room of rooms) {
+    if (!room.quick || room.handoff || room.finished || room.config.mode !== options.mode ||
+        !!room.config.casual !== !!options.casual || capacity(room.config) !== capacity(options)) continue;
+    if (room.started) {
+      if (!assisted && room.replacement(power)) return room;
+      continue;
+    }
+    if (!room.members.size || room.members.size >= capacity(options) ||
+        !!room.config.assisted !== assisted || (assisted && !room.allowsRTC) ||
+        ![...room.members.values()].every(s => s.ws?.readyState === WebSocket.OPEN)) continue;
+    waiting.push(room);
+  }
+  return assisted && waiting.length ? waiting[choose(waiting.length)] : waiting[0];
 }
 
 function code() {
@@ -136,8 +153,6 @@ export function listenRooms(
   db: Database,
   revoke: (id: number) => void,
   consume: (token: string) => number | undefined,
-  online = () => 0,
-  pressure = new Pressure(),
 ) {
   const log = audit(db, kick);
   const rooms = new Map<string, Room>(),
@@ -177,12 +192,8 @@ export function listenRooms(
       }
     }
   }, 1500);
-  let overloaded=false;
   const loop = setInterval(() => {
     const now = performance.now();
-    let queued=false;
-    for (const ws of hub.clients) if (ws.bufferedAmount>=16384) { queued=true; break; }
-    overloaded=pressure.sample(now,hub.clients.size,Math.max(presence.size,online()),queued);
     for (const [key, r] of rooms) {
       try {
         const ended = !!r.finished;
@@ -347,35 +358,34 @@ export function listenRooms(
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
           if (!room || room.handoff) throw Error('房间不存在或已关闭');
+          if (m.type === 'join' && room.quick && !room.started && room.config.assisted && m.rtcOptIn !== true) {
+            send(ws, {type:'error', message:'请先勾选「使用服务器辅助 RTC 直连」再加入此房间。'});
+            return ws.close(4000);
+          }
           seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId, m.since) : room.admit(ws, playerId, undefined, undefined, name);
-          if (m.autoRTC===true) capable.add(seat);
+          if (m.rtcOptIn===true) capable.add(seat);
           else capable.delete(seat);
           return;
         }
         if ((m.type !== 'create' && m.type !== 'queue') || !valid(m.options)) return ws.close(4000);
         const o = m.options;
+        const assisted = m.rtcOptIn === true && o.mode !== 'spy' && (m.type === 'create' || !!o.casual);
         if (m.type === 'queue') {
           if (!allowsQueue(o.mode, !!o.casual) || !power(m.p) || !Number.isInteger(m.maxWait) ||
               m.maxWait < matchWait.min || m.maxWait > matchWait.max) return ws.close(4000);
-          const candidates = [...rooms.values()].filter(r =>
-            r.quick && !r.handoff && !r.finished && r.config.mode === o.mode &&
-            !!r.config.casual === !!o.casual && capacity(r.config) === capacity(o));
-          room = candidates.find(r => r.replacement(m.p)) ??
-            candidates.find(r => !r.started && r.members.size < capacity(o) &&
-              [...r.members.values()].every(s => s.ws));
+          room = pickQueueRoom(rooms.values(), o, m.p, assisted);
         }
         if (!room) {
           if (rooms.size >= 200) throw Error('房间已满');
           let key = code();
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
-          room.overloaded=()=>overloaded;
-          if (m.type === 'create' && m.autoRTC === true && o.mode !== 'spy') room.config.assisted = true;
+          if (assisted) room.config.assisted = true;
           room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);
         }
         seat = m.type === 'queue' ? room.admit(ws, playerId, m.maxWait, m.p, name) : room.admit(ws, playerId, undefined, undefined, name);
-        if (m.autoRTC===true) capable.add(seat);
+        if (m.rtcOptIn===true) capable.add(seat);
         else capable.delete(seat);
       } catch (e) {
         log.report(seat?.playerId, '消息格式异常');

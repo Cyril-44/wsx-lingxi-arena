@@ -23,7 +23,7 @@ export type Hello =
   | { type: 'directory' }
   | { type: 'presence' };
 export type Command =
-  | (Hello & { admission?: string; rules?: number; autoRTC?: boolean })
+  | (Hello & { admission?: string; rules?: number; rtcOptIn?: boolean })
   | ({ type:'rtc'; id:string } & ({ step:'ready'|'fail' } | { step:'signal'; to:number; data:string }))
   | { type:'summary'; tick:number; digest:number; available:(number|null)[]; end:boolean }
   | { type: 'rematch'; ready: boolean }
