@@ -1,5 +1,5 @@
 // Offline only. Record a scripted room and inspect confirmed frames without
-// accounts, chat, tickets, private modes or browser rendering.
+// accounts, chat, tickets, or browser rendering.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setup, sample, modes } from './scenario.ts';
 import { Timeline, digest } from '../lockstep/timeline.ts';
@@ -11,7 +11,7 @@ import { isMode } from '../modes.ts';
 const [action, file, arg] = process.argv.slice(2);
 if (!file) throw Error('record FILE MODE | play FILE [TICK]');
 if (action === 'record') {
-  if (!isMode(arg) || arg === 'spy' || !modes.includes(arg)) throw Error('Unsupported mode');
+  if (!isMode(arg) || !modes.includes(arg)) throw Error('Unsupported mode');
   const config = setup(arg, false);
   const game = createGame(config, 2527);
   const timeline = new Timeline(config, 2527);

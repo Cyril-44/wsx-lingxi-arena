@@ -15,7 +15,7 @@
     "start": "npm start -w backend",
     "test": "tsx --test frontend/test/*.test.ts backend/test/*.test.ts shared/test/*.test.ts",
     "balance": "tsx shared/test/balance.ts",
-    "bench": "tsx backend/test/bench.ts",
+    "bench": "tsx backend/test/command-bench.ts",
     "smoke:rtc": "tsx frontend/test/direct.ts",
     "smoke": "tsx frontend/test/smoke.ts"
   },

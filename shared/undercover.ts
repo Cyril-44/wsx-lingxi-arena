@@ -5,7 +5,7 @@ import { clearPack } from './beasts.ts';
 import { CHARLOTTE, basicRange, basicInterval } from './powers.ts';
 import { dismiss, UDON } from './doubles.ts';
 import type { Input } from './protocol.ts';
-// 服务端维护 secret，向每个席位单独发送 brief。caseFile 只含全场公开的信息。
+// 所有模拟都维护 secret。正常界面仅使用本席 brief，密聊仍由主持方校验。
 const undercover = (() => {
   const skills = ['偷梁换柱', '信号干扰', '断电', '伪造证据', '封锁', '虚假警报'];
   // 按开局人数固定，倒地、退房和投票不改变本局规则。调包由整队共用，其余破坏独立计时。

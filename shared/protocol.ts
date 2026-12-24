@@ -1,5 +1,3 @@
-import { deflateSync, inflateSync } from 'fflate';
-import { encodeDelta, decodeDelta } from './delta.ts';
 import { equipment } from './tactics.ts';
 
 export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
@@ -21,7 +19,7 @@ export type Hello =
   | { type: 'create'; options: Options; listed?: boolean }
   | { type: 'queue'; options: Options; maxWait: number; p: number }
   | { type: 'join'; code: string }
-  | { type: 'resume'; code: string; ticket: string }
+  | { type: 'resume'; code: string; ticket: string; since?: number }
   | { type: 'directory' }
   | { type: 'presence' };
 export type Command =
@@ -55,8 +53,6 @@ export const chatText = (s: unknown) =>
 export const matchWait = { min: 5, max: 60, default: 15 } as const;
 export const quickLevel = 1;
 export const holdMs = 180_000;
-export const FullID = 2,
-  DeltaID = 3;
 type Point = { x: number; y: number };
 export interface Input {
   mx: number;
@@ -175,76 +171,6 @@ export function unpackInput(data: Uint8Array): Input {
 }
 
 export type Frame = { type: 'frame'; people: unknown[][]; state: { time: number }; result: number[] | null };
-const encoder = new TextEncoder(),
-  decoder = new TextDecoder('utf-8', { fatal: true });
-const maxFrame = 512 * 1024;
-// Header (big endian): opcode, server tick, baseline tick, uncompressed byte count.
-// Unreliable transport is not required. A skipped send never advances a connection's baseline.
-export class FrameEncoder {
-  private last?: Frame;
-  private tick = 0;
-  private fullAt = 0;
-  reset() {
-    this.last = undefined;
-  }
-  // The optional cache lives for one public frame only. Private views never share it.
-  encode(frame: Frame, tick: number, cache?: Map<Frame | null, Uint8Array>) {
-    const delta = this.last && !frame.result && tick - this.fullAt < 180;
-    // A reconnect can send a different full view in the same tick as a drop.
-    // Share a delta only when the actual previous public snapshot was identical.
-    const key = delta ? this.last! : null;
-    let data = cache?.get(key);
-    if (!data) {
-      data = this.packet(frame, tick, !!delta);
-      cache?.set(key, data);
-    }
-    if (!delta) this.fullAt = tick;
-    this.last = frame;
-    this.tick = tick;
-    return data;
-  }
-  private packet(frame: Frame, tick: number, delta: boolean) {
-    const raw = delta ? encodeDelta(this.last!, frame) : encoder.encode(JSON.stringify(frame));
-    if (raw.length > maxFrame) throw Error('Oversized world');
-    // Equal payload and raw lengths identify an uncompressed packet.
-    const compressed = raw.length < 96 ? raw : deflateSync(raw, { level: delta ? 1 : 4 });
-    const payload = compressed.length < raw.length ? compressed : raw;
-    const data = new Uint8Array(payload.length + 13),
-      v = new DataView(data.buffer);
-    data[0] = delta ? DeltaID : FullID;
-    v.setUint32(1, tick);
-    v.setUint32(5, delta ? this.tick : 0);
-    v.setUint32(9, raw.length);
-    data.set(payload, 13);
-    return data;
-  }
-}
-export class FrameDecoder {
-  private tick = 0;
-  private last?: Frame;
-  decode(data: Uint8Array): Frame | undefined {
-    const v = new DataView(data.buffer, data.byteOffset, data.length);
-    const tick = v.getUint32(1),
-      base = v.getUint32(5),
-      size = v.getUint32(9);
-    if (size > maxFrame || !size || data.length > maxFrame + 1024) throw Error('Invalid size');
-    if (data[0] === DeltaID && (!this.last || base !== this.tick)) return;
-    if (![FullID, DeltaID].includes(data[0]) || (data[0] === FullID && base !== 0))
-      throw Error('Invalid opcode');
-    const payload = data.subarray(13);
-    if (payload.length > size) throw Error('Invalid payload');
-    const bytes = payload.length === size ? payload : inflateSync(payload, { out: new Uint8Array(size + 1) });
-    if (bytes.length !== size) throw Error('Truncated frame');
-    const frame = data[0] === FullID ? JSON.parse(decoder.decode(bytes)) : decodeDelta(this.last!, bytes);
-    if (frame?.type !== 'frame' || !Array.isArray(frame.people) || !Number.isFinite(frame.state?.time))
-      throw Error('Invalid world');
-    this.last = frame;
-    this.tick = tick;
-    // Rendering and prediction must never mutate a future delta baseline.
-    return structuredClone(frame);
-  }
-}
-
 // Ordered WebSocket input stream. The counter advances only for frames actually sent.
 export function numberedInput(payload: Uint8Array, serial: number) {
   const prefix = [];

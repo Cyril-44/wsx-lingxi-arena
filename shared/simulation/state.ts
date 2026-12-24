@@ -4,7 +4,6 @@ import { Streams } from './random.ts';
 // Structured clone retains object identity (projectile owners, tower hit maps,
 // summoned actors), signed zeros and typed arrays. Never hydrate a remote object.
 export function checkpoint(game: Battle) {
-  if (game.caseFile) throw Error('Private mode');
   const { play, fx, shake, ...state } = game;
   return structuredClone(state);
 }

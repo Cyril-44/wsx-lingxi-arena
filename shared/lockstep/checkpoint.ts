@@ -5,8 +5,7 @@ import type { Battle } from '../battle.ts';
 import { packInput, unpackInput } from '../protocol.ts';
 import { checkpointID } from './batch.ts';
 
-// Dedicated server -> browser only. Hosts and relays send input histories,
-// never executable state. Preserve aliases of map keys, owners and hit sets.
+// Hosted checkpoints and local relay resume caches preserve entity identity.
 type Token = string | number | boolean | null | [number];
 type NodeRow = [number, Token[]];
 const max = 2 * 1024 * 1024;
@@ -56,7 +55,7 @@ export function save(game: Battle, tick: number, clock: number, control: number,
 }
 export function load(data: Uint8Array) {
   const bad = () => {
-    throw Error('Invalid server checkpoint');
+    throw Error('Invalid checkpoint');
   };
   if (data.length < 7 || data.length > max || data[0] !== checkpointID || data[1] !== rules) bad();
   const size = new DataView(data.buffer, data.byteOffset).getUint32(2);
@@ -129,8 +128,8 @@ export function load(data: Uint8Array) {
   });
   const game = restore(objects[0] as ReturnType<typeof checkpoint>);
   if (
-    game.caseFile ||
-    game.secret ||
+    !!game.caseFile !== (game.mode === 'spy') ||
+    !!game.secret !== (game.mode === 'spy') ||
     !Array.isArray(game.fighters) ||
     game.fighters.length > 10 ||
     game.fighters[0] !== game.me ||

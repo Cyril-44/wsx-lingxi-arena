@@ -842,11 +842,8 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
     !practice && !trial ? players : null,
     opts,
   );
-  if (hosted) {
-    hosted.play = beep;
-    hosted.castList = players;
-    for (const f of hosted.fighters) f.profile = players.find((c) => c.p === f.p);
-  }
+  // Keep DOM images out of the host simulation and its checkpoints.
+  if (hosted) hosted.play = beep;
   if (config) match.me = match.fighters[room!.slot];
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
@@ -1522,7 +1519,7 @@ window.addEventListener('blur', () => (match?.online ? clearInput() : pause()));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     match?.online ? clearInput() : pause();
-  } else room?.server.send({ type: 'resync' });
+  } // Reliable ordered playback detects gaps and requests recovery when necessary.
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };

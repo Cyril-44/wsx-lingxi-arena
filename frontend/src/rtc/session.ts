@@ -6,7 +6,6 @@ import {
   type Input,
   type Notice,
   type Options,
-  type Frame,
 } from '../../../shared/protocol';
 import { describe, parseSignal } from './signaling';
 import { InputStream, type Events } from '../network';
@@ -19,9 +18,7 @@ class Host extends ArenaRoom {
     return super.prepareLaunch();
   }
   override roster() { if (!this.silent) super.roster(); }
-  override snapshot(seat: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
-    if (seat.slot !== 0) super.snapshot(seat, frame, cache);
-  }
+
 }
 export class DirectSession {
   host?: Host;

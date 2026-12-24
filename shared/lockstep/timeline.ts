@@ -29,9 +29,7 @@ export class Timeline {
     config: Config,
     readonly seed: number,
     readonly relay = false,
-    private readonly trusted = false,
   ) {
-    if (config.mode === 'spy') throw Error('Private mode');
     this.origin = {
       mode: config.mode,
       map: config.map,
@@ -44,7 +42,7 @@ export class Timeline {
     this.initial = config.seats.reduce((m, s, i) => (s && !s.away ? m | (1 << i) : m), 0);
     this.commands = new Commands(this.initial);
   }
-  private boot(slot: number) {
+  private boot(slot: number, base: number) {
     const data = new TextEncoder().encode(
       JSON.stringify([
         this.origin,
@@ -52,14 +50,16 @@ export class Timeline {
         this.initial,
         slot,
         this.tick - this.pending.length,
-        this.relay,
+        this.relay, base,
       ]),
     );
     return Uint8Array.from([startID, rules, ...data]);
   }
   // The unfinished batch is delivered by the next scheduled broadcast.
-  recover(slot: number) {
-    return [this.boot(slot), ...(this.point ? [this.point] : []), ...this.archive];
+  recover(slot: number, since = 0) {
+    const base = this.relay && Number.isSafeInteger(since) && since > 0 && since % 720 === 0 &&
+      since <= this.archive.length*4 ? since : 0;
+    return [this.boot(slot,base), ...(this.point ? [this.point] : []), ...this.archive.slice(base / 4)];
   }
   take(samples: Inputs, mask: number) {
     const change = this.commands.record(samples, mask);
@@ -80,7 +80,7 @@ export class Timeline {
     this.pending = [];
     this.archive.push(packet);
     this.bytes += packet.length;
-    if (game && this.trusted && (this.tick % 720 === 0 || this.bytes > 128 * 1024)) {
+    if (game && (this.tick % 720 === 0 || this.bytes > 128 * 1024)) {
       this.point = save(game, this.tick, clock, this.commands.control, this.commands.held);
       this.archive = [];
       this.bytes = 0;
@@ -96,17 +96,17 @@ export class Replica {
   slot = 0;
   tick = 0;
   target = 0;
+  base = 0;
   relay = false;
   game?: Battle;
   clock = 0;
   commands = new Commands(0);
   start(data: Uint8Array) {
     if (data.length > 2048 || data[0] !== startID || data[1] !== rules) throw Error('Rules mismatch');
-    const [config, seed, mask, slot, target, relay]: [Config, number, number, number, number, boolean] =
+    const [config, seed, mask, slot, target, relay, base]: [Config, number, number, number, number, boolean, number] =
       JSON.parse(new TextDecoder().decode(data.subarray(2)));
     if (
       !valid(config) ||
-      config.mode === 'spy' ||
       config.online !== true ||
       !Array.isArray(config.seats) ||
       config.seats.length !== capacity(config) ||
@@ -121,6 +121,7 @@ export class Replica {
       !Number.isSafeInteger(target) ||
       target < 0 ||
       target > 0xffffff ||
+      !Number.isInteger(base) || base < 0 || base > target || (base && (!relay || base % 720)) ||
       typeof relay !== 'boolean'
     )
       throw Error('Invalid bootstrap');
@@ -130,6 +131,7 @@ export class Replica {
     this.clock = initialClock(this.game);
     this.tick = 0;
     this.target = target;
+    this.base = base;
     this.relay = relay;
     this.slot = slot;
   }
@@ -139,6 +141,9 @@ export class Replica {
       !this.game ||
       this.tick ||
       state.tick > this.target ||
+      (this.relay && state.tick !== this.base) ||
+      state.game.map !== this.game.map ||
+      state.game.size !== this.game.size ||
       state.game.mode !== this.game.mode ||
       state.game.fighters.length !== this.game.fighters.length
     )

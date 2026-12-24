@@ -11,9 +11,6 @@ import WebSocket from 'ws';
 import { createServer } from '../src/server';
 import { Room } from '../src/rooms';
 import {
-  FrameEncoder,
-  FrameDecoder,
-  FullID,
   packInput, numberedInput, readInput,
   unpackInput,
   chatText,
@@ -68,30 +65,6 @@ test('拒绝残缺输入、未定义操作码与超长消息', () => {
   assert.equal(chatText('x'.repeat(81)), '');
   assert.equal(chatText(' 一\n二 '), '一 二');
 });
-const frame = (n: number): Frame => ({ type: 'frame', people: [[0, n]], state: { time: n }, result: null });
-test('序号不匹配不应用补丁，重置后以全量帧恢复', () => {
-  const enc = new FrameEncoder(),
-    dec = new FrameDecoder();
-  const first = dec.decode(enc.encode(frame(0), 0))!;
-  first.people[0][0] = 200;
-  assert.deepEqual(dec.decode(enc.encode(frame(1), 4)), frame(1));
-  enc.encode(frame(2), 8);
-  assert.equal(dec.decode(enc.encode(frame(3), 12)), undefined);
-  enc.reset();
-  assert.deepEqual(dec.decode(enc.encode(frame(4), 16)), frame(4));
-  assert.equal(enc.encode(frame(5), 196)[0], FullID);
-  assert.equal(enc.encode({ ...frame(6), result: [1] }, 200)[0], FullID);
-});
-test('同一模拟步重连后，内容不同的基准不共用差量', () => {
-  const cache = new Map<Frame | null, Uint8Array>();
-  const a = new FrameEncoder(), b = new FrameEncoder(), client = new FrameDecoder();
-  a.encode(frame(0), 4);
-  client.decode(b.encode(frame(1), 4));
-  const next = frame(0);
-  a.encode(next, 8, cache);
-  assert.deepEqual(client.decode(b.encode(next, 8, cache)), next);
-});
-
 function fake() {
   const sent: (Uint8Array | string)[] = [];
   const socket = { readyState: 1, bufferedAmount: 0, send: (v: Uint8Array | string) => sent.push(v) };
@@ -179,7 +152,7 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight'] as const)
     assert.equal(begin.ticket, newcomer.ticket);
     assert.equal(begin.config.seats[1].p, ai.p);
     const decoder = new Receiver();
-    if(mode!=='spy')r.advance(r.next+(3-r.tick%4)*1000/60+0.01);
+    r.advance(r.next+(3-r.tick%4)*1000/60+0.01);
     let view:Frame|undefined;
     for(const packet of client.sent.slice(1)) view=decoder.decode(packet as Uint8Array);
     assert.deepEqual(view,visibleFrame(battle,r.clock,ai.id));
@@ -187,7 +160,7 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight'] as const)
     assert.equal(r.replacement(ai.p), undefined);
     const back = fake();
     r.resume(back.ws, newcomer.ticket, 2);
-    assert.equal((back.sent[1] as Uint8Array)[0], mode==='spy'?FullID:startID);
+    assert.equal((back.sent[1] as Uint8Array)[0], startID);
     r.drop(host, true);
     assert.equal(r.replacement(0), undefined);
     r.finished = 1;

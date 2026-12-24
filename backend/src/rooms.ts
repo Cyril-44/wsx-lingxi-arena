@@ -8,12 +8,11 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, matchWait, readInput, type Command, type Frame, type Notice, type PublicRoom } from '../../shared/protocol.ts';
+import { capacity, matchWait, readInput, type Command, type Notice, type PublicRoom } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
 import { counters, settle, writeScores } from './results';
-import { visibleFrame } from './visibility';
 import { audit } from './security';
 
 export class Room extends ArenaRoom {
@@ -76,12 +75,6 @@ export class Room extends ArenaRoom {
     if (!this.game) return;
     const b = this.game;
     return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
-  }
-  override snapshot(s: Seat, frame?: Frame, cache?: Map<Frame | null, Uint8Array>) {
-    super.snapshot(s, frame ?? visibleFrame(this.game!, this.clock, s.slot), cache);
-  }
-  override publish() {
-    for (const seat of this.members.values()) if(seat.ws) this.snapshot(seat);
   }
   overloaded = () => false;
   handoff?: Handoff;
@@ -337,7 +330,7 @@ export function listenRooms(
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
           if (!room || room.handoff) throw Error('房间不存在或已关闭');
-          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId) : room.admit(ws, playerId, undefined, undefined, name);
+          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId, m.since) : room.admit(ws, playerId, undefined, undefined, name);
           if (m.autoRTC===true) capable.add(seat);
           else capable.delete(seat);
           return;

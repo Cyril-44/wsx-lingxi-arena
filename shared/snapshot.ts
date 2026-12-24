@@ -66,11 +66,14 @@ function publicCase(c: import('./battle.ts').Battle['caseFile'], slot?: number) 
     progress: c.progress.map((v: number, i: number) => (i === slot ? v : 0)),
   };
 }
-function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: number) {
-  const state: Record<string, unknown> = { readySeats: b.readySeats };
-  for (const k of worldFields) state[k] = b[k];
+export function worldView(b: import('./battle.ts').Battle, clock: number, slot?: number) {
+  const state: Record<string, unknown> = { readySeats: b.readySeats?.slice() };
+  for (const k of worldFields) {
+    const value = b[k];
+    state[k] = value && typeof value === 'object' ? structuredClone(value) : value;
+  }
   const people = b.fighters.map((f) => [
-    ...fighterFields.map((k) => f[k]),
+    ...fighterFields.map((k) => typeof f[k] === 'object' && f[k] ? structuredClone(f[k]) : f[k]),
     ...f.cd,
     f.history[0]?.x,
     f.history[0]?.y,
@@ -92,32 +95,34 @@ function encodeWorld(b: import('./battle.ts').Battle, clock: number, slot?: numb
   const blocks = b.blocks
     .filter((o) => o.hp)
     .map((o) => [o.x, o.y, o.w, o.h, o.type, o.hp, o.max, o.style, o.flash]);
-  return JSON.stringify(
-    {
+  return {
       type: 'frame',
-      caseFile: publicCase(b.caseFile, slot),
-      personal: b.caseFile && slot != null ? undercover.brief(b, slot) : undefined,
+      caseFile: b.caseFile && structuredClone(publicCase(b.caseFile, slot)),
+      personal: b.caseFile && slot != null ? structuredClone(undercover.brief(b, slot)) : undefined,
       clock,
       state,
       people,
       doubles: b.doubles.map(doubleView),
       beasts: b.beasts.map(beastView),
-      hunts: b.hunts,
-      stories: b.fighters.map((f) => f.story),
+      hunts: b.hunts.map(h => ({...h})),
+      stories: b.fighters.map((f) => ({...f.story})),
       shots,
       fx,
       blocks,
       fields,
-      items: b.items,
-      news: b.news,
-      towers: b.towers,
-      minions: b.minions,
+      items: b.items.map(v=>({...v})),
+      news: b.news.slice(),
+      towers: b.towers?.map(t => ({...t,pack:t.pack && {...t.pack}})),
+      minions: b.minions?.map(m=>({...m})),
       mvp: b.rank ? b.bestPlayer()?.id : null,
       silver: b.rank ? b.bestPlayer(false, true)?.id : null,
       towerTakes: b.rank && b.mode === 'tower' ? b.fighters.map((f) => f.towerTakes) : undefined,
       result: b.rank ? b.fighters.map((f) => (b.teamGame ? (b.winner === f.team ? 1 : 2) : f.rank)) : null,
-    },
-    (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v),
-  );
+  } as unknown as WorldFrame;
+}
+
+// Offline diagnostics only. Live frames never go through a JSON round trip.
+function encodeWorld(b: Battle, clock: number, slot?: number) {
+  return JSON.stringify(worldView(b,clock,slot));
 }
 export { worldFields, fighterFields, publicCase, encodeWorld };

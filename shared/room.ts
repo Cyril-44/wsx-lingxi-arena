@@ -1,15 +1,13 @@
+import { groupHistory } from './lockstep/history.ts';
 import { freightSide } from './freight.ts';
 import type { Battle } from './battle.ts';
 import {createGame,stepGame} from './simulation/kernel.ts';
 import {Timeline,initialClock} from './lockstep/timeline.ts';
 import { POWERS } from './powers.ts';
-import { visibleFrame } from './visibility.ts';
 import {
   capacity, matchWait, quickLevel,
   chatText,
-  FrameEncoder,
   holdMs,
-  type Frame,
   type Command,
   type Notice,
   type Options,
@@ -38,7 +36,6 @@ export interface Seat {
   expires: number;
   /** Absolute server time (ms) while queuing. Not sent to other clients. */
   matchUntil: number;
-  encoder: FrameEncoder;
   input?: Input;
   backlog?: Uint8Array[];
   stamp: number;
@@ -83,7 +80,6 @@ export class ArenaRoom {
       slot,
       matchUntil: 0,
       expires: 0,
-      encoder: new FrameEncoder(),
       ticket: crypto.randomUUID(),
       stamp: 0,
       chatAt: -Infinity,
@@ -128,7 +124,7 @@ export class ArenaRoom {
     if (!this.prepareLaunch()) return;
     const seed = randomInt(4294967296);
     const relay = this.dedicated && this.quick && !!this.config.casual && this.config.mode!=='spy';
-    if (this.config.mode !== 'spy') this.timeline = new Timeline(this.config,seed,relay,this.dedicated);
+    this.timeline = new Timeline(this.config,seed,relay);
     if (!relay) {
       this.game = createGame(this.config,seed);
       this.clock = initialClock(this.game);
@@ -142,14 +138,16 @@ export class ArenaRoom {
   carrier(_s: Seat): number | undefined {
     return this.game?.bomb?.owner;
   }
-  begin(s: Seat) {
+  begin(s: Seat, since = 0) {
     send(s.ws, { type: 'begin', code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
-    s.encoder.reset();
-    this.recover(s);
+    this.recover(s,since);
   }
-  private recover(s:Seat) {
-    if (!this.timeline) return this.snapshot(s);
-    s.backlog=this.timeline.recover(s.slot);
+  private recover(s:Seat, since = 0) {
+    if (!this.timeline) return;
+    const recovery = this.timeline.recover(s.slot,since);
+    s.backlog = this.timeline.relay && recovery.length > 4
+      ? [recovery[0], ...groupHistory(recovery.slice(1))]
+      : recovery;
     this.drain(s);
   }
   private drain(s:Seat) {
@@ -160,7 +158,7 @@ export class ArenaRoom {
     while(count<packets.length && count<64 && link.bufferedAmount<16384) link.send(packets[count++]);
     packets.splice(0,count);
   }
-  resume(ws: RoomLink, ticket: string, playerId?: number) {
+  resume(ws: RoomLink, ticket: string, playerId?: number, since = 0) {
     const s = [...this.members.values()].find((s) => s.ticket === ticket && s.playerId === playerId);
     if (!s || (!s.ws && s.expires <= performance.now())) throw Error('席位已过期');
     const old = s.ws;
@@ -170,7 +168,7 @@ export class ArenaRoom {
     s.input = undefined;
     if (this.started) {
       if(this.game) this.game.fighters[s.slot].human = true;
-      this.begin(s);
+      this.begin(s,since);
     } else this.roster();
     return s;
   }
@@ -237,7 +235,6 @@ export class ArenaRoom {
     if (this.started) {
       if (m.type === 'resync' && now - s.resyncAt > 500) {
         s.resyncAt = now;
-        s.encoder.reset();
         this.recover(s);
       }
       return;
@@ -268,21 +265,13 @@ export class ArenaRoom {
       }
     }
   }
-  snapshot(s: Seat, shared?: Frame, cache?: Map<Frame | null, Uint8Array>) {
-    const ws = s.ws;
-    if (!ws || ws.readyState !== 1) return;
-    if (ws.bufferedAmount > 512000) return ws.terminate();
-    if (ws.bufferedAmount > 16384 && !this.game!.rank) return;
-    const frame = shared ?? visibleFrame(this.game!, this.clock, s.slot);
-    ws.send(s.encoder.encode(frame, this.tick, cache));
-  }
   advance(now: number) {
     for (const s of this.members.values()) if (!s.ws && s.expires <= now) this.remove(s);
     if (!this.members.size || (this.finished && now - this.finished > 30000)) return false;
     if (!this.started && this.deadline && this.deadline <= now) this.launch();
     const game = this.game;
     if (!this.started) return true;
-    if(this.timeline?.overflow) return false;
+    if(!this.timeline || this.timeline.overflow) return false;
     for(const s of this.members.values()) if(s.backlog?.length) this.drain(s);
     if(this.finished) return true;
     if (![...this.members.values()].some((s) => s.ws)) {
@@ -302,24 +291,20 @@ export class ArenaRoom {
         inputs[s.slot] = s.input;
         s.input = { ...s.input, keys: [], casts: {} };
       }
-      const confirmed=this.timeline?.take(inputs,mask)??inputs;
+      const confirmed=this.timeline.take(inputs,mask);
       if(game) this.clock=stepGame(game,this.clock,confirmed);
       this.next+=1000*dt;
       this.tick++;
       if(this.tick%4===0 || game?.rank) {
-        if(this.timeline) {
-          const packet=this.timeline.flush(game,this.clock)!;
-          for(const seat of this.members.values()) if(seat.ws) {
-            (seat.backlog??=[]).push(packet);
-            this.drain(seat);
-          }
-        } else if(game) this.publish(game);
+        const packet=this.timeline.flush(game,this.clock)!;
+        for(const seat of this.members.values()) if(seat.ws) {
+          (seat.backlog??=[]).push(packet);
+          this.drain(seat);
+        }
       }
     }
     if(game?.rank) this.finished=now;
     return true;
   }
-  publish(_game: Battle) {
-    for (const s of this.members.values()) if(s.ws) this.snapshot(s);
-  }
+
 }

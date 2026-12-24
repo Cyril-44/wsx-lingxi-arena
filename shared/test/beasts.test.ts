@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Battle, distance, offset } from '../battle.ts';
 import { CAST, CHARLOTTE } from '../powers.ts';
 import { pack, marked, readPack, tickBeasts } from '../beasts.ts';
-import { FrameEncoder, FrameDecoder, FullID, DeltaID, type Mode } from '../protocol.ts';
+import { type Mode } from '../protocol.ts';
 import { encodeWorld, type WorldFrame } from '../snapshot.ts';
 
 function arena(mode: Mode = 'solo') {
@@ -102,31 +102,21 @@ test('普通野怪不反击夏萝可，驯服有上限，增益野怪除外，�
   b.hit(f, null, 999);
   assert.equal(b.beasts.length, 0);
 });
-test('狼王与标记可全量、增量、缺基准重连及结算，拒绝重复实体和非法标记', () => {
-  const b = arena(), client = arena(), enc = new FrameEncoder(), dec = new FrameDecoder();
-  const send = (n: number) => enc.encode(JSON.parse(encodeWorld(b, 0, 0)), n);
+test('狼王与标记可本地视图及结算，拒绝重复实体和非法标记', () => {
+  const b = arena(), client = arena();
+  const view = () => JSON.parse(encodeWorld(b, 0, 0)) as WorldFrame;
   b.cast(b.me, 0, b.fighters[1]);
   b.cast(b.me, 1, b.fighters[1]);
-  const full = send(1);
-  assert.equal(full[0], FullID);
-  dec.decode(full);
   b.step(1/60);
-  const delta = send(2);
-  assert.equal(delta[0], DeltaID);
-  assert.equal(new FrameDecoder().decode(delta), undefined);
-  const frame = dec.decode(delta) as WorldFrame;
+  const frame = view();
   readPack(client, frame.beasts, frame.hunts, true);
   assert.ok(distance(client.beasts[0], b.beasts[0]) < 0.01);
   assert.ok(marked(client, 1, 0));
   assert.throws(() => readPack(client, [...frame.beasts, ...frame.beasts], [], false));
   assert.throws(() => readPack(client, [], [{ team: 0, target: 99, until: 4 }], false));
-  enc.reset();
-  const reset = send(3);
-  assert.equal(reset[0], FullID);
-  assert.equal((dec.decode(reset) as WorldFrame).beasts.length, 1);
   b.hit(b.me, null, 999);
   b.rank = 8;
-  const end = dec.decode(send(4)) as WorldFrame;
+  const end = view();
   assert.equal(end.beasts.length, 0);
   assert.equal(end.result?.length, 8);
 });

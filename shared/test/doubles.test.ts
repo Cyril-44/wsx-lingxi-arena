@@ -5,7 +5,7 @@ import { copies, exchange, readDoubles, UDON, tickDoubles } from '../doubles.ts'
 import { CAST, baseMoveSpeed } from '../powers.ts';
 import { job } from '../freight.ts';
 import { undercover } from '../undercover.ts';
-import { FrameDecoder, FrameEncoder, FullID, DeltaID, type Mode } from '../protocol.ts';
+import { type Mode } from '../protocol.ts';
 import { encodeWorld, type WorldFrame } from '../snapshot.ts';
 
 function arena(mode: Mode = 'solo') {
@@ -189,29 +189,19 @@ test('亡命快递中分身不能取件、偷盗或采样', () => {
   assert.equal(q.owner, null);
   assert.equal(q.sampled, false);
 });
-test('分身全量、增量、缺基准、重连和结算还原，无额外席位', () => {
-  const b = arena(), client = arena(), enc = new FrameEncoder(), dec = new FrameDecoder();
-  const packet = (n: number) => enc.encode(JSON.parse(encodeWorld(b, 0, 0)), n);
+test('分身本地视图和结算还原，无额外席位', () => {
+  const b = arena(), client = arena();
+  const view = () => JSON.parse(encodeWorld(b, 0, 0)) as WorldFrame;
   b.cast(b.me, 0, b.me);
-  const full = packet(1);
-  assert.equal(full[0], FullID);
-  dec.decode(full);
   advance(b, 4);
-  const delta = packet(5);
-  assert.equal(delta[0], DeltaID);
-  assert.equal(new FrameDecoder().decode(delta), undefined);
-  const m = dec.decode(delta) as WorldFrame;
+  const m = view();
   readDoubles(client, m.doubles, true);
   assert.equal(client.doubles[0].name, client.me.name);
   assert.ok(distance(client.doubles[0], b.doubles[0]) < 0.01);
   assert.throws(() => readDoubles(client, [...m.doubles, ...m.doubles], true));
-  enc.reset();
-  const reset = packet(6);
-  assert.equal(reset[0], FullID);
-  assert.equal((new FrameDecoder().decode(reset) as WorldFrame).doubles.length, 1);
   b.hit(b.me, null, 999);
   advance(b, 1);
-  const end = dec.decode(packet(7)) as WorldFrame;
+  const end = view();
   assert.equal(end.result?.length, 2);
   assert.equal(end.doubles.length, 0);
 });

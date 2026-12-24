@@ -20,8 +20,7 @@ for (const mode of modes)
     let b = createGame(config, 2527);
     for (let i = 0; i < 480 && !a.rank; i++) {
       if (i === 67 || i === 183 || i === 390) {
-        if (mode === 'spy') assert.throws(() => checkpoint(b));
-        else b = restore(checkpoint(b));
+        b = restore(checkpoint(b));
       }
       a.rng.next('display');
       stepGame(a, 0, { 0: sample('fire', i, 0) });

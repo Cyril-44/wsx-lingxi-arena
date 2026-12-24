@@ -24,7 +24,7 @@ import {
   touchRect,
 } from '../../shared/battle.ts';
 import { undercover } from '../../shared/undercover.ts';
-import { paintPortrait } from './portraits.ts';
+import { paintPortrait, players } from './portraits.ts';
 import { windupSeconds, equipment } from '../../shared/tactics.ts';
 import { keyLabel, $, keyGroup } from './app.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
@@ -578,7 +578,8 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
       c.save();
       circle(c, 0, 0, 20);
       c.clip();
-      paintPortrait(c, f.profile, -20, -20, 40, 40, true);
+      const portrait = players.find(card => card.p === f.profile.p);
+      if (portrait) paintPortrait(c, portrait, -20, -20, 40, 40, true);
       c.restore();
       if (f.fury) circle(c, 0, 0, 30 + Math.sin(t * 10) * 3, null, color, 3);
     } else {
@@ -602,7 +603,7 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
     }
     if (f.profile) {
       // 头像边缘有不同轮廓的能力徽记，外侧短线显示队色。
-      const n = [4, 3, 6, 5, 2, 3, 8, 5][f.profile.index] || 4;
+      const n = [4, 3, 6, 5, 2, 3, 8, 5][f.profile.index ?? players.findIndex(card => card.p === f.profile.p)] || 4;
       c.save();
       c.rotate((f.awake ? 2 : 0.25) * t);
       for (let j = 0; j < n; j++) {
@@ -1669,7 +1670,8 @@ class View {
       return;
     }
     if (!basic(c) && b.special && b.time - b.special.time < 1.15) {
-      const { profile, title } = b.special;
+      const { title } = b.special;
+      const profile = players.find(card => card.p === b.special!.profile.p) ?? b.special.profile;
       const age = b.time - b.special.time;
       c.save();
       c.globalAlpha = clamp((1.15 - age) * 4, 0, 1);
