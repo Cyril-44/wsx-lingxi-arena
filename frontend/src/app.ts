@@ -1,3 +1,4 @@
+import { strikeVector, stop } from '../../shared/input';
 import './records.css';
 import { AttackSight, resolveAttack } from './attack';
 import { buildShop } from './shop';
@@ -1556,7 +1557,7 @@ function lostFocus(){
   if(!match?.online)return pause();
   clearInput();
   if(room&&!room.direct&&!room.spectator&&!room.rejoining&&state==='battle')
-    room.server.input({mx:0,my:0,attack:false,sprint:false,interact:false,keys:[],casts:{},aim:null},performance.now());
+    room.server.input(stop, performance.now());
 }
 window.addEventListener('blur',lostFocus);
 document.addEventListener('visibilitychange', () => {
@@ -1737,7 +1738,7 @@ function frame(now: number) {
   const firing = canPractice('attack') && shot.fire;
   if (firing && single && shot.angle != null) {
     queue.push('strike');
-    casts.strike = { x: Math.cos(shot.angle) * 1024, y: Math.sin(shot.angle) * 1024 };
+    casts.strike = strikeVector(shot.angle);
   }
   const input: Input = {
     mx: +held.has('d') - +held.has('a') + touch.move.x,

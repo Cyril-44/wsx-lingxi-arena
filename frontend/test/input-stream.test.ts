@@ -1,7 +1,7 @@
+import { stop } from '../../shared/input.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { InputStream } from '../src/network/input.ts';
-import { stop } from '../../shared/lockstep/batch.ts';
 import { unpackInput } from '../../shared/protocol.ts';
 test('静止游标不上传，首发与松开不受合并窗口或排队影响', () => {
   const s = new InputStream(),

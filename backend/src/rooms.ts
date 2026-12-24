@@ -8,7 +8,7 @@ import { allowsQueue } from '../../shared/modes';
 import { randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
 import { arenas } from '../../shared/maps.ts';
-import { lockMs, readInput, type Command, type Notice } from '../../shared/protocol.ts';
+import { isProbe, lockMs, readInput, type Command, type Notice } from '../../shared/protocol.ts';
 import { valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
@@ -112,12 +112,7 @@ export function listenRooms(
           log.report(seat?.playerId, '发包过频');
           return ws.close(4013);
         }
-        if (
-          binary &&
-          raw.length === 1 &&
-          raw[0] >= 128 &&
-          (directory.has(ws) || visitors.has(ws) || seat?.ws === ws)
-        )
+        if (binary && isProbe(raw) && (directory.has(ws) || visitors.has(ws) || seat?.ws === ws))
           return ws.send(raw);
         if (directory.has(ws)) {
           if (binary) return ws.close(4000);
@@ -161,17 +156,7 @@ export function listenRooms(
             return;
           }
           serial++;
-          const game = room?.game;
-          if (!room?.started || room.finished) return;
-          if (!game) return room.control(seat, input, now);
-          input.keys = input.keys.filter((key) => {
-            if (room!.clock > 0) return game.teamGame && (key === 'ready' || key.startsWith('buy'));
-            if (key === 'ready' || key.startsWith('buy')) return false;
-            if (/^(vote|skipTalk|abstain|trick)/.test(key)) return game.mode === 'spy';
-            if (key.startsWith('deal')) return game.mode === 'freight';
-            return true;
-          });
-          return room.control(seat, input, now);
+          return room?.acceptInput(seat, input, now);
         }
         const m: Command = JSON.parse(raw);
         if (seat && room) {

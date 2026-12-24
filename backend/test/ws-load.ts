@@ -1,3 +1,4 @@
+import { Commands } from '../../shared/lockstep/commands.ts';
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
@@ -5,7 +6,7 @@ import { createServer } from '../src/server.ts';
 import { rules } from '../../shared/simulation/kernel.ts';
 import { numberedInput, packInput, unpackInput } from '../../shared/protocol.ts';
 import { sample } from '../../shared/test/scenario.ts';
-import { batchID, decodeBatch, Commands } from '../../shared/lockstep/batch.ts';
+import { batchID, decodeBatch } from '../../shared/lockstep/batch.ts';
 const origin = 'http://localhost:5173',
   adminToken = 'a'.repeat(48);
 const app = createServer({ file: ':memory:', origins: [origin], adminToken });

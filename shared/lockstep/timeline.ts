@@ -4,7 +4,8 @@ import { capacity, type Config } from '../protocol.ts';
 import { valid, power } from '../validation/config.ts';
 import { canonical, checksum, logicalState } from '../simulation/state.ts';
 import { createGame, rules, stepGame, type Inputs } from '../simulation/kernel.ts';
-import { Commands, encodeBatch, decodeBatch, startID, type Change } from './batch.ts';
+import { Commands, type Change } from './commands.ts';
+import { encodeBatch, decodeBatch, startID } from './batch.ts';
 import { load, save } from './checkpoint.ts';
 
 export function initialClock(b: Battle) {
@@ -19,7 +20,7 @@ export function digest(game: Battle, clock: number, tick: number, commands: Comm
 
 export class Timeline {
   readonly commands: Commands;
-  private base: Inputs={};
+  private base: Inputs = {};
   private readonly schedule: ReturnType<typeof schedule>;
   private pending: Change[] = [];
   private archive: Uint8Array[] = [];
@@ -55,19 +56,30 @@ export class Timeline {
         this.initial,
         slot,
         this.tick - this.pending.length,
-        this.relay, base,
+        this.relay,
+        base,
       ]),
     );
     return Uint8Array.from([startID, rules, ...data]);
   }
   // The unfinished batch is delivered by the next scheduled broadcast.
   recover(slot: number, since = 0) {
-    const base = this.relay && Number.isSafeInteger(since) && since > 0 && since % checkpointSteps === 0 &&
-      since <= this.archive.length * batchSteps ? since : 0;
-    return [this.boot(slot,base), ...(this.point ? [this.point] : []), ...this.archive.slice(base / batchSteps)];
+    const base =
+      this.relay &&
+      Number.isSafeInteger(since) &&
+      since > 0 &&
+      since % checkpointSteps === 0 &&
+      since <= this.archive.length * batchSteps
+        ? since
+        : 0;
+    return [
+      this.boot(slot, base),
+      ...(this.point ? [this.point] : []),
+      ...this.archive.slice(base / batchSteps),
+    ];
   }
   take(samples: Inputs, mask: number) {
-    if(!this.pending.length)this.base={...this.commands.held};
+    if (!this.pending.length) this.base = { ...this.commands.held };
     const change = this.commands.record(samples, mask);
     this.pending.push(change);
     this.tick++;
@@ -76,13 +88,18 @@ export class Timeline {
   flush(game: Battle | undefined, clock: number) {
     if (!this.pending.length) return;
     const final = !!game?.rank;
-    const packet = encodeBatch({
-      first: this.tick - this.pending.length,
-      steps: this.pending,
-      final,
-      digest:
-        game && (this.schedule.digestAt(this.tick) || final) ? digest(game, clock, this.tick, this.commands) : undefined,
-    },this.base);
+    const packet = encodeBatch(
+      {
+        first: this.tick - this.pending.length,
+        steps: this.pending,
+        final,
+        digest:
+          game && (this.schedule.digestAt(this.tick) || final)
+            ? digest(game, clock, this.tick, this.commands)
+            : undefined,
+      },
+      this.base,
+    );
     this.pending = [];
     this.archive.push(packet);
     this.bytes += packet.length;
@@ -109,8 +126,15 @@ export class Replica {
   commands = new Commands(0);
   start(data: Uint8Array) {
     if (data.length > 2048 || data[0] !== startID || data[1] !== rules) throw Error('Rules mismatch');
-    const [config, seed, mask, slot, target, relay, base]: [Config, number, number, number, number, boolean, number] =
-      JSON.parse(new TextDecoder().decode(data.subarray(2)));
+    const [config, seed, mask, slot, target, relay, base]: [
+      Config,
+      number,
+      number,
+      number,
+      number,
+      boolean,
+      number,
+    ] = JSON.parse(new TextDecoder().decode(data.subarray(2)));
     if (
       !valid(config) ||
       config.online !== true ||
@@ -127,7 +151,10 @@ export class Replica {
       !Number.isSafeInteger(target) ||
       target < 0 ||
       target > 0xffffff ||
-      !Number.isInteger(base) || base < 0 || base > target || (base && (!relay || base % checkpointSteps)) ||
+      !Number.isInteger(base) ||
+      base < 0 ||
+      base > target ||
+      (base && (!relay || base % checkpointSteps)) ||
       typeof relay !== 'boolean'
     )
       throw Error('Invalid bootstrap');
@@ -163,7 +190,7 @@ export class Replica {
   advance(data: Uint8Array) {
     const game = this.game;
     if (!game) throw Error('Missing bootstrap');
-    const batch = decodeBatch(data, game.fighters.length,this.commands.held);
+    const batch = decodeBatch(data, game.fighters.length, this.commands.held);
     if (batch.first !== this.tick) throw Error('Out of order');
     for (const change of batch.steps) {
       const samples = this.commands.apply(change);

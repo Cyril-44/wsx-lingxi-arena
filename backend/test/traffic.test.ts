@@ -1,3 +1,4 @@
+import { hour, saveTraffic, trafficReport, type Bucket } from '../src/traffic-store.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from '../src/server.ts';
@@ -54,7 +55,6 @@ test('小时聚合落库后不重复累加', async () => {
   }
 });
 
-import { hour, saveTraffic, trafficReport, type Bucket } from '../src/traffic-store.ts';
 
 test('北京时间跨月，合并未落库用量后再取房间前 50', () => {
   const db = openDatabase(':memory:');

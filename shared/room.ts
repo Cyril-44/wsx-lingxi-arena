@@ -1,3 +1,4 @@
+import {heldInput,inputTimeoutMs,mergeInput} from './input.ts';
 import { Delivery, type RoomLink, type RoomMetrics } from './lockstep/delivery.ts';
 import { batchSteps } from './lockstep/schedule.ts';
 import { groupHistory } from './lockstep/history.ts';
@@ -255,17 +256,7 @@ export class ArenaRoom {
   }
   control(s: Seat, input: Input, now: number) {
     if (!this.started || this.finished) return;
-    // Merge one-shot actions arriving before the next simulation step.
-    if (s.input && now - s.stamp < 350) {
-      input.keys = [...new Set([...s.input.keys, ...input.keys])];
-      input.casts = { ...s.input.casts, ...input.casts };
-    }
-    // Keep the first directed shot if the release arrives before the next tick.
-    if (input.attack && input.heading != null && (!s.input?.attack || now-s.stamp>=350) && !input.keys.includes('strike')) {
-      input.keys = [...input.keys,'strike'];
-      input.casts = {...input.casts,strike:{ x: Math.cos(input.heading)*1024, y: Math.sin(input.heading)*1024 }};
-    }
-    s.input = input;
+    s.input = mergeInput(now - s.stamp < inputTimeoutMs ? s.input : undefined, input);
     s.stamp = now;
   }
   command(s: Seat, m: Command, now: number) {
@@ -360,9 +351,9 @@ export class ArenaRoom {
       for (const s of this.members.values()) {
         if(!s.ws)continue;
         mask|=1<<s.slot;
-        if (!s.input || now - s.stamp >= 350) continue;
+        if (!s.input || now - s.stamp >= inputTimeoutMs) continue;
         inputs[s.slot] = s.input;
-        s.input = { ...s.input, keys: [], casts: {} };
+        s.input = heldInput(s.input);
       }
       const confirmed=this.timeline.take(inputs,mask);
       if(game) this.clock=stepGame(game,this.clock,confirmed);

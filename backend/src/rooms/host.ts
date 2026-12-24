@@ -1,3 +1,5 @@
+import { actionFor } from '../../../shared/actions.ts';
+import type { Input } from '../../../shared/input.ts';
 import { randomInt } from 'node:crypto';
 import { Witnesses } from './relay';
 import { Handoff, capable } from '../handoff';
@@ -11,6 +13,18 @@ export class Room extends ArenaRoom {
   listed = false;
   private connected() {
     return [...this.members.values()].filter((s) => s.ws?.readyState === 1);
+  }
+  acceptInput(seat: Seat, input: Input, now: number) {
+    if (!this.started || this.finished) return;
+    const game = this.game;
+    if (game) {
+      input.keys = input.keys.filter((key) => {
+        const scope = actionFor(key)?.scope;
+        if (this.clock > 0) return game.teamGame && scope === 'shop';
+        return scope === 'battle' || scope === game.mode;
+      });
+    }
+    this.control(seat, input, now);
   }
   summary(s: Seat, m: Extract<Command, { type: 'summary' }>, now: number) {
     if (!this.timeline?.relay || this.finished) return;

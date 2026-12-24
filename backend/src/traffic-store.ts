@@ -15,7 +15,7 @@ export function add(total: Totals, delta: Totals) {
 export function saveTraffic(db: Database, buckets: Iterable<Bucket>) {
   db.raw.exec('BEGIN IMMEDIATE');
   try {
-    const sql = db.raw.prepare(`INSERT INTO network_hour VALUES(?,?,?,?,?,?,?,?)
+    const sql = db.raw.prepare(`INSERT INTO network_hour(hour,kind,mode,room,up,down,rx,tx) VALUES(?,?,?,?,?,?,?,?)
        ON CONFLICT DO UPDATE SET up=up+excluded.up,down=down+excluded.down,rx=rx+excluded.rx,tx=tx+excluded.tx`);
     for (const b of buckets) sql.run(b.hour, b.kind, b.mode, b.room, b.up, b.down, b.rx, b.tx);
     db.raw.exec('COMMIT');

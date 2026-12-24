@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { WebSocketServer } from 'ws';
 import type { RoomLink, RoomMetrics } from '../../../shared/lockstep/delivery.ts';
 import { batchID } from '../../../shared/lockstep/batch.ts';
+import { isProbe } from '../../../shared/protocol.ts';
 import { routes } from '../../../shared/routes.ts';
 
 export type TrafficSource = { config: { mode: string } };
@@ -17,7 +18,7 @@ interface Connection {
 
 function classify(data: Uint8Array | string, up: boolean) {
   if (typeof data !== 'string')
-    return data.length === 1 ? 'WS 心跳' : up ? 'WS 输入' : data[0] === batchID ? 'WS 广播' : 'WS 启动与恢复';
+    return isProbe(data) ? 'WS 心跳' : up ? 'WS 输入' : data[0] === batchID ? 'WS 广播' : 'WS 启动与恢复';
   const type = /"type"\s*:\s*"([a-zA-Z]+)"/.exec(data.slice(0, 100))?.[1];
   switch (type) {
     case 'directory':

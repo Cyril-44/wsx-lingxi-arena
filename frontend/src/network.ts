@@ -1,9 +1,10 @@
-import {Playback} from './network/playback';
-import {rules} from '../../shared/simulation/kernel';
+import { InputStream } from './network/input';
+import { Playback } from './network/playback';
+import { rules } from '../../shared/simulation/kernel';
 import {
-
   holdMs,
   probeByte,
+  isProbe,
   numberedInput,
   type Input,
   type Frame,
@@ -29,8 +30,6 @@ export interface Events {
   status: (retrying: boolean) => void;
   error: (message: string) => void;
 }
-export {InputStream} from './network/input';
-import {InputStream} from './network/input';
 export class Session {
   readonly rtcOptIn: boolean;
   private ws?: WebSocket;
@@ -43,9 +42,9 @@ export class Session {
   private serial = 0;
   private lastSeen = 0;
   private probe = 0;
-  private nonce=0;
-  private battling=false;
-  private due=0;
+  private nonce = 0;
+  private battling = false;
+  private due = 0;
   private sent = 0;
   private received = 0;
   private pingAt = 0;
@@ -53,7 +52,10 @@ export class Session {
   private jitter = 0;
   private probes: boolean[] = [];
   averagePing?: number;
-  constructor(private events: Events, allowRTC = false) {
+  constructor(
+    private events: Events,
+    allowRTC = false,
+  ) {
     this.rtcOptIn = allowRTC && typeof RTCPeerConnection === 'function';
   }
   get open() {
@@ -66,28 +68,43 @@ export class Session {
     ws.binaryType = 'arraybuffer';
     // Relay clients only restore their own state. No peer can upload a world
     // for other browsers to hydrate. A cold join still starts from the seed.
-    const cacheKey = ticketKey()+'.point';
+    const cacheKey = ticketKey() + '.point';
     let local: Uint8Array | undefined;
     if (hello.type === 'resume') {
       try {
         const saved = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
         if (saved?.ticket === hello.ticket && saved.rules === rules && saved.body.length < 200000) {
-          local = Uint8Array.from(atob(saved.body), c=>c.charCodeAt(0));
-          hello = {...hello,since:saved.tick};
+          local = Uint8Array.from(atob(saved.body), (c) => c.charCodeAt(0));
+          hello = { ...hello, since: saved.tick };
         }
-      } catch { /* A missing cache simply triggers a cold start. */ }
+      } catch {
+        /* A missing cache simply triggers a cold start. */
+      }
     }
-    const playback=new Playback(true,()=>this.ws===ws,frame=>this.events.world(frame),m=>this.send(m),()=>ws.close(4002), {
-      local,
-      put:(tick,data)=>{
-        if (data.length>120000 || !this.ticket) return;
-        try {
-          let raw = '';
-          for(let i=0;i<data.length;i+=8192) raw+=String.fromCharCode(...data.subarray(i,i+8192));
-          sessionStorage.setItem(cacheKey,JSON.stringify({ticket:this.ticket.ticket,rules,tick,body:btoa(raw)}));
-        } catch { /* Storage is optional. */ }
+    const playback = new Playback(
+      true,
+      () => this.ws === ws,
+      (frame) => this.events.world(frame),
+      (m) => this.send(m),
+      () => ws.close(4002),
+      {
+        local,
+        put: (tick, data) => {
+          if (data.length > 120000 || !this.ticket) return;
+          try {
+            let raw = '';
+            for (let i = 0; i < data.length; i += 8192)
+              raw += String.fromCharCode(...data.subarray(i, i + 8192));
+            sessionStorage.setItem(
+              cacheKey,
+              JSON.stringify({ ticket: this.ticket.ticket, rules, tick, body: btoa(raw) }),
+            );
+          } catch {
+            /* Storage is optional. */
+          }
+        },
       },
-    });
+    );
     this.serial = 0;
     this.stream = new InputStream();
     this.probe = this.due = 0;
@@ -100,15 +117,15 @@ export class Session {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
-      ws.send(JSON.stringify({ ...hello, rules, admission: token,
-        rtcOptIn: this.rtcOptIn }));
+      ws.send(JSON.stringify({ ...hello, rules, admission: token, rtcOptIn: this.rtcOptIn }));
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;
       this.lastSeen = performance.now();
       if (data instanceof ArrayBuffer) {
-        if(data.byteLength===1){
-          if(!this.probe||new Uint8Array(data)[0]!==this.nonce)return;
+        const packet = new Uint8Array(data);
+        if (isProbe(packet)) {
+          if (!this.probe || packet[0] !== this.nonce) return;
           const ms = Math.round(performance.now() - this.probe);
           if (this.rtt != null) this.jitter = this.jitter * 0.75 + Math.abs(ms - this.rtt) * 0.25;
           this.rtt = ms;
@@ -118,21 +135,25 @@ export class Session {
           return;
         }
         this.received += data.byteLength;
-        return playback.push(new Uint8Array(data));
+        return playback.push(packet);
       }
       let m: Notice;
       try {
         m = JSON.parse(data);
-        if (!m || typeof m.type !== 'string' || ((m.type === 'roster' || m.type === 'begin') &&
-          (!/^[A-Z2-9]{8}$/.test(m.code) || typeof m.ticket !== 'string' || typeof m.quick !== 'boolean')))
+        if (
+          !m ||
+          typeof m.type !== 'string' ||
+          ((m.type === 'roster' || m.type === 'begin') &&
+            (!/^[A-Z2-9]{8}$/.test(m.code) || typeof m.ticket !== 'string' || typeof m.quick !== 'boolean'))
+        )
           throw Error();
       } catch {
         return this.events.error('服务器响应异常，请检查高级设置中的地址。');
       }
       if (m.type === 'error') return this.events.error(m.message);
-      if(m.type==='begin'||m.type==='roster'){
-        this.battling=m.type==='begin';
-        if(this.battling)this.stream=new InputStream();
+      if (m.type === 'begin' || m.type === 'roster') {
+        this.battling = m.type === 'begin';
+        if (this.battling) this.stream = new InputStream();
       }
       if (m.type === 'liveChoices' || (m.type === 'begin' && m.spectator)) {
         this.admitted = true;
@@ -158,12 +179,16 @@ export class Session {
       }
       if (!this.open) return;
       if (!this.deadline) this.save();
-      if (this.probe && now - this.probe >= 3000) {this.record(false);this.due=0;}
-      if (!this.probe && now>=this.due && ws.bufferedAmount < 8192) {
+      if (this.probe && now - this.probe >= 3000) {
+        this.record(false);
+        this.due = 0;
+      }
+      if (!this.probe && now >= this.due && ws.bufferedAmount < 8192) {
         this.probe = now;
-        this.nonce=probeByte(this.nonce+1);
+        this.nonce = probeByte(this.nonce + 1);
         ws.send(Uint8Array.of(this.nonce));
-        this.due=now+(this.probes.at(-1)===false||(this.rtt??0)>600?1000:this.battling?3000:5000);
+        this.due =
+          now + (this.probes.at(-1) === false || (this.rtt ?? 0) > 600 ? 1000 : this.battling ? 3000 : 5000);
       }
     }, 1000);
   }
@@ -197,14 +222,14 @@ export class Session {
   send(m: Command) {
     if (this.open) this.ws!.send(JSON.stringify(m));
   }
-  input(input: Input, now: number, facing=false) {
+  input(input: Input, now: number, facing = false) {
     if (!this.open) return;
     const ws = this.ws!;
     if (ws.bufferedAmount > 65536) {
       ws.close();
       return;
     }
-    const bytes = this.stream.next(input, now, ws.bufferedAmount,facing);
+    const bytes = this.stream.next(input, now, ws.bufferedAmount, facing);
     if (!bytes) return;
     const packet = numberedInput(bytes, ++this.serial);
     this.sent += packet.length;

@@ -1,3 +1,4 @@
+import { isProbe } from '../../shared/protocol.ts';
 import { closeBulletin } from './bulletin';
 import { chromium, type Page } from 'playwright-core';
 import { createServer as staticServer } from 'node:http';
@@ -87,7 +88,7 @@ try {
     if (fallback) b.on('websocket', ws => {
       const decoder = new Receiver();
       ws.on('framereceived', ({payload}) => {
-        if (typeof payload === 'string'||(payload.length===1&&payload[0]>=128)) return;
+        if (typeof payload === 'string' || isProbe(payload)) return;
         const frame = decoder.decode(payload);
         if (frame && isWorldFrame(frame) && frame.shots.some(([, , vx, vy]) => Math.abs(vx) < 2 && vy < -500))
           upward = true;

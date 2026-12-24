@@ -8,7 +8,8 @@ import {
   type Options,
 } from '../../../shared/protocol';
 import { describe, parseSignal } from './signaling';
-import { InputStream, type Events } from '../network';
+import type { Events } from '../network';
+import { InputStream } from '../network/input';
 
 // The host renders its own simulation directly. Only guests need serialized frames.
 class Host extends ArenaRoom {

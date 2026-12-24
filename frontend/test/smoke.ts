@@ -1,3 +1,4 @@
+import { isProbe } from '../../shared/protocol.ts';
 import { basicReach } from '../../shared/ballistics';
 import { checkTheme } from './theme.ts';
 import { closeBulletin } from './bulletin.ts';
@@ -489,7 +490,7 @@ try {
         if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string'||(payload.length===1&&payload[0]>=128)) return;
+        if (typeof payload === 'string' || isProbe(payload)) return;
         latest = decoder.decode(payload);
         if (!latest) errors.push('lost baseline');
         frames++;

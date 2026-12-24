@@ -81,6 +81,17 @@ function game(mode: Mode) {
   r.launch();
   return { r, a, b, first, second };
 }
+test('常驻服按动作注册表区分购物、模式专属和普通操作',()=>{
+  const {r,first}=game('tower');
+  const send=()=>r.acceptInput(first,{...input,keys:['ready','buy1','deal1','q','vote0','trick2']},performance.now());
+  r.clock=10;
+  send();
+  assert.deepEqual(first.input?.keys,['ready','buy1']);
+  r.clock=0;
+  first.stamp=-Infinity;
+  send();
+  assert.deepEqual(first.input?.keys,['q']);
+});
 for (const mode of ['tower', 'bomb', 'solo', 'spy', 'freight', 'duel'] as const) {
   test(mode + ' 双连接独立基准，拥塞后按序恢复并逐批对照服务端', () => {
     const { r, a, b } = game(mode);

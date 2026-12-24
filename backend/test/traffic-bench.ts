@@ -1,15 +1,47 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { modes, setup, sample } from '../../shared/test/scenario.ts';
 import { numberedInput, unpackInput } from '../../shared/protocol.ts';
 import { createGame, stepGame, type Inputs } from '../../shared/simulation/kernel.ts';
 import { Timeline, initialClock } from '../../shared/lockstep/timeline.ts';
 
-Object.assign(globalThis, { location: new URL('file:///bench') });
-const { InputStream } = await import('../../frontend/src/network.ts');
+import { InputStream } from '../../frontend/src/network/input.ts';
 const percentile = (a: number[], q: number) =>
   a.slice().sort((x, y) => x - y)[Math.ceil(a.length * q) - 1] ?? 0;
-console.log(
-  'mode,humans,scenario,seconds,upKbps,downKbps,eachUpKbps,eachDownKbps,upPps,downPps,eachUpPps,eachDownPps,MBh,eachMBh,resumeBytes,stepP95ms,stepP99ms,flushWaitP95ms',
-);
+const columns =
+  'mode,humans,scenario,seconds,upKbps,downKbps,eachUpKbps,eachDownKbps,upPps,downPps,eachUpPps,eachDownPps,MBh,eachMBh,resumeBytes,stepP95ms,stepP99ms,flushWaitP95ms';
+const check = process.argv.includes('--check');
+const baseline = new Map<string, string[]>();
+if (check) {
+  const [header, ...rows] = readFileSync(
+    new URL('../../docs/measurements/after.csv', import.meta.url),
+    'utf8',
+  )
+    .trim()
+    .split(/\r?\n/);
+  assert.equal(header, columns);
+  for (const row of rows) {
+    const values = row.split(',');
+    baseline.set(values.slice(0, 3).join(','), values);
+  }
+} else console.log(columns);
+function report(row: (string | number)[]) {
+  const values = row.map((v) => (typeof v === 'number' ? +v.toFixed(4) : v));
+  if (!check) return console.log(values.join(','));
+  const key = values.slice(0, 3).join(',');
+  const before = baseline.get(key);
+  assert.ok(before, 'Missing traffic baseline: ' + key);
+  baseline.delete(key);
+  // Wall-clock timings and game-state checkpoint contents vary independently
+  // of the wire format. Compare rates, not the machine's speed or match length.
+  for (const field of ['upKbps', 'downKbps', 'upPps', 'downPps']) {
+    const i = columns.split(',').indexOf(field);
+    assert.ok(
+      Number(values[i]) <= Number(before[i]),
+      key + ' ' + field + ' ' + before[i] + ' -> ' + values[i],
+    );
+  }
+}
 for (const mode of modes)
   for (const full of [false, true])
     for (const load of ['idle', 'move', 'fire15', 'fire30']) {
@@ -55,28 +87,28 @@ for (const mode of modes)
         a = (up * 0.008) / seconds,
         b = (down * 0.008) / seconds,
         h = (a + b) * 0.45;
-      console.log(
-        [
-          mode,
-          n,
-          load,
-          seconds,
-          a,
-          b,
-          a / n,
-          b / n,
-          rx / seconds,
-          tx / seconds,
-          rx / n / seconds,
-          tx / n / seconds,
-          h,
-          h / n,
-          timeline.recover(0).reduce((v, p) => v + p.length, 0),
-          percentile(cpu, 0.95),
-          percentile(cpu, 0.99),
-          percentile(wait, 0.95),
-        ]
-          .map((v) => (typeof v === 'number' ? +v.toFixed(4) : v))
-          .join(','),
-      );
+      report([
+        mode,
+        n,
+        load,
+        seconds,
+        a,
+        b,
+        a / n,
+        b / n,
+        rx / seconds,
+        tx / seconds,
+        rx / n / seconds,
+        tx / n / seconds,
+        h,
+        h / n,
+        timeline.recover(0).reduce((v, p) => v + p.length, 0),
+        percentile(cpu, 0.95),
+        percentile(cpu, 0.99),
+        percentile(wait, 0.95),
+      ]);
     }
+if (check) {
+  assert.equal(baseline.size, 0, 'Missing traffic scenarios');
+  console.error('Traffic budgets passed');
+}
