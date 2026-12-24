@@ -1,3 +1,4 @@
+import { HealthFeedback, healthBar, impact } from './render/health';
 import { drawSight, drawTerminal } from './render/attack';
 import type { Sight } from './attack';
 import { placementRange } from '../../shared/ballistics';
@@ -516,7 +517,8 @@ function block(c: CanvasRenderingContext2D, b: Entity, id: number) {
   }
   c.restore();
 }
-function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
+function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle, feedback: HealthFeedback) {
+  const unit = f;
   const hunted = marked(b, f.id, b.me.team);
   if (hunted) prey(c, f);
   if (f.beast) {
@@ -557,6 +559,8 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
   if (basic(c)) {
     figure(c, f, self, b.teamGame && f.team === b.me.team, !!mark);
   } else {
+    circle(c, 0, -5, 24, INK, '#080b19', 3);
+    circle(c, 0, -5, 23, null, self ? '#8fff98' : fr, 2);
     // 衣摆、围巾和手臂随行进方向旋转
     c.save();
     c.rotate(f.angle);
@@ -613,7 +617,7 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
       c.restore();
     }
   }
-  if (f.flash) circle(c, 0, 0, 18, '#ffffffa8');
+  impact(c, Math.max(feedback.intensity(unit), f.flash ? 0.7 : 0));
   c.restore();
   if (f.root || f.stun || f.over || f.awake || f.slow || f.absorb || f.block || f.counter || f.invis || f.scan) {
     label(
@@ -678,8 +682,7 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle) {
     rect(c, f.x - 22, f.y + 46, 44 * Math.min(1, f.action / (f.feint ? 3 : b.bombAction(f)?.duration || 3)), 2, '#ffe492');
   }
   label(c, tag, f.x, y - 12, 13, mark ? (ally ? tint : '#ffe492') : fr, 'center', 3);
-  rect(c, f.x - 27, y - 2, 54, 7, INK);
-  rect(c, f.x - 26, y - 1, (52 * f.hp) / f.max, 5, self ? LIME : b.teamGame ? team : '#ff6778');
+  healthBar(c, f.x - 35, y - 3, 70, 8, unit, feedback, self ? '#5dff88' : b.teamGame && f.team === b.me.team ? '#58cdff' : '#ff5266');
 }
 function area(c: CanvasRenderingContext2D, z: Entity, t: number) {
   const color = z.color;
@@ -1359,6 +1362,7 @@ function previewSkill(c: CanvasRenderingContext2D, b: Battle, index: number, aim
 class View {
   canvas: HTMLCanvasElement;
   c: CanvasRenderingContext2D;
+  private health = new HealthFeedback();
   private floors = new Map<string, { key: string; canvas: HTMLCanvasElement }>();
   private lens?: CanvasRenderingContext2D;
   touch: boolean;
@@ -1407,6 +1411,7 @@ class View {
     const shake = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : b.shake;
     const dx = shake * (Math.random() - 0.5), dy = shake * (Math.random() - 0.5);
     const now = performance.now();
+    this.health.begin(now);
     const field = this.c;
     configure(field, display.wire ? wire : standard);
     this.paint(b, aim, countdown, preview, dx, dy, now, sight);
@@ -1452,6 +1457,7 @@ class View {
       configure(floor, policy);
       floor.scale(n / WORLD, n / WORLD);
       paintFloor(floor, b.map, b.mode);
+      if (!basic(floor)) rect(floor, 0, 0, WORLD, WORLD, '#060c202b');
       ground = { canvas, key };
       this.floors.set(slot, ground);
     }
@@ -1514,10 +1520,17 @@ class View {
     }
     for (let z of b.fields) area(c, z, t);
     drawUtility(c, b);
-    for (let f of b.combatants()) if (!f.dead && b.visible(f, this.viewer)) actor(c, f, t, b);
+    for (let f of b.combatants()) if (!f.dead && b.visible(f, this.viewer)) {
+      this.health.track(f);
+      actor(c, f, t, b, this.health);
+    }
     for (let q of b.shots) {
       const tail = offset(q, Math.atan2(q.vy, q.vx), -20);
-      path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'bb', q.r * 1.4);
+      if (!basic(c)) {
+        path(c, [q.x, q.y, tail.x, tail.y], null, '#04071aca', q.r * 1.5 + 3);
+        circle(c, q.x, q.y, q.r + 2.8, '#04071a');
+      }
+      path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'ef', q.r * 1.4);
       glow(c, q.x, q.y, q.r * 3.1, q.color);
       circle(c, q.x, q.y, q.r, WHITE, q.color, 2);
     }
@@ -1662,7 +1675,8 @@ class View {
       rect(c, 30, y, 202 * clamp(v, 0, 1), 17, col);
       label(c, txt, 131, y + 9, 12, WHITE, 'center', 3);
     };
-    bar(51, m.hp / m.max, '#58d89e', 'HP  ' + Math.ceil(m.hp) + ' / ' + m.max);
+    healthBar(c, 30, 51, 202, 17, m, this.health, '#37df88');
+    label(c, 'HP  ' + Math.ceil(m.hp) + ' / ' + m.max, 131, 60, 12, WHITE, 'center', 3);
     bar(
       75,
       m.energy / 100,

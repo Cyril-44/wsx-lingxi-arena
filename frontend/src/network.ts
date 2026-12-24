@@ -152,7 +152,10 @@ export class Session {
         }
         return;
       }
-      if (m.type === 'roster' || m.type === 'begin') {
+      if (m.type === 'liveChoices' || (m.type === 'begin' && m.spectator)) {
+        this.admitted = true;
+        this.deadline = 0;
+      } else if (m.type === 'roster' || m.type === 'begin') {
         this.admitted = true;
         this.deadline = 0;
         this.ticket = { code: m.code, ticket: m.ticket, expires: 0, quick: m.quick, rtcOptIn: this.rtcOptIn };

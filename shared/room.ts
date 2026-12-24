@@ -3,9 +3,8 @@ import { freightSide } from './freight.ts';
 import type { Battle } from './battle.ts';
 import {createGame,stepGame} from './simulation/kernel.ts';
 import {Timeline,initialClock} from './lockstep/timeline.ts';
-import { POWERS } from './powers.ts';
 import {
-  capacity, matchWait, quickLevel,
+  capacity, lockMs, startMs, quickLevel,
   chatText,
   holdMs,
   type Command,
@@ -35,7 +34,7 @@ export interface Seat {
   ticket: string;
   expires: number;
   /** Absolute server time (ms) while queuing. Not sent to other clients. */
-  matchUntil: number;
+  lockUntil: number;
   input?: Input;
   backlog?: Uint8Array[];
   stamp: number;
@@ -57,6 +56,7 @@ export class ArenaRoom {
   finished = 0;
   private votes = new Set<Seat>();
   private restarting = false;
+  readonly watchers = new Set<Seat>();
   protected minimumPlayers = 1;
 
   private publishVotes() {
@@ -81,6 +81,8 @@ export class ArenaRoom {
     if (peers.length < this.minimumPlayers || !peers.every(p => this.votes.has(p))) return;
     this.votes.clear();
     this.resetResult();
+    for (const viewer of this.watchers) viewer.ws?.close(4004);
+    this.watchers.clear();
     for (let i = 0; i < this.config.seats.length; i++) {
       const seat = this.members.get(i);
       if (!seat || !peers.includes(seat)) {
@@ -91,13 +93,15 @@ export class ArenaRoom {
       seat.input = undefined;
       seat.backlog = undefined;
       seat.ticket = crypto.randomUUID();
+      delete this.config.seats[i]!.locked;
+      seat.lockUntil = performance.now() + lockMs;
       seat.resyncAt = -Infinity;
     }
     if (!this.members.has(0)) this.move(peers[0], 0);
     this.game = this.timeline = undefined;
     this.tick = this.finished = this.deadline = 0;
     this.restarting = true;
-    try { this.launch(); } finally { this.restarting = false; }
+    this.roster();
   }
   constructor(
     readonly code: string,
@@ -109,26 +113,37 @@ export class ArenaRoom {
     if (quick && o.casual) this.config.casual = true;
     if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : (o.firstSide ?? 0);
   }
-  join(ws: RoomLink, maxWait: number = matchWait.default, p?: number, name?: string) {
+  join(ws: RoomLink, p?: number, name?: string) {
     const slot = this.config.seats.indexOf(null);
     if (slot < 0 || this.started) throw Error('房间已满或已开局');
     const seat = this.assign(ws, slot, p != null && !this.taken(p) ? p : null);
     if (name) this.config.seats[slot]!.name = name;
-    if (this.quick) seat.matchUntil = performance.now() + maxWait * 1000;
+    this.deadline = 0;
     this.roster();
     return seat;
   }
-  protected assign(ws: RoomLink, slot: number, p: number | null) {
+  private connection(ws: RoomLink, slot: number) {
     const seat: Seat = {
       ws,
       slot,
-      matchUntil: 0,
+      lockUntil: performance.now() + lockMs,
       expires: 0,
       ticket: crypto.randomUUID(),
       stamp: 0,
       chatAt: -Infinity,
       resyncAt: -Infinity,
     };
+    return seat;
+  }
+  watch(ws: RoomLink, playerId: number) {
+    const seat = this.connection(ws, 0);
+    seat.playerId = playerId;
+    this.watchers.add(seat);
+    this.begin(seat);
+    return seat;
+  }
+  protected assign(ws: RoomLink, slot: number, p: number | null) {
+    const seat = this.connection(ws, slot);
     this.members.set(slot, seat);
     this.config.seats[slot] = { p };
     return seat;
@@ -136,16 +151,15 @@ export class ArenaRoom {
   taken(p: number) {
     return this.config.seats.some((s) => s?.p === p);
   }
-  roster() {
-    const now = performance.now(),
-      seats = [...this.members.values()];
-    if (this.quick && seats.length) {
-      const full = seats.length === this.config.seats.length && seats.every(s => s.ws);
-      this.deadline = full ? now : Math.min(...seats.map(s => s.matchUntil));
-    } else this.deadline = 0;
+  roster(now = performance.now()) {
+    const seats = [...this.members.values()];
+    const ready = seats.length >= this.minimumPlayers && seats.every(s =>
+      s.ws?.readyState === 1 && this.config.seats[s.slot]?.locked);
+    this.deadline = ready ? this.deadline || now + startMs : 0;
     for (const s of seats)
       send(s.ws, {
-        type: 'roster',
+        type: 'roster', rematch: this.restarting || undefined,
+        lockRemaining: Math.max(0, s.lockUntil - now),
         quick: this.quick,
         slot: s.slot,
         code: this.code,
@@ -156,12 +170,8 @@ export class ArenaRoom {
   }
   protected prepareLaunch() {
     if (this.started || ![...this.members.values()].some(s => s.ws)) return;
-    const free = POWERS.map((_, i) => i).filter((i) => !this.taken(i));
-    for (const seat of this.members.values()) {
-      const s = this.config.seats[seat.slot]!;
-      if (!this.quick && (!seat.ws || s.p === null)) return;
-      if (s.p === null) s.p = free.splice(randomInt(free.length), 1)[0];
-    }
+    for (const seat of this.members.values())
+      if (!seat.ws || this.config.seats[seat.slot]?.p == null) return;
     return true;
   }
   launch() {
@@ -178,12 +188,13 @@ export class ArenaRoom {
       if (!seat.ws && this.game) this.game.fighters[seat.slot].human = false;
     }
     for (const seat of this.members.values()) if (seat.ws) this.begin(seat);
+    this.restarting = false;
   }
   carrier(_s: Seat): number | undefined {
     return this.game?.bomb?.owner;
   }
   begin(s: Seat, since = 0) {
-    send(s.ws, { type: 'begin', rematch: this.restarting || undefined, code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
+    send(s.ws, { type: 'begin', spectator: this.watchers.has(s) || undefined, rematch: this.restarting || undefined, code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
     this.recover(s,since);
   }
   private recover(s:Seat, since = 0) {
@@ -223,7 +234,12 @@ export class ArenaRoom {
     s.input = undefined;
     s.expires = performance.now() + (leave ? 0 : holdMs);
     if (this.game) this.game.fighters[s.slot].human = false;
-    this.config.seats[s.slot]!.away = true;
+    const draft = this.config.seats[s.slot]!;
+    if (!this.started && draft.locked) {
+      delete draft.locked;
+      s.lockUntil = performance.now() + lockMs;
+    }
+    draft.away = true;
     if (leave) this.remove(s);
     else if (!this.started) this.roster();
     if (this.finished && !this.quick) this.publishVotes();
@@ -287,7 +303,13 @@ export class ArenaRoom {
       }
       return;
     }
-    if (m.type === 'launch' && !this.quick && s.slot === 0) this.launch();
+    const draft = this.config.seats[s.slot];
+    if (!draft || draft.locked || !s.ws || now >= s.lockUntil) return;
+    if (m.type === 'lock' && draft.p !== null) {
+      draft.locked = true;
+      this.roster(now);
+      return;
+    }
     if (m.type === 'pick' && power(m.p)) {
       if (this.taken(m.p)) return send(s.ws, { type: 'taken', message: '该能力已被选择，请另选一个。' });
       this.config.seats[s.slot]!.p = m.p;
@@ -315,12 +337,23 @@ export class ArenaRoom {
   }
   advance(now: number) {
     for (const s of this.members.values()) if (!s.ws && s.expires <= now) this.remove(s);
+    if (!this.started) {
+      for (const seat of [...this.members.values()]) {
+        if (this.config.seats[seat.slot]?.locked || now < seat.lockUntil) continue;
+        const link = seat.ws;
+        this.drop(seat, true);
+        if (this.deadline) this.deadline = now + startMs;
+        send(link, {type:'error',message:'60 秒内未锁定角色，已退出房间。'});
+        link?.close(4000);
+      }
+    }
     if (!this.members.size || (this.finished && now - this.finished > 30000)) return false;
     if (!this.started && this.deadline && this.deadline <= now) this.launch();
     const game = this.game;
     if (!this.started) return true;
     if(!this.timeline || this.timeline.overflow) return false;
     for(const s of this.members.values()) if(s.backlog?.length) this.drain(s);
+    for(const s of this.watchers) if(s.backlog?.length) this.drain(s);
     if(this.finished) return true;
     if (![...this.members.values()].some((s) => s.ws)) {
       this.next = now;
@@ -345,7 +378,8 @@ export class ArenaRoom {
       this.tick++;
       if(this.tick%4===0 || game?.rank) {
         const packet=this.timeline.flush(game,this.clock)!;
-        for(const seat of this.members.values()) if(seat.ws) {
+        const recipients = this.watchers.size ? [...this.members.values(), ...this.watchers] : this.members.values();
+        for(const seat of recipients) if(seat.ws) {
           (seat.backlog??=[]).push(packet);
           this.drain(seat);
         }

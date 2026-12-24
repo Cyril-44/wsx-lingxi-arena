@@ -1,7 +1,6 @@
 import { portrait, updateLineup } from './render/lineup';
 import { rosterStats } from './handbook';
 import './draft.css';
-import { bindWait, waitPicker } from './match-wait';
 import { readPack } from '../../shared/beasts.ts';
 import { readDoubles } from '../../shared/doubles.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
@@ -63,6 +62,8 @@ type ClientRoom = Motion & {
   config?: Config;
   code?: string;
   deadline?: number;
+  lockUntil?: number;
+  spectator?: boolean;
   countdown?: number;
   motionMs: number;
   rejoining?: boolean;
@@ -101,29 +102,23 @@ function quickMenu() {
       '</strong>　·　优先选择' +
       abilityLabel(selected) +
       '</p>' +
-      waitPicker +
-      '<p>优先接管同角色的存活 AI，沿用当前血量和装备。没有合适的对局时进入等待房，按最早到期的时间开战。</p>' +
-      '<p>只有你也能开战，空位由普通 AI 补齐。掉线后 3 分钟内可返房。</p>' +
+      (wantsQuickRTC() ? '<p>随机加入休闲 RTC 等待房，没有合适的房间时自动创建。</p>' : '') +
+      '<p>进房后请在 60 秒内锁定角色。全员锁定 5 秒后开战，空位由 AI 补齐。</p>' +
       button('match', '开始匹配') +
       button('back', '返回', 'secondary'),
   );
-  bindWait($('#maxWait'), queueKey(format, size));
-}
-// 匹配偏好按玩法与规模保存，服务器房间采用 8 位码。
-function queueKey(mode: Mode, size: number) {
-  return 'queueWait-' + mode + (mode === 'solo' ? '' : '-' + size);
 }
 function updateQueue(r: ClientRoom) {
   if (r !== room || r.active || !r.ready || !r.config) return;
+  const mine = r.config.seats[r.slot];
   const now = performance.now();
+  const seconds = (end:number) => Math.max(0, Math.ceil((end-now)/1000));
+  const text = r.rejoining ? '正在重新连接…' : r.negotiation ? '正在建立 RTC 直连…' :
+    r.deadline ? (r.deadline > now ? seconds(r.deadline)+' 秒后自动开战' : '准备开战…') :
+    mine?.locked ? (r.direct && r.config.seats.filter(Boolean).length < 2 ? '等待好友加入' : '等待其他玩家锁定') :
+    '锁定剩余 ' + seconds(r.lockUntil!) + ' 秒';
   const status = $('#queueStatus');
-  if (r.rejoining || !r.deadline) {
-    status.textContent = '正在重新连接…';
-    return;
-  }
-  const left = Math.ceil((r.deadline - now) / 1000);
-  status.textContent = (r.config.assisted ? 'RTC 直连 · ' : '') +
-    (left > 0 ? left + ' 秒后自动开战' : '准备开战…');
+  if (status) status.textContent = (r.quick && r.config.assisted ? 'RTC 直连 · ' : '') + text;
 }
 
 const chatInterval = 800;
@@ -148,7 +143,7 @@ function startBattleChat(online: boolean) {
     localChat = { slot: 0, local: true, config: { mode: match.mode } };
   }
   $('#game').append($('#chat'));
-  $('#chatToggle').hidden = false;
+  $('#chatToggle').hidden = !!room?.spectator;
   toggleChat(false);
 }
 function localTip(mode: Mode) {
@@ -190,6 +185,7 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
   }
 }
 function toggleChat(open: boolean) {
+  if (open && room?.spectator) return;
   if (open && state === 'battle' && !$('#store').hidden) showShop(false);
   clearInput();
   $('#chat').hidden = !open;
@@ -277,7 +273,7 @@ function joinRoom() {
     $('#netStatus').textContent = '请输入 8 位房间码';
     return;
   }
-  connectRoom(code, null, null, undefined, !!document.querySelector<HTMLInputElement>('#codeRTC')?.checked);
+  connectRoom(code, false, null, undefined, !!document.querySelector<HTMLInputElement>('#codeRTC')?.checked);
 }
 function closeRoom() {
   if (room) {
@@ -310,11 +306,6 @@ function netFail(msg: string) {
   );
   $('#netProblem').textContent = msg;
 }
-function canLaunch(config: Config) {
-  const people = config.seats.filter((s) => s !== null);
-  return people.length >= (room?.direct ? 2 : 1) && people.every((s) => !s.away && validPower(s.p));
-}
-
 function directMenu(offer = '', hosting = false) {
   closeRoom();
   setState('room');
@@ -333,7 +324,7 @@ function inviteFriend() {
 }
 function connectRoom(
   code = '',
-  maxWait: number | null = null,
+  queueing = false,
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
   joinRTC = false,
@@ -344,9 +335,9 @@ function connectRoom(
   const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
   closeRoom();
   if (direct) suspendPresence(true);
-  const quick = saved?.quick ?? maxWait !== null;
-  const options: Options = { mode: format, size, level: maxWait === null ? difficulty : quickLevel, map: resolveMap() };
-  if (maxWait !== null) options.casual = navigation.casual;
+  const quick = saved?.quick ?? queueing;
+  const options: Options = { mode: format, size, level: !queueing ? difficulty : quickLevel, map: resolveMap() };
+  if (queueing) options.casual = navigation.casual;
   if (format === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
@@ -412,7 +403,18 @@ function connectRoom(
           catch { pending.cancel(); netFail('直连已中断，请重新进入房间。'); }
           return;
         }
+        case 'liveChoices':
+          showLiveChoices(r,m.available,m.remaining);
+          return;
         case 'roster': {
+          if (m.rematch && state === 'end') {
+            resetChat();
+            clearMatch();
+            setState('room');
+            $('#game').hidden = true;
+            $('#lobby').hidden = false;
+            Object.assign(r,{continued:true,active:false,prediction:null,motionAt:null,secretChat:false,muted:false});
+          }
           const changedLeader = r.slot !== m.slot && (m.slot === 0 || r.slot === 0);
           Object.assign(r, {
             ready: true,
@@ -420,6 +422,7 @@ function connectRoom(
             config: m.config,
             code: m.code,
             slot: m.slot,
+            lockUntil: performance.now() + m.lockRemaining,
             deadline: m.remaining < 0 ? 0 : performance.now() + m.remaining,
           });
           if (changedLeader && $('#castPicks')) {
@@ -440,10 +443,7 @@ function connectRoom(
           return;
         }
         case 'begin':
-          if (m.rematch && state === 'end') {
-            resetChat();
-            Object.assign(r, { continued:true, active:false, prediction:null, motionAt:null, secretChat:false, muted:false });
-          }
+          r.spectator = !!m.spectator;
           Object.assign(r, { ready: true, config: m.config, slot: m.slot });
           if (!r.direct) Object.assign(r, { quick: m.quick, code: m.code });
           if (!r.active) {
@@ -484,21 +484,19 @@ function connectRoom(
   server.connect(
     saved
       ? { type: 'resume', code: saved.code, ticket: saved.ticket }
-      : maxWait !== null
-        ? { type: 'queue', options, maxWait, p: selected }
+      : queueing
+        ? { type: 'queue', options, p: selected }
         : code
           ? { type: 'join', code }
           : { type: 'create', options, listed: navigation.hosting === 'public' },
   );
 }
 export function repeatQueue() {
-  quickMenu();
-  const wait = document.querySelector<HTMLInputElement>('#maxWait');
-  if (wait) connectRoom('', wait.valueAsNumber);
+  connectRoom('', true);
 }
 function resumeGame() {
   const t = readReturn();
-  if (t) connectRoom(t.code, null, t);
+  if (t) connectRoom(t.code, false, t);
   else back();
 }
 function offerReturn() {
@@ -511,8 +509,32 @@ function offerReturn() {
 function pickInRoom(p: number) {
   if (room?.ready && !room.active) room.server.send({ type: 'pick', p });
 }
-function launchRoom() {
-  if (room?.slot === 0 && !room.active) room.server.send({ type: 'launch' });
+function lockRole() {
+  if (room?.ready && !room.active) room.server.send({ type:'lock' });
+}
+
+function showLiveChoices(r: ClientRoom, available: (number|null)[], remaining: number) {
+  const end = performance.now() + remaining;
+  if (!$('#liveChoices')) {
+    show('对战进行中', button('back',icon('cross'),'close') +
+      '<p>选择存活的 AI 接管当前角色，或仅旁观。旁观期间不能发言或操作。</p>' +
+      '<div id="liveChoices"></div><p id="netStatus"></p>' + button('watch','仅旁观','secondary'));
+    modal.querySelector<HTMLButtonElement>('[data-action=watch]')!.onclick = () => r.server.send({type:'watch'});
+    r.countdown = window.setInterval(() => {
+      if ($('#liveChoices')) $('#menuTitle').textContent = '对战进行中 · ' + Math.max(0,Math.ceil((end-performance.now())/1000)) + ' 秒';
+    },250);
+  }
+  const list = $('#liveChoices');
+  list.replaceChildren();
+  available.forEach((p,slot) => {
+    if (p === null || !validPower(p)) return;
+    const btn = document.createElement('button');
+    btn.dataset.takeover = String(slot);
+    btn.append(portrait(p,'AI · P'+(slot+1)), '接管 · '+abilityLabel(p));
+    btn.onclick = () => r.server.send({type:'takeover',slot});
+    list.append(btn);
+  });
+  if (!list.childElementCount) list.textContent = '暂无可接管的 AI';
 }
 function buildPicker(r: ClientRoom) {
   if (!r.config) return;
@@ -522,7 +544,7 @@ function buildPicker(r: ClientRoom) {
     button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
       '<div class="roomPanel">' +
       (r.quick
-        ? '<strong id="queueStatus"></strong>'
+        ? ''
         : r.direct
           ? '<div class="invite">' +
             (r.slot === 0 ? button('rtcInvite', '邀请好友') : '好友直连') +
@@ -532,23 +554,19 @@ function buildPicker(r: ClientRoom) {
             '</strong><button data-action="copy">复制邀请</button></div><small id="roomRoute" role="status"></small>') +
       '<div class="seats"></div><div class="roomSummary">' + modeTitle(conf.mode, conf.size) +
       ' · AI 难度 ' + LEVELS[conf.level].name + ' · ' + arenas[conf.map].name +
-      '<span id="roomCount"></span></div>' +
+      '<strong id="queueStatus"></strong><span id="roomCount"></span></div>' +
       '<div class="draft"><section class="teamList"><div id="pickPreview"></div></section>' +
       '<section><h3>选择出战角色</h3><div id="castPicks"></div></section></div>' +
       '<div class="roomFooter"><div><strong id="myPick"></strong><div id="netStatus" role="status"></div></div>' +
-      (r.quick
-        ? button('back', '取消匹配', 'secondary')
-        : r.slot === 0
-          ? button('launch', '全员开战')
-          : ['solo', 'spy', 'duel'].includes(conf.mode)
-            ? ''
-            : button('switchTeam', '切换阵营', 'secondary')) +
+      (r.quick ? button('back', '取消匹配', 'secondary') :
+        r.slot !== 0 && !['solo','spy','duel'].includes(conf.mode) ? button('switchTeam','切换阵营','secondary') : '') +
+      button('lockRole','锁定角色') +
       '</div></div>',
   );
   $('.teamList').append($('#chat'));
   updateChannel();
   $('#chat').hidden = false;
-  if (r.quick) r.countdown = window.setInterval(() => updateQueue(r), 250);
+  r.countdown = window.setInterval(() => updateQueue(r), 250);
   for (const card of players) {
     const p = card.p;
     const btn = document.createElement('button');
@@ -578,7 +596,7 @@ function showSeats() {
   if (!r.quick)
     $('#roomRoute').textContent = r.direct ? '请保持页面在前台，房主离开将结束对局。' : conf.assisted ? '使用服务器辅助 RTC 直连' : '服务器直连';
   const count = conf.seats.filter((s) => s && !s.away).length;
-  const waiting = conf.seats.filter((s) => s?.p === null).length;
+  const waiting = conf.seats.filter((s) => s && !s.locked).length;
   const mine = conf.seats[r.slot]!.p;
   const team = (i: number) => (conf.mode === 'freight' ? freightSide(i, conf.firstSide) : i % 2);
   const seatName = (i: number) =>
@@ -592,10 +610,16 @@ function showSeats() {
     const face = portrait(s.p, s.name || seatName(i), solo ? undefined : TEAM_COLORS[team(i)]);
     face.classList.add('seat');
     face.classList.toggle('current',i===r.slot);
-    face.dataset.slot = s.away ? 'away' : s.p===null ? 'picking' : 'ready';
+    face.dataset.slot = s.away ? 'away' : s.locked ? 'ready' : s.p===null ? 'picking' : 'preview';
     const tag = document.createElement('small');
     tag.textContent = [i===r.slot ? '你' : i===0 ? '房主' : '',s.away ? '离线' : s.p===null ? '选人中' : players.find(c=>c.p===s.p)?.alias].filter(Boolean).join(' · ');
     face.append(tag);
+    if (s.locked) {
+      const check = document.createElement('b');
+      check.textContent = '✓';
+      check.setAttribute('aria-label','已锁定');
+      face.append(check);
+    }
     seats.append(face);
   });
   const preview = $('#pickPreview');
@@ -611,39 +635,24 @@ function showSeats() {
   }
   for (const btn of modal.querySelectorAll<HTMLButtonElement>('[data-pick]')) {
     const owner = conf.seats.findIndex((s) => s?.p === Number(btn.dataset.pick));
-    btn.disabled = owner >= 0 && owner !== r.slot;
+    btn.disabled = !!conf.seats[r.slot]?.locked || (owner >= 0 && owner !== r.slot);
     btn.setAttribute('aria-pressed', String(owner === r.slot));
     btn.querySelector('small')!.textContent = owner < 0 ? '' : owner === r.slot ? '你' : 'P' + (owner + 1);
   }
   $('#roomCount').textContent =
-    count + ' / ' + conf.seats.length + ' 真人　·　' + (waiting ? waiting + ' 人选人中' : '已选好');
+    count + ' / ' + conf.seats.length + ' 真人　·　' + (waiting ? waiting + ' 人未锁定' : '全员锁定');
   $('#myPick').textContent =
     seatName(r.slot) +
     '　' +
     (mine === null ? '请选择角色' : abilityLabel(mine) + ' · ' + baseHealth(mine, conf.mode) + ' HP');
-  if (r.quick) {
-    $('#netStatus').textContent = mine === null
-      ? '首选已被占用，请改选。开战时未选将随机分配。'
-      : '可改选，空位由普通 AI 补齐。';
-    updateQueue(r);
-    return;
-  }
-  $('#netStatus').textContent =
-    mine === null
-      ? '点击可用的选项，开战前可改选。'
-      : count < 2
-        ? r.direct
-          ? '点击邀请好友，等待加入。'
-          : '可独自开战。好友可凭房间码接管存活的 AI。'
-        : waiting
-          ? '等待其他玩家选好。'
-          : r.slot === 0
-            ? '全员就位，可以开战。'
-            : '全员就位，等待房主开始。';
-  const launch = $('[data-action=launch]');
-  if (launch) launch.disabled = !canLaunch(conf);
+  const locked = !!conf.seats[r.slot]?.locked;
+  const lock = $('[data-action=lockRole]');
+  lock.disabled = mine === null || locked;
+  lock.textContent = locked ? '✓ 已锁定' : '锁定角色';
+  $('#netStatus').textContent = mine === null ? '请先选择可用角色。' : locked ? '' : '锁定前可更换角色。';
+  updateQueue(r);
   const swap = $('[data-action=switchTeam]');
-  if (swap) swap.disabled = !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
+  if (swap) swap.disabled = locked || !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
 }
 function switchTeam() {
   if (room && room.slot !== 0 && !room.active) room.server.send({ type: 'swap' });
@@ -726,7 +735,7 @@ function readWorld(m: Frame) {
     if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds))
       throw Error();
     b.caseFile = m.caseFile;
-    b.personal = m.personal;
+    b.personal = room.spectator ? undefined : m.personal;
     b.storyEnabled = false;
   }
   setClock(m.clock);
@@ -851,6 +860,7 @@ function smoothGuests(now: number, input: Input) {
   for (const f of match.combatants())
     if (f.from)
       for (const k of ['x', 'y']) f[k] = f.from[k] + (f.to[k] - f.from[k]) * t + (f.drift?.[k] || 0) * extra;
+  if (room.spectator) return;
   predictWalk(room, match, clock, now, input);
   match.me.aim = aimPoint() || match.autoAim(match.me);
   match.me.angle = input.heading ?? angle(match.me, match.me.aim);
@@ -869,7 +879,7 @@ export {
   resumeGame,
   onlineMenu,
   joinRoom,
-  launchRoom,
+  lockRole,
   copyRoom,
   switchTeam,
   smoothGuests,

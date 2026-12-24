@@ -330,32 +330,9 @@ try {
   await click(profile, 'quick');
   assert.ok(await profile.locator('#levels').isHidden());
   await profile.getByText('AI 难度 · 普通').waitFor();
-  const maxWait = profile.getByRole('slider', { name: '最长匹配时间' });
-  assert.equal(await maxWait.inputValue(), '15');
-  await profile.locator('.countWheel').hover();
-  await profile.mouse.wheel(0, 100);
-  await profile.waitForFunction(() => document.querySelector<HTMLInputElement>('#maxWait')?.value === '16');
-  await maxWait.press('End');
-  assert.equal(await maxWait.inputValue(), '60');
-  assert.equal(await profile.innerText('.matchWait small'), '5–60 秒 · 满员提前开战');
-  await maxWait.press('Home');
-  await profile.setViewportSize({ width: 844, height: 390 });
-  assert.ok(await profile.locator('#modal').evaluate((el) => el.scrollHeight <= el.clientHeight));
-  const wheel = await profile.locator('.countWheel').boundingBox();
-  assert.ok(wheel);
-  const x = wheel.x + wheel.width / 2, y = wheel.y + wheel.height / 2;
-  const touch = await profile.context().newCDPSession(profile);
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - wheel.height * 2 / 3 }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await touch.detach();
-  assert.equal(await maxWait.inputValue(), '7');
-  await click(profile, 'back');
-  await profile.setViewportSize({ width: 1440, height: 960 });
-  await click(profile, 'quick');
-  assert.equal(await maxWait.inputValue(), '7');
+  assert.equal(await profile.getByRole('slider',{name:'最长匹配时间'}).count(),0);
   await click(profile, 'match');
-  await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
+  await profile.locator('#queueStatus', { hasText: '锁定剩余' }).waitFor();
   await profile.click('.picker [data-action=back].secondary');
   await click(profile, 'previous');
   await profile.click('#casual');
@@ -376,12 +353,11 @@ try {
   await profile.click('[data-format=duel]');
   assert.equal(await profile.locator('.setup .autoRoute').count(),0);
   await click(profile, 'quick');
-  assert.equal(await maxWait.inputValue(), '15');
   await click(profile, 'match');
-  await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
+  await profile.locator('#queueStatus', { hasText: '锁定剩余' }).waitFor();
   assert.equal(await profile.locator('.seats .seat').count(), 1);
   await profile.click('.picker [data-action=back].secondary');
-  console.log('quick match maxWait ok');
+  console.log('quick match draft ok');
   const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
   const requests: string[] = [];
   profile.on('request', request => {
@@ -568,7 +544,10 @@ try {
     }
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="' + (mode === 'solo' ? CHARLOTTE : 23) + '"]');
-    await click(a, 'launch');
+    await click(a,'lockRole');
+    await b.locator('.seat[data-slot=ready] b').waitFor();
+    await click(b,'lockRole');
+    await b.locator('#queueStatus',{hasText:'秒后自动开战'}).waitFor();
     await b.locator('#game').waitFor();
     await a.locator('#battleLine .playerFace').first().waitFor();
     if (mode==='bomb') {
@@ -603,9 +582,18 @@ try {
         await extra.fill('#roomCode', code);
         await click(extra, 'join');
       }
-      await extra.locator('#game').waitFor();
-      await extra.reload();
-      await extra.locator('#game').waitFor();
+      await extra.locator('#liveChoices').waitFor();
+      if (mode==='bomb') {
+        await click(extra,'watch');
+        await extra.locator('#game.spectating').waitFor();
+        await extra.keyboard.press('Enter');
+        assert.ok(await extra.locator('#chat').isHidden());
+      } else {
+        await extra.locator('[data-takeover]').first().click();
+        await extra.locator('#game').waitFor();
+        await extra.reload();
+        await extra.locator('#game').waitFor();
+      }
       await extra.close();
     }
     await a.close();

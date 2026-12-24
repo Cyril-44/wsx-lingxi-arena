@@ -129,8 +129,10 @@ try {
       const c = await open(mode);
       await handshake(a, c);
       await c.click('[data-pick="4"]');
+      await click(c,'lockRole');
     }
-    await click(a, 'launch');
+    await click(a, 'lockRole');
+    await click(b, 'lockRole');
     await b.waitForSelector('#game');
     if (['bomb', 'tower', 'freight'].includes(mode)) {
       await click(a, 'ready');
@@ -173,6 +175,7 @@ try {
       await again(b).click();
       await again(a).filter({ hasText: '1 / 2' }).waitFor();
       await again(a).click();
+      for (const p of [a,b]) await click(p,'lockRole');
       for (const p of [a,b]) {
         await p.locator('#modal').waitFor({ state: 'hidden' });
         await p.waitForSelector('#battleLine .playerFace');

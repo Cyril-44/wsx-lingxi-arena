@@ -7,7 +7,7 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { routes } from '../../shared/routes.ts';
 import { arenas } from '../../shared/maps.ts';
-import { capacity, matchWait, readInput, type Command, type Notice, type PublicRoom, type Options } from '../../shared/protocol.ts';
+import { capacity, lockMs, readInput, type Command, type Notice, type PublicRoom, type Options } from '../../shared/protocol.ts';
 import { ArenaRoom, valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 
 import type { Database } from './database';
@@ -55,13 +55,22 @@ export class Room extends ArenaRoom {
       !f.dead && !f.human && this.config.seats[f.id] === null && (p === undefined || !this.quick || f.p === p));
   }
 
-  admit(ws: RoomLink, playerId: number, maxWait?: number, p?: number, name?: string) {
+  choices() {
+    const relay = this.witnesses.choices(this.tick, this.connected());
+    return this.config.seats.map((seat,i) => {
+      if (seat || this.finished) return null;
+      const f = this.game?.fighters[i];
+      return f ? (f.dead || f.human ? null : f.p) : relay[i] ?? null;
+    });
+  }
+  admit(ws: RoomLink, playerId: number, p?: number, name?: string, slot?: number) {
     if (!this.started) {
-      const seat = this.join(ws, maxWait, p, name);
+      const seat = this.join(ws, p, name);
       seat.playerId = playerId;
       return seat;
     }
-    const f = this.replacement(p);
+    const choice = slot == null ? null : this.choices()[slot];
+    const f = slot != null && choice != null ? {id:slot,p:choice} : undefined;
     if (!f) throw Error('暂无可接管的 AI 席位');
     const seat = this.assign(ws, f.id, f.p);
     seat.playerId = playerId;
@@ -122,16 +131,13 @@ export class Room extends ArenaRoom {
 
 // RTC can only be negotiated before kickoff. Never divert opted-in players to
 // an in-progress server game or let a server-only request change an RTC queue.
-export function pickQueueRoom(rooms: Iterable<Room>, options: Options, power: number, assisted: boolean,
+export function pickQueueRoom(rooms: Iterable<Room>, options: Options, assisted: boolean,
   choose: (count: number) => number = randomInt) {
   const waiting: Room[] = [];
   for (const room of rooms) {
     if (!room.quick || room.handoff || room.finished || room.config.mode !== options.mode ||
         !!room.config.casual !== !!options.casual || capacity(room.config) !== capacity(options)) continue;
-    if (room.started) {
-      if (!assisted && room.replacement(power)) return room;
-      continue;
-    }
+    if (room.started) continue;
     if (!room.members.size || room.members.size >= capacity(options) ||
         !!room.config.assisted !== assisted || (assisted && !room.allowsRTC) ||
         ![...room.members.values()].every(s => s.ws?.readyState === WebSocket.OPEN)) continue;
@@ -173,7 +179,7 @@ export function listenRooms(
     for (const r of rooms.values()) {
       if ((!r.quick && !r.listed) || r.handoff || !r.members.size) continue;
       const players = [...r.members.values()].filter(s => s.ws?.readyState === WebSocket.OPEN).length;
-      if (r.started ? !r.replacement() : players !== r.members.size || players >= capacity(r.config)) continue;
+      if (r.finished || !players || (!r.started && (players !== r.members.size || players >= capacity(r.config)))) continue;
       const { mode, size, level, map } = r.config;
       entries.push({ code: r.code, mode, size, level, map, players, playing: r.started,
         kind: !r.quick ? 'custom' : r.config.casual ? 'casual' : 'competitive', rtc: r.allowsRTC });
@@ -192,8 +198,27 @@ export function listenRooms(
       }
     }
   }, 1500);
+  // Visitors have no seat and cannot submit input, chat, votes or witness reports.
+  const visitors = new Map<WebSocket, { room: Room; id: number; name?: string; expires: number; view?: Seat; last: string; next: number }>();
   const loop = setInterval(() => {
     const now = performance.now();
+    for (const [ws,v] of visitors) {
+      if (v.view) continue;
+      if (now >= v.expires || v.room.finished || !v.room.started) {
+        send(ws,{type:'error',message:v.room.finished ? '对局已结束' : '选角超时，已退出房间。'});
+        visitors.delete(ws);
+        ws.close(4000);
+        continue;
+      }
+      if (now < v.next) continue;
+      v.next = now + 500;
+      const available = v.room.choices();
+      const signature = available.join(',');
+      if (signature !== v.last) {
+        v.last = signature;
+        send(ws,{type:'liveChoices',available,remaining:v.expires-now});
+      }
+    }
     for (const [key, r] of rooms) {
       try {
         const ended = !!r.finished;
@@ -207,6 +232,7 @@ export function listenRooms(
         console.error('Room simulation failed', e);
       }
       rooms.delete(key);
+      for (const [ws,v] of visitors) if (v.room===r) ws.close(4004);
       for (const seat of r.members.values()) seat.ws?.close(4004);
     }
   }, 10);
@@ -233,6 +259,9 @@ export function listenRooms(
       clearInterval(heartbeat);
       clearTimeout(timer);
       browsers.delete(ws);
+      const visitor = visitors.get(ws);
+      if (visitor?.view) visitor.room.watchers.delete(visitor.view);
+      visitors.delete(ws);
       if (presence.delete(ws)) broadcast();
       if (seat?.ws === ws) room?.drop(seat, false);
     });
@@ -253,6 +282,29 @@ export function listenRooms(
           const request = JSON.parse(raw.toString());
           if (request.type !== 'ping' || !Number.isFinite(request.stamp)) return ws.close(4000);
           return send(ws, { type: 'pong', stamp: request.stamp });
+        }
+        const visitor = visitors.get(ws);
+        if (visitor) {
+          if (binary) return;
+          const action: Command = JSON.parse(raw.toString());
+          const target = visitor.room;
+          if (action.type === 'leave') return ws.close();
+          if (action.type === 'ping' && Number.isFinite(action.stamp)) return send(ws,{type:'pong',stamp:action.stamp});
+          if (visitor.view) {
+            if (action.type === 'resync' && target.watchers.has(visitor.view)) target.command(visitor.view,action,now);
+            return;
+          }
+          if (now >= visitor.expires || !target.started || target.finished) return ws.close(4000);
+          if (action.type === 'watch') visitor.view = target.watch(ws,visitor.id);
+          if (action.type === 'takeover' && Number.isInteger(action.slot)) {
+            if (target.choices()[action.slot] == null) {
+              visitor.last = '-';
+              return send(ws,{type:'taken',message:'该 AI 已不可接管，请重新选择。'});
+            }
+            seat = target.admit(ws,visitor.id,undefined,visitor.name,action.slot);
+            visitors.delete(ws);
+          }
+          return;
         }
         if (binary) {
           if (!seat || seat.ws !== ws || !Buffer.isBuffer(raw)) return ws.close(4000);
@@ -301,8 +353,7 @@ export function listenRooms(
           }
           if (room.handoff && m.type!=='ping' && m.type!=='chat') return;
           if (
-            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap', 'rematch'].includes(m.type) ||
-            (m.type === 'launch' && seat.slot !== 0)
+            !['chat', 'resync', 'ping', 'pick', 'lock', 'swap', 'rematch'].includes(m.type)
           ) {
             log.report(seat.playerId, '无效房间指令');
             if (++faults >= 3) {
@@ -330,13 +381,13 @@ export function listenRooms(
           return ws.close(4000);
         }
         if (
-          m.type !== 'resume' &&
+          m.type !== 'resume' && (Array.from(visitors.values()).some(v=>v.id===playerId) ||
           Array.from(rooms.values()).some(
             (r) =>
               !r.finished &&
               (Array.from(r.players.values()).includes(playerId) ||
                 Array.from(r.members.values()).some((s) => s.playerId === playerId)),
-          )
+          ))
         ) {
           send(ws, { type: 'error', message: '账号已有对局，请先返回原房间。' });
           return ws.close(4000);
@@ -362,7 +413,12 @@ export function listenRooms(
             send(ws, {type:'error', message:'请先勾选「使用服务器辅助 RTC 直连」再加入此房间。'});
             return ws.close(4000);
           }
-          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId, m.since) : room.admit(ws, playerId, undefined, undefined, name);
+          if (m.type === 'join' && room.started) {
+            if (room.finished) throw Error('房间不存在或已关闭');
+            visitors.set(ws,{room,id:playerId,name,expires:now+lockMs,last:'-',next:0});
+            return;
+          }
+          seat = m.type === 'resume' ? room.resume(ws, m.ticket, playerId, m.since) : room.admit(ws, playerId, undefined, name);
           if (m.rtcOptIn===true) capable.add(seat);
           else capable.delete(seat);
           return;
@@ -371,9 +427,8 @@ export function listenRooms(
         const o = m.options;
         const assisted = m.rtcOptIn === true && o.mode !== 'spy' && (m.type === 'create' || !!o.casual);
         if (m.type === 'queue') {
-          if (!allowsQueue(o.mode, !!o.casual) || !power(m.p) || !Number.isInteger(m.maxWait) ||
-              m.maxWait < matchWait.min || m.maxWait > matchWait.max) return ws.close(4000);
-          room = pickQueueRoom(rooms.values(), o, m.p, assisted);
+          if (!allowsQueue(o.mode, !!o.casual) || !power(m.p)) return ws.close(4000);
+          room = pickQueueRoom(rooms.values(), o, assisted);
         }
         if (!room) {
           if (rooms.size >= 200) throw Error('房间已满');
@@ -384,7 +439,7 @@ export function listenRooms(
           room.listed = m.type === 'create' && m.listed === true;
           rooms.set(key, room);
         }
-        seat = m.type === 'queue' ? room.admit(ws, playerId, m.maxWait, m.p, name) : room.admit(ws, playerId, undefined, undefined, name);
+        seat = m.type === 'queue' ? room.admit(ws, playerId, m.p, name) : room.admit(ws, playerId, undefined, name);
         if (m.rtcOptIn===true) capable.add(seat);
         else capable.delete(seat);
       } catch (e) {
@@ -443,6 +498,7 @@ export function listenRooms(
   }
   function kick(id: number) {
     revoke(id);
+    for (const [ws,v] of visitors) if (v.id===id) ws.close(4000);
     for (const r of rooms.values())
       for (const s of r.members.values())
         if (s.playerId === id) {

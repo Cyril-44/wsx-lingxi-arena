@@ -32,7 +32,7 @@ function valid(r: PublicRoom) {
     typeof r.playing === 'boolean' &&
     Number.isInteger(r.players) &&
     r.players > 0 &&
-    r.players < capacity(r)
+    (r.playing ? r.players <= capacity(r) : r.players < capacity(r))
   );
 }
 export function checkServer() {

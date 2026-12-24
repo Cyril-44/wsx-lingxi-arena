@@ -28,6 +28,7 @@ export class DirectSession {
   private channel?: RTCDataChannel;
   private pending?: { peer: RTCPeerConnection; id: string };
   private timer?: number;
+  private draftTimer?: number;
   private probe?: number;
   private latency: number | null = null;
   private serial=0;
@@ -59,17 +60,24 @@ export class DirectSession {
     if (this.host) {
       Object.assign(this.host.config,plan.config,{directId:plan.id});
       this.host.launch();
+      this.host.silent=false;
     }
   }
   create(o: Options) {
     this.host = new Host('DIRECT', o, false);
     this.host.silent=this.automatic;
+    this.draftTimer = window.setInterval(() => {
+      if (this.host && !this.host.started) this.host.advance(performance.now());
+    },100);
     this.host.config.directId = crypto.randomUUID();
     this.host.join({
       readyState: 1,
       bufferedAmount: 0,
       send: (data) => {
-        if (typeof data === 'string') this.events.notice(JSON.parse(data));
+        if (typeof data !== 'string') return;
+        const m: Notice = JSON.parse(data);
+        if (m.type === 'error') this.events.error(m.message);
+        else this.events.notice(m);
       },
       close: () => {},
       terminate: () => {},
@@ -212,6 +220,7 @@ export class DirectSession {
             this.plan=undefined;
           } else if (m.type!=='chat' && m.type!=='pong') return;
         }
+        if (m.type === 'error') return this.events.error(m.message);
         if (m.type === 'pong') {
           this.latency = Math.round(performance.now() - m.stamp);
           return;
@@ -256,6 +265,7 @@ export class DirectSession {
   }
   close() {
     this.closed = true;
+    clearInterval(this.draftTimer);
     this.dismiss();
     clearTimeout(this.timer);
     clearInterval(this.probe);

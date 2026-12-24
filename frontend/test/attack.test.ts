@@ -1,3 +1,4 @@
+import { HealthFeedback } from '../src/render/health';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../../shared/battle';
@@ -81,8 +82,9 @@ test('普通与黑白使用相同实线和终点，鼠标距离不影响长度�
     b.blocks=[];
     b.me.p=0;
     drawSight(c,b,line,1);
-    assert.deepEqual(lines,[[basicReach(0),0],[basicReach(0),5]]);
+    assert.deepEqual(lines,[[basicReach(0),0],[basicReach(0),7]]);
     assert.deepEqual(circles,[]);
+    assert.ok(c.lineWidth >= 2.5);
     b.blocks.push({x:780,y:700,w:10,h:100,hp:10});
     drawSight(c,b,ring,1);
     assert.deepEqual(lines[2],[69,0]);
@@ -93,4 +95,21 @@ test('普通与黑白使用相同实线和终点，鼠标距离不影响长度�
     assert.equal(lines.length,41);
     assert.ok(lines.every(([x,y])=>Math.hypot(x,y)<=basicReach(21)+1e-7));
   }
+});
+
+test('掉血保留短暂残量，治疗立即更新，重新可见不补播受击',()=>{
+  const health = new HealthFeedback(), f = {hp:150,max:150};
+  const sample = (now:number,hp:number) => { health.begin(now); f.hp=hp; health.track(f); };
+  sample(0,150);
+  sample(50,100);
+  assert.equal(health.trail(f),150);
+  assert.equal(health.intensity(f),1);
+  sample(250,100);
+  assert.ok(health.trail(f)>100 && health.trail(f)<150);
+  sample(260,120);
+  assert.equal(health.trail(f),120);
+  health.begin(270);
+  sample(280,60);
+  assert.equal(health.intensity(f),0);
+  assert.equal(health.trail(f),60);
 });

@@ -42,7 +42,7 @@ function keyOf(el: HTMLElement) {
 // form values, chat, room titles or the explanatory text nested in a button.
 const actions = new Set([
   'single', 'multi', 'previous', 'start', 'quick', 'create', 'prepareDirect', 'browseQuick',
-  'host', 'manual', 'online', 'direct', 'launch', 'ready', 'match', 'back', 'home', 'resume',
+  'host', 'manual', 'online', 'direct', 'lockRole', 'watch', 'ready', 'match', 'back', 'home', 'resume',
   'settings', 'full', 'courseTree', 'returnGame', 'rematch', 'returnMode', 'maps',
   'tutorialPracticeStart', 'localHistory', 'notice', 'changelog', 'accounts',
 ]);

@@ -29,6 +29,10 @@ export class Witnesses {
     )
       return first;
   }
+  choices(tick: number, seats: Seat[]) {
+    const report = this.consensus(tick, seats);
+    return report && !report.end && !this.endAt ? report.available : [];
+  }
   replacement(tick: number, seats: Seat[], p?: number) {
     const report = this.consensus(tick, seats);
     if (!report || report.end || this.endAt) return;

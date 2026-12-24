@@ -59,7 +59,7 @@ const filtered = computed(() => directory.rooms.filter(r =>
           <span>{{ arenas[r.map].name }} · AI {{ LEVELS[r.level].name }}</span>
           <footer>
             <b>{{ r.players }} / {{ capacity(r) }} 人</b
-            >{{ r.playing ? '对战中' : '等待开战' }} <i>{{ r.playing ? '接管 AI' : '加入' }} ↗</i>
+            >{{ r.playing ? '对战中' : '等待开战' }} <i>{{ r.playing ? '接管 / 旁观' : '加入' }} ↗</i>
           </footer>
         </button>
       </div>

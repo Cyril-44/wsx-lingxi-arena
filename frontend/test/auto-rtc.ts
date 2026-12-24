@@ -64,7 +64,7 @@ try {
     assert.equal(await consent.isChecked(),false);
     await consent.check();
     await click(page,'quick');
-    await page.locator('#maxWait').press('Home');
+
   }));
   for (const page of group) {
     await click(page,'match');
@@ -72,6 +72,8 @@ try {
   }
   await Promise.all(group.map(async page => {
     await page.locator('.seats .seat').nth(1).waitFor();
+    if (page===group[1]) await page.locator('[data-pick]:enabled').last().click();
+    await click(page,'lockRole');
     await page.waitForSelector('#game');
     await page.click('#debugButton');
     await page.locator('#netDebug',{hasText:'服务器辅助直连'}).waitFor();
@@ -132,7 +134,8 @@ try {
     await b.locator('[data-code="'+code+'"]').click();
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="23"]');
-    await click(a,'launch');
+    await click(a,'lockRole');
+    await click(b,'lockRole');
     await b.locator('#game').waitFor();
     await a.click('#debugButton');
     assert.match(await a.locator('#netDebug').innerText(),fallback?/WebSocket/:/服务器辅助直连/);
@@ -184,6 +187,7 @@ try {
     await again(b).filter({hasText:'0 / 2'}).waitFor();
     await again(a).click();
     await again(b).click();
+    for (const p of [a,b]) await click(p,'lockRole');
     for (const p of [a,b]) {
       await p.locator('#modal').waitFor({state:'hidden'});
       await p.locator('#battleLine .playerFace').first().waitFor();
@@ -214,14 +218,16 @@ try {
   await click(player,'browseQuick');
   await player.click('[data-format=duel]');
   await click(player,'quick');
-  await player.locator('#maxWait').press('Home');
+
   await click(player,'match');
+  await click(player,'lockRole');
   await player.waitForSelector('#game');
   await player.keyboard.down('j');
   await player.locator('.resultActions [data-action=rematch]').waitFor({timeout:135000});
   await player.keyboard.up('j');
   await click(player,'rematch');
   await player.locator('#queueStatus').waitFor();
+  await click(player,'lockRole');
   await player.waitForSelector('#game');
   assert.deepEqual(errors,[]);
   console.log('quick rematch ok');

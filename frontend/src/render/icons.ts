@@ -52,7 +52,7 @@ const aliases: Record<string, string> = {
   tutorialPracticeExit: 'close',
   back: 'previous',
   resume: 'start',
-  launch: 'start',
+  lockRole: 'check',
   ready: 'check',
   match: 'browseQuick',
   manualRoutes: 'manual',

@@ -36,7 +36,7 @@ import {
   resumeGame,
   onlineMenu,
   joinRoom,
-  launchRoom,
+  lockRole,
   copyRoom,
   switchTeam,
   smoothGuests,
@@ -61,7 +61,7 @@ import type { Point } from '../../shared/battle.ts';
 import type { Config, Input } from '../../shared/protocol.ts';
 type Elements = {
   '#storyHud': HTMLDetailsElement;
-  '[data-action=launch]': HTMLButtonElement;
+  '[data-action=lockRole]': HTMLButtonElement;
   '[data-action=switchTeam]': HTMLButtonElement;
   '#modal': HTMLDialogElement;
   '#field': HTMLCanvasElement;
@@ -75,7 +75,6 @@ type Elements = {
   '#pickFile': HTMLInputElement;
   '#roomCode': HTMLInputElement;
   '#recoveryCode': HTMLInputElement;
-  '#maxWait': HTMLInputElement;
   '#liveRows': HTMLTableSectionElement;
   '#chatForm button': HTMLButtonElement;
   '#keepCard': HTMLButtonElement;
@@ -711,7 +710,7 @@ function setupShop() {
 }
 function refreshShop() {
   if (!match) return;
-  if (!match.teamGame) return;
+  if (!match.teamGame || room?.spectator) return;
   const m = match.me;
   const put = (node: HTMLElement, s: string) => {
     if (node.textContent !== s) node.textContent = s;
@@ -849,6 +848,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   if (config) match.me = match.fighters[room!.slot];
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
+  $('#game').classList.toggle('spectating', !!room?.spectator);
   startBattleChat(!!config);
   resetLineup();
   if (!practice && (!config || hosted)) updateLineup(match,config || undefined);
@@ -942,6 +942,11 @@ function resultActions() {
 function finish() {
   if (tutorialPractice) return course?.menu();
   if (!match || match.rank == null) return;
+  if (room?.spectator) {
+    state = 'end';
+    closeRoom();
+    return show('旁观结束',button('home','返回主页面'));
+  }
   const finished = match;
   state = 'end';
   let f = match.me,
@@ -1083,7 +1088,7 @@ function finish() {
 }
 watch(() => directory.status, (status) => {
   if (status !== 'offline' || !directory.browsing || room) return;
-  if (modal.open && modal.querySelector('#maxWait, #roomCode')) back();
+  if (modal.open && modal.querySelector('[data-action=match], #roomCode')) back();
 });
 function back() {
   trial = null;
@@ -1200,7 +1205,7 @@ document.addEventListener('click', async (e) => {
       quickMenu();
       break;
     case 'match':
-      connectRoom('', Number($('#maxWait').value));
+      connectRoom('', true);
       break;
     case 'chat':
       toggleChat($('#chat').hidden);
@@ -1236,7 +1241,7 @@ document.addEventListener('click', async (e) => {
       resumeGame();
       break;
     case 'publicJoin':
-      if (el.dataset.code) connectRoom(el.dataset.code, null, null, undefined, el.dataset.rtc === 'true' && navigation.joinRTC);
+      if (el.dataset.code) connectRoom(el.dataset.code, false, null, undefined, el.dataset.rtc === 'true' && navigation.joinRTC);
       break;
     case 'manualRoutes':
       back();
@@ -1250,10 +1255,10 @@ document.addEventListener('click', async (e) => {
       directMenu();
       break;
     case 'rtcHost':
-      connectRoom('', null, null, 'host');
+      connectRoom('', false, null, 'host');
       break;
     case 'rtcJoin':
-      connectRoom('', null, null, 'guest');
+      connectRoom('', false, null, 'guest');
       break;
     case 'rtcInvite':
       inviteFriend();
@@ -1274,8 +1279,8 @@ document.addEventListener('click', async (e) => {
     case 'join':
       joinRoom();
       break;
-    case 'launch':
-      launchRoom();
+    case 'lockRole':
+      lockRole();
       break;
     case 'copy':
       copyRoom();
@@ -1339,6 +1344,7 @@ modal.addEventListener('cancel', (e) => {
     else resume();
   }
   else if ((state === 'end' && trial) || modal.querySelector('#courseDone')) course?.menu();
+  else if (state === 'end' && $('#game').classList.contains('spectating')) back();
   else if (state === 'end') returnToMode();
   else if (['help', 'room'].includes(state)) back();
 });
@@ -1743,7 +1749,7 @@ function frame(now: number) {
     queue = [];
     casts = {};
   } else if (room) {
-    room.server.input(input, now);
+    if (!room.spectator) room.server.input(input, now);
     queue = [];
     casts = {};
     if (room.direct?.host) clock = room.direct.host.clock;
@@ -1800,7 +1806,7 @@ function frame(now: number) {
   refreshStory();
   if (match.caseFile) refreshCase();
   if (match.freight) refreshFreight(match);
-  const sight = canPractice('attack') && synchronized
+  const sight = !room?.spectator && canPractice('attack') && synchronized
     ? attackSight.update(now, match.me.attack, shot.angle, shot.manual, gesture.held || held.has('c'))
     : undefined;
   renderer.draw(match, aim, clock, previewKey ? 'qer123'.indexOf(previewKey) : -1, sight);

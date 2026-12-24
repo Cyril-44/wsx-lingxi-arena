@@ -36,7 +36,6 @@ for (const [lo, hi] of [
           assert.fail();
         },
       },
-      15,
       0,
     );
     r.launch();
