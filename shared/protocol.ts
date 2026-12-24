@@ -26,6 +26,7 @@ export type Command =
   | (Hello & { admission?: string; rules?: number; autoRTC?: boolean })
   | ({ type:'rtc'; id:string } & ({ step:'ready'|'fail' } | { step:'signal'; to:number; data:string }))
   | { type:'summary'; tick:number; digest:number; available:(number|null)[]; end:boolean }
+  | { type: 'rematch'; ready: boolean }
   | { type: 'pick'; p: number }
   | { type: 'swap' | 'launch' | 'leave' | 'resync' }
   | { type: 'ping'; stamp: number }
@@ -36,7 +37,8 @@ export type Notice =
   | { type:'cancelRTC'|'commitRTC'; id:string }
   | { type: 'directory'; rooms: PublicRoom[] }
   | { type: 'roster'; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
-  | { type: 'begin'; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
+  | { type: 'votes'; ready: number; total: number; mine: boolean }
+  | { type: 'begin'; rematch?: boolean; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
   | { type: 'error'; message: string }
   | { type: 'taken'; message: string }

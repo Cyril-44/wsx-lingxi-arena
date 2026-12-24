@@ -55,6 +55,50 @@ export class ArenaRoom {
   tick = 0;
   next = 0;
   finished = 0;
+  private votes = new Set<Seat>();
+  private restarting = false;
+  protected minimumPlayers = 1;
+
+  private publishVotes() {
+    const peers = [...this.members.values()].filter(s => s.ws?.readyState === 1);
+    const ready = peers.filter(p => this.votes.has(p)).length;
+    for (const peer of peers) send(peer.ws, {
+      type: 'votes', ready,
+      total: peers.length, mine: this.votes.has(peer),
+    });
+    return peers;
+  }
+
+  protected resetResult() {
+    if (this.config.directId) this.config.directId = crypto.randomUUID();
+  }
+
+  private rematch(s: Seat, ready: boolean) {
+    if (!this.finished || this.quick || !s.ws || typeof ready !== 'boolean' || this.votes.has(s) === ready) return;
+    if (ready) this.votes.add(s);
+    else this.votes.delete(s);
+    const peers = this.publishVotes();
+    if (peers.length < this.minimumPlayers || !peers.every(p => this.votes.has(p))) return;
+    this.votes.clear();
+    this.resetResult();
+    for (let i = 0; i < this.config.seats.length; i++) {
+      const seat = this.members.get(i);
+      if (!seat || !peers.includes(seat)) {
+        this.members.delete(i);
+        this.config.seats[i] = null;
+        continue;
+      }
+      seat.input = undefined;
+      seat.backlog = undefined;
+      seat.ticket = crypto.randomUUID();
+      seat.resyncAt = -Infinity;
+    }
+    if (!this.members.has(0)) this.move(peers[0], 0);
+    this.game = this.timeline = undefined;
+    this.tick = this.finished = this.deadline = 0;
+    this.restarting = true;
+    try { this.launch(); } finally { this.restarting = false; }
+  }
   constructor(
     readonly code: string,
     o: Options,
@@ -139,7 +183,7 @@ export class ArenaRoom {
     return this.game?.bomb?.owner;
   }
   begin(s: Seat, since = 0) {
-    send(s.ws, { type: 'begin', code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
+    send(s.ws, { type: 'begin', rematch: this.restarting || undefined, code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
     this.recover(s,since);
   }
   private recover(s:Seat, since = 0) {
@@ -173,6 +217,8 @@ export class ArenaRoom {
     return s;
   }
   drop(s: Seat, leave: boolean) {
+    // Confirm again when the group changes, especially if only one voter remains.
+    this.votes.clear();
     s.ws = undefined;
     s.input = undefined;
     s.expires = performance.now() + (leave ? 0 : holdMs);
@@ -180,6 +226,7 @@ export class ArenaRoom {
     this.config.seats[s.slot]!.away = true;
     if (leave) this.remove(s);
     else if (!this.started) this.roster();
+    if (this.finished && !this.quick) this.publishVotes();
   }
   remove(s: Seat) {
     this.members.delete(s.slot);
@@ -215,6 +262,7 @@ export class ArenaRoom {
     s.stamp = now;
   }
   command(s: Seat, m: Command, now: number) {
+    if (m.type === 'rematch') return this.rematch(s, m.ready);
     if (m.type === 'ping' && Number.isFinite(m.stamp)) send(s.ws, { type: 'pong', stamp: m.stamp });
     if (m.type === 'chat') {
       const text = chatText(m.text),

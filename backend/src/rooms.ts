@@ -31,7 +31,15 @@ export class Room extends ArenaRoom {
     if(result==='recover') for(const peer of peers) this.command(peer,{type:'resync'},now);
   }
   readonly players = new Map<number, number>();
-  readonly matchId = crypto.randomUUID();
+  matchId = crypto.randomUUID();
+  protected override resetResult() {
+    this.matchId = crypto.randomUUID();
+    this.players.clear();
+    this.inherited.clear();
+    this.witnesses.reset();
+    // Keep the route already chosen for this room.
+    this.attempted = true;
+  }
   readonly inherited = new Map<number, ReturnType<typeof counters>>();
 
   // Only original AI seats are empty in config. A disconnected player's fighter
@@ -282,7 +290,7 @@ export function listenRooms(
           }
           if (room.handoff && m.type!=='ping' && m.type!=='chat') return;
           if (
-            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap'].includes(m.type) ||
+            !['chat', 'resync', 'ping', 'pick', 'launch', 'swap', 'rematch'].includes(m.type) ||
             (m.type === 'launch' && seat.slot !== 0)
           ) {
             log.report(seat.playerId, '无效房间指令');
@@ -325,6 +333,15 @@ export function listenRooms(
         if(!('rules' in m)||m.rules!==rules) {
           send(ws,{type:'error',message:'游戏版本已更新，请刷新网页后重新进入。'});
           return ws.close(4000);
+        }
+        // A new admission retires the old rematch seat, even in another tab.
+        if (m.type !== 'resume') for (const old of rooms.values()) {
+          if (!old.finished) continue;
+          for (const former of old.members.values()) if (former.playerId === playerId) {
+            const link = former.ws;
+            old.drop(former, true);
+            link?.close(4001);
+          }
         }
         const name = db.one<{ name: string }>('SELECT name FROM players WHERE id=?',playerId)?.name;
         if (m.type === 'join' || m.type === 'resume') {
