@@ -186,10 +186,12 @@
     <main id="lobby" hidden></main>
     <section id="game" hidden>
       <canvas id="field"></canvas>
+      <div id="timeMist" hidden></div>
       <div id="battleLine" aria-label="参战角色"></div>
       <div id="matchIntro" hidden></div>
       <div id="messageFeed" aria-live="polite"></div>
       <div class="controls">
+        <button id="fastHold" aria-label="长按快进" hidden>快进</button>
         <button id="gameFull" data-action="full" aria-label="全屏"><svg><use href="#full" /></svg></button>
         <button data-action="chat" id="chatToggle" aria-label="全房聊天" aria-expanded="false" aria-controls="chat" title="全房聊天 (Enter)" hidden>
           <svg><use href="#message" /></svg>聊天

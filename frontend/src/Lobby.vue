@@ -34,6 +34,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <button data-action="full" aria-label="全屏">
         <svg><use href="#full" /></svg>
       </button>
+      <button data-action="help" aria-label="帮助" title="帮助"><svg><use href="#help" /></svg></button>
       <button data-action="settings" aria-label="设置" title="设置">⚙</button>
     </div>
   </header>

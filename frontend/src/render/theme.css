@@ -97,3 +97,15 @@ html[data-black] dialog[open] {
 html[data-black] #wireUI {
   display: none !important;
 }
+/* Keep item artwork and reference text on their original, accessible controls. */
+html[data-wire]:not([data-black]) #modal:is(.records,:has(#settingsPanel,#pauseMenu)),
+html[data-wire]:not([data-black]) #game > #store,
+html[data-wire]:not([data-black]) #game > #timeMist {
+  opacity: 1 !important;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  filter: grayscale(1);
+}
+html[data-wire] #modal:is(.records,:has(#settingsPanel,#pauseMenu))::backdrop {
+  background: #000a;
+}

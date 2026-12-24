@@ -52,6 +52,10 @@ export async function checkTouch(browser: Browser, url: string) {
       type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
       ...touchPoints: (typeof move)[]
     ) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await dispatch('touchStart',await center('#fastHold',4));
+    await page.waitForSelector('#timeMist');
+    await dispatch('touchEnd');
+    await page.waitForSelector('#timeMist',{state:'hidden'});
     await dispatch('touchStart', move);
     await dispatch('touchStart', move, fire);
     await dispatch('touchMove', { ...move, x: move.x + 80 }, { ...fire, y: fire.y - 48 });

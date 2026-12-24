@@ -289,22 +289,18 @@ export function themeSettings() {
   if (!desktop) return '';
   return `<div id="themeControls">
     <div class="settingRow">画面主题<button type="button" id="themeToggle"></button></div>
-    <div class="settingRow">按住观察<button type="button" id="themeKey"></button></div>
     <label class="settingRow" for="themeRadius"><span>观察半径 <output>${radius}</output> px</span>
     <input type="range" min="60" max="200" step="5" value="${radius}" id="themeRadius"></label>
-    <small>线稿保留常用操作、模式、键位、冷却、比分和时间。按住观察键查看鼠标附近的原画，松开收起。F8 黑屏静音，再按恢复。联机对战不会暂停。</small>
   </div>`;
 }
 export function bindTheme() {
   const controls = document.getElementById('themeControls');
   if (!controls) return;
   const toggle = controls.querySelector<HTMLButtonElement>('#themeToggle')!;
-  const change = controls.querySelector<HTMLButtonElement>('#themeKey')!;
   const slider = controls.querySelector<HTMLInputElement>('#themeRadius')!;
   const update = () => {
     toggle.textContent = display.wire ? '黑白线稿' : '普通';
     toggle.setAttribute('aria-pressed', String(display.wire));
-    change.textContent = keys[key][1];
   };
   toggle.onclick = (e) => {
     if (e.detail) {
@@ -315,11 +311,6 @@ export function bindTheme() {
     save('theme', display.wire ? 'wire' : 'standard');
     update();
   };
-  change.onclick = () => {
-    key = (key + 1) % keys.length;
-    save('lensKey', keys[key][0]);
-    update();
-  };
   slider.oninput = () => {
     radius = slider.valueAsNumber;
     controls.querySelector('output')!.textContent = String(radius);
@@ -327,4 +318,16 @@ export function bindTheme() {
     positionLens();
   };
   update();
+}
+
+export const themeBinding = desktop ? `<div class="settingRow">线稿 · 按住观察<button type="button" id="themeKey"></button></div>` : '';
+export function bindThemeKey() {
+  const change = document.querySelector<HTMLButtonElement>('#themeKey');
+  if (!change) return;
+  change.textContent = keys[key][1];
+  change.onclick = () => {
+    key = (key + 1) % keys.length;
+    save('lensKey', keys[key][0]);
+    change.textContent = keys[key][1];
+  };
 }

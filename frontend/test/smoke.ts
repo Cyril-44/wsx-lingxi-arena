@@ -203,6 +203,11 @@ try {
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
   await offline.waitForSelector('body > #game #field');
+  await offline.keyboard.down('ArrowRight');
+  await offline.waitForSelector('#timeMist');
+  await offline.waitForFunction(()=>document.getElementById('timeMist')?.textContent==='» 3×');
+  await offline.keyboard.up('ArrowRight');
+  await offline.waitForSelector('#timeMist',{state:'hidden'});
   await offline.keyboard.down('Tab');
   await offline.waitForSelector('#liveBoard');
   assert.ok(await offline.locator('#liveBoard header').evaluate((header) =>
@@ -214,7 +219,7 @@ try {
   await offline.waitForSelector('#modal[open]');
   assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
   for (const id of ['full', 'resume', 'settings', 'home']) await offline.waitForSelector('#pauseMenu [data-action='+id+']');
-  await click(offline, 'settings');
+  await click(offline, 'help');
   await click(offline, 'handbook');
   const cards = offline.locator('.heroGallery button');
   assert.equal(await cards.count(), 25);
@@ -233,8 +238,14 @@ try {
     else await offline.click('#galleryBack');
     assert.equal(await offline.locator('.heroGallery button:focus').getAttribute('data-hero'), String(p));
   }
-  await click(offline, 'help');
+  await offline.click('#settingsPanel [data-action=help]');
   await offline.locator('.help-grid').waitFor();
+  await click(offline,'modeHelp');
+  assert.equal(await offline.locator('.modeBook input').count(),6);
+  await click(offline,'faq');
+  await offline.locator('.playerHelp details').first().click();
+  await offline.keyboard.press('Escape');
+  await click(offline,'settings');
   await click(offline, 'bindings');
   await offline.locator('.bindingGrid').waitFor();
   await offline.locator('#settingsPanel [data-action=settings]').click();
@@ -325,6 +336,21 @@ try {
   assert.equal(await profile.locator('#modal [data-action=signIn]').count(), 0);
   await closeBulletin(profile);
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
+  await profile.route('**/profile', async route=>{
+    const response=await route.fetch();
+    const json=await response.json();
+    assert.deepEqual(json.breakdown,[]);
+    const row={kills:4,deaths:2,assists:1,damage:600,wins:1};
+    await route.fulfill({response,json:{...json,games:4,wins:2,breakdown:[
+      {...row,mode:'solo',power:0,games:3},{...row,mode:'bomb',power:1,games:1},
+    ]}});
+  },{times:1});
+  await profile.click('#accountBtn');
+  await profile.waitForSelector('.pickRing');
+  assert.equal(await profile.locator('.pickRow b').first().textContent(),'75%');
+  await profile.locator('#performanceCharts button').nth(2).click();
+  assert.equal(await profile.locator('.pickRow b').textContent(),'100%');
+  await profile.click('#modal .close');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');

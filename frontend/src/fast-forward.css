@@ -1,0 +1,27 @@
+#fastHold {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  color: #b1e6ff;
+}
+#timeMist {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  padding-top: 19svh;
+  text-align: center;
+  font: bold clamp(17px, 3svh, 25px) system-ui;
+  color: white;
+  text-shadow:
+    0 1px 6px #005dce,
+    0 0 12px #0cf;
+  background: radial-gradient(
+    ellipse at center,
+    rgb(204 239 255 / calc(0.025 + 0.06 * var(--intensity))) 26%,
+    rgb(122 209 255 / calc(0.05 + 0.12 * var(--intensity))) 62%,
+    rgb(0 112 255 / calc(0.12 + 0.45 * var(--intensity)))
+  );
+  box-shadow: inset 0 0 calc(4svh + 14svh * var(--intensity))
+    rgb(15 161 255 / calc(0.3 + 0.65 * var(--intensity)));
+}

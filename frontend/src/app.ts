@@ -1,3 +1,6 @@
+import {localSpeed,resetSpeed} from './fast-forward';
+import {touchDevice,touchSettings,bindPads} from './touch-settings';
+import {basics,modeGuide,faq} from './help';
 import { strikeVector, stop } from '../../shared/input';
 import './records.css';
 import { AttackSight, resolveAttack } from './attack';
@@ -10,7 +13,7 @@ import { Scenario } from './scenarios';
 import { GuidePanel } from './guide-panel';
 import { renderChangelog } from './changelog';
 import type { Mode } from '../../shared/protocol';
-import { installTheme, themeSettings, bindTheme } from './render/theme';
+import { installTheme, themeSettings, bindTheme, themeBinding, bindThemeKey } from './render/theme';
 import { display } from './render/display';
 import { Training, Lesson, canPractice } from './training';
 import { directory } from './directory';
@@ -19,7 +22,7 @@ import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { bindTouch, toggleScreen } from './mobile';
-import { settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
+import { isHelp, settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
@@ -121,8 +124,9 @@ const keyActions: Record<string, string> = {
   1: '阵营技 / 烟雾弹',
   2: '扫描 / 闪光弹',
   3: '交易 / 燃烧弹',
+  arrowright: '单人 · 按住快进',
 };
-const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3', 'c'];
+const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3', 'c', 'arrowright'];
 const defaultBindings = () => Object.fromEntries(keyOrder.map((k) => [k, k]));
 const keySymbols: Record<string, string> = {
   ' ': '空格',
@@ -139,6 +143,8 @@ let bindings = defaultBindings(),
 try {
   const saved = JSON.parse(pref('bindings', 'null'));
   if (saved && saved.c == null) saved.c = [...'cvxznhklabcdefghijklmnopqrstuvwxyz'].find(k => !Object.values(saved).includes(k));
+  if (saved && saved.arrowright == null)
+    saved.arrowright = ['arrowright', ...'abcdefghijklmnopqrstuvwxyz'].find(k => !Object.values(saved).includes(k));
   const keys = keyOrder.map((k) => saved?.[k]);
   if (keys.every(allowedBinding) && new Set(keys).size === keyOrder.length)
     bindings = Object.fromEntries(keyOrder.map((k) => [k, saved[k]]));
@@ -156,18 +162,23 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   let content: string;
   if (tab === 'advanced') content = serverSettings;
   else if (tab === 'handbook') content = '';
-  else if (tab === 'help') content = helpText();
+  else if (tab === 'help') content = basics(keyLabel,keyGroup);
+  else if(tab==='modeHelp')content=modeGuide(keyLabel,match?.mode??format);
+  else if(tab==='faq')content=faq;
   else if (tab === 'bindings') {
-    content = '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
+    content = touchDevice ? touchSettings() : themeBinding + '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
       keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
       '</div><p role="status" id="keyNote"></p>' + button('resetKeys', '恢复默认', 'secondary');
   } else {
     content = presenceSettings + '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
       (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
   }
-  show('设置', settingsView(tab, content));
+  show(isHelp(tab)?'帮助':'设置', settingsView(tab, content));
   if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves, initialPower);
-  if (tab === 'bindings') renderBindings();
+  if (tab === 'bindings') {
+    if (touchDevice) bindPads();
+    else { renderBindings(); bindThemeKey(); }
+  }
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); bindPresence(); }
 }
@@ -390,6 +401,7 @@ let queue: string[] = [],
   clock = 0,
   lastTick = 0;
 function clearInput() {
+  resetSpeed();
   $('#liveBoard').hidden = true;
   held.clear();
   attackSight = new AttackSight();
@@ -628,45 +640,6 @@ function mapMenu() {
     if (arenas[id]) mapPreview(tile, id, format);
   });
 }
-function helpText() {
-  const helpLevel = room?.config?.level ?? difficulty;
-  return '<p><strong>亡命快递</strong>　长按 ' + keyLabel('f') + ' 取件、送达、偷盗、销赃或采样。快递员和盗贼先得 5 分获胜。盗贼普攻不能击杀，背后偷盗读条缩短 25%。靠近店员可用货样换服务。超市集齐 3 份货样后守车 30 秒获胜，车被毁则丢失 1 份。' +
-      keyGroup('12') + ' 使用阵营技能，' + keyLabel('g') + ' 交接或开摊。阵亡后 12 秒复活。</p>' +
-      '<p><strong>卧底</strong>　12 分钟内真件达标或淘汰全部卧底，快递员获胜。假件达标、人数追平或超时，卧底获胜。真件和假件均匿名，目标分数见计分牌。单人卧底攻防增强，多人卧底共用调包冷却。按住 ' +
-      keyLabel('f') +
-      ' 取件、验货、交付、救援或开会。所有人都能互相攻击，倒地 15 秒内可以获救。票数相同无人出局。</p>' +
-      '<p><strong>单挑</strong>　双方各一条命，击败对手就获胜。开战 ' + duel.delay + ' 秒后开始缩圈，完全收缩后全场持续扣血。没有补给、任务或进化。同时出局算平局，不计正式战绩。</p>' +
-      '<p><strong>个人乱斗</strong>　躲开风暴，生存到最后。</p><p><strong>爆破</strong>　首局随机决定攻守，之后每局换边。每局从攻方随机选一人持包。先赢 8 局获胜，若打到 7 比 7，则加赛至一方领先 2 局。进攻方在 85 秒内到 A 或 B 点，站定按住 ' +
-      keyLabel('f') +
-      ' 或触屏按钮 3 秒安放。守方须在引爆前的 30 秒内长按 3 秒拆除。移动或松手会中断。</p><p><strong>推塔</strong>　开战 30 秒后三路出兵，之后每 45 秒一波。摧毁任一路的外塔和内塔，再击破水晶。外塔全队每人 +300 金币、100 经验，内塔 +450 金币、150 经验。拆塔前 12 秒内伤害过该塔再得 150 金币、50 经验。水晶减伤 25%，多人集火最高 55%。获得经验、攻击小兵或野怪都能回血。己方塔后有血包，靠近核心也能回血。</p>' +
-      '<div class="help-grid">' +
-      [
-        [keyGroup('wasd'), '移动'],
-        ['左键 / ' + keyLabel('j'), '持续普攻'],
-        [keyLabel('c'), '按住查看普攻范围'],
-        [keyGroup('qer'), '松开施放'],
-        [keyLabel('f'), '安放 / 拆除'],
-        [keyLabel('g'), '丢下炸药包'],
-        [keyLabel('b'), '装备商店'],
-        [keyGroup('123'), '烟 / 闪 / 火'],
-        [keyLabel('shift'), '冲刺'],
-        [keyLabel(' '), '闪避'],
-        [keyLabel('t'), '满能量觉醒'],
-        ['Tab', '按住查看本局战绩'],
-        ['Esc', '取消 / 菜单'],
-      ]
-        .map(([a, b]) => '<span><kbd>' + a + '</kbd>' + b + '</span>')
-        .join('') +
-      '</div>' +
-      '<p>按住 ' +
-      keyGroup('qer') +
-      ' 查看范围，移动鼠标瞄准，松开施放。按 Esc 取消瞄准。手机点按普攻自动选敌，长按连射，拖动手动瞄准，松手停火。拖动技能键瞄准，轻点自动选敌。</p>' +
-      '<p>大招蓄力 0.55 秒，眩晕和强制位移可打断蓄力、连斩、锁定和拆装。草丛能隐藏行踪，近身或开火会暴露。红蓝守卫提供 35 秒增益，击败后 180 秒刷新。普通野怪 120 秒刷新。</p><p>打破箱子拾取补给。体力不足时强行施法会过载 2.4 秒。乱斗可进化两次，觉醒会重置技能冷却并强化攻击 8 秒。</p>' +
-      '<p><strong>' +
-      LEVELS[helpLevel].name +
-      '模式</strong>　' +
-      LEVELS[helpLevel].desc + '</p>';
-}
 let shop: ReturnType<typeof buildShop> | undefined;
 function showShop(open: boolean) {
   if (open && (!match?.teamGame || state !== 'battle')) return;
@@ -880,6 +853,7 @@ function pauseMenu() {
       button('resume', '继续对战') +
       button('full', '切换全屏', 'secondary') +
       button('settings', '设置', 'secondary') +
+      button('help', icon('help')+' 帮助','secondary') +
       (trial || tutorialPractice || guide ? button('courseTree', '返回教程章节', 'secondary') : '') +
       (room?.direct?.host && !room.direct.automatic ? button('rtcInvite', '邀请掉线好友返房', 'secondary') : '') +
       button('home', match.online ? '离开对局' : '返回主页面', 'secondary') + '</div>',
@@ -1214,6 +1188,8 @@ document.addEventListener('click', async (e) => {
     case 'settings':
     case 'advanced':
     case 'bindings':
+    case 'modeHelp':
+    case 'faq':
     case 'handbook':
     case 'help':
       openSettings(action);
@@ -1535,6 +1511,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   e.preventDefault();
+  if (key === 'arrowright' && e.repeat) return;
   held.add(key);
   if (utilityKeys.includes(key) && match?.freight) {
     if (!e.repeat && !clock) queue.push(key);
@@ -1718,6 +1695,8 @@ function frame(now: number) {
   const elapsed = Math.max(0, (now - lastTick) / 1000);
   let dt = Math.min(0.1, elapsed);
   lastTick = now;
+  const speed = localSpeed(now, !room && !tutorialPractice && !guide && !trial, held.has('arrowright'));
+  dt *= speed;
   const aim = aimPoint();
   if (tutorialPractice) {
     if (tutorialPractice.step < Lesson.Move) {
@@ -1763,7 +1742,7 @@ function frame(now: number) {
     else smoothGuests(now, input);
   } else if (clock > 0) {
     const prev = Math.ceil(clock);
-    clock = match.teamGame ? match.shoppingStep(clock, elapsed, input, {}) : Math.max(0, clock - dt);
+    clock = match.teamGame ? match.shoppingStep(clock, elapsed * speed, input, {}) : Math.max(0, clock - dt);
     queue = [];
     casts = {};
     if (Math.ceil(clock) < prev && clock <= 3) beep(clock ? 'pick' : 'start');
@@ -1771,7 +1750,8 @@ function frame(now: number) {
     const round = match.round;
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
-      match.step(step, input, {});
+      // Local time is controlled by the player. Network simulation owns its spectator policy.
+      match.tick(step, input, {});
       if (guide) {
         const event = guide.update();
         if (event === 'advance') course?.checkpoint(guide.stage);
@@ -1790,7 +1770,8 @@ function frame(now: number) {
       }
       dt -= step;
       input.keys = queue = [];
-      casts = {};
+      input.casts = casts = {};
+      if (match.rank || match.upgrade) break;
       if (match.mode === 'bomb' && round !== match.round) {
         clock = guide ? 0 : shoppingSeconds;
         clearInput();

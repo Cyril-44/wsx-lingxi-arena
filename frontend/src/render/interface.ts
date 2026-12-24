@@ -74,7 +74,8 @@ function drawControl(c: Brush, el: HTMLElement, box: DOMRect, index: number) {
   const slider = el.getAttribute('role') === 'slider';
   const key = keyOf(el);
   const title = caption(el);
-  if (title && w >= 48) {
+  if (key === 'help') monoCaption(c, '?', x, y, 22, w, active);
+  else if (title && w >= 48) {
     const size = Math.min(21, Math.max(12, Math.round(h * 0.34)));
     const gap = w >= 200 && h >= 42 && !slider ? size * 1.6 : 0;
     if (gap) icon(c, key, left + gap, y, size * 1.2);
@@ -132,10 +133,16 @@ function layer(c: Brush, root: HTMLElement) {
   const nodes = Array.from(root.querySelectorAll<HTMLElement>(targets));
   // Popups and the score sheet sit above the field controls even if mounted earlier.
   const priority = (el: HTMLElement) =>
-    el.closest('#liveBoard,#debate') ? 2 : el.closest('#chat,#store,#tutorialCoach') ? 1 : 0;
+    el.closest('#liveBoard,#debate') ? 3 : el.closest('#chat,#tutorialCoach') ? 2 : el.closest('#store') ? 1 : 0;
   if (root.id === 'game') nodes.sort((a, b) => priority(a) - priority(b));
   nodes.forEach((el, index) => {
+    if (el.matches('#store *')) return;
     const box = el.getBoundingClientRect();
+    if (el.id === 'store') {
+      // The real grayscale shop supplies icons and labels. Keep chat and Tab above it.
+      c.clearRect(box.left, box.top, box.width, box.height);
+      return;
+    }
     if (
       box.width < 3 ||
       box.height < 3 ||
@@ -221,7 +228,7 @@ export function paintInterface(canvas: HTMLCanvasElement) {
   c.setTransform(ratio, 0, 0, ratio, 0, 0);
   c.clearRect(0, 0, innerWidth, innerHeight);
   c.lineCap = c.lineJoin = 'round';
-  if (display.black) return;
+  if (display.black || document.querySelector('dialog[open]:is(.records,:has(#settingsPanel,#pauseMenu))')) return;
   const lobby = document.querySelector<HTMLElement>('#lobby')!;
   if (!lobby.hidden) {
     const setup = lobby.querySelector('.setup:not([hidden])');

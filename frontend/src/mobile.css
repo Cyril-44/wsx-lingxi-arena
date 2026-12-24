@@ -17,7 +17,8 @@
   pointer-events: none;
 }
 .touchScreen #game {
-  --unit: clamp(46px, min(7.2vw, 14svh), 74px);
+  --baseUnit: clamp(46px, min(7.2vw, 14svh), 74px);
+  --unit: calc(var(--baseUnit) * var(--attackSize,1));
   --edge: max(13px, env(safe-area-inset-bottom));
   --right: max(14px, env(safe-area-inset-right));
   --left: max(14px, env(safe-area-inset-left));
@@ -41,8 +42,9 @@
   touch-action: none;
 }
 #touch #stick {
+  --unit: calc(var(--baseUnit) * var(--moveSize,1));
   left: calc(var(--left) + 4vw);
-  bottom: calc(var(--edge) + 0.45 * var(--unit));
+  bottom: calc(var(--edge) + .45 * var(--unit) + 100svh * var(--padLift,0));
   width: calc(2.22 * var(--unit));
   aspect-ratio: 1;
   display: grid;
@@ -193,7 +195,7 @@
 }
 @media (orientation: portrait) {
   .touchScreen #game {
-    --unit: clamp(42px, 12.5vw, 60px);
+    --baseUnit: clamp(42px, 12.5vw, 60px);
     --edge: max(26px, env(safe-area-inset-bottom));
   }
   #touch #stick {
@@ -293,4 +295,28 @@
   .touchScreen #game #freightPanel {
     top: 178px;
   }
+}
+#touch #pad { bottom: calc(var(--edge) + 100svh * var(--padLift,0)); }
+
+.padPreview {
+  position:relative; height:115px; background:linear-gradient(140deg,#172644,#162035);
+  border:1px solid #ffffff26; border-radius:10px; margin-bottom:10px;
+}
+.padPreview :is(i,b,span) {
+  display:grid; place-items:center; position:absolute; border-radius:50%;
+  background:#7ad3ff26; border:1px solid #93d5fd; font:600 13px sans-serif;
+}
+.padPreview i,.padPreview b {bottom:calc(9px + 200px * var(--padLift));}
+.padPreview i {left:10%;width:68px;height:68px;scale:var(--moveSize);box-shadow:inset 0 0 0 13px #0509274f}
+.padPreview b {right:10%;width:46px;height:46px;scale:var(--attackSize);color:var(--lime)}
+.padPreview span {width:29px;height:29px;color:white}
+.padPreview span:first-child {right:54px;bottom:0}
+.padPreview span:nth-child(2) {right:43px;bottom:38px}
+.padPreview span:last-child {right:4px;bottom:52px}
+.padPreview ~ label input {width:46%;accent-color:var(--lime)}
+.padPreview ~ label output {width:4ch}
+
+@media (max-height:450px) {
+  .padPreview ~ .settingRow { margin-bottom:4px; padding-block:3px; min-height:32px; }
+  #settingsPanel #resetPads { margin-top:2px; font-size:14px; min-height:30px; padding:6px; }
 }

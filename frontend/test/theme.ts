@@ -73,10 +73,13 @@ export async function checkTheme(browser: Browser, url: string) {
   await closeBulletin(page);
   await click('settings');
   await page.click('#themeToggle');
+  await mono();
+  await page.keyboard.press('Escape');
   await lens('Backquote', 110);
+  await click('settings');
   await page.keyboard.down('Backquote');
   // Moving between controls and replacing the modal both fire descendant blur/leave.
-  await page.hover('#themeKey');
+  await page.hover('#themeRadius');
   await page.focus('#themeRadius');
   await page.hover('#themeToggle');
   assert.ok(await flag('observe'));
@@ -86,16 +89,18 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.mouse.move(560, 360);
   assert.ok(await flag('observe'));
   const preview = await pixels(page, 110);
-  assert.ok(preview.inside > 1000);
+  assert.ok(preview.lit > 1000);
   assert.equal(preview.outside, 0);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   assert.ok(!(await flag('observe')));
   await page.keyboard.up('Backquote');
   await page.keyboard.down('Backquote');
+  await page.click('#settingsPanel [data-action=bindings]');
   await page.click('#themeKey');
   assert.ok(await flag('observe'));
   await page.keyboard.up('Backquote');
   assert.ok(!(await flag('observe')));
+  await page.click('#settingsPanel [data-action=settings]');
   await page.press('#themeRadius', 'End');
   await page.reload();
   await page.waitForSelector('#wireUI');
@@ -154,6 +159,18 @@ export async function checkTheme(browser: Browser, url: string) {
   assert.ok(!(await page.isVisible('#modal')));
   await page.keyboard.press('Escape');
   await click('settings');
+  await page.keyboard.press('Escape');
+  await click('home');
+  await click('single');
+  await page.click('[data-format=tower]');
+  await click('start');
+  await page.waitForSelector('#store:not([hidden])');
+  await page.waitForSelector('#store [data-buy] svg use',{state:'attached'});
+  assert.equal(await page.locator('#store').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await mono();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await click('settings');
   await page.click('#themeToggle');
   assert.ok(!(await flag('wire')));
   assert.equal(await page.locator('#wireUI').count(), 0);
@@ -168,5 +185,11 @@ export async function checkTheme(browser: Browser, url: string) {
   await touch.locator('[data-action=settings]:visible').first().click();
   assert.equal(await touch.locator('#themeControls, #wireUI').count(), 0);
   assert.equal(await touch.evaluate(() => localStorage.getItem('lx.theme')), 'wire');
+  await touch.tap('#settingsPanel [data-action=bindings]');
+  await touch.waitForSelector('.padPreview');
+  await touch.press('#moveSize','Home');
+  assert.equal(await touch.evaluate(()=>localStorage.getItem('lx.moveSize')), '80');
+  await touch.tap('#resetPads');
+  assert.equal(await touch.evaluate(()=>localStorage.getItem('lx.moveSize')), '100');
   await touch.close();
 }
