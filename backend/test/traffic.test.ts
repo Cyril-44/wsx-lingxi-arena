@@ -53,3 +53,37 @@ test('小时聚合落库后不重复累加', async () => {
     db.raw.close();
   }
 });
+
+import { hour, saveTraffic, trafficReport, type Bucket } from '../src/traffic-store.ts';
+
+test('北京时间跨月，合并未落库用量后再取房间前 50', () => {
+  const db = openDatabase(':memory:');
+  try {
+    const now = Date.parse('2026-03-31T16:15:00Z'),
+      h = Math.floor(now / hour);
+    const bucket = (room: string, up: number, time = h): Bucket => ({
+      room,
+      kind: 'WS 输入',
+      hour: time,
+      mode: 'solo',
+      up,
+      down: 0,
+      rx: 1,
+      tx: 0,
+    });
+    const rows = Array.from({ length: 51 }, (_, i) => bucket(String(i), i + 1));
+    saveTraffic(db, [...rows, bucket('yesterday', 234, h - 1)]);
+    const pending = bucket('0', 999);
+    const result = trafficReport(db, now, [pending]);
+    assert.equal(result.hours[22].up, 234);
+    assert.equal(result.total.up, 1326 + 999);
+    assert.deepEqual(result.today, result.total);
+    assert.equal(result.rooms.length, 50);
+    assert.equal(result.rooms[0].up, 1000);
+    assert.equal(result.modes[0].rx, 52);
+    saveTraffic(db, [pending]);
+    assert.deepEqual(trafficReport(db, now, []), result);
+  } finally {
+    db.raw.close();
+  }
+});

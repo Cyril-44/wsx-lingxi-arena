@@ -1,57 +1,27 @@
 import type { FastifyInstance } from 'fastify';
-import type WebSocket from 'ws';
 import type { Database } from './database';
-import { batchID } from '../../shared/lockstep/batch.ts';
+import type { TrafficSource } from './rooms/transport';
 
-const hour = 3600000;
-type Totals = { up: number; down: number; rx: number; tx: number };
-type Bucket = Totals & { hour: number; kind: string; mode: string; room: string };
-type Source = { config: { mode: string }; trafficId: string };
-const zero = () => ({ up: 0, down: 0, rx: 0, tx: 0 });
-function add(total: Totals, delta: Totals) {
-  total.up += delta.up;
-  total.down += delta.down;
-  total.rx += delta.rx;
-  total.tx += delta.tx;
-}
+import { hour, zero, add, trafficReport, saveTraffic, type Totals, type Bucket } from './traffic-store';
 function percentile(samples: number[], q: number) {
   const sorted = samples.slice().sort((a, b) => a - b);
   return sorted.length ? +sorted[Math.ceil(sorted.length * q) - 1].toFixed(3) : null;
 }
-function classify(data: Uint8Array | string, up: boolean) {
-  if (typeof data !== 'string')
-    return data.length === 1 ? 'WS 心跳' : up ? 'WS 输入' : data[0] === batchID ? 'WS 广播' : 'WS 启动与恢复';
-  const type = /"type"\s*:\s*"([a-zA-Z]+)"/.exec(data.slice(0, 100))?.[1];
-  switch (type) {
-    case 'directory':
-    case 'directoryDelta':
-      return 'WS 房间列表';
-    case 'ping':
-    case 'pong':
-      return 'WS 心跳';
-    case 'resume':
-    case 'resync':
-      return 'WS 启动与恢复';
-    case 'presence':
-    case 'count':
-      return 'WS 在线';
-    default:
-      return 'WS 房间控制';
-  }
-}
 export function traffic(app: FastifyInstance, db: Database) {
+  const roomIds = new WeakMap<TrafficSource, string>();
   const pending = new Map<string, Bucket>(),
     seconds = new Map<number, Totals>();
   const frames: number[] = [],
     rtt: number[] = [];
   let cursor = 0,
     peak = 0;
-  function count(kind: string, up: number, down: number, rx: number, tx: number, room?: Source) {
+  function count(kind: string, up: number, down: number, rx: number, tx: number, room?: TrafficSource) {
     const now = Date.now(),
       h = Math.floor(now / hour),
       s = Math.floor(now / 1000);
+    if (room && !roomIds.has(room)) roomIds.set(room, crypto.randomUUID().slice(0, 12));
     const mode = room?.config.mode ?? '',
-      id = room?.trafficId ?? '',
+      id = room ? roomIds.get(room)! : '',
       key = [h, kind, mode, id].join('/');
     const bucket = pending.get(key) ?? { hour: h, kind, mode, room: id, ...zero() };
     const delta = { up, down, rx, tx };
@@ -82,33 +52,15 @@ export function traffic(app: FastifyInstance, db: Database) {
       1,
     );
   });
-  function observe(ws: WebSocket, source: () => Source | undefined) {
-    // One accounting point per connection, including replies sent by shared room code.
-    const send = ws.send.bind(ws);
-    ws.send = ((data: string | Uint8Array, ...args: unknown[]) => {
-      Reflect.apply(send, ws, [data, ...args]);
-      count(classify(data, false), 0, Buffer.byteLength(data), 0, 1, source());
-      peak = Math.max(peak, ws.bufferedAmount);
-    }) as WebSocket['send'];
-    ws.on('message', (data, binary) => {
-      if (Buffer.isBuffer(data))
-        count(classify(binary ? data : data.toString(), true), data.length, 0, 1, 0, source());
-    });
+  function packet(kind: string, bytes: number, up: boolean, room?: TrafficSource) {
+    if (up) count(kind, bytes, 0, 1, 0, room);
+    else count(kind, 0, bytes, 0, 1, room);
   }
   function flush() {
     for (const s of seconds.keys()) if (s < Date.now() / 1000 - 15) seconds.delete(s);
     if (!pending.size) return;
-    db.raw.exec('BEGIN IMMEDIATE');
-    try {
-      const sql = db.raw.prepare(`INSERT INTO network_hour VALUES(?,?,?,?,?,?,?,?)
-       ON CONFLICT DO UPDATE SET up=up+excluded.up,down=down+excluded.down,rx=rx+excluded.rx,tx=tx+excluded.tx`);
-      for (const b of pending.values()) sql.run(b.hour, b.kind, b.mode, b.room, b.up, b.down, b.rx, b.tx);
-      db.raw.exec('COMMIT');
-      pending.clear();
-    } catch (e) {
-      db.raw.exec('ROLLBACK');
-      throw e;
-    }
+    saveTraffic(db, pending.values());
+    pending.clear();
   }
   const timer = setInterval(() => {
     try {
@@ -119,52 +71,13 @@ export function traffic(app: FastifyInstance, db: Database) {
   }, 30000);
   timer.unref();
   function snapshot() {
-    const now = Date.now(),
-      h = Math.floor(now / hour),
-      day = Math.floor((h + 8) / 24) * 24 - 8;
-    const date = new Date(now + 8 * hour);
-    const month = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1) / hour - 8;
-    const rows = db.many<Bucket>(
-      'SELECT * FROM network_hour WHERE hour BETWEEN ? AND ?',
-      Math.min(month, h - 23),
-      h,
-    );
-    const today = zero(),
-      total = zero(),
-      recent = zero();
-    const hours = Array.from({ length: 24 }, (_, i) => ({ hour: h + i - 23, ...zero() }));
-    const kinds = new Map<string, Totals>(),
-      modes = new Map<string, Totals>(),
-      rooms = new Map<string, Totals>();
-    for (const [s, t] of seconds)
-      if (s >= Math.floor(now / 1000) - 10 && s < Math.floor(now / 1000)) add(recent, t);
-    for (const b of [...rows, ...pending.values()]) {
-      if (b.hour >= day) add(today, b);
-      if (hours[b.hour - h + 23]) add(hours[b.hour - h + 23], b);
-      if (b.hour < month) continue;
-      add(total, b);
-      function group(map: Map<string, Totals>, name: string) {
-        const t = map.get(name) ?? zero();
-        add(t, b);
-        map.set(name, t);
-      }
-      group(kinds, b.kind);
-      if (b.room) {
-        group(modes, b.mode);
-        group(rooms, b.mode + ' / ' + b.room);
-      }
-    }
-    const rank = (map: Map<string, Totals>) =>
-      Array.from(map, ([name, t]) => ({ name, ...t })).sort((a, b) => b.up + b.down - a.up - a.down);
+    const now = Date.now();
+    const second = Math.floor(now / 1000);
+    const recent = zero();
+    for (const [s, t] of seconds) if (s >= second - 10 && s < second) add(recent, t);
     return {
       recent,
-      today,
-      total,
-      hours,
-      kinds: rank(kinds),
-      modes: rank(modes),
-      rooms: rank(rooms).slice(0, 50),
-      budget: db.one<{ mb: number }>('SELECT mb FROM network_budget')!.mb,
+      ...trafficReport(db, now, [...pending.values()]),
       peak,
       p95: percentile(frames, 0.95),
       p99: percentile(frames, 0.99),
@@ -173,7 +86,7 @@ export function traffic(app: FastifyInstance, db: Database) {
   }
   return {
     snapshot,
-    observe,
+    packet,
     flush,
     stop() {
       clearInterval(timer);
