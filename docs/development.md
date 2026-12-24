@@ -15,7 +15,7 @@
 | `npm run smoke` | 用本机 Chrome 和 Playwright 测试发布版。临时启动静态站和两个独立的测试后端，验证黑白线稿、观察圆边界、F8 恢复、教程分支解锁、跳章续学、清空本地缓存后的账号进度恢复、六种体验赛、公开房间加入、断线切换直连与恢复、手机双指移动与普攻、取消施法、触控中断、全屏降级、管理台、自定义地址、恢复默认服务器、账号隔离、延迟入场、注册和会话恢复、六种模式开局、刷新返房和建房者离开后的战局推进 |
 | `npx tsx frontend/test/auto-rtc.ts` | 用两个独立浏览器上下文验证休闲 RTC 自动建房和匹配、AI 补位、自建房协商失败回退、续局和双方战绩同步 |
 | `npm run smoke:rtc` | 直接打开发布版 HTML，关闭公共 STUN，检查没有 HTTP 或 WebSocket 请求，覆盖六种玩法、错误回执、房主黑屏时的聊天转发、三人房间与掉线返房 |
-| `npm run bench` | 六种赛制指令批次和历史基线的应用层字节对照 |
+| `npm run bench` | 六种赛制指令批次对照及 48 组上下行流量和包率检查 |
 | `npm run balance -- solo 240 1` | 固定种子模拟 240 局普通难度乱斗，模式还可选 free、tower、bomb |
 | `npm run balance -- duel 1 1` | 单挑实战每轮遍历 25 种能力的 600 个有序配对，双方交换出生位时使用相同地图和种子，每秒 60 步，单列超时和平局 |
 | `npm run balance -- spy 160 1 6 1000` | 普通难度 6 人房，从第 1000 局起模拟 160 局。省略人数和起始局号时，分别测试 5–10 人房，每组从第 0 局起跑 |
@@ -64,6 +64,11 @@
 [乌冬的单挑与五模式模拟记录](udon.md)
 
 ## 指令同步回归
+
+- [联机模块职责](architecture.md#联机模块职责)按修改目标列出入口。优先复用已有操作，避免同时维护多套字段和位掩码。
+- `npm test` 中的 `shared/test/batch.test.ts` 包含固定的规则 4 字节样本。它能发现编码器和解码器同时改错、单纯往返测试却仍通过的情况。
+- `npm run bench` 额外运行 `backend/test/traffic-bench.ts --check`。按模式、真人数和负载对照 [48 组基线](measurements/after.csv) 的上下行 Kbps 和包率，场景缺失或速率增加会报错。直接运行 `node --import tsx backend/test/traffic-bench.ts` 查看完整 CSV。帧耗时受机器状态影响，检查点大小受玩法状态影响，分别查看，未作为固定阈值。
+- 如果修改影响结束时间或玩法状态，先比较相同步数的输入和广播，再核对结算及恢复差异。需要更新基线时随变更记录原因和前后数据。纯架构整理时可在修改前后分别录制相同模式的脚本录像，用 `cmp` 检查两个文件是否逐字节一致。
 
 - `node --import tsx frontend/test/determinism.ts 100000` 使用 Playwright 的 Chromium、Firefox、WebKit 对照 Node。单挑和推塔各累计 10 万步，每 180 步采样一次，结算或每 2400 步重开并轮换首选角色。其余玩法各 3600 步。分歧时重跑至首个异常采样，逐步定位字段。需预装对应浏览器和系统运行库。
 - `node --import tsx shared/test/replay.ts record /tmp/arena-demo.log tower` 录制固定输入。文件必须尚不存在。以 `node --import tsx shared/test/replay.ts play /tmp/arena-demo.log 720` 回放至指定步所在批次末，省略步号播放至结束。仅供当前版本脚本调试，不采集线上玩家操作。
