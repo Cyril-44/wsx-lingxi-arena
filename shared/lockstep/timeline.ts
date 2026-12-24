@@ -1,3 +1,4 @@
+import { batchSteps, checkpointSteps, schedule } from './schedule.ts';
 import { shoppingSeconds, type Battle } from '../battle.ts';
 import { capacity, type Config } from '../protocol.ts';
 import { valid, power } from '../validation/config.ts';
@@ -19,6 +20,7 @@ export function digest(game: Battle, clock: number, tick: number, commands: Comm
 export class Timeline {
   readonly commands: Commands;
   private base: Inputs={};
+  private readonly schedule: ReturnType<typeof schedule>;
   private pending: Change[] = [];
   private archive: Uint8Array[] = [];
   private bytes = 0;
@@ -30,8 +32,9 @@ export class Timeline {
     config: Config,
     readonly seed: number,
     readonly relay = false,
-    private readonly phase=0,
+    dedicated = false,
   ) {
+    this.schedule = schedule(seed, dedicated && !relay);
     this.origin = {
       mode: config.mode,
       map: config.map,
@@ -59,9 +62,9 @@ export class Timeline {
   }
   // The unfinished batch is delivered by the next scheduled broadcast.
   recover(slot: number, since = 0) {
-    const base = this.relay && Number.isSafeInteger(since) && since > 0 && since % 720 === 0 &&
-      since <= this.archive.length*4 ? since : 0;
-    return [this.boot(slot,base), ...(this.point ? [this.point] : []), ...this.archive.slice(base / 4)];
+    const base = this.relay && Number.isSafeInteger(since) && since > 0 && since % checkpointSteps === 0 &&
+      since <= this.archive.length * batchSteps ? since : 0;
+    return [this.boot(slot,base), ...(this.point ? [this.point] : []), ...this.archive.slice(base / batchSteps)];
   }
   take(samples: Inputs, mask: number) {
     if(!this.pending.length)this.base={...this.commands.held};
@@ -78,12 +81,12 @@ export class Timeline {
       steps: this.pending,
       final,
       digest:
-        game && ((this.tick+this.phase) % 180 === 0 || final) ? digest(game, clock, this.tick, this.commands) : undefined,
+        game && (this.schedule.digestAt(this.tick) || final) ? digest(game, clock, this.tick, this.commands) : undefined,
     },this.base);
     this.pending = [];
     this.archive.push(packet);
     this.bytes += packet.length;
-    if (game && ((this.tick+(this.phase?this.phase+88:0)) % 720 === 0 || this.bytes > 128 * 1024)) {
+    if (game && (this.schedule.saveAt(this.tick) || this.bytes > 128 * 1024)) {
       this.point = save(game, this.tick, clock, this.commands.control, this.commands.held);
       this.archive = [];
       this.bytes = 0;
@@ -124,7 +127,7 @@ export class Replica {
       !Number.isSafeInteger(target) ||
       target < 0 ||
       target > 0xffffff ||
-      !Number.isInteger(base) || base < 0 || base > target || (base && (!relay || base % 720)) ||
+      !Number.isInteger(base) || base < 0 || base > target || (base && (!relay || base % checkpointSteps)) ||
       typeof relay !== 'boolean'
     )
       throw Error('Invalid bootstrap');

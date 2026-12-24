@@ -1,3 +1,4 @@
+import {batchSteps, digestSteps, checkpointSteps} from '../../../shared/lockstep/schedule';
 import { historyID, readHistory } from '../../../shared/lockstep/history.ts';
 import { Receiver } from '../../../shared/lockstep/receiver.ts';
 import { startID, batchID } from '../../../shared/lockstep/batch.ts';
@@ -57,14 +58,14 @@ export class Playback {
         const data = this.queue.shift()!;
         this.bytes -= data.length;
         const sim = this.receiver.replica;
-        if (data[0] === batchID && sim.tick + 4 < sim.target) sim.advance(data);
+        if (data[0] === batchID && sim.tick + batchSteps < sim.target) sim.advance(data);
         else {
           const frame = this.receiver.decode(data);
           if (!frame) throw Error('Missing baseline');
           if (sim.tick >= sim.target) {
             this.recovering = false;
             const game = sim.game;
-            if (game && sim.relay && (sim.tick === 4 || sim.tick % 180 === 0 || game.rank)) {
+            if (game && sim.relay && (sim.tick === batchSteps || sim.tick % digestSteps === 0 || game.rank)) {
               this.send({
                 type: 'summary',
                 tick: sim.tick,
@@ -73,7 +74,7 @@ export class Playback {
                 end: !!game.rank,
               });
             }
-            if (this.cache && game && sim.relay && sim.tick && sim.tick%720===0 && !game.rank) {
+            if (this.cache && game && sim.relay && sim.tick && sim.tick % checkpointSteps===0 && !game.rank) {
               try {
                 this.cache.put(sim.tick, save(game, sim.tick, sim.clock, sim.commands.control, sim.commands.held));
               } catch {

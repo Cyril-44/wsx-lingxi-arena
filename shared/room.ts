@@ -1,3 +1,5 @@
+import { Delivery, type RoomLink, type RoomMetrics } from './lockstep/delivery.ts';
+import { batchSteps } from './lockstep/schedule.ts';
 import { groupHistory } from './lockstep/history.ts';
 import { freightSide } from './freight.ts';
 import type { Battle } from './battle.ts';
@@ -14,13 +16,7 @@ import {
   type Input,
 } from './protocol.ts';
 
-export interface RoomLink {
-  readonly readyState: number;
-  readonly bufferedAmount: number;
-  send(data: string | Uint8Array): void;
-  close(code?: number): void;
-  terminate(): void;
-}
+export type { RoomLink } from './lockstep/delivery.ts';
 const randomInt = (limit: number) => Math.floor(Math.random() * limit);
 import {power} from './validation/config.ts';
 export {power,valid} from './validation/config.ts';
@@ -36,9 +32,7 @@ export interface Seat {
   /** Absolute server time (ms) while queuing. Not sent to other clients. */
   lockUntil: number;
   input?: Input;
-  backlog?: Uint8Array[];
-  queued?: number;
-  blockedAt?: number;
+  delivery?: Delivery;
   stamp: number;
   chatAt: number;
   resyncAt: number;
@@ -50,6 +44,7 @@ export class ArenaRoom {
   game?: Battle;
   timeline?: Timeline;
   protected dedicated = false;
+  metrics?: RoomMetrics;
   get started() { return !!this.game || !!this.timeline; }
   deadline = 0;
   clock = 0;
@@ -93,8 +88,7 @@ export class ArenaRoom {
         continue;
       }
       seat.input = undefined;
-      seat.backlog = undefined;
-      seat.queued=seat.blockedAt=undefined;
+      seat.delivery = undefined;
       seat.ticket = crypto.randomUUID();
       delete this.config.seats[i]!.locked;
       seat.lockUntil = performance.now() + lockMs;
@@ -181,7 +175,7 @@ export class ArenaRoom {
     if (!this.prepareLaunch()) return;
     const seed = randomInt(4294967296);
     const relay = this.dedicated && this.quick && !!this.config.casual && this.config.mode!=='spy';
-    this.timeline = new Timeline(this.config,seed,relay,this.metrics&&!relay?4*(1+seed%44):0);
+    this.timeline = new Timeline(this.config, seed, relay, this.dedicated);
     if (!relay) {
       this.game = createGame(this.config,seed);
       this.clock = initialClock(this.game);
@@ -201,34 +195,13 @@ export class ArenaRoom {
     this.recover(s,since);
   }
   private recover(s:Seat, since = 0) {
-    if (!this.timeline) return;
-    const recovery = this.timeline.recover(s.slot,since);
-    s.backlog = this.timeline.relay && recovery.length > 4
+    if (!this.timeline || !s.ws) return;
+    const recovery = this.timeline.recover(s.slot, since);
+    const packets = this.timeline.relay && recovery.length > 4
       ? [recovery[0], ...groupHistory(recovery.slice(1))]
       : recovery;
-    s.queued=s.backlog.reduce((n,p)=>n+p.length,0);
-    s.blockedAt=undefined;
-    this.drain(s);
-  }
-  metrics?: {frame(ms:number):void;backlog(bytes:number):void};
-  private drain(s:Seat) {
-    const link=s.ws, packets=s.backlog;
-    if(!link || !packets || link.readyState!==1) return;
-    // Never skip a command. A stalled connection resumes from its ticket.
-    const queued=(s.queued??0)+link.bufferedAmount;
-    this.metrics?.backlog(queued);
-    if(link.bufferedAmount>512000 || packets.length>55000 || queued>5*1024*1024) return link.terminate();
-    let count=0;
-    while(count<packets.length && count<64 && link.bufferedAmount<16384) link.send(packets[count++]);
-    if(count){
-      for(let i=0;i<count;i++)s.queued=(s.queued??0)-packets[i].length;
-      packets.splice(0,count);
-      s.blockedAt=undefined;
-    }else if(this.metrics&&packets.length){
-      const now=performance.now();
-      s.blockedAt??=now;
-      if(now-s.blockedAt>5000)link.terminate();
-    }
+    s.delivery = new Delivery(s.ws, packets, this.dedicated ? 5000 : Infinity, this.metrics);
+    s.delivery.drain(performance.now());
   }
   resume(ws: RoomLink, ticket: string, playerId?: number, since = 0) {
     const s = [...this.members.values()].find((s) => s.ticket === ticket && s.playerId === playerId);
@@ -248,6 +221,7 @@ export class ArenaRoom {
     // Confirm again when the group changes, especially if only one voter remains.
     this.votes.clear();
     s.ws = undefined;
+    s.delivery = undefined;
     s.input = undefined;
     s.expires = performance.now() + (leave ? 0 : holdMs);
     if (this.game) this.game.fighters[s.slot].human = false;
@@ -369,8 +343,8 @@ export class ArenaRoom {
     const game = this.game;
     if (!this.started) return true;
     if(!this.timeline || this.timeline.overflow) return false;
-    for(const s of this.members.values()) if(s.backlog?.length) this.drain(s);
-    for(const s of this.watchers) if(s.backlog?.length) this.drain(s);
+    for(const s of this.members.values()) s.delivery?.drain(now);
+    for(const s of this.watchers) s.delivery?.drain(now);
     if(this.finished) return true;
     if (![...this.members.values()].some((s) => s.ws)) {
       this.next = now;
@@ -394,14 +368,10 @@ export class ArenaRoom {
       if(game) this.clock=stepGame(game,this.clock,confirmed);
       this.next+=1000*dt;
       this.tick++;
-      if(this.tick%4===0 || game?.rank) {
+      if(this.tick % batchSteps === 0 || game?.rank) {
         const packet=this.timeline.flush(game,this.clock)!;
         const recipients = this.watchers.size ? [...this.members.values(), ...this.watchers] : this.members.values();
-        for(const seat of recipients) if(seat.ws) {
-          (seat.backlog??=[]).push(packet);
-          seat.queued=(seat.queued??0)+packet.length;
-          this.drain(seat);
-        }
+        for (const seat of recipients) seat.delivery?.push(packet, now);
       }
       this.metrics?.frame(performance.now()-startedAt);
     }
