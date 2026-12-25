@@ -563,23 +563,6 @@ dialog .secondary {
   font-size: 23px;
   color: white;
 }
-.choice {
-  display: block;
-  text-align: left;
-  background: #ffffff08;
-  border-radius: 7px;
-  margin-top: 10px;
-  padding: 12px 16px;
-  border: 1px solid #ffffff22;
-}
-.choice:hover {
-  border-color: var(--lime);
-}
-.choice small {
-  display: block;
-  color: #c4c9dc;
-  margin-top: 3px;
-}
 #game {
   position: fixed;
   inset: 0;

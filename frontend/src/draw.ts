@@ -1440,7 +1440,7 @@ class View {
     this.camera(b);
     const now = performance.now();
     this.health.begin(now);
-    const enabled = !this.reduced.matches && !countdown && !b.rank && !b.pauseRound && !b.upgrade &&
+    const enabled = !this.reduced.matches && !countdown && !b.rank && !b.pauseRound &&
       !b.me.dead && !b.caseFile?.poll && !b.fastForward;
     const hit = enabled ? b.fx.find(e => e.type === 'heavy' && this.visibleEffect(e, b) &&
       e.d - lifeLeft(e, now) < 0.1 && (e.personal || e.attacker === b.me.id || e.subject === b.me.id)) : undefined;

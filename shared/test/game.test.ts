@@ -93,9 +93,7 @@ test('击碎补给箱、过载、觉醒、进化', () => {
   assert.equal(me.cd[2], 0);
   me.total = 140;
   advance(b, 1);
-  assert.ok(b.upgrade);
-  b.evolve(me, 2);
-  assert.ok(me.cooling < 1 && !b.upgrade);
+  assert.equal(me.level, 1);
 });
 test('火焰引燃藤蔓并形成火龙卷，引力改变弹道', () => {
   const { b, me, target } = duel();
@@ -144,7 +142,6 @@ test('五档难度各跑完一局，七名 AI 能移动且有唯一名次', () =
     advance(b, 130);
     assert.ok(initial.every((v, i) => distance(v, b.fighters[i + 1]) > 0));
     for (let i = 0; i < 6600 && !b.rank; i++) {
-      if (b.upgrade) b.evolve(b.me, 0);
       b.step(1 / 30, { attack: true, keys: b.me.energy >= 22 && !b.me.cd[0] ? ['q'] : [] });
     }
     assert.ok(b.rank != null && b.rank > 0 && b.rank <= 8);

@@ -28,7 +28,7 @@ import { bindTouch, toggleScreen } from './mobile';
 import { isHelp, settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
-import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
+import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide } from '../../shared/powers.ts';
 import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards, starCard } from './portraits.ts';
@@ -889,32 +889,6 @@ function resume() {
   lastTick = performance.now();
   resetMetrics();
 }
-function evolve() {
-  state = 'evolve';
-  beep('item');
-  show(
-    '超能力进化',
-    '<p>对战已暂停，选择本局强化效果。</p>' +
-      UPGRADES.map(
-        (u, i) =>
-          '<button class="choice" data-evolve="' +
-          i +
-          '"><b><kbd>' +
-          (i + 1) +
-          '</kbd>　' +
-          u.name +
-          '</b><small>' +
-          u.text +
-          '</small></button>',
-      ).join(''),
-  );
-}
-function pickUpgrade(i: number) {
-  if (!match) return;
-  match.evolve(match.me, i);
-  resume();
-  beep('start');
-}
 let previousRoute: 'single' | 'queue' | 'server' | 'direct' = 'single';
 function returnToMode() {
   if (!match) return;
@@ -1151,7 +1125,7 @@ function back() {
 document.addEventListener('click', async (e) => {
   const el = (e.target as HTMLElement).closest('button');
   if (!el) return;
-  const { action = '', power, level, evolve } = el.dataset;
+  const { action = '', power, level } = el.dataset;
   if (/^bulletin\d+$/.test(action)) return showBulletin(Number(action.slice(8)));
   if (el.dataset.bind !== undefined) {
     recording = keyOrder[Number(el.dataset.bind)];
@@ -1160,7 +1134,6 @@ document.addEventListener('click', async (e) => {
   }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
-  if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
   if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
@@ -1567,7 +1540,6 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
-  if (state === 'evolve' && ['1', '2', '3'].includes(key)) pickUpgrade(+key - 1);
   if (state === 'lobby' && navigation.step === 'ready' && !navigation.multi && key === 'enter' && e.target === document.body) {
     start();
     return;
@@ -1854,7 +1826,7 @@ function frame(now: number) {
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       // Local time is controlled by the player. Network simulation owns its spectator policy.
-      match.tick(step, input, {}, !!previewKey);
+      match.tick(step, input, {});
       if (guide) {
         const event = guide.update();
         if (event === 'advance') course?.checkpoint(guide.stage);
@@ -1874,7 +1846,7 @@ function frame(now: number) {
       dt -= step;
       input.keys = queue = [];
       input.casts = casts = {};
-      if (match.rank || match.upgrade) break;
+      if (match.rank) break;
       if (match.mode === 'bomb' && round !== match.round) {
         clock = guide ? 0 : shoppingSeconds;
         clearInput();
@@ -1904,7 +1876,6 @@ function frame(now: number) {
   tutorialPractice?.spotlight(renderer, match);
   guidePanel?.draw(match, renderer, guide, clock);
   if (match.rank) finish();
-  else if (match.upgrade) evolve();
 }
 function boot() {
   const refresh = () => choose(selected, difficulty, true);
