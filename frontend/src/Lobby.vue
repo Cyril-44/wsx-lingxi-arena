@@ -52,6 +52,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <button class="gateway" data-action="multi" @click="nav.enter(true)">
         <svg><use href="#people" /></svg>多人游戏<small>MULTIPLAYER</small><svg><use href="#arrow" /></svg>
       </button>
+      <button class="festLink" data-action="festival" aria-haspopup="dialog"><b>✦ 零点列车 · 商店</b><small id="festTime">双旦限定</small></button>
     </div>
     <div class="modeMenu" :hidden="nav.step !== 'modes'">
       <div class="queueTypes" v-if="nav.multi && nav.intent==='quick'" role="group" aria-label="匹配类型">

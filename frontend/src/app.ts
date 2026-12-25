@@ -56,6 +56,8 @@ import {
 import { setupFreight, refreshFreight, freightSummary, freightStats } from './freight-ui.ts';
 import { factions } from '../../shared/freight.ts';
 import { setupCase, finishCase, refreshCase } from './case-ui.ts';
+import { remaining } from './festival';
+import { midnight, closing } from '../../shared/festival';
 import { gameProfiles } from './accounts.ts';
 import { presenceMenu, enablePresence, disablePresence } from './presence-ui.ts';
 import { navigation, preferences } from './lobby.ts';
@@ -1203,6 +1205,10 @@ document.addEventListener('click', async (e) => {
     case 'logout':
       gameProfiles.logout();
       break;
+    case 'festival':
+      await restoring;
+      if(state==='lobby') gameProfiles.station(selected,()=>{back();navigation.enter(!!gameProfiles.loggedIn())});
+      break;
     case 'career':
       await restoring;
       gameProfiles.career(selected, (name, code) => connectRoom(code, null, null, undefined, false, name));
@@ -1660,6 +1666,17 @@ function practiceField() {
 let course: Course | null = null;
 let trial: Mode | null = null;
 let restoring = Promise.resolve(false);
+let celebrated = false;
+window.setInterval(()=>{
+  const now=Date.now(),el=document.getElementById('festTime');
+  if(el) el.textContent=remaining(now);
+  if (!celebrated && now>=midnight && now<closing && state==='lobby' && !modal.open && navigation.step==='home') {
+    celebrated=true;
+    if(pref('midnight2027','')==='seen') return;
+    save('midnight2027','seen');
+    gameProfiles.station(selected,()=>{back();navigation.enter(!!gameProfiles.loggedIn())},true);
+  }
+},1000);
 async function openCourse() {
   if (room || match) return;
   await configReady;

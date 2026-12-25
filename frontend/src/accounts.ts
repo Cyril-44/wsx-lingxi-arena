@@ -1,4 +1,7 @@
 import { uploads } from './rtc/uploads';
+import { station } from './festival';
+import { tint } from './render/regalia';
+import { plain } from '../../shared/festival';
 import { feats, levelOf, tier, titleOf, milestones } from '../../shared/career';
 import { crest, mark } from './render/honors';
 import { openCareer, type Challenge } from './career';
@@ -17,6 +20,7 @@ import { endpoints,configReady } from './config.ts';
 function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile);
+  let look=plain();
   let session = '', timer = 0;
   let playerId: number | undefined;
   async function pulse(leave = false) {
@@ -61,6 +65,7 @@ function profiles() {
     if(session) timer=window.setInterval(()=>void pulse(),30000);
     u.manager = page.manager === true;
     user = u;
+    look=page.look??plain();
     cacheHeroes(page.heroes);
     if (playerId) queue = uploads(endpoints.profile + '/' + playerId + '/' + u.name.toLowerCase(), async direct =>
       user === u && (await call(u,'direct',{direct})).ok === true);
@@ -129,6 +134,7 @@ function profiles() {
   }
   function update() {
     const btn = $('#accountBtn');
+    tint(btn,user?look:undefined);
     btn.textContent = user ? user.name : '注册 / 登录';
     btn.title = user ? '个人比赛记录' : '注册或登录当前服务器账号';
   }
@@ -649,6 +655,16 @@ function profiles() {
     menu,
     restore,
     loggedIn: () => !!user,
+    station(p:number,play:()=>void,auto=false) {
+      const current=user;
+      setState('help');
+      show('零点列车 · 双旦庆典',close()+'<div id="festival"></div>');
+      void station($('#festival'),current?.name||'旅行者',p,current?async(action,args)=>{
+        const data=await call(current,action,args);
+        if(user!==current) throw Error('请重新登录');
+        look=data.look;update();return data;
+      }:null,play,auto);
+    },
     career(p: number, challenge: Challenge) {
       const current = user;
       if (!current) return menu();
