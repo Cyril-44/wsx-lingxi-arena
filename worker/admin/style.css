@@ -610,7 +610,15 @@ select {
   height: 170px;
 }
 #budget {width:110px}
-#rates article {display:grid;gap:6px}
+#rates article {display:grid;gap:4px;font-variant-numeric:tabular-nums}
+#rates b {font-size:16px}
+#rates small {color:#08776f;letter-spacing:0}
+#trafficPath {gap:6px}
+#trafficPath button[aria-pressed=true] {color:white;background:#4149d9;border-color:#4149d9}
+#trafficPath h2 {margin-left:auto}
+#trafficPath span {margin-left:6px}
+#trafficPath span::before {content:"";display:inline-block;width:9px;height:9px;background:#12a592;margin-right:4px}
+#trafficPath span+span::before {background:#5357da}
 #network h2 {font-size:14px}
 #trafficTrend {display:flex;gap:6px;height:134px;padding:4px 10px;background:white;border:1px solid #d6dcec}
 #trafficTrend div {flex:1;display:flex;flex-direction:column;justify-content:flex-end;text-align:center}

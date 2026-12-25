@@ -21,6 +21,14 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.waitForSelector('#rates article');
     assert.equal(await page.locator('#trafficTrend div').count(),24);
     assert.equal(await page.inputValue('#budget'),'1000');
+    assert.match(await page.innerText('#rates'), /RTC/);
+    await page.click('#showRtc');
+    assert.equal(await page.getAttribute('#showRtc', 'aria-pressed'), 'true');
+    assert.equal(await page.locator('#trafficTrend div').count(), 24);
+    assert.doesNotMatch(await page.innerText('#usage'), /WS /);
+    await page.click('#showWs');
+    assert.equal(await page.getAttribute('#showWs', 'aria-pressed'), 'true');
+    assert.doesNotMatch(await page.innerText('#usage'), /RTC 广播/);
     await page.click('[data-tab=suggestions]');
     const suggestion = page.locator('#suggestionRows tr', { hasText: '改进大厅' });
     await suggestion.waitFor();

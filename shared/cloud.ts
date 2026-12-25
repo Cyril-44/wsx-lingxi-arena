@@ -23,6 +23,7 @@ export type GamePass = { code: string; player: CloudPlayer } & (
   | { type: 'resume'; ticket: string; since?: number }
   | { type: 'join' }
 );
+export type TrafficTotals = { up: number; down: number; rx: number; tx: number };
 export type GameHeartbeat = {
   rules: number;
   uptime: number;
@@ -50,21 +51,18 @@ export type GameHeartbeat = {
     banUntil?: number;
   }[];
   traffic?: {
-    recent: { up: number; down: number; rx: number; tx: number };
+    // The tunnel carries WS messages (including signaling). Direct RTC payloads are separate.
+    recent: TrafficTotals & { rtc?: TrafficTotals };
     peak: number;
     p95: number | null;
     p99: number | null;
     rtt: number | null;
-    buckets: {
+    buckets: (TrafficTotals & {
       hour: number;
       kind: string;
       mode: string;
       room: string;
-      up: number;
-      down: number;
-      rx: number;
-      tx: number;
-    }[];
+    })[];
   };
 };
 export type Settlement = {

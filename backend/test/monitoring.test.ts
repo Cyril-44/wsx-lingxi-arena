@@ -33,6 +33,27 @@ test('对局网络统计按房间、包类型和方向累计，发送后不重�
   assert.deepEqual({ rtt, peak, p95, p99 }, { rtt: 30, peak: 2000, p95: 95, p99: 99 });
 });
 
+test('最近十秒只将 WS 和协商消息计入隧道，RTC 直连独立累计', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2027, 0, 1) });
+  const usage = meter();
+  const room = { config: { mode: 'tower' } };
+  usage.packet('WS RTC 协商', 200, true, room);
+  usage.packet('RTC 输入', 9, true, room);
+  usage.packet('RTC 广播', 50, false, room);
+  usage.packet('WS 广播', 70, false, room);
+  assert.equal(usage.pending.size, 4);
+  assert.equal(new Set([...usage.pending.values()].map((b) => b.room)).size, 1);
+  usage.clear();
+  t.mock.timers.tick(10000);
+  usage.packet('WS 输入', 5, true, room);
+  assert.deepEqual(usage.snapshot().recent, {
+    up: 200, down: 70, rx: 1, tx: 1,
+    rtc: { up: 9, down: 50, rx: 1, tx: 1 },
+  });
+  t.mock.timers.tick(1000);
+  assert.deepEqual(usage.snapshot().recent, { up: 5, down: 0, rx: 1, tx: 0 });
+});
+
 test('累计严重违规触发禁赛，确认丢失时只重试原截止时间', () => {
   const incidents = new Incidents();
   for (let i = 0; i < 4; i++) assert(!incidents.report(1, '格式', false));
