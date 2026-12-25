@@ -229,7 +229,7 @@ export function paintInterface(canvas: HTMLCanvasElement) {
   c.setTransform(ratio, 0, 0, ratio, 0, 0);
   c.clearRect(0, 0, innerWidth, innerHeight);
   c.lineCap = c.lineJoin = 'round';
-  if (display.black || document.querySelector('dialog[open]:is(.records,:has(#settingsPanel,#pauseMenu))')) return;
+  if (display.black || document.querySelector('dialog[open]:is(.records,:has(#settingsPanel,#pauseMenu,#career,#festival))')) return;
   const lobby = document.querySelector<HTMLElement>('#lobby')!;
   if (!lobby.hidden) {
     const setup = lobby.querySelector('.setup:not([hidden])');

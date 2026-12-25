@@ -1,0 +1,66 @@
+.heroPicker {
+  display:flex;
+  gap:6px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#637299 transparent;
+  padding:2px;
+}
+:is(#career,#festival) .heroPicker button {
+  position:relative;
+  isolation:isolate;
+  flex:0 0 78px;
+  aspect-ratio:1;
+  min-width:0;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border-radius:0;
+  border:1px solid #afc7f442;
+  background:#151d32;
+  color:white;
+  font:700 clamp(11px,1vw,15px)/1.3 system-ui;
+  clip-path:polygon(0 0,87% 0,100% 13%,100% 100%,0 100%);
+}
+.heroPicker button canvas {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  z-index:-1;
+  transition:filter .15s;
+}
+.heroPicker button[aria-pressed=false]:not(:hover) canvas {filter:brightness(.77) saturate(.82)}
+.heroPicker button span {
+  position:absolute;
+  inset:auto 0 0;
+  padding:20% 1px 5%;
+  background:linear-gradient(transparent,#080c1cd9 55%,#080c1c);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.heroPicker button i:not(:empty) {
+  position:absolute;
+  top:0;
+  left:0;
+  padding:2px 6px 2px 4px;
+  background:#090f25ed;
+  color:var(--accent);
+  font:bold italic 11px/1 system-ui;
+}
+:is(#career,#festival) .heroPicker button:is(:hover,:focus-visible) {border-color:white}
+:is(#career,#festival) .heroPicker button[aria-pressed=true] {
+  color:var(--lime);
+  border-color:var(--lime);
+  box-shadow:inset 0 0 0 2px var(--lime);
+}
+.heroPicker button[aria-pressed=true]::after {
+  content:'';
+  position:absolute;
+  inset:0;
+  border:2px solid var(--lime);
+  background:linear-gradient(45deg,transparent 86%,var(--lime) 86%);
+}

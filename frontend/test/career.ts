@@ -54,15 +54,26 @@ try {
   backend = await app.listen({port:0,host:'127.0.0.1'});
   const a = await player('小满'), b = await player('白露');
   await click(a,'career');
-  await a.locator('#career select').selectOption('23');
+  await a.click('[data-character="23"]');
   assert.match(await a.innerText('.personalFeat'),/真假难辨/);
-  assert.equal(await a.locator('#career option').count(),25);
+  assert.equal(await a.locator('#career select').count(),0);
+  assert.equal(await a.locator('#career [data-character]').count(),25);
+  assert.equal(await a.locator('#modal').evaluate(el=>el.getBoundingClientRect().width===innerWidth && el.getBoundingClientRect().height===innerHeight),true);
+  for (const [width,height] of [[844,390],[390,844],[1360,860]]) {
+    await a.setViewportSize({width,height});
+    await a.click('[data-character="24"]');
+    assert.ok(await a.locator('#career').evaluate(el=>{
+      const cards=Array.from(el.querySelectorAll('[data-character]'),b=>b.getBoundingClientRect());
+      return el.scrollWidth<=el.clientWidth+1 && cards.every((b,i)=>cards.slice(i+1).every(other=>
+        b.right<=other.left+1 || other.right<=b.left+1 || b.bottom<=other.top+1 || other.bottom<=b.top+1));
+    }));
+  }
   for (let power=0;power<25;power++) {
-    await a.locator('#career select').selectOption(String(power));
+    await a.click('[data-character="'+power+'"]');
     await a.click('[data-preview="10"]');
     await a.locator('.passArt canvas[data-skin=star]').waitFor();
   }
-  await a.locator('#career select').selectOption('23');
+  await a.click('[data-character="23"]');
   if (process.env.CAREER_PREVIEW) await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW});
   await a.click('[data-preview="5"]');
   await a.locator('.stars').waitFor();
@@ -75,6 +86,11 @@ try {
     await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW.replace('.png','-phone.png')});
     await a.setViewportSize({width:1360,height:860});
   }
+  await a.click('[data-tab="2"]');
+  await a.click('[data-character="6"]');
+  await a.locator('.careerBody .careerHeading strong').waitFor();
+  await a.click('[data-tab="0"]');
+  await a.locator('[data-character="6"][aria-pressed=true]').waitFor();
   await a.click('[data-tab="1"]');
   await a.fill('#career input','白露');
   await a.click('#career form button');

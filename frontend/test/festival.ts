@@ -49,12 +49,12 @@ try {
   await p.click('[data-confirm]');
   await p.locator('#festival [role=status]',{hasText:'不足'}).waitFor();
   await p.click('[data-tab="5"]');
-  const selector=p.locator('.festSkills select');
-  assert.equal(await selector.locator('option').count(),25);
+  const selector=p.locator('.festSkills .heroPicker');
+  assert.equal(await selector.locator('button').count(),25);
   const prints=new Set<string>();
   for(let i=0;i<25;i++) {
-    await selector.selectOption(String(i));
-    const images=await p.locator('.festSkills canvas').evaluateAll(nodes=>nodes.map(el=>(el as HTMLCanvasElement).toDataURL()));
+    await selector.locator('[data-character="'+i+'"]').click();
+    const images=await p.locator('.festSkills figure canvas').evaluateAll(nodes=>nodes.map(el=>(el as HTMLCanvasElement).toDataURL()));
     assert.equal(images.length,3);
     for(const image of images)prints.add(image);
   }
