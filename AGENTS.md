@@ -18,6 +18,9 @@
 | `frontend/src/` | Vue 主页面、Canvas 渲染、输入、音效、浏览器存储、账号界面、连接与预测 |
 | `frontend/index.html`、`frontend/style.css` | 页面入口和样式。页面行为放在 TS 模块中 |
 | `frontend/public/` | 需要原样发布的公开文件，如 `config.json`。需打包的素材随使用它的前端模块存放，保留字体许可 |
+| `worker/src/` | 拆分版控制服务。账号、养成和 D1 接口归 profile，管理 API 归 admin，房间、匹配与信令归 lobby。游戏服务器内部接口与公开入口分开鉴权 |
+| `worker/migrations/` | D1 专属增量。基础 SQL 复用 backend/migrations，准备脚本只复制到忽略的构建目录 |
+| `backend/src/game/` | 拆分版家庭游戏服。只接收短期对局票，维护战斗和待确认结算，不接收账号密码、登录令牌或管理员密钥 |
 | `backend/admin/` | 后端同源管理台的 HTML、CSS 和 TypeScript。管理接口和鉴权放在 `backend/src/admin.ts`，管理密钥不得写入静态资源或游戏前端 |
 | `backend/src/` | 服务入口、房间、席位、匹配、服务端模拟、鉴权、限流与数据库访问 |
 | `backend/migrations/` | 按编号追加 SQL 迁移，已经应用的迁移保留原意 |
@@ -56,7 +59,7 @@
 
 ## 战斗与联机
 
-- 离线和联机复用同一套模拟规则。联机客户端发送操作意图，服务端根据连接确定席位并裁决购买、伤害和胜负。渲染、插值和预测不覆盖权威快照。正式战绩由常驻服在结算时写入 SQL，客户端上报不得计入正式成绩。
+- 离线和联机复用同一套模拟规则。联机客户端发送操作意图，服务端根据连接确定席位并裁决购买、伤害和胜负。渲染、插值和预测不覆盖权威快照。正式战绩由常驻服裁决。拆分版经服务端认证提交到 Worker，由 D1 事务统一入账，一体服直接写入 SQL，客户端上报不得计入正式成绩。
 - 公开游戏接口路径统一在 `shared/routes.ts` 定义，浏览器、开发代理和后端共用。常驻服联机固定使用 `/rooms`，不添加版本后缀、旧路由别名或并行的旧编解码器。
 - 联机改动先核对[模块职责](docs/architecture.md#联机模块职责)。动作码和适用范围只在 `shared/actions.ts` 登记，已有编号保持稳定。持续输入语义归 `shared/input.ts`，输入字节格式归 `shared/lockstep/input-codec.ts`，批次结构归 `shared/lockstep/batch.ts`。玩法和 UI 不解析位掩码。统计开关不得改变队列、超时或模拟调度。
 - 调整动作、字段顺序或快照时，一起检查 `shared/protocol.ts`、`shared/snapshot.ts`、房间发送端和客户端接收端。测试开局、批次、缺批恢复、重连及结算。卧底模式按不同席位验证公开信息、私有提示和隐藏身份。
@@ -75,6 +78,10 @@
 5. 交付前核对变更清单和测试结果，说明未验证的范围，保留与本次任务无关的工作区改动。
 
 每次改完后端或影响后端运行的共享代码，构建和验证后执行 `systemctl --user restart lingxi-arena.service >/dev/null 2>&1 || true`。协作者可能没有安装服务，失败时静默忽略，无需重试或专门报告。
+
+### Cloudflare 本地开发
+
+按 [本地联调说明](docs/cloud-local.md) 使用 Wrangler。改动拆分版接口或 WebSocket 时，构建后运行 `npm run test:cloud` 和 `npm run preview -w worker`。测试只使用本地资源，禁止把生产数据、令牌或开发密钥写进测试或版本库。未经明确授权不发布、不操作远端 D1、不切换默认入口。发布前避免向会触发 Pages 自动部署的分支推送构建产物。
 
 ## 指令同步维护
 

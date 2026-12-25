@@ -1,5 +1,7 @@
 # 开发与打包
 
+> Cloudflare 分拆版处于本地联调阶段。详见[Wrangler、D1、DO 与家庭游戏服联调说明](cloud-local.md)。以下默认服务仍使用一体服。
+
 在仓库根目录使用 Node.js 22.18+ 和 npm。首次拉取或锁文件变化后运行 `npm ci`。常规命令在 Windows 和 Linux 下使用相同的 npm 入口。
 
 | 命令 | 用途 |
