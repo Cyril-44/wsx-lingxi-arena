@@ -1,0 +1,191 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import {
+  allowsSession,
+  validKey,
+  validName,
+  suggestionCategories,
+  type Action,
+  type Suggestion,
+  type InboxItem,
+} from '../../../shared/accounts';
+import { supportsMap } from '../../../shared/maps';
+import { isMode } from '../../../shared/modes';
+import { POWERS } from '../../../shared/powers';
+import { routes } from '../../../shared/routes';
+import { validProgress } from '../../../shared/training';
+import { invites, lobby } from '../control';
+import type { Env } from '../env';
+import { authenticate, digest, fail, isManager, json, manage, newCode, within } from './auth';
+import { cards, publish } from './cards';
+import { career } from './career';
+import { festival, wardrobe } from './festival';
+import { history, saveDirect, syncTraining } from './history';
+import { login, pulse, recordActivity } from './sessions';
+import { many, query } from './sql';
+
+export { issueReset } from './auth';
+export { duelScore, playerInfo, seasonAt } from './career';
+export { balance } from './festival';
+
+function validSuggestion(s: Suggestion | undefined): s is Suggestion {
+  return (
+    !!s &&
+    suggestionCategories.some((category) => category === s.category) &&
+    typeof s.title === 'string' &&
+    s.title.trim().length >= 2 &&
+    s.title.trim().length <= 60 &&
+    typeof s.content === 'string' &&
+    s.content.trim().length >= 5 &&
+    s.content.trim().length <= 1200 &&
+    (s.mode === 'lobby' ? s.arena === -1 : isMode(s.mode) && supportsMap(s.mode, s.arena))
+  );
+}
+export function readSuggestions(db: D1Database, limit: number, before = Number.MAX_SAFE_INTEGER) {
+  return many<InboxItem>(
+    db,
+    `SELECT s.id,s.player,p.name,s.category,s.title,s.content,s.mode,s.arena,s.created,s.status
+    FROM suggestions s JOIN players p ON p.id=s.player
+    WHERE s.id < ? ORDER BY s.id DESC LIMIT ?`,
+    before,
+    limit,
+  );
+}
+
+export async function profileRequest(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url),
+    db = env.DB;
+  const cardRoute = url.pathname === routes.cards;
+  if (request.method === 'GET' && cardRoute) return cards(db, url.searchParams);
+  if (request.method !== 'POST') return fail('无效请求', 405);
+  const body = (await request.json().catch(() => null)) as Action | null;
+  if (!body || typeof body !== 'object' || cardRoute !== (body.action === 'publish')) return fail('无效请求');
+  const { action, name, key, cursor = 0 } = body;
+  if (action === 'pulse') return json({ ok: await pulse(db, body.token, body.leave === true) });
+  if (
+    !validName(name) ||
+    !(body.token === undefined
+      ? validKey(key)
+      : !body.login &&
+        !key &&
+        typeof body.token === 'string' &&
+        body.token.length === 36 &&
+        allowsSession(action)) ||
+    !within(cursor, Number.MAX_SAFE_INTEGER) ||
+    ![
+      'register',
+      'direct',
+      'training',
+      'history',
+      'manage',
+      'recovery',
+      'reset',
+      'change',
+      'publish',
+      'admit',
+      'suggestion',
+      'suggestions',
+      'festival',
+      'equip',
+      'buy',
+      'career',
+      'follow',
+      'unfollow',
+    ].includes(action)
+  )
+    return fail('请检查昵称、密码和操作');
+  const time = Date.now();
+  const result = await authenticate(env, body, request.headers.get('cf-connecting-ip') || 'local', time);
+  if (result instanceof Response) return result;
+  const { player, recovery } = result;
+  const id = player.id,
+    manager = isManager(env, player);
+  await recordActivity(db, id, time);
+
+  if (action === 'festival') return json(await festival(db, id, time));
+  if (action === 'equip' || action === 'buy') {
+    const page =
+      action === 'buy'
+        ? await wardrobe(db, id, time, body.id ?? -1)
+        : await wardrobe(db, id, time, undefined, body.look);
+    return typeof page === 'string' ? fail(page) : json(page);
+  }
+  if (action === 'career') {
+    if (!within(body.power ?? 0, POWERS.length - 1)) return fail('请选择角色');
+    const [page, list] = await Promise.all([career(db, id, body.power ?? 0, time), invites(env, id)]);
+    return json({ ...page, invites: list });
+  }
+  if (action === 'follow' || action === 'unfollow') {
+    if (!validName(body.friend)) return fail('请输入好友昵称');
+    const friend = await query(
+      db,
+      'SELECT id FROM players WHERE name=? AND disabled=0',
+      body.friend,
+    ).first<number>('id');
+    if (!friend || friend === id) return fail('请填写其他玩家的昵称');
+    await query(
+      db,
+      action === 'follow'
+        ? 'INSERT OR IGNORE INTO friends(owner,player) VALUES(?,?)'
+        : 'DELETE FROM friends WHERE owner=? AND player=?',
+      id,
+      friend,
+    ).run();
+    return json({ ok: true });
+  }
+  if (action === 'direct')
+    return (await saveDirect(db, id, body.direct)) ? json({ ok: true }) : fail('无效直连记录');
+  if (action === 'training') {
+    if (!validProgress(body.progress)) return fail('无效的教程进度');
+    return json({ progress: await syncTraining(db, id, body.progress) });
+  }
+  if (action === 'admit') {
+    const until = player.banned_until;
+    if (until > Date.now())
+      return fail('暂时无法参赛，剩余 ' + Math.ceil((until - Date.now()) / 60000) + ' 分钟。', 403);
+    const admission = await lobby(env, '/admit', { id });
+    return admission.ok ? json(await admission.json<object>()) : fail('请稍后重试', admission.status);
+  }
+  if (action === 'suggestion') {
+    const s = body.suggestion;
+    if (!validSuggestion(s)) return fail('请检查建议分类、标题和内容。');
+    const saved = await query(
+      db,
+      'INSERT INTO suggestions(player,category,title,content,mode,arena,created) VALUES(?,?,?,?,?,?,?) RETURNING id',
+      id,
+      s.category,
+      s.title.trim(),
+      s.content.trim(),
+      s.mode,
+      s.arena,
+      time,
+    ).first<number>('id');
+    return json({ ok: true, id: saved });
+  }
+  if (action === 'suggestions')
+    return manager ? json({ suggestions: await readSuggestions(db, 100) }) : fail('需要管理员权限', 403);
+  if (action === 'publish') return manager ? publish(db, player, body.card) : fail('没有角色发布权限', 403);
+  if (action === 'manage') return manager ? manage(env, body) : fail('需要管理员权限', 403);
+  if (action === 'recovery') {
+    const code = newCode();
+    const changed = await query(
+      db,
+      'UPDATE players SET recovery_hash=? WHERE id=? AND disabled=0 AND verifier=?',
+      await digest(code),
+      id,
+      player.verifier,
+    ).run();
+    return changed.meta.changes ? json({ recovery: code }) : fail('请重新登录', 401);
+  }
+  const page = await history(db, id, cursor);
+  const session = body.login === true ? await login(db, player, time) : undefined;
+  if (body.login === true && !session) return fail('请重新登录', 401);
+  return json({
+    ...page,
+    name: player.name,
+    playerId: id,
+    manager,
+    recovery,
+    session,
+    sessionAuth: session ? true : undefined,
+  });
+}

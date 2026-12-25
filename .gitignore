@@ -5,3 +5,7 @@ node_modules/
 *.sqlite*
 
 backend/data/
+
+.wrangler/
+.dev.vars*
+!*.example

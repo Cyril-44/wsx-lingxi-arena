@@ -1,3 +1,4 @@
+import { rules } from '../../../shared/simulation/version';
 import { createServer } from 'node:http';
 import type { GameHeartbeat } from '../../../shared/cloud';
 import { listenLinks } from '../rooms/transport';
@@ -58,6 +59,7 @@ export function createGameServer(options: GameOptions) {
     posting = true;
     dirty = false;
     const beat: GameHeartbeat = {
+      rules,
       uptime: Math.floor(process.uptime()),
       rooms: [],
       directory: [],

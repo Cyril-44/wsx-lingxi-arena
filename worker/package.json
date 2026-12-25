@@ -1,0 +1,18 @@
+{
+  "name": "@lingxi/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx scripts/prepare.ts",
+    "migrate": "npm run build && wrangler d1 migrations apply DB --local",
+    "dev": "wrangler dev --local --ip 127.0.0.1",
+    "preview": "npm run build && wrangler deploy --dry-run --outdir dist/bundle",
+    "rehearse": "npm run build && tsx scripts/rehearse.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "@types/ws": "^8",
+    "wrangler": "^4.177.0",
+    "ws": "^8"
+  }
+}

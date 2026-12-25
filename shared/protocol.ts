@@ -44,6 +44,7 @@ export type Command =
   | { type: 'ping'; stamp: number }
   | { type: 'chat'; text: string; secret: boolean };
 export type Notice =
+  | { type:'transfer'; url:string; ticket:string }
   | { type:'prepare'; id:string; slot:number; config:Config }
   | { type:'signal'; id:string; from:number; data:string }
   | { type:'cancelRTC'|'commitRTC'; id:string }

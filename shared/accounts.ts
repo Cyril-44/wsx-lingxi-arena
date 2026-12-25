@@ -8,6 +8,15 @@ export function validKey(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 }
 
+// Presence tokens can authorize routine account actions. Password, manager and
+// login operations always require fresh proof, including session creation.
+export function allowsSession(action: string) {
+  return [
+    'history', 'training', 'admit', 'direct', 'career', 'follow', 'unfollow',
+    'suggestion', 'festival', 'buy', 'equip',
+  ].includes(action);
+}
+
 export const suggestionCategories = ['玩法建议', '平衡性', 'Bug 反馈', '其他'] as const;
 export type Suggestion = { category: string; title: string; content: string } & (
   | { mode: 'lobby'; arena: -1 }
@@ -57,6 +66,7 @@ export type HistoryPage = {
   heroes?: import('./career.ts').Mastery[];
   playerId?: number;
   session?: string;
+  sessionAuth?: boolean;
   name: string;
   manager: boolean;
   games: number;

@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "lingxi-control-local",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "lingxi-local",
+    "database_id": "local-only",
+    "migrations_dir": "dist/sql"
+  }],
+  "durable_objects": {"bindings": [{"name":"LOBBY","class_name":"Lobby"}]},
+  "migrations": [{"tag":"lobby","new_sqlite_classes":["Lobby"]}],
+  "rules": [{"type":"Text","globs":["**/*.html","**/*.css","**/*.txt"],"fallthrough":true}]
+}
