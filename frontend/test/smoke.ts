@@ -1,5 +1,6 @@
 import { isProbe } from '../../shared/protocol.ts';
 import { basicReach } from '../../shared/ballistics';
+import { checkMatchActivity } from './match-activity';
 import { checkTheme } from './theme.ts';
 import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
@@ -39,6 +40,8 @@ async function checkPages() {
   await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();
   assert.equal(await startup.locator('#serviceNotice').count(), 0);
   await startup.close();
+  await checkMatchActivity(browser,url);
+  console.log('competitive and casual activity ok');
   await checkTheme(browser, html.href, url);
   console.log('wire theme and blackout ok');
   await checkTraining(browser, html.href);
@@ -141,7 +144,8 @@ async function checkPages() {
   await click(offline, 'multi');
   await offline.locator('.roomBrowser').waitFor();
   await click(offline, 'competitive');
-  await click(offline, 'profileHistory');
+  await click(offline, 'accounts');
+  await click(offline, 'localHistory');
   await offline.waitForSelector('#modal.records[open] #matchHistory');
   assert.ok(await offline.locator('#modal').evaluate(el =>
     el.getBoundingClientRect().width === innerWidth && el.getBoundingClientRect().height === innerHeight));
@@ -274,6 +278,7 @@ async function checkPages() {
   }
   console.log('startup bulletin and direct links ok');
   const directory = await open(url);
+  await click(directory, 'single');
   // Lose the server with a public room configured. Reconnecting must preserve private direct play.
   let disconnect!: () => Promise<void>;
   let deny = false;
@@ -494,8 +499,6 @@ async function checkPages() {
   await profile.locator('#tutorialCoach strong',{hasText:'打开通路'}).waitFor();
   console.log('backend override, account isolation, training sync and reset ok');
   await profile.close();
-  await checkPanel(browser,backend,adminToken);
-  console.log('admin panel ok');
   const owner = await open(url);
   await click(owner, 'accounts');
   await owner.fill('#gameName', '本地管理');
@@ -504,6 +507,8 @@ async function checkPages() {
   await owner.click('#accountForm [type=submit]');
   await owner.locator('#recoveryCode').waitFor();
   await owner.locator('#modal [data-action=back]').last().click();
+  await checkPanel(browser,backend,adminToken);
+  console.log('admin panel ok');
   await click(owner, 'single');
   await owner.click('[data-format=solo]');
   await owner.click('[data-power="0"]');

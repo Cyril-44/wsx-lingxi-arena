@@ -500,7 +500,7 @@ function profiles() {
         close() +
           (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回主页面选择练习或好友直连。</p>' :
             '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
-          button('back', '返回', 'secondary'),
+          button('localHistory','本机战绩','secondary') + button('back', '返回', 'secondary'),
       );
       return;
     }
@@ -519,6 +519,7 @@ function profiles() {
         '<input id="gamePass" type="password" name="pass" required placeholder="8–80 位，请使用独立密码">' +
         '<p id="accountError" role="alert"></p><button type="submit" class="primary"></button></form>' +
         '<button id="forgotPass" class="secondary">忘记密码</button><p id="accountNote"></p>' +
+        button('localHistory','本机战绩','secondary') +
         (returnToSettings ? button('accountSettings', '返回账号设置', 'secondary') : button('back', '继续游客模式', 'secondary')),
     );
     const form = $('#accountForm'),

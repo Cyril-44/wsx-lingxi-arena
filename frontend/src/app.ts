@@ -1144,10 +1144,10 @@ document.addEventListener('click', async (e) => {
   }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
-  if (['accounts', 'profileHistory', 'accountSettings', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
+  if (['accounts', 'accountSettings', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
-    if (['suggestions','accountSettings','profileHistory','accounts'].includes(action) && !gameProfiles.loggedIn()) await restoring;
+    if (['suggestions','accountSettings','accounts'].includes(action) && !gameProfiles.loggedIn()) await restoring;
     if (state !== before) return;
   }
   switch (action) {
@@ -1199,12 +1199,6 @@ document.addEventListener('click', async (e) => {
     case 'signIn':
       gameProfiles.menu(false);
       break;
-    case 'profileHistory':
-      if (gameProfiles.loggedIn()) {
-        gameProfiles.menu();
-        break;
-      }
-      // Guests can always open their local matches, including offline.
     case 'localHistory':
       setState('help');
       show('本机战绩', button('back', icon('cross') + '<span class="sr">返回</span>', 'close') +

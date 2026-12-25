@@ -42,7 +42,7 @@ async function round(a: Page, b: Page) {
 }
 try {
   const a = await player('小满'), b = await player('白露');
-  await click(a,'profileHistory');
+  await click(a,'accounts');
   await a.locator('#cloudStats .winCount').waitFor();
   await a.click('#career [data-tab="0"]');
   await a.click('[data-character="23"]');
@@ -121,7 +121,7 @@ try {
   await Promise.all([a,b].map(async p => {
     await p.reload();
     await closeBulletin(p);
-    await click(p,'profileHistory');
+    await click(p,'accounts');
     await p.locator('#career header h3').waitFor();
   }));
   await a.click('[data-tab="2"]');

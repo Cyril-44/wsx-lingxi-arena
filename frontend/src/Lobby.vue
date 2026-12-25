@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue';
+import { matchActivity, queueHint } from './match-activity';
 import {phase} from '../../shared/festival';
 import RoomBrowser from './RoomBrowser.vue';
 import { statusPage } from './config';
@@ -12,6 +14,30 @@ import { LEVELS } from '../../shared/powers';
 import { capacity, quickLevel } from '../../shared/protocol';
 import { modeNames, allowsQueue } from '../../shared/modes';
 import { navigation as nav, preferences as prefs, modeTitle } from './lobby';
+const shortcuts = [
+  {action:'suggestions', icon:'message', label:'玩家建议'},
+  {action:'notice', icon:'megaphone', label:'公告'},
+  {action:'changelog', icon:'release', label:'更新日志'},
+];
+const matching = computed(() => nav.multi && nav.intent === 'quick' && nav.step === 'home');
+const activity = computed(() => matchActivity(directory.online ? directory.rooms : [], nav.casual));
+const entry = ref<HTMLElement>();
+const shown = ref(false);
+const visible = ref(!document.hidden);
+const visibility = () => { visible.value = !document.hidden; };
+const viewport = new IntersectionObserver(([item]) => { shown.value = item.isIntersecting; });
+onMounted(() => {
+  viewport.observe(entry.value!);
+  document.addEventListener('visibilitychange', visibility);
+});
+watchEffect(() => {
+  directory.previewing = matching.value && !nav.connected && visible.value && shown.value;
+});
+onUnmounted(() => {
+  viewport.disconnect();
+  document.removeEventListener('visibilitychange', visibility);
+  directory.previewing = false;
+});
 const policies = {private:'私密房间',public:'公开房间',direct:'WebRTC 直连'};
 const teams = [3, 5].map((value) => ({ value, text: value + 'v' + value }));
 const totals = [5, 6, 7, 8, 9, 10].map((value) => ({ value, text: value + ' 人' }));
@@ -27,6 +53,12 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
     <button v-else class="previous" data-action="previous" @click="nav.back()">
       <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : '服务器房间' }}
     </button>
+    <nav v-if="nav.atHome" class="entryTools newsTools" aria-label="社区与动态">
+      <button v-for="s in shortcuts" :key="s.action" :data-action="s.action" :aria-label="s.label"
+        :title="s.label" aria-haspopup="dialog">
+        <svg aria-hidden="true"><use :href="'#'+s.icon" /></svg><span>{{s.label}}</span>
+      </button>
+    </nav>
     <div class="entryTools">
 
       <button :disabled="nav.multi && !nav.atHome && directory.status==='offline'" id="accountBtn"  data-action="accounts">注册 / 登录</button>
@@ -40,7 +72,7 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
       <button data-action="settings" aria-label="设置" title="设置">⚙</button>
     </div>
   </header>
-  <section class="entry" :hidden="nav.step === 'ready'">
+  <section ref="entry" class="entry" :hidden="nav.step === 'ready'">
     <Horizon />
     <div class="modeMenu" :class="{ browsing: nav.step === 'servers' || nav.step === 'manual' }">
       <h1 v-if="nav.atHome"><span>超能力</span><span>大作战</span></h1>
@@ -58,24 +90,29 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
           :key="id"
           :hidden="nav.multi && nav.intent==='quick' && !allowsQueue(id,nav.casual)"
           :data-format="id"
+          :class="{ seeking: matching && activity.get(id)?.waiting }"
+          :title="matching ? queueHint(activity.get(id)) : undefined"
           @click="
             prefs.mode = id;
             nav.step = 'ready';
           "
         >
-          <i>0{{ i + 1 }}</i
-          >{{ id==='gift' && phase(Date.now()) ? '礼物争夺战' : label }}<small>{{ hints[id] }}</small
-          ><svg><use href="#arrow" /></svg>
+          <i>0{{ i + 1 }}</i>
+          <span class="formatName">{{ id==='gift' && phase(Date.now()) ? '礼物争夺战' : label }}
+            <small>{{ hints[id] }}</small>
+          </span>
+          <span v-if="matching && directory.online" class="matchCount">
+            <span v-if="activity.get(id)?.waiting" class="seekingCount">等人 <b>{{ activity.get(id)?.waiting }}</b></span>
+            <span v-if="activity.get(id)?.playing" class="playingCount">在玩 <b>{{ activity.get(id)?.playing }}</b></span>
+            <span v-if="!activity.has(id)" class="idleCount">暂无玩家</span>
+          </span>
+          <svg><use href="#arrow" /></svg>
         </button>
       </div>
     </div>
     <footer class="entryLinks" :hidden="!nav.atHome">
       <button class="festLink" data-action="festival" aria-haspopup="dialog"><b>✦ 商店</b><small id="festTime">双旦限定</small></button>
       <button data-action="tutorialPracticeStart">新手教程</button>
-      <button data-action="profileHistory" aria-haspopup="dialog">个人战绩</button>
-      <button data-action="suggestions" aria-haspopup="dialog">玩家建议</button>
-      <button data-action="notice">公告</button>
-      <button data-action="changelog">更新日志</button>
       <a class="statusLink" :href="statusPage" target="_blank" rel="noopener noreferrer">服务状态 ↗</a>
     </footer>
   </section>
@@ -125,6 +162,8 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
       />
       <RuleSlider v-else v-model="prefs.team" label="每队人数" :options="teams" />
     </div>
+    <div v-if="nav.multi && nav.intent==='quick' && directory.online && activity.get(prefs.mode)?.waiting"
+      class="queueHint">{{ queueHint(activity.get(prefs.mode)) }}</div>
     <h2 class="small">
       {{ nav.multi && nav.intent === 'quick' ? 'AI 难度 · ' + LEVELS[quickLevel].name : 'AI 难度' }}
       <button id="mapPick" data-action="maps" title="选择地图">随机地图</button>

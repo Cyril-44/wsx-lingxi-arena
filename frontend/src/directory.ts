@@ -9,6 +9,7 @@ export const directory = reactive({
   status: 'checking' as 'checking' | 'online' | 'offline',
   rooms: [] as PublicRoom[],
   browsing: false,
+  previewing: false,
   inspecting: false,
   revision: 0,
   get online(): boolean {
@@ -41,7 +42,7 @@ export function checkServer() {
 
 // Probe the same WebSocket route used for play. Never require a probe to start local or direct play.
 watch(
-  () => [directory.browsing || directory.inspecting, directory.revision] as const,
+  [() => directory.browsing || directory.inspecting || directory.previewing, () => directory.revision],
   ([active], _, cleanup) => {
     if (!active) return;
     let socket: WebSocket | undefined,
@@ -61,7 +62,7 @@ watch(
         socket.onclose = socket.onmessage = socket.onopen = null;
         socket.close();
       }
-      if (endpoints.rooms) timer = window.setTimeout(connect, 6000);
+      if (endpoints.rooms) timer = window.setTimeout(connect, directory.previewing ? 15000 : 6000);
     }
     function connect() {
       if (stopped) return;
@@ -108,7 +109,7 @@ watch(
               nonce = probeByte(nonce + 1);
               ws.send(Uint8Array.of(nonce));
               timer = window.setTimeout(offline, 4500);
-            }, 6000);
+            }, directory.previewing && !directory.inspecting ? 30000 : 6000);
           } catch {
             offline();
           }
