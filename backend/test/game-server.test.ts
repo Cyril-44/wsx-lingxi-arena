@@ -81,6 +81,22 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
   await until(() => b.frames() > 0 && a.ws.readyState === 3);
   await until(() => beats.at(-1)?.directory[0]?.code === code);
   assert(!JSON.stringify(beats).includes(rosterTicket));
+  const oldClosed = once(b.ws, 'close');
+  const takeover = crypto.randomUUID();
+  passes.set(takeover, { type: 'recover', code, player, leave: false });
+  const current = await connect(takeover);
+  assert.equal((await oldClosed)[0], 4001);
+  await until(() => current.frames() > 0);
+  for (const pass of [
+    { type: 'resume', code, player, ticket: rosterTicket },
+    { type: 'recover', code, player: profile(99), leave: true },
+  ] as const) {
+    const ticket = crypto.randomUUID();
+    passes.set(ticket, pass);
+    const denied = await connect(ticket);
+    await until(() => denied.notices.includes('error'));
+    assert.equal(current.ws.readyState, WebSocket.OPEN);
+  }
   const spectatorTicket = crypto.randomUUID();
   passes.set(spectatorTicket, { type: 'join', player: profile(2), code });
   const spectator = await connect(spectatorTicket);
@@ -89,20 +105,35 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
   await until(() => spectator.frames() > 0);
   spectator.ws.send('{"type":"chat","text":"silent","secret":false}');
   spectator.ws.send('{"type":"takeover","slot":1}');
+  const replacedVisitor = once(spectator.ws, 'close');
+  const nextVisit = crypto.randomUUID();
+  passes.set(nextVisit, { type: 'join', player: profile(2), code });
+  const visitor = await connect(nextVisit);
+  await until(() => visitor.notices.includes('liveChoices'));
+  assert.equal((await replacedVisitor)[0], 4001);
   const replacementTicket = crypto.randomUUID();
   passes.set(replacementTicket, { type: 'join', player: profile(3), code });
   const replacement = await connect(replacementTicket);
   await until(() => replacement.notices.includes('liveChoices'));
   replacement.ws.send('{"type":"takeover","slot":1}');
   await until(() => replacement.frames() > 0);
-  assert(!b.notices.includes('chat'));
-  replacement.ws.send('{"type":"leave"}');
-  await once(replacement.ws, 'close');
+  assert(!current.notices.includes('chat'));
+  const release = crypto.randomUUID();
+  const displaced = once(replacement.ws, 'close');
+  passes.set(release, { type: 'recover', code, player: profile(3), leave: true });
+  const leaving = await connect(release);
+  assert.equal((await displaced)[0], 4001);
+  await until(() => leaving.notices.includes('released'));
+  assert(!beats.at(-1)?.rooms[0].players.some((p) => p.id === 3));
+  const gone = crypto.randomUUID();
+  passes.set(gone, { type: 'recover', code, player: profile(3), leave: false });
+  const removed = await connect(gone);
+  await until(() => removed.notices.includes('error'));
   setOffline(true);
-  const count = b.frames();
-  await until(() => b.frames() > count + 1);
-  b.ws.send('{"type":"leave"}');
-  await once(b.ws, 'close');
+  const count = current.frames();
+  await until(() => current.frames() > count + 1);
+  current.ws.send('{"type":"leave"}');
+  await once(current.ws, 'close');
   const stored = new DatabaseSync(outbox);
   await until(() => stored.prepare('SELECT uuid FROM outbox').get()?.uuid === plan.matchId);
   await new Promise((resolve) => server.close(resolve));
@@ -121,4 +152,24 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
       [3, 1],
     ],
   );
+});
+
+test('集合阶段轮换席位票，玩家永久退出后禁止延迟入场票重新开局', () => {
+  const plan = launch(2);
+  const room = new Instance(code, plan);
+  const { player, ticket } = plan.members[0];
+  const link = { readyState: 1, bufferedAmount: 0, send() {}, close() {}, terminate() {} };
+  const start = { type: 'start', code, player, launch: plan } as const;
+  const recover = { type: 'recover', code, player, leave: false, launch: plan } as const;
+  assert(validatePass(recover));
+  assert(!validatePass({ ...recover, player: profile(9) }));
+  room.enter(link, start);
+  const seat = room.enter({ ...link }, recover);
+  assert.notEqual(seat.ticket, ticket);
+  assert.throws(() => room.enter(link, start));
+  assert.throws(() => room.enter(link, { type: 'resume', code, player, ticket }));
+  room.release(player.id);
+  assert.equal(room.members.size, 0);
+  assert.throws(() => room.enter(link, { ...start, player: plan.members[1].player }));
+  assert.equal(room.started, false);
 });

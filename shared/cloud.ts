@@ -21,6 +21,7 @@ export type Launch = {
 export type GamePass = { code: string; player: CloudPlayer } & (
   | { type: 'start'; launch: Launch }
   | { type: 'resume'; ticket: string; since?: number }
+  | { type: 'recover'; leave: boolean; launch?: Launch }
   | { type: 'join' }
 );
 export type TrafficTotals = { up: number; down: number; rx: number; tx: number };

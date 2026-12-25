@@ -8,7 +8,6 @@ import { ArenaRoom, type RoomLink, type Seat } from '../../../shared/room.ts';
 export class BattleRoom extends ArenaRoom {
   protected override dedicated = true;
   private witnesses = new Witnesses();
-  listed = false;
   private connected() {
     return [...this.members.values()].filter((s) => s.ws?.readyState === 1);
   }

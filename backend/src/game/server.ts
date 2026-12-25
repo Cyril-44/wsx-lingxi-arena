@@ -16,6 +16,7 @@ export function createGameServer(options: GameOptions) {
   const rooms = new Map<string, Instance>();
   const clients = new Set<ReturnType<typeof session>>();
   const incidents = new Incidents();
+  const releases: (() => void)[] = [];
   const server = createServer((req, res) => {
     if (req.url === '/healthz' && req.method === 'GET') {
       res.writeHead(origins.size ? 200 : 503, { 'Content-Type': 'application/json' });
@@ -46,6 +47,7 @@ export function createGameServer(options: GameOptions) {
   // Heartbeats only carry aggregate counters and public room metadata. A slow
   // or offline lobby cannot delay the fixed-step loop or mutate a running game.
   async function heartbeat() {
+    const waiting = releases.splice(0);
     posting = true;
     dirty = false;
     const beat: GameHeartbeat = {
@@ -72,12 +74,28 @@ export function createGameServer(options: GameOptions) {
       if (!stopped) console.warn('大厅暂时不可用，已有对局继续运行。');
     } finally {
       posting = false;
+      for (const done of waiting) done();
     }
   }
   const stopLinks = listenLinks(server, origins, usage, (ws, startRTC) => {
     const client = session(ws, {
       startRTC,
       changed,
+      admitted(id, target) {
+        // Only a successful admission may retire old visitors or result screens.
+        for (const c of clients) if (c.id() === id) c.displaceVisitor(ws);
+        for (const other of rooms.values()) {
+          if (other === target || !other.finished) continue;
+          const seat = other.member(id);
+          if (seat) other.release(id);
+        }
+      },
+      released() {
+        // Batch simultaneous departures. A follow-up queue should see the
+        // updated roster, even if an older heartbeat is already in flight.
+        changed();
+        return new Promise((resolve) => releases.push(resolve));
+      },
       report,
       async admit(ticket) {
         const pass = await remote.redeem(ticket);
@@ -85,24 +103,15 @@ export function createGameServer(options: GameOptions) {
         const id = pass.player.id;
         if (incidents.suspended(id)) throw Error('Suspended');
         let room = rooms.get(pass.code);
-        if (
-          pass.type !== 'resume' &&
-          [...clients].some(
-            (c) => c.id() === id && !c.source()?.finished && !(c.source() === room && pass.type === 'start'),
-          )
-        )
-          throw Error('Already connected');
         for (const other of rooms.values()) {
           if (other === room && pass.type !== 'join') continue;
-          const seat = [...other.members.values()].find((s) => s.playerId === id);
-          if (!other.finished && (seat || [...other.players.values()].includes(id)))
+          const seat = other.member(id);
+          // A departed player's settlement record outlives their seat.
+          // Only block them from re-entering that match as a different AI.
+          if (!other.finished && (seat || (other === room && [...other.players.values()].includes(id))))
             throw Error('Duplicate seat');
-          if (seat) {
-            seat.ws?.close(4001);
-            other.drop(seat, true);
-          }
         }
-        if (!room && pass.type === 'start' && rooms.size < 200) {
+        if (!room && (pass.type === 'start' || pass.type === 'recover') && pass.launch && rooms.size < 200) {
           room = new Instance(pass.code, pass.launch);
           room.metrics = usage;
           rooms.set(pass.code, room);
@@ -135,7 +144,9 @@ export function createGameServer(options: GameOptions) {
     for (const room of rooms.values()) {
       try {
         const ended = !!room.finished;
+        const before = room.members.size;
         const keep = room.advance(now);
+        if (before !== room.members.size) changed();
         if (!ended && (room.finished || !keep)) {
           save(room);
           changed();
@@ -157,6 +168,7 @@ export function createGameServer(options: GameOptions) {
       stopped = true;
       clearInterval(loop);
       clearInterval(sync);
+      for (const done of releases.splice(0)) done();
       for (const room of rooms.values()) if (!room.finished) save(room);
       stopLinks();
       remote.close();

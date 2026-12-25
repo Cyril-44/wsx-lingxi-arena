@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { rules } from '../../shared/simulation/kernel';
 import { routes } from '../../shared/routes';
-import type { Command, Notice } from '../../shared/protocol';
+import type { Command, Hello, Notice } from '../../shared/protocol';
 
 // Exercise the deployed protocol on local Wrangler. No simulation or home
 // server is involved. Synthetic SDP checks routing, consent and both commits.
@@ -21,7 +21,7 @@ export async function testLobby(endpoint: string, origin: string) {
       body: JSON.stringify({ ...players[who], action, ...fields }),
     });
     assert.equal(response.status, expected, action);
-    return response.json() as Promise<{ admission: string }>;
+    return response.json() as Promise<{ admission: string; roomCode?: string }>;
   };
   const sockets: WebSocket[] = [];
   async function open() {
@@ -34,6 +34,7 @@ export async function testLobby(endpoint: string, origin: string) {
     await once(ws, 'open');
     return {
       close: () => ws.close(),
+      closed: () => once(ws, 'close').then(([code]) => code),
       send: (message: Command) => ws.send(JSON.stringify(message)),
       async next<T extends Notice['type']>(type: T) {
         const end = Date.now() + 10000;
@@ -51,12 +52,41 @@ export async function testLobby(endpoint: string, origin: string) {
   try {
     await call(0, 'register');
     await call(1, 'register');
+    const options = { mode: 'tower', map: 0, level: 1, size: 3, casual: true } as const;
+    async function enter(who: number, command: Hello) {
+      const ws = await open();
+      ws.send({ ...command, admission: (await call(who, 'admit')).admission, rules, rtcOptIn: true });
+      return ws;
+    }
+    const old = await enter(0, { type: 'create', options });
+    const { code, ticket } = await old.next('roster');
+    assert.equal((await call(0, 'history', { login: true })).roomCode, code);
+    assert.equal((await call(1, 'history', { login: true })).roomCode, undefined);
+    const busy = await enter(0, { type: 'queue', options, p: 1 });
+    assert.deepEqual(await busy.next('occupied'), { type: 'occupied', code });
+    const other = await enter(1, { type: 'recover', code, leave: true });
+    await other.next('error');
+    const displaced = old.closed();
+    const current = await enter(0, { type: 'recover', code });
+    const recovered = await current.next('roster');
+    assert.equal(await displaced, 4001);
+    assert.notEqual(recovered.ticket, ticket);
+    const stale = await enter(0, { type: 'resume', code, ticket });
+    await stale.next('error');
+    current.send({ type: 'pick', p: 1 });
+    assert.equal((await current.next('roster')).config.seats[0]?.p, 1);
+    const released = current.closed();
+    const leave = await enter(0, { type: 'recover', code, leave: true });
+    assert.deepEqual(await leave.next('released'), { type: 'released', code });
+    assert.equal(await released, 4001);
+    assert.equal((await call(0, 'history', { login: true })).roomCode, undefined);
+    const expired = await enter(0, { type: 'resume', code, ticket: recovered.ticket });
+    await expired.next('error');
     const directory = await open();
     directory.send({ type: 'directory' });
     const initial = await directory.next('directory');
     let host = await open();
     const guest = await open();
-    const options = { mode: 'tower', map: 0, level: 1, size: 3, casual: true } as const;
     const admission = (await call(0, 'admit')).admission;
     host.send({ type: 'queue', options, admission, rules, rtcOptIn: true, p: 0 });
     const first = await host.next('roster');

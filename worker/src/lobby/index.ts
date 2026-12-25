@@ -34,7 +34,7 @@ import { signal } from './signals';
 
 declare const WebSocketPair: typeof import('@cloudflare/workers-types').WebSocketPair;
 type Attachment = { type: 'presence' | 'directory' } | { type: 'seat'; code: string; id: number };
-type Hello = Extract<Command, { type: 'create' | 'queue' | 'join' | 'resume' }>;
+type Hello = Extract<Command, { type: 'create' | 'queue' | 'join' | 'resume' | 'recover' }>;
 
 function send(ws: WebSocket | undefined, notice: Notice) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(notice));
@@ -161,6 +161,7 @@ export class Lobby {
       return Response.json({ ok: true });
     }
     if (!Number.isSafeInteger(id) || id < 1) return new Response(null, { status: 400 });
+    if (path === '/locate') return Response.json({ code: this.locate(id) ?? '' });
     if (path === '/invites')
       return Response.json(
         [...this.drafts.values()]
@@ -242,35 +243,65 @@ export class Lobby {
     send(ws, { type: 'transfer', url, ticket: this.leases.issue(pass) });
     this.schedule();
   }
+  private locate(id: number) {
+    for (const r of this.drafts.values()) {
+      const m = r.members.find((m) => m.player.id === id);
+      if (!m) continue;
+      if (!m.awayUntil || m.awayUntil > Date.now()) return r.code;
+      this.drop(r, m, true);
+    }
+    return this.leases.occupied(id);
+  }
   private async enter(ws: WebSocket, cmd: Hello) {
     if (cmd.rules !== rules) return reject(ws, '游戏版本已更新，请刷新网页后重新进入。');
     const id = typeof cmd.admission === 'string' && this.leases.consume(cmd.admission);
     const player = id && (await playerInfo(this.env.DB, id));
     if (!player) return reject(ws, '请先注册并登录游戏账号。');
-    if (cmd.type !== 'resume') {
-      const busy = '账号已有对局，请先返回原房间。';
-      if (this.leases.busy(player.id)) return reject(ws, busy, cmd.type === 'queue' ? true : undefined);
-      if ([...this.drafts.values()].some((r) => r.members.some((m) => m.player.id === player.id)))
-        return reject(ws, busy);
+    if (cmd.type === 'recover') {
+      if (typeof cmd.code !== 'string' || !/^[A-Z2-9]{8}$/.test(cmd.code) ||
+          (cmd.leave !== undefined && typeof cmd.leave !== 'boolean') || this.locate(player.id) !== cmd.code)
+        return reject(ws, '席位已过期');
+      this.leases.revokePasses(player.id);
+      if (!this.drafts.has(cmd.code))
+        return this.transfer(ws, {
+          type: 'recover', code: cmd.code, player, leave: !!cmd.leave, launch: this.leases.pending(cmd.code),
+        });
+    } else if (cmd.type !== 'resume') {
+      const code = this.locate(player.id);
+      if (code) {
+        send(ws, { type: 'occupied', code });
+        return ws.close(4000);
+      }
+      if (this.leases.transferring(player.id))
+        return reject(ws, '正在连接对战服务器，请稍后重试。', cmd.type === 'queue' ? true : undefined);
     }
     const opted = cmd.rtcOptIn === true;
     let r: Draft | undefined;
-    if (cmd.type === 'join' || cmd.type === 'resume') {
+    if (cmd.type === 'join' || cmd.type === 'resume' || cmd.type === 'recover') {
       if (typeof cmd.code !== 'string' || !/^[A-Z2-9]{8}$/.test(cmd.code))
         return reject(ws, '房间不存在或已关闭');
       r = this.drafts.get(cmd.code);
-      if (!r) return this.visit(ws, player, cmd);
-      if (r.negotiating) return reject(ws, '房间已开局');
-      if (cmd.type === 'resume') {
-        const m = r.members.find((m) => m.player.id === player.id && m.ticket === cmd.ticket);
-        if (!m || (m.awayUntil && m.awayUntil <= Date.now())) return reject(ws, '席位已过期');
+      if (!r) return cmd.type === 'recover' ? reject(ws, '席位已过期') : this.visit(ws, player, cmd);
+      if (cmd.type === 'resume' || cmd.type === 'recover') {
+        const m = r.members.find((m) => m.player.id === player.id);
+        if (!m || (cmd.type === 'resume' && m.ticket !== cmd.ticket) ||
+            (m.awayUntil && m.awayUntil <= Date.now())) return reject(ws, '席位已过期');
+        this.cancelRTC(r);
         const old = this.seats.get(player.id);
+        this.seats.delete(player.id);
         old?.serializeAttachment(null);
         old?.close(4001);
+        if (cmd.type === 'recover' && cmd.leave) {
+          this.drop(r, m, true);
+          send(ws, { type: 'released', code: r.code });
+          return ws.close(4000);
+        }
+        if (old || cmd.type === 'recover') m.ticket = crypto.randomUUID();
         m.rtc = opted;
         delete m.awayUntil;
         delete r.config.seats[m.slot]!.away;
       } else {
+        if (r.negotiating) return reject(ws, '房间已开局');
         if (r.opponent && r.opponent !== player.id) return reject(ws, '房间不存在或已关闭');
         if ((r.quick || !this.leases.home) && r.config.assisted && !opted)
           return reject(ws, '请先勾选「使用服务器辅助 RTC 直连」再加入此房间。');
@@ -423,7 +454,7 @@ export class Lobby {
             this.attach(ws, { type: 'directory' });
             return send(ws, { type: 'directory', version: this.version, rooms: this.directory });
           }
-          if (cmd.type === 'create' || cmd.type === 'join' || cmd.type === 'resume' || cmd.type === 'queue')
+          if (cmd.type === 'create' || cmd.type === 'join' || cmd.type === 'resume' || cmd.type === 'recover' || cmd.type === 'queue')
             return await this.enter(ws, cmd);
           return ws.close(4000);
         }

@@ -30,6 +30,7 @@ export type Hello =
   | { type: 'create'; options: Options; listed?: boolean; opponent?: string }
   | { type: 'queue'; options: Options; p: number }
   | { type: 'join'; code: string }
+  | { type: 'recover'; code: string; leave?: boolean }
   | { type: 'resume'; code: string; ticket: string; since?: number }
   | { type: 'directory' }
   | { type: 'presence' };
@@ -44,6 +45,8 @@ export type Command =
   | { type: 'ping'; stamp: number }
   | { type: 'chat'; text: string; secret: boolean };
 export type Notice =
+  | { type: 'occupied'; code: string }
+  | { type: 'released'; code: string }
   | { type:'transfer'; url:string; ticket:string }
   | { type:'prepare'; id:string; slot:number; config:Config }
   | { type:'signal'; id:string; from:number; data:string }
@@ -53,7 +56,7 @@ export type Notice =
   | { type: 'liveChoices'; available: (number | null)[]; remaining: number }
   | { type: 'roster'; lockRemaining: number; rematch?: boolean; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
   | { type: 'votes'; swap?: boolean; ready: number; total: number; mine: boolean }
-  | { type: 'begin'; spectator?: boolean; rematch?: boolean; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
+  | { type: 'begin'; privateRoom?: true; spectator?: boolean; rematch?: boolean; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
   | { type: 'error'; message: string; retryQueue?: true }
   | { type: 'taken'; message: string }

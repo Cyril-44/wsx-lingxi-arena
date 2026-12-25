@@ -1,7 +1,8 @@
+import { activePlayers, activityLabel, type LiveRow } from './game-activity';
 import { reader } from './db';
 import type { Env } from '../env';
 import { validName } from '../../../shared/accounts';
-import { digest, fail, isManager, issueReset, json, newCode } from '../profile/auth';
+import { digest, fail, isManager, issueReset, json, newCode, sessionTtl } from '../profile/auth';
 import { lobby } from '../control';
 
 export type PlayerRow = {
@@ -11,6 +12,7 @@ export type PlayerRow = {
   until: number;
   manager: number;
   online: number;
+  activity: string | null;
   login: number | null;
   duration: number;
   created: number;
@@ -35,26 +37,29 @@ export async function listPlayers(a: Env, q: Record<string, string>) {
     .slice(0, 32);
 
   const now = Date.now();
-  const rows = await reader(a.DB).many<PlayerRow>(
-    `SELECT p.id,p.name,p.created,p.disabled,
+  const rows = await reader(a.DB).many<PlayerRow & LiveRow>(
+    `${activePlayers} SELECT p.id,p.name,p.created,p.disabled,
  CASE WHEN p.banned_until>? THEN p.banned_until ELSE 0 END AS until,
  p.id=? AND p.name=? COLLATE BINARY AS manager,c.id IS NOT NULL AS online,
- p.last_login AS login,p.online_ms AS duration
- FROM players p LEFT JOIN (SELECT DISTINCT player id FROM sessions WHERE seen>?-90000) c ON c.id=p.id
+ p.last_login AS login,p.online_ms AS duration,c.activity,c.activity_power,c.alias
+ FROM players p LEFT JOIN active c ON c.id=p.id
  WHERE instr(lower(p.name),lower(?))>0 OR CAST(p.id AS TEXT)=?
  ORDER BY ${order
    .split(',')
    .map((key) => key + ' ' + dir)
    .join(',')},p.id LIMIT 51 OFFSET ?`,
+    now - sessionTtl,
     now,
     a.ADMIN_ID || '',
     a.ADMIN_NAME || '',
-    now,
     search,
     search,
     offset,
   );
-  return { players: rows.slice(0, 50), more: rows.length > 50 };
+  const players = rows.slice(0, 50).map(({activity_power, alias, ...row}) => ({
+    ...row, activity: activityLabel({ ...row, activity_power, alias }),
+  }));
+  return { players, more: rows.length > 50 };
 }
 
 

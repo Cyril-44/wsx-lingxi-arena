@@ -1,6 +1,8 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { digest, sessionTtl as ttl, type Player } from './auth';
 import { query } from './sql';
+import type { ActivityChange } from '../../../shared/game-activity';
+import { readActivity } from './game-activity';
 
 const today = (now: number) => Math.floor((now + 28800000) / 86400000);
 export async function recordActivity(db: D1Database, player: Player, now: number) {
@@ -62,7 +64,7 @@ export async function login(db: D1Database, p: Player, now: number) {
   ]);
   return added.meta.changes ? token : undefined;
 }
-export async function pulse(db: D1Database, token: unknown, leave: boolean) {
+export async function pulse(db: D1Database, token: unknown, leave: boolean, change?: ActivityChange) {
   if (typeof token !== 'string' || token.length !== 36) return false;
   const hash = await digest(token),
     now = Date.now(),
@@ -70,6 +72,7 @@ export async function pulse(db: D1Database, token: unknown, leave: boolean) {
   // Account for elapsed time once across tabs. A tab logging out never refreshes
   // the lifetime of any other token. Ignore duplicate pulses within 15 seconds.
   const due = leave ? Number.MAX_SAFE_INTEGER : now - 15000;
+  const update = !leave && readActivity(change);
   const [, seen] = await db.batch([
     query(
       db,
@@ -88,7 +91,17 @@ export async function pulse(db: D1Database, token: unknown, leave: boolean) {
     ),
     leave
       ? query(db, 'DELETE FROM sessions WHERE hash=? AND seen>?', hash, cutoff)
-      : query(db, 'UPDATE sessions SET seen=? WHERE hash=? AND seen>? AND seen<=?', now, hash, cutoff, due),
+      : update
+        ? query(
+            db,
+            `UPDATE sessions SET seen=CASE WHEN seen<=?1 THEN ?2 ELSE seen END,
+              activity=CASE WHEN activity_revision<?3 THEN ?4 ELSE activity END,
+              activity_power=CASE WHEN activity_revision<?3 THEN ?5 ELSE activity_power END,
+              activity_revision=max(activity_revision,?3)
+            WHERE hash=?6 AND seen>?7 AND (seen<=?1 OR activity_revision<?3)`,
+            due, now, update.revision, update.activity, update.power, hash, cutoff,
+          )
+        : query(db, 'UPDATE sessions SET seen=? WHERE hash=? AND seen>? AND seen<=?', now, hash, cutoff, due),
     ...(leave ? [] : [peak(db, now, hash)]),
   ]);
   if (seen.meta.changes || leave) return !!seen.meta.changes;

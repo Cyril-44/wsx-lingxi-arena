@@ -12,7 +12,7 @@ export function validKey(value: unknown): value is string {
 // login operations always require fresh proof, including session creation.
 export function allowsSession(action: string) {
   return [
-    'history', 'training', 'admit', 'direct', 'career', 'rewards', 'leaders', 'rivals', 'follow', 'unfollow',
+    'history', 'training', 'controls', 'admit', 'direct', 'career', 'rewards', 'leaders', 'rivals', 'follow', 'unfollow',
     'suggestion', 'festival', 'buy', 'equip',
   ].includes(action);
 }
@@ -60,6 +60,7 @@ export type Action = {
   login?: boolean;
   token?: string;
   leave?: boolean;
+  activity?: import('./game-activity').ActivityChange;
   card?: import('./cards.ts').Card;
   cursor?: number;
   id?: number;
@@ -71,11 +72,14 @@ export type Action = {
   power?: number;
   friend?: string;
   direct?: import('./direct-score').DirectScore;
+  controls?: import('./controls').Controls;
   progress?: import('./training').Checkpoint[];
 };
 
 export type PerformanceRow = Pick<Score,'mode'|'power'|'kills'|'deaths'|'assists'|'damage'> & {games:number;wins:number};
 export type HistoryPage = {
+  roomCode?: string;
+  controls?: import('./controls').Controls[];
   breakdown?:PerformanceRow[];
   look?: import('./festival.ts').Look;
   crystals?: number;
