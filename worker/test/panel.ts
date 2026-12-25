@@ -85,6 +85,15 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     assert.ok((await page.innerText('#users')).includes('本地测试'));
     assert.equal(await page.locator('#users button').count(),0);
     assert.ok(await page.isDisabled('[data-op=wallet]'));
+    assert.ok(await page.isDisabled('[data-op=details]'));
+    await page.getByRole('checkbox', { name: '选择 本地管理', exact: true }).check();
+    assert.ok(await page.isDisabled('[data-op=reset]'));
+    await page.click('[data-op=details]');
+    await page.locator('#accountDetails h2', { hasText: '本地管理' }).waitFor();
+    await page.locator('#accountDetails tbody tr').first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#accountDetails tbody tr', { state: 'detached' });
+    await page.click('#clear');
     await page.getByRole('checkbox', {name:'选择 本地测试',exact:true}).check();
     await page.click('[data-op=wallet]');
     await page.fill('#wallet [name=coins]', '85');
@@ -102,6 +111,7 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     assert.equal(await page.locator('#users :checked').count(),1);
     await page.getByRole('checkbox',{ name:'选择 本地管理',exact:true }).check();
     assert.ok(await page.isDisabled('[data-op=disable]'));
+    assert.ok(await page.isDisabled('[data-op=details]'));
     await page.click('[data-op=wallet]');
     assert.match(await page.innerText('#balance'),/本地测试.*本地管理/);
     assert.ok(await page.isHidden('#ledger'));

@@ -209,6 +209,7 @@
           </form>
           <div id="actions" class="bar">
             <strong id="count"></strong><button id="clear">清空</button>
+            <button data-op="details">账号详情</button>
             <button data-op="wallet" class="primary">钱包发放</button>
             <button data-op="rename">强制改名</button><button data-op="reset">生成重置码</button>
             <button data-op="kick">踢出对局</button><button data-op="unban">解除禁赛</button>
@@ -222,7 +223,7 @@
                   <th><button data-sort="id">编号</button></th>
                   <th><button data-sort="name">昵称</button></th>
                   <th><button data-sort="state">状态</button></th>
-                  <th><button data-sort="online">在线</button></th>
+                  <th><button data-sort="online">在线 / 当前对局</button></th>
                   <th><button data-sort="created">注册时间</button></th>
                   <th><button data-sort="login">最后登录</button></th>
                   <th><button data-sort="duration">累计在线</button></th>
@@ -232,7 +233,7 @@
             </table>
           </div>
           <button id="more" hidden>加载更多</button>
-          <p>点击列名排序。时间按北京时间显示，累计在线从统计上线时开始计算。停用会断开对局，保留账号数据。</p>
+          <p>点击列名排序。当前对局由玩家端上报，每 15 秒刷新。时间按北京时间显示，累计在线从统计上线时开始计算。停用会断开对局，保留账号数据。</p>
         </section>
         <section id="origins" hidden>
           <h1>CORS 来源</h1>
@@ -260,6 +261,22 @@
         <code id="code"></code>
         <p>仅限使用一次，15 分钟内有效。请核实身份后私下交付。</p>
         <form method="dialog"><button>关闭并清除</button></form>
+      </dialog>
+      <dialog id="accountDetails" aria-labelledby="accountTitle">
+        <div class="bar">
+          <h2 id="accountTitle">账号详情</h2><span></span>
+          <form method="dialog"><button autofocus>关闭并清除</button></form>
+        </div>
+        <output></output>
+        <h3>登录与凭据日志 · 近 30 天</h3>
+        <p>仅供管理员核查。IP 属地为网络出口的估算位置。标有「管理员」的记录显示操作管理员的 IP。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>时间（北京）</th><th>成功操作</th><th>来源 IP</th><th>IP 属地</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button id="olderEvents" hidden>加载更早记录</button>
       </dialog>
       <dialog id="wallet" aria-labelledby="walletTitle">
         <div class="bar"><h2 id="walletTitle">钱包</h2><span></span><button id="closeWallet">关闭</button></div>

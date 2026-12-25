@@ -86,6 +86,8 @@ npx wrangler d1 export DB --config "$cfg" --remote --output "$HOME/lingxi-backup
 
 核对目标库和待执行文件后再应用。按完整文件名登记，`0013` 和 `0016` 分别有两份脚本，均需保留。`0020_suggestions.sql` 保留已有建议，并允许管理员新增没有玩家编号的记录。
 
+从 0020 升级时，依次应用 [0021 控制布局](../worker/migrations/0021_controls.sql)、[0022 凭据日志](../worker/migrations/0022_ip_audit.sql) 和 [0023 会话状态](../worker/migrations/0023_game_activity.sql)。前两项增加按需写入的表，最后一项给现有会话增加三个字段。无需重建账号，不回填历史 IP。核对备份权限和日志保留设置。暂停开新局，等旧局结束，再一起更新 Worker、游戏服和 Pages 前端，避免占用提示和接管协议版本不一致。
+
 ```sh
 npx wrangler d1 migrations apply DB --config "$cfg" --remote
 npx wrangler d1 migrations list DB --config "$cfg" --remote
