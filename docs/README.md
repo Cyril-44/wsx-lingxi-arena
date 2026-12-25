@@ -6,6 +6,7 @@
 | 能力名称、人物线索、图书和画师出处 | [原著资料](references.md) |
 | 一局游戏如何运行、联机同步、改动入口与部署边界 | [项目架构](architecture.md) |
 | 源码结构、本地运行、测试和单文件打包 | [开发与打包](development.md) |
+| 从空库上线或升级 Cloudflare 控制服务 | [Cloudflare 部署指南](cloud-deploy.md) |
 | Worker、游戏服、跨域部署和 D1 | [部署与数据](deployment.md) |
 | 免费额度、D1 读写和 CPU 测量 | [Cloudflare 用量](measurements/cloud.md) |
 | 常驻服流量、延迟、刷新与压测方法 | [网络测量](measurements/network.md) |
