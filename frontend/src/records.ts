@@ -1,16 +1,66 @@
-import type { PerformanceRow } from '../../shared/accounts';
+import type { HistoryPage, PerformanceRow } from '../../shared/accounts';
 import { modeNames } from '../../shared/modes';
 import { cardLabel } from './portraits';
 import { portrait } from './render/lineup';
 
 const palette = ['#baff49', '#56d9eb', '#bc9bff', '#ffb765', '#ff8499', '#65efbc'];
-const percent = (n: number, d: number) => (d ? ((100 * n) / d).toFixed(1).replace(/\.0$/, '') + '%' : '—');
+function percent(n: number, d: number) {
+  if (!d) return '—';
+  const value = (100 * n) / d;
+  if (n > 0 && value < 0.1) return '<0.1%';
+  if (n < d && value > 99.9) return '>99.9%';
+  return value.toFixed(1).replace(/\.0$/, '') + '%';
+}
 function node(tag: string, text = '', css = '') {
   const el = document.createElement(tag);
   el.className = css;
   el.textContent = text;
   return el;
 }
+type Medal = 'gold' | 'silver';
+
+export function mvpBadge(metal: Medal) {
+  const gold = metal === 'gold';
+  const badge = node('span', '', 'mvpBadge');
+  badge.dataset.medal = metal;
+  // The crown and the faceted star also distinguish the two awards without colour.
+  const emblem = gold
+    ? '<path d="M14 19l6 4 4-9 4 9 6-4-3 12H17zm4 14h12v2H18z"/>'
+    : '<path d="M24 13l3.8 8 8.2 1.1-6 5.7 1.6 8.2-7.6-4-7.6 4 1.6-8.2-6-5.7 8.2-1.1z"/>';
+  badge.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="var(--shade)" d="M24 3l17 9v14L24 46 7 26V12z"/>
+    <path fill="currentColor" d="M24 3L7 12v14L0 12l8 4v-5zM24 3l17 9v14l7-14-8 4v-5zM24 46L7 28l10 6zM24 46l17-18-10 6z"/>
+    <path fill="var(--glint)" d="M24 3L7 12v5l17-9 17 9v-5z"/>
+    ${emblem}</svg>`;
+  badge.append(node('span', gold ? '金色 MVP' : '银色 MVP'));
+  return badge;
+}
+
+export function victoryRate(wins: number, games: number) {
+  const card = node('div', '', 'victoryRate');
+  const ring = node('span', '', 'winRing');
+  const text = wins + ' / ' + games;
+  const count = node('b', text, 'winCount');
+  // Retain exact lifetime counts even when the two numbers need separate lines.
+  if (text.length > 9) count.classList.add('longCount');
+  ring.style.setProperty('--rate', games ? (100 * wins) / games + '%' : '0%');
+  ring.append(count);
+  const caption = node('span', '', 'rateCaption');
+  caption.append(node('span', '胜率'), node('b', percent(wins, games)), node('small', '胜场 / 总场数'));
+  card.append(ring, caption);
+  return card;
+}
+
+export function recordSummary(root: HTMLElement, data: Pick<HistoryPage, 'games' | 'wins' | 'mvp' | 'silver'>) {
+  root.replaceChildren(victoryRate(data.wins, data.games));
+  for (const metal of ['gold', 'silver'] as const) {
+    const count = metal === 'gold' ? data.mvp : data.silver;
+    const badge = mvpBadge(metal);
+    badge.append(node('b', String(count)), node('small', '获奖率 ' + percent(count, data.games)));
+    root.append(badge);
+  }
+}
+
 function sum(rows: PerformanceRow[], field: Exclude<keyof PerformanceRow, 'mode' | 'power'>) {
   return rows.reduce((v, r) => v + r[field], 0);
 }
@@ -59,6 +109,10 @@ export function performanceCharts(root: HTMLElement, rows: PerformanceRow[]) {
     ring.append(node('b', groups.length + ' 位角色'));
     chart.append(ring, legend);
     const avg = node('div', '', 'recordAvg');
+    const kda = node('span', 'KDA');
+    const ratio = (sum(subset, 'kills') + sum(subset, 'assists')) / Math.max(1, sum(subset, 'deaths'));
+    kda.prepend(node('b', ratio.toFixed(2)));
+    avg.append(kda);
     for (const [field, label] of [
       ['kills', '击败'],
       ['deaths', '阵亡'],
@@ -69,7 +123,7 @@ export function performanceCharts(root: HTMLElement, rows: PerformanceRow[]) {
       item.prepend(node('b', (sum(subset, field) / games).toFixed(field === 'damage' ? 0 : 1)));
       avg.append(item);
     }
-    heroes.append(chart, avg);
+    heroes.append(chart, avg, node('small', 'KDA =（击败 + 助攻）÷ 阵亡，零阵亡按 1 计算', 'kdaNote'));
   }
   const filters = ['all', 'solo', 'bomb', 'tower', 'freight', 'duel', 'gift'] as const;
   filters.forEach((key, i) => {
@@ -78,6 +132,7 @@ export function performanceCharts(root: HTMLElement, rows: PerformanceRow[]) {
     const games = sum(subset, 'games'),
       wins = sum(subset, 'wins');
     const b = document.createElement('button');
+    b.type = 'button';
     b.dataset.label = label;
     const track = node('span', '', 'rateTrack'),
       fill = node('i');

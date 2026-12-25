@@ -42,7 +42,9 @@ async function round(a: Page, b: Page) {
 }
 try {
   const a = await player('小满'), b = await player('白露');
-  await click(a,'career');
+  await click(a,'profileHistory');
+  await a.locator('#cloudStats .winCount').waitFor();
+  await a.click('#career [data-tab="0"]');
   await a.click('[data-character="23"]');
   assert.match(await a.innerText('.personalFeat'),/真假难辨/);
   assert.equal(await a.locator('#career select').count(),0);
@@ -121,11 +123,11 @@ try {
   await Promise.all([a,b].map(async p => {
     await p.reload();
     await closeBulletin(p);
-    await click(p,'career');
+    await click(p,'profileHistory');
     await p.locator('#career header h3').waitFor();
   }));
   await a.click('[data-tab="2"]');
-  assert.match(await a.innerText('#career'),/小满/);
+  await a.locator('.careerBody .standing', { hasText:'小满' }).waitFor();
   await a.click('[data-tab="4"]');
   if (process.env.CAREER_PREVIEW) {
     await a.waitForTimeout(700);
@@ -136,7 +138,7 @@ try {
   assert.match(await a.innerText('.rival'),/2 连胜/);
   await a.click('[data-versus="0"]');
   await a.locator('.invite strong').waitFor();
-  await b.click('[data-tab="0"]');
+  await b.getByRole('button', { name: '战绩总览' }).click();
   await b.click('[data-accept="0"]');
   await a.locator('.seats .seat').nth(1).waitFor();
   await a.click('[data-pick="6"]');

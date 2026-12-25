@@ -82,8 +82,7 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
     </div>
     <footer class="entryLinks" :hidden="nav.step !== 'home'">
       <button data-action="tutorialPracticeStart">新手教程</button>
-      <button data-action="localHistory">本机战绩</button>
-      <button data-action="career" aria-haspopup="dialog">角色与排位</button>
+      <button data-action="profileHistory" aria-haspopup="dialog">个人战绩</button>
       <button data-action="suggestions" aria-haspopup="dialog">玩家建议</button>
       <button data-action="notice">公告</button>
       <button data-action="changelog">更新日志</button>

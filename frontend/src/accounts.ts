@@ -1,11 +1,11 @@
-import {performanceCharts} from './records';
+import { mvpBadge, performanceCharts, recordSummary } from './records';
 import { uploads } from './rtc/uploads';
 import { station } from './festival';
 import { tint } from './render/regalia';
 import { plain } from '../../shared/festival';
 import { feats, levelOf, tier, titleOf, milestones } from '../../shared/career';
 import { crest, mark } from './render/honors';
-import { openCareer, type Challenge } from './career';
+import { openCareer } from './career';
 import { cacheHeroes, cacheOutfit, localHero } from './render/mastery';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
@@ -13,7 +13,7 @@ import { createAccountClient, accountError, type Account } from './account-clien
 import { validName, type HistoryPage, type Suggestion } from '../../shared/accounts.ts';
 type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
-import { $, button, icon, show, state, setState, groupInvite, back } from './app.ts';
+import { $, selected, challengePlayer, button, icon, show, state, setState, groupInvite } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { portrait } from './render/lineup';
@@ -150,11 +150,11 @@ function profiles() {
       close() +
         '<p id="codeHelp"></p><input id="recoveryCode" aria-label="找回码" readonly>' +
         '<button id="copyCode" class="primary">复制</button>' +
-        button('accounts', '返回个人战绩', 'secondary'),
+        button('accountSettings', '返回账号设置', 'secondary'),
     );
     $('#codeHelp').textContent = target
       ? '请核实身份后私下交给 ' + target + '。15 分钟内可用一次，在「忘记密码」中设置新密码。'
-      : '请私下保存此码，忘记密码时可以用它重设密码。只能使用一次，离开后无法再次查看。可在个人战绩中重新生成。';
+      : '请私下保存此码，忘记密码时可以用它重设密码。只能使用一次，离开后无法再次查看。可在「设置 → 账号」中重新生成。';
     const field = $('#recoveryCode'),
       copy = $('#copyCode');
     field.value = code;
@@ -185,7 +185,7 @@ function profiles() {
         '<label>新密码<input type="password" autocomplete="new-password" name="pass" required minlength="8" maxlength="80" placeholder="8–80 位，请使用独立密码"></label>' +
         '<label>确认新密码<input type="password" autocomplete="new-password" name="repeat" required maxlength="80"></label>' +
         '<p id="accountError" role="alert"></p><button type="submit" class="primary">设置新密码</button></form>' +
-        button('accounts', '返回', 'secondary'),
+        (u ? button('accountSettings', '返回账号设置', 'secondary') : button('signIn', '返回登录', 'secondary')),
     );
     const form = $('#accountForm'),
       fields = form.elements as AccountFields,
@@ -334,7 +334,7 @@ function profiles() {
         '<button id="batchCreate" class="primary" hidden>创建账号</button>' +
         '<button id="suggestionInboxButton" class="secondary">查看玩家建议</button>' +
         '<div id="playerAdmin"></div><p id="adminMsg" role="status"></p><button id="adminMore" class="secondary">加载更多</button>' +
-        button('accounts', '返回个人战绩', 'secondary'),
+        button('accountSettings', '返回账号设置', 'secondary'),
     );
     const list = $('#playerAdmin'),
       msg = $('#adminMsg'),
@@ -418,7 +418,61 @@ function profiles() {
     more.onclick = loadPlayers;
     await loadPlayers();
   }
-  function menu(signup?: boolean) {
+  function bindSettings(section: HTMLElement, inGame: boolean, returnToSettings: () => void) {
+    const account = user;
+    const local = location.protocol === 'file:';
+    const available = !!endpoints.profile && !!window.crypto?.subtle;
+    section.innerHTML = '<div class="accountIdentity"><small>当前身份</small><strong></strong></div>' +
+      '<div class="accountOptions"></div><p role="status"></p>';
+    section.querySelector('strong')!.textContent = account
+      ? account.name + (account.manager ? ' · 管理员' : '')
+      : '游客';
+    const options = section.querySelector<HTMLElement>('.accountOptions')!;
+    const status = section.querySelector<HTMLElement>('[role=status]')!;
+    let active = true;
+    if (inGame) {
+      status.textContent = '结束本局或返回主页面后可更改账号设置。';
+    } else if (!account) {
+      if (available) {
+        options.innerHTML = '<button id="settingsLogin">登录</button><button id="settingsSignup">注册新账号</button>';
+        $('#settingsLogin').onclick = () => menu(false, returnToSettings);
+        $('#settingsSignup').onclick = () => menu(true, returnToSettings);
+        status.textContent = '登录后可同步战绩、角色熟练度和教程进度。';
+      } else if (local) {
+        status.textContent = '请从游戏网页登录。游客也能单人练习或和好友直连。';
+      } else {
+        status.textContent = '账号服务暂不可用。请到高级设置检查服务器，或使用支持安全登录的浏览器。';
+        options.innerHTML = button('advanced', '高级设置', 'secondary');
+      }
+    } else {
+      options.innerHTML = '<button id="changePass">修改密码</button><button id="newCode">生成找回码</button>' +
+        (account.manager ? '<button id="managePlayers">账号管理</button>' : '') +
+        '<button data-action="logout">退出登录</button>';
+      status.textContent = '请私下保存找回码。修改密码或生成新码后，原找回码会失效。';
+      $('#changePass').onclick = () => resetPage(account);
+      if (account.manager) $('#managePlayers').onclick = () => managerPage(account);
+      const generate = $('#newCode');
+      generate.onclick = async () => {
+        if (!confirm('生成后，原个人找回码将立即失效。继续吗？')) return;
+        generate.disabled = true;
+        status.textContent = '正在生成找回码…';
+        try {
+          const data = await call(account, 'recovery');
+          if (active && user === account) showCode(data.recovery);
+        } catch (caught) {
+          status.textContent = accountError(caught).message;
+        } finally {
+          generate.disabled = false;
+        }
+      };
+    }
+    window.addEventListener('card-access', returnToSettings);
+    return () => {
+      active = false;
+      window.removeEventListener('card-access', returnToSettings);
+    };
+  }
+  function menu(signup?: boolean, returnToSettings?: () => void) {
     setState('help');
     if (user) return historyPage(user);
     if (signup == null) signup = !pref(knownAccount, '');
@@ -447,7 +501,7 @@ function profiles() {
         '<input id="gamePass" type="password" name="pass" required placeholder="8–80 位，请使用独立密码">' +
         '<p id="accountError" role="alert"></p><button type="submit" class="primary"></button></form>' +
         '<button id="forgotPass" class="secondary">忘记密码</button><p id="accountNote"></p>' +
-        button('back', '继续游客模式', 'secondary'),
+        (returnToSettings ? button('accountSettings', '返回账号设置', 'secondary') : button('back', '继续游客模式', 'secondary')),
     );
     const form = $('#accountForm'),
       fields = form.elements as AccountFields,
@@ -536,9 +590,10 @@ function profiles() {
           show(
             '账号已确认',
             close() +
-              '<p>登录成功。若未收到找回码，请进入个人战绩，点击「生成找回码」并妥善保存。</p>' +
-              button('accounts', '进入个人战绩'),
+              '<p>登录成功。若未收到找回码，请在「设置 → 账号」中生成并妥善保存。</p>' +
+              button('accountSettings', '进入账号设置'),
           );
+        else if (returnToSettings) returnToSettings();
         else historyPage(u, page);
       } catch (caught) {
         const err = accountError(caught);
@@ -553,55 +608,34 @@ function profiles() {
     };
   }
   async function historyPage(u: Account, page?: HistoryPage | null) {
-    show(
-      '个人战绩',
-      close() +
-        '<h3 id="who"></h3><div id="cloudStats"></div><p id="syncState" role="status">正在同步…</p>' +
-        '<button data-action="career" class="primary">角色熟练度 · 排位 · 宿敌</button>' +
-        '<div id="accountTools"><button id="managePlayers" hidden>账号管理</button><button id="changePass">修改密码</button>' +
-        '<button id="newCode">生成找回码</button>' +
-        button('logout', '退出登录，切换游客', 'secondary') + '</div>' +
-        '<div id="performanceCharts"></div><div class="recordNav"><h3>对局记录</h3>' + button('localHistory','本机战绩','secondary') +
-        button('accounts', '刷新战绩', 'secondary') + '</div>' +
-        '<div id="matchHistory"></div><button class="secondary" id="moreRecords" hidden>查看更多</button>',
-    );
-    $('#who').textContent = u.name;
+    show('个人战绩', close() + '<div id="career"></div>');
+    const overview = document.createElement('section');
+    overview.className = 'records';
+    overview.setAttribute('aria-label', '战绩总览');
+    overview.innerHTML =
+      '<div id="cloudStats"></div><p id="syncState" role="status">正在同步…</p>' +
+      '<div id="performanceCharts"></div><div class="recordNav"><h3>对局记录</h3>' +
+      button('localHistory','本机战绩','secondary') + button('accounts', '刷新战绩', 'secondary') + '</div>' +
+      '<div id="matchHistory"></div><button class="secondary" id="moreRecords" hidden>查看更多</button>';
+    const initial = page ? Promise.resolve(page) : call(u, 'history');
+    openCareer($('#career'),u.name,selected,async (power,action,friend) => {
+        if (action) await call(u,action,{friend});
+        const data = await call(u,'career',{power});
+        if (u !== user) throw Error('请重新登录');
+        cacheHeroes(data.heroes);
+        return data;
+      },async (kind,power) => {
+        const data = await call(u,kind,{power});
+        if (u !== user) throw Error('请重新登录');
+        return data;
+      },challengePlayer,overview);
     const list = $('#matchHistory'),
       status = $('#syncState'),
       more = $('#moreRecords');
-    $('#changePass').onclick = () => resetPage(u);
-    $('#managePlayers').onclick = () => managerPage(u);
-    $('#newCode').onclick = async (e) => {
-      if (!confirm('生成后，原个人找回码将立即失效。继续吗？')) return;
-      const btn = e.currentTarget as HTMLButtonElement;
-      btn.disabled = true;
-      try {
-        const data = await call(u, 'recovery');
-        if (list.isConnected && user === u) showCode(data.recovery);
-      } catch (caught) {
-        const err = accountError(caught);
-        status.textContent = err.message;
-      } finally {
-        btn.disabled = false;
-      }
-    };
     function render(data: HistoryPage) {
       if (data.heroes && u === user) cacheHeroes(data.heroes);
       if (!list.isConnected || user !== u) return;
-      $('#managePlayers').hidden = !data.manager;
-      $('#who').textContent = u.name + (data.manager ? ' · 管理员' : '');
-      $('#cloudStats').innerHTML =
-        '<section class="stats"><div><b>' +
-        Number(data.games) +
-        '</b>场次</div><div><b>' +
-        Number(data.wins) +
-        '</b>胜场</div><div><b>' +
-        (data.games ? Math.round(data.wins / data.games * 100) + '%' : '—') +
-        '</b>胜率</div><div><b>' +
-        Number(data.mvp) +
-        '</b>金色 MVP</div><div><b>' +
-        Number(data.silver || 0) +
-        '</b>银色 MVP</div></section>';
+      if (data.breakdown) recordSummary($('#cloudStats'), data);
       status.textContent = '仅统计服务器结算的竞技匹配和自建房对局。休闲匹配、卧底和单挑平局不计战绩。';
       if(data.breakdown)performanceCharts($('#performanceCharts'), data.breakdown);
       for (const r of data.history) {
@@ -611,11 +645,11 @@ function profiles() {
         const result = r.direct && !r.rank ? '平局' : r.mode === 'solo' ? '第 ' + r.rank + ' 名' : r.won ? '胜利' : '失利';
         title.textContent =
           result +
-          (r.mvp ? ' · 金色 MVP' : r.silver ? ' · 银色 MVP' : '') +
           '　' +
           modeNames[r.mode] +
           ' · ' +
           arenas[r.arena].name;
+        if (r.mvp || r.silver) title.append(mvpBadge(r.mvp ? 'gold' : 'silver'));
         title.style.color = r.won ? '#d5ff38' : '#ffada4';
         detail.textContent = new Date(r.played).toLocaleString('zh-CN') + ' · ' + (r.verified ? '正式对局' : r.direct ? '直连记录 · 不计入统计' + (r.agreement === -1 ? ' · 结算不一致' : r.agreement === 1 ? ' · 各方名次一致' : '') : '历史记录 · 不计入统计');
         row.className = 'recordRow';
@@ -655,7 +689,7 @@ function profiles() {
     }
     try {
       update();
-      render(page || (await call(u, 'history')));
+      render(await initial);
     } catch (caught) {
       const e = accountError(caught);
       status.textContent = e.message;
@@ -663,6 +697,7 @@ function profiles() {
   }
   return {
     update,
+    bindSettings,
     menu,
     restore,
     loggedIn: () => !!user,
@@ -675,23 +710,6 @@ function profiles() {
         if(user!==current) throw Error('请重新登录');
         look=data.look;cacheOutfit(current.name,look,data.points);update();return data;
       }:null,play,auto);
-    },
-    career(p: number, challenge: Challenge) {
-      const current = user;
-      if (!current) return menu();
-      setState('help');
-      show('角色与排位', close() + '<div id="career"></div>');
-      openCareer($('#career'),current.name,p,async (power,action,friend) => {
-        if (action) await call(current,action,{friend});
-        const data = await call(current,'career',{power});
-        if (current !== user) throw Error('请重新登录');
-        cacheHeroes(data.heroes);
-        return data;
-      },async (kind,power) => {
-        const data = await call(current,kind,{power});
-        if (current !== user) throw Error('请重新登录');
-        return data;
-      },challenge);
     },
     async rewards(uuid: string, power: number, panel: HTMLElement) {
       const u = user;
@@ -718,7 +736,7 @@ function profiles() {
           data.income && '+'+data.income.coins+' 金币　+'+data.income.diamonds+' 钻石　✧ '+data.income.points+' 结晶',
           last.feat && !old?.feat ? '解锁成就 · ' + feats[power][0] : '',
         ].filter(Boolean).join('　·　');
-      } catch { panel.textContent = '结算同步暂不可用，可稍后在「角色与排位」查看。'; }
+      } catch { panel.textContent = '结算同步暂不可用，可稍后在「个人战绩」查看。'; }
     },
     uploadDirect(row: import('../../shared/direct-score').DirectScore) { queue?.add(row); },
     trainingAccount() {
@@ -758,7 +776,6 @@ function profiles() {
         localStorage.removeItem(sessionKey);
       } catch {}
       update();
-      back();
     },
   };
 }

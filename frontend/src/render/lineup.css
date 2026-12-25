@@ -2,6 +2,7 @@
   position:relative;
   display:grid;
   justify-items:center;
+  grid-template-columns:minmax(0,1fr);
   min-width:0;
   overflow:hidden;
   color:white;
@@ -9,9 +10,9 @@
   border-bottom:3px solid var(--side);
   box-shadow:0 2px 9px #03051a66;
 }
-.playerFace canvas { width:100%; aspect-ratio:1; display:block; }
+.playerFace canvas { width:100%; height:auto; aspect-ratio:1; display:block; }
 .playerFace span,.playerFace small {
-  display:block; width:100%; padding:3px; white-space:nowrap;
+  display:block; min-width:0; width:100%; padding:3px; white-space:nowrap;
   overflow:hidden; text-overflow:ellipsis; text-align:center;
 }
 .playerFace small { color:var(--side); }
@@ -32,15 +33,59 @@
 #battleLine .down:after {content:"+";color:#ffdc67;}
 #matchIntro {
   inset:0; display:grid; place-content:center; justify-items:center; z-index:9;
-  background:linear-gradient(0deg,#080c21f2,#070c20ff,#080c21f2);
+  background:radial-gradient(ellipse at 50% 45%,#1b2343,#070b1e 72%);
   animation:arenaIntro 1.8s both;
 }
 #matchIntro h2 { color:var(--lime); font:900 italic clamp(22px,4vw,64px) var(--headline); margin:0 0 4svh; }
-#matchIntro > div, #matchIntro > div > div {display:flex; align-items:center; gap:.55vw; justify-content:center;}
-#matchIntro i {font:900 italic 3vw Arial;color:var(--lime);padding:0 .5vw;}
-#matchIntro .playerFace {width:min(7.6vw,135px,25svh);font-size:clamp(10px,1vw,17px);animation:slideIn .45s ease-out;}
-#matchIntro > div > div:only-child {flex-wrap:wrap;max-width:95vw;}
-#matchIntro > div > div:last-child {--from:20vw;}
+/* Only the team strip owns the VS layout. The duel scoreboard and cosmetic frames
+   contain their own divs and icons that must not inherit its spacing. */
+#matchIntro .lineupStrip, #matchIntro .lineupTeam {
+  display:flex; align-items:stretch; gap:.55vw; justify-content:center;
+}
+#matchIntro .lineupVs {
+  align-self:center; font:900 italic clamp(13px,2.6vw,56px)/1 Arial; color:var(--lime);
+}
+#matchIntro .playerFace {
+  width:min(calc(80vw / var(--slots)), 22svh, 184px);
+  align-content:start; line-height:1.28;
+  font-size:clamp(11px,1.1vw,17px); animation:slideIn .45s ease-out;
+}
+#matchIntro .playerFace.mine {
+  outline:2px solid var(--lime); outline-offset:1px;
+}
+#matchIntro .ownSeat {
+  position:absolute; left:0; top:0; z-index:3;
+  background:var(--lime); color:var(--ink); padding:.15em .45em;
+  font-size:.9em; clip-path:polygon(0 0,100% 0,85% 100%,0 100%);
+}
+#matchIntro .playerFace span, #matchIntro .heroName {
+  white-space:normal; overflow-wrap:anywhere; text-wrap:balance;
+  padding:3px 2px; font-weight:700;
+}
+#matchIntro .heroName {font-size:.95em; padding-top:0;}
+#matchIntro .lineupTeam:last-child {--from:20vw;}
+#matchIntro .playerFace .frameArt {inset:0 0 auto; aspect-ratio:1;}
+#matchIntro .playerFace .lineHonor {font-size:.8em; line-height:1.25;}
+#matchIntro .playerFace .lineHonor .crest {flex:none;}
+#matchIntro .duelSeries span {white-space:normal; overflow-wrap:anywhere; text-wrap:balance; font-size:clamp(11px,2vw,17px);}
+#matchIntro .lineupStrip[data-mode=duel] .playerFace {width:min(32vw,28svh,205px);}
+html[data-wire]:not([data-observe]) #matchIntro .playerFace span {color:#fff !important;}
+html[data-wire]:not([data-observe]) #matchIntro .heroName {color:#dbdbdb;}
+@media(max-height:500px) {
+  #matchIntro .lineupStrip[data-mode=duel] .playerFace {font-size:12px;}
+  #matchIntro .playerFace .lineHonor, #matchIntro .playerFace .gilt {display:none;}
+}
+@media(max-aspect-ratio: 5/4) {
+  #matchIntro .lineupStrip:not([data-mode=duel]) {flex-direction:column;gap:1svh;}
+  #matchIntro .lineupTeam {gap:1vw;}
+  #matchIntro .lineupTeam:only-child {flex-wrap:wrap;max-width:95vw;}
+  #matchIntro .playerFace {width:min(17vw,16svh);font-size:clamp(11px,1.6vw,17px);}
+  #matchIntro .playerFace .lineHonor {display:none;}
+  #matchIntro .lineupStrip[data-mode=freight] .playerFace {width:min(21vw,12svh);}
+  #matchIntro .lineupStrip[data-mode=freight] .gilt {display:none;}
+  #matchIntro .lineupVs {font-size:clamp(16px,3svh,29px);}
+  #matchIntro .lineupStrip[data-mode=duel] {gap:4vw;}
+}
 @keyframes arenaIntro {0% {opacity:0} 12%,72% {opacity:1} 100% {opacity:0}}
 @keyframes slideIn {from {transform:translateX(var(--from,-20vw)) skew(-8deg);opacity:0}}
 #messageFeed {
@@ -59,8 +104,5 @@
 @media(max-height:510px) { #messageFeed {top:105px;right:clamp(116px,15vw,158px);width:30vw;} #battleLine {top:65px;} }
 @media(max-width:690px) {
   #battleLine {top:78px;max-width:72vw;}
-  #matchIntro .playerFace {width:15vw;}
-  #matchIntro > div {flex-direction:column;}
-  #matchIntro > div > div:only-child {max-width:84vw;}
 }
 @media(prefers-reduced-motion:reduce) {#matchIntro,#matchIntro .playerFace {animation:none}}

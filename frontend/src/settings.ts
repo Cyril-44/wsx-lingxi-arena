@@ -4,7 +4,7 @@ import { checkServer, directory } from './directory';
 import { current, custom, recommended, selectBackend, statusPage } from './config';
 import './settings.css';
 
-const settings = {settings:'常规',bindings:touchDevice?'摇杆设置':'键位设置',advanced:'高级设置'};
+const settings = {settings:'常规',bindings:touchDevice?'摇杆设置':'键位设置',accountSettings:'账号',advanced:'高级设置'};
 const help = {help:'基础操作与设定',modeHelp:'模式说明',handbook:'角色图鉴与技能',faq:'常见问题'};
 export type SettingsTab=keyof typeof settings|keyof typeof help;
 export const isHelp=(tab:SettingsTab)=>Object.hasOwn(help,tab);

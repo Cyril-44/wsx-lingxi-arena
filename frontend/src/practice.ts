@@ -1,62 +1,74 @@
 import type { Battle } from '../../shared/battle';
 import { modeNames } from '../../shared/modes';
 import { arenas } from '../../shared/maps';
+import { POWERS } from '../../shared/powers';
+import { cardLabel } from './portraits';
 import { pref, save } from './preferences';
+import { mvpBadge, victoryRate } from './records';
 
 const key = 'practice';
+const limit = 50;
 function entries(): string[] {
   try {
     const rows = JSON.parse(pref(key, '[]'));
-    if (Array.isArray(rows)) return rows.filter((x) => typeof x === 'string').slice(0, 50);
+    if (Array.isArray(rows)) return rows.filter((x) => typeof x === 'string').slice(0, limit);
   } catch {}
   return [];
 }
+
 export function recordLocal(game: Battle, direct: boolean) {
   const me = game.me;
-  const result = game.mode === 'duel' && game.winner === -1 ? '平局' : game.mode === 'solo' ? '第 ' + game.rank + ' 名' : game.rank === 1 ? '胜利' : '失利';
+  const draw = game.mode === 'duel' && game.winner === -1;
+  const result = draw ? '平局' : game.mode === 'solo' ? '第 ' + game.rank + ' 名' : game.rank === 1 ? '胜利' : '失利';
+  let medal = '';
+  if (!draw) {
+    if ((game.mvpId ?? game.bestPlayer()?.id) === me.id) medal = 'gold';
+    else if ((game.silverId ?? game.bestPlayer(false, true)?.id) === me.id) medal = 'silver';
+  }
   const line = [
     new Date().toLocaleString('zh-CN'),
     direct ? '好友直连' : '单人',
     modeNames[game.mode],
     arenas[game.map].name,
     result,
-    me.kills + ' 击败 / ' + me.deaths + ' 阵亡 / ' + me.assists + ' 助攻',
+    me.kills + ' 击败 / ' + me.deaths + ' 阵亡 / ' + me.assists + ' 助攻　' + Math.round(me.total) + ' 伤害',
+    me.p,
+    medal,
   ].join(' · ');
-  save(key, JSON.stringify([line, ...entries()].slice(0, 50)));
+  save(key, JSON.stringify([line, ...entries()].slice(0, limit)));
 }
+
 export function localHistory(list: HTMLElement) {
   const rows = entries();
-  list.textContent = rows.length ? '仅此浏览器最近 50 场单人和好友直连对局。' : '还没有本机战绩。';
+  list.textContent = rows.length ? `仅此浏览器最近 ${limit} 场单人和好友直连对局。` : '还没有本机战绩。';
   const summary = document.createElement('div');
-  summary.className = 'stats localStats';
-  const bySource = new Map<string, number>();
-  let wins = 0;
+  summary.className = 'localStats';
+  let wins = 0, games = 0, solo = 0;
   for (const text of rows) {
     const row = document.createElement('article');
-    const [date, source, mode, map, result, score] = text.split(' · ');
-    if (score) {
-      bySource.set(source, (bySource.get(source) ?? 0) + 1);
+    const [date, source, mode, map, result, score, power, medal] = text.split(' · ');
+    if (score && (source === '单人' || source === '好友直连')) {
+      games++;
+      if (source === '单人') solo++;
       const won = result === '胜利' || result === '第 1 名';
       if (won) wins++;
       row.dataset.outcome = won ? 'win' : result === '平局' ? 'draw' : 'loss';
       const title = document.createElement('strong');
       title.textContent = result + '　' + mode + ' · ' + map;
+      if (medal === 'gold' || medal === 'silver') title.append(mvpBadge(medal));
       const detail = document.createElement('small');
       detail.textContent = date + ' · ' + source;
-      row.append(title, document.createTextNode(score), detail);
+      const name = power && POWERS[+power] ? cardLabel(+power) + '　' : '';
+      row.append(title, document.createTextNode(name + score), detail);
     } else row.textContent = text;
     list.append(row);
   }
-  if (!rows.length) return;
-  const stats = [
-    ['最近对局', rows.length], ['单人', bySource.get('单人') ?? 0],
-    ['胜利 / 第一名', wins], ['好友直连', bySource.get('好友直连') ?? 0],
-  ] as const;
-  for (const [label,value] of stats) {
+  summary.append(victoryRate(wins, games));
+  for (const [label, value] of [['单人', solo], ['好友直连', games - solo]] as const) {
     const tile = document.createElement('div');
     const count = document.createElement('b');
     count.textContent = String(value);
-    tile.append(count,label);
+    tile.append(label, count);
     summary.append(tile);
   }
   list.prepend(summary);
