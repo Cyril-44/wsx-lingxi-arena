@@ -1,31 +1,9 @@
-import { chromium } from 'playwright-core';
-import { createServer as http } from 'node:http';
-import { readFileSync } from 'node:fs';
-import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite } from './site';
 
-let backend = '';
-const web = http((req, res) => {
-  const config = req.url === '/config.json';
-  res.setHeader('Content-Type', config ? 'application/json' : 'text/html;charset=utf-8');
-  res.end(
-    config
-      ? JSON.stringify({ backend })
-      : readFileSync(new URL('../../gh-pages/index.html', import.meta.url)),
-  );
-});
-web.listen(0, '127.0.0.1');
-await once(web, 'listening');
-const origin = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
 const account = { name: '测试管理员', key: 'b'.repeat(64) };
-const app = createServer({ file: ':memory:', origins: [origin], adminName: account.name, adminId: '1' });
-backend = await app.listen({ port: 0, host: '127.0.0.1' });
-const browser = await chromium.launch(
-  process.env.CHROME_PATH
-    ? { executablePath: process.env.CHROME_PATH }
-    : { channel: process.env.CHROME_CHANNEL || 'chrome' },
-);
+const site = await startSite({ adminName: account.name, adminId: '1' });
+const { browser, backend, url: origin } = site;
 try {
   const page = await browser.newPage();
   const image = await page.evaluate(() => {
@@ -39,37 +17,34 @@ try {
     return canvas.toDataURL('image/jpeg', 0.9);
   });
   async function post(url: string, action: string, card?: object) {
-    const r = await app.inject({
+    const r = await fetch(new URL(url, backend), {
       method: 'POST',
-      url,
       headers: { origin },
-      payload: { ...account, action, card },
+      body: JSON.stringify({ ...account, action, card }),
     });
-    assert.equal(r.statusCode, 200);
+    assert.equal(r.status, 200);
   }
   await post('/profile', 'register');
   await post('/cards', 'publish', { p: 23, revision: 0, alias: '测试', ability: '演示', image });
-  let bytes = 0,
-    count = 0;
+  const sizes: Promise<number>[] = [];
   page.on('response', (r) => {
     if (r.url().startsWith(backend + '/cards?')) {
-      count++;
-      bytes += Number(r.headers()['content-length'] ?? 0);
+      sizes.push(r.status() === 204 ? Promise.resolve(0) : r.body().then(body => body.byteLength));
     }
   });
   console.log('visit,requests,bodyBytes');
   for (const stage of ['cold', 'warm', 'rename']) {
     if (stage === 'rename')
       await post('/cards', 'publish', { p: 23, revision: 1, alias: '改名', ability: '演示', image });
-    count = bytes = 0;
+    sizes.length = 0;
     if (stage === 'cold') await page.goto(origin);
     else await page.reload();
     await page.waitForTimeout(1500);
-    assert.ok(count);
-    console.log([stage, count, bytes].join(','));
+    const bytes = (await Promise.all(sizes)).reduce((sum, value) => sum + value, 0);
+    assert.equal(sizes.length, stage === 'cold' ? 2 : 1);
+    assert.equal(bytes === 0, stage === 'warm');
+    console.log([stage, sizes.length, bytes].join(','));
   }
 } finally {
-  await browser.close();
-  await app.close();
-  web.close();
+  await site.stop();
 }

@@ -33,12 +33,6 @@ export class Witnesses {
     const report = this.consensus(tick, seats);
     return report && !report.end && !this.endAt ? report.available : [];
   }
-  replacement(tick: number, seats: Seat[], p?: number) {
-    const report = this.consensus(tick, seats);
-    if (!report || report.end || this.endAt) return;
-    const id = report.available.findIndex((role) => role !== null && (p === undefined || role === p));
-    if (id >= 0) return { id, p: report.available[id]! };
-  }
   reset() {
     this.reports.clear();
   }

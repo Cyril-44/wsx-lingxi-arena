@@ -1,23 +1,25 @@
 # 灵犀宇宙 · 超能力大作战
 
-八张常规地图，支持个人乱斗、3v3 / 5v5 爆破与推塔、5–10 人卧底、10 人亡命快递和 1v1 单挑。游客可以离线练习或好友直连。注册并登录后可以使用快速匹配和服务器房间。
+> 在线服务由 Cloudflare Worker（含 Durable Objects 和 D1）与家庭游戏服组成。当前仅供[本地联调](docs/cloud-local.md)，没有配置生产入口。
 
-游戏后端不可用时，仍可单机练习或通过「多人游戏 → 创建服务器 → 选择玩法 → WebRTC 直连」和朋友开房。房主逐一发送邀请，好友返回回执。详见[好友直连](docs/play.md#好友直连)。
+支持个人乱斗、爆破、推塔、卧底、亡命快递、单挑与金币争夺战。游客可离线练习或手动直连。账号、公开房间、辅助直连和快速匹配由 Worker 提供。
 
-网页的默认服务器为 `https://13xd40rk12307.vicp.fun`。点主页面齿轮进入「设置 → 高级设置」，可检测服务器状态、切换服务器或恢复默认服务器。账号和正式战绩按服务器隔离。单人和直连战绩只存本机，卧底不计战绩。后端在本机运行，花生壳转发 HTTP 和 WebSocket，详见[部署说明](docs/deployment.md)。
+游戏后端不可用时，仍可单机练习或通过「服务器房间 → 创建房间 → 选择玩法 → WebRTC 直连」和朋友开房。房主逐一发送邀请，好友返回回执。详见[好友直连](docs/play.md#好友直连)。
 
-主页面可进入[新手教程](docs/play.md#新手教程与设置)或单人游戏。教程包含基础篇和六个赛制分支，支持账号同步和 AI 体验赛。多人游戏先展示公开房间，再提供快速匹配、手动连接与创建服务器三个入口。本机后端启动后，可在 [服务器管理台](http://127.0.0.1:8080/admin/) 查看对局、管理账号和调整 CORS。管理密钥默认生成在 `backend/data/admin.token`，详见[服务器管理台说明](docs/deployment.md#服务器管理台)。
+通过「设置 → 高级设置」测试或切换 Worker 地址。账号和正式战绩按服务隔离。单机和直连不计正式成绩。联机开战后浏览器持一次性票据连接家庭游戏服。
+
+主页面提供[新手教程](docs/play.md#新手教程与设置)、竞技、休闲、练习和服务器房间。联调时可到[本地管理台](http://127.0.0.1:8787/admin/)查看对局、管理账号和调整 CORS，见[管理台说明](docs/deployment.md#服务器管理台)。
 
 ## 本地开发
 
-安装 Node.js 22.18 或更高版本，在仓库根目录运行以下命令。
+安装 Node.js 22.18 或更高版本。按[手动联调](docs/cloud-local.md#手动联调)配置 Worker 和游戏服的本地密钥，在仓库根目录运行以下命令。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-打开 <http://localhost:5173>。前端开发服务器将账号和联机请求转发至本机的 8080 端口。首次启动时后端自动创建 SQLite 数据库。使用两个独立浏览器窗口即可测试好友房。
+打开 <http://localhost:5173>。开发代理将账号请求和大厅连接转发至 8787。Wrangler 启动前自动应用本地 D1 迁移。游戏服在 8080 监听战斗连接。
 
 ## 构建与运行
 
@@ -27,12 +29,13 @@ npm test
 npm start
 ```
 
-`npm start` 只启动常驻后端。将 [gh-pages/](gh-pages/) 的内容放到静态站点，跨域部署时设置 [config.json](frontend/public/config.json) 中的后端地址和后端的 `FRONTEND_ORIGINS`。直接双击 [gh-pages/index.html](gh-pages/index.html) 可离线练习或使用直连邀请文本。
+`npm start` 只启动家庭游戏服。静态前端打包在 [gh-pages/](gh-pages/)，直接双击 [index.html](gh-pages/index.html) 可离线练习或使用直连邀请文本。域名、密钥和数据准备见[部署说明](docs/deployment.md)。
 
 | 目录 | 职责 |
 | --- | --- |
 | [frontend/](frontend/) | Vue 3 主页面、Canvas 渲染、浏览器输入、网络客户端 |
-| [backend/](backend/) | Fastify、WebSocket 房间、服务端模拟、SQLite 账号和战绩 |
+| [worker/](worker/) | 账号、管理台、D1 数据、匹配、选角和辅助信令 |
+| [backend/](backend/) | 对局验票、战斗同步、反作弊和结算重试 |
 | [shared/](shared/) | TypeScript 战斗引擎、地图、能力、数据包编解码 |
 | [gh-pages/](gh-pages/) | 前端发布产物，构建后更新 |
 

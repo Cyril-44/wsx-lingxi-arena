@@ -8,7 +8,7 @@ import { AttackSight, resolveAttack } from './attack';
 import { dress, stage } from './render/mastery';
 import { series } from './render/honors';
 import { buildShop } from './shop';
-import { resetLineup, updateLineup } from './render/lineup';
+import { dismissLineup, resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
 import { bulletins } from './bulletins';
 import { Course } from './course';
@@ -20,7 +20,7 @@ import { installTheme, themeSettings, bindTheme, themeBinding, bindThemeKey } fr
 import { display } from './render/display';
 import { Training, Lesson, canPractice } from './training';
 import { directory } from './directory';
-import { configReady } from './config';
+import { configReady, endpoints } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
@@ -171,7 +171,7 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   state = match ? 'paused' : 'help';
   let content: string;
   if (tab === 'advanced') content = serverSettings;
-  else if (tab === 'handbook') content = '';
+  else if (tab === 'handbook' || tab === 'accountSettings') content = '';
   else if (tab === 'help') content = basics(keyLabel,keyGroup);
   else if(tab==='modeHelp')content=modeGuide(keyLabel,match?.mode??format);
   else if(tab==='faq')content=faq;
@@ -189,6 +189,8 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
     if (touchDevice) bindPads();
     else { renderBindings(); bindThemeKey(); }
   }
+  if (tab === 'accountSettings')
+    stopSettings = gameProfiles.bindSettings($('#settingsPanel section'), !!match, () => openSettings('accountSettings'));
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); bindPresence(); }
 }
@@ -366,6 +368,8 @@ function choose(p: number, l: number, refresh = false) {
     fillCanvas(splash, hero || players[selected % players.length]);
     $('#splash').textContent = '';
     $('#splash').append(splash);
+    const avatar = document.querySelector<HTMLCanvasElement>('#accountBtn .medallion canvas');
+    if (avatar && hero) fillCanvas(avatar, hero, true);
   }
   if (hero) {
     $('#profileIndex').textContent = 'NO. ' + String(hero.index + 1).padStart(2, '0') + '    /    ' + hero.role;
@@ -696,7 +700,7 @@ function setupShop() {
   const bomb = match.mode === 'bomb';
   $('#belt').hidden = !bomb;
   $('#currencyName').textContent = bomb ? '赏金' : '金币';
-  shop = buildShop(match, renderer.touch, icon, keyLabel, i => {
+  shop = buildShop(match, renderer.touch, keyLabel, i => {
     if (state === 'battle' && !$('#store').hidden) queue.push('buy' + i);
   });
   $('#storeInfo').textContent = bomb
@@ -1140,10 +1144,10 @@ document.addEventListener('click', async (e) => {
   }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
-  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
+  if (['accounts', 'profileHistory', 'accountSettings', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
-    if (action === 'suggestions' && !gameProfiles.loggedIn()) await restoring;
+    if (['suggestions','accountSettings','profileHistory','accounts'].includes(action) && !gameProfiles.loggedIn()) await restoring;
     if (state !== before) return;
   }
   switch (action) {
@@ -1195,11 +1199,17 @@ document.addEventListener('click', async (e) => {
     case 'signIn':
       gameProfiles.menu(false);
       break;
+    case 'profileHistory':
+      if (gameProfiles.loggedIn()) {
+        gameProfiles.menu();
+        break;
+      }
+      // Guests can always open their local matches, including offline.
     case 'localHistory':
       setState('help');
       show('本机战绩', button('back', icon('cross') + '<span class="sr">返回</span>', 'close') +
         '<div class="recordNav"><h3>单人游戏与好友直连</h3>' +
-        (gameProfiles.loggedIn() ? button('accounts','个人战绩','secondary') : '') +
+        (gameProfiles.loggedIn() ? button('accounts','个人战绩','secondary') : endpoints.profile ? button('accounts','注册 / 登录','secondary') : '') +
         '</div><div id="matchHistory"></div>');
       localHistory($('#matchHistory'));
       break;
@@ -1213,10 +1223,6 @@ document.addEventListener('click', async (e) => {
     case 'festival':
       await restoring;
       if(state==='lobby') gameProfiles.station(selected,enterTown);
-      break;
-    case 'career':
-      await restoring;
-      gameProfiles.career(selected, (name, code) => connectRoom(code, false, null, undefined, false, name));
       break;
     case 'suggestions':
       suggestionMenu();
@@ -1243,6 +1249,7 @@ document.addEventListener('click', async (e) => {
       toggleChat($('#chat').hidden);
       break;
     case 'settings':
+    case 'accountSettings':
     case 'advanced':
     case 'bindings':
     case 'modeHelp':
@@ -1345,7 +1352,7 @@ document.addEventListener('click', async (e) => {
       returnToMode();
       break;
     case 'home':
-      navigation.step = 'home';
+      navigation.select('competitive');
       back();
       break;
     case 'back':
@@ -1692,9 +1699,7 @@ let trial: Mode | null = null;
 let restoring = Promise.resolve(false);
 function enterTown(){
   back();
-  navigation.enter(gameProfiles.loggedIn() && directory.status!=='offline');
-  if(navigation.multi) navigation.configure('quick');
-  navigation.casual=false;
+  navigation.select(gameProfiles.loggedIn() && directory.status !== 'offline' ? 'competitive' : 'single');
   preferences.mode='gift';
   navigation.step='ready';
 }
@@ -1860,6 +1865,7 @@ function frame(now: number) {
       }
     }
   }
+  if (!clock) dismissLineup();
   if (practiceBefore) tutorialPractice?.track(match, input, practiceBefore, practiceKeys, renderer.touch);
   if (match.me.dead || match.pauseRound) {
     previewKey = '';
@@ -1951,6 +1957,10 @@ function boot() {
 }
 
 boot();
+export function challengePlayer(name?: string, code?: string) {
+  connectRoom(code, false, null, undefined, false, name);
+}
+
 export {
   $,
   button,

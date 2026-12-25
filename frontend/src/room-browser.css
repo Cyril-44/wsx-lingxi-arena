@@ -1,16 +1,12 @@
 .autoRoute { display:block; margin-top:12px; font-size:13px; line-height:1.5; }
 .autoRoute input { width:auto; min-height:0; vertical-align:middle; }
-.entry:has(.roomBrowser) {
-  padding: 84px 5vw 34px;
-  justify-content: center;
-}
 .roomBrowser {
   background: linear-gradient(115deg, #181c3bf5, #0b1024ed);
   border: 1px solid #c2c7ff40;
   box-shadow: 0 24px 90px #04041688;
   border-radius: 18px;
   width: min(100%, 994px);
-  padding: clamp(16px, 3vw, 40px);
+  padding: clamp(12px, 2svh, 26px);
   backdrop-filter: blur(18px);
 }
 .roomsHeading,
@@ -22,7 +18,7 @@
 }
 .roomsHeading {
   justify-content: space-between;
-  margin-bottom: 22px;
+  margin-bottom: 1svh;
 }
 .roomsHeading h2 {
   margin: 0;
@@ -44,7 +40,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
   gap: 12px;
-  max-height: 47svh;
+  max-height: 38svh;
   overflow: auto;
   padding: 4px;
 }
@@ -109,7 +105,7 @@
   margin-bottom: 7px;
 }
 .roomActions {
-  margin-top: 22px;
+  margin-top: 1.5svh;
 }
 .roomActions button {
   margin: 0;
@@ -145,28 +141,7 @@
   .roomStatus {
     font-size: 12px;
   }
-  .publicCards {
-    max-height: 45svh;
-  }
 }
-@media (max-height: 520px) and (orientation: landscape) {
-  .entry:has(.roomBrowser) {
-    padding: 60px 4vw 12px;
-  }
-  .roomBrowser {
-    padding: 12px 18px;
-  }
-  .roomsHeading {
-    margin-bottom: 6px;
-  }
-  .roomActions {
-    margin-top: 10px;
-  }
-  .publicCards button {
-    padding: 12px;
-  }
-}
-
 /* Keep creation controls in view on short screens. Skill details remain available on demand. */
 @media (min-width: 701px) and (max-height: 820px) {
   .setup:has(.hostPolicy) .launch button {
@@ -206,5 +181,48 @@
 @media(max-height:600px) {
   #lobby.characterMode .setup:has(.autoRoute) #powers {max-height:28svh;}
   .roomFilters select {font-size:12px;}
-  .roomBrowser .publicCards {max-height:36svh;}
+}
+.browsing .roomActions button { flex: 1; height: clamp(38px, 6svh, 68px); }
+.entry:has(.browsing) { height: 100svh; }
+.modeMenu.browsing, .roomBrowser {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+}
+.roomBrowser { min-height: 0; }
+.roomBrowser > :not(.publicCards, .manualRoutes) { flex-shrink: 0; }
+.roomBrowser .publicCards { min-height: 105px; }
+@media (max-height: 700px) {
+  .publicCards button { padding: 10px 14px; gap: 3px; }
+  .publicCards strong { font-size: 18px; }
+  .publicCards footer { padding-top: 4px; margin-top: 2px; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .modeMenu.browsing { position: relative; }
+  .browsing .roomBrowser { padding: 7px 12px; }
+  .browsing .emptyRooms { min-height: 0; padding: 6px; }
+  .browsing .emptyRooms svg, .browsing:has(.roomFilters) h2 { display:none; }
+  .browsing .emptyRooms strong { font-size: 17px; }
+  .browsing .emptyRooms span { font-size: 12px; }
+  .roomBrowser:has(.roomFilters) .roomsHeading { position:absolute; top: 6px; right: 12px; }
+  .browsing .roomFilters { margin: 0 110px 4px 0; flex-wrap: nowrap; gap: 5px; }
+  .browsing .roomFilters select { padding: 5px; }
+  .roomFilters .autoRoute { font-size: 11px; line-height: 1.2; }
+  .browsing .publicCards { min-height: 0; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); }
+  .publicCards button { padding: 5px 8px; gap: 1px; }
+  .publicCards span, .publicCards footer, .publicCards b { font-size: 11px; }
+  .browsing .roomActions button { height: 32px; }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .browsing .publicCards button {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 1px 6px;
+    padding: 4px 8px;
+  }
+  .publicCards button > span:first-child, .publicCards footer { grid-column: 1 / -1; }
+  .publicCards button > span, .publicCards strong { line-height: 1.2; }
+  .publicCards strong { font-size: 15px; }
+  .publicCards footer { padding-top: 1px; margin-top: 0; }
 }

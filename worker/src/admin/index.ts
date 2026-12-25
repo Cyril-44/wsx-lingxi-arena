@@ -1,0 +1,182 @@
+import html from '../../admin/index.html';
+import css from '../../admin/style.css';
+import js from '../../dist/panel.txt';
+import { isSuggestionStatus } from '../../../shared/accounts';
+import { arenas } from '../../../shared/maps';
+import { modeNames } from '../../../shared/modes';
+import type { GameHeartbeat } from '../../../shared/cloud';
+import type { Env } from '../env';
+import { lobby, defaults, origins } from '../control';
+import { fail, json } from '../profile/auth';
+import { readSuggestions, validSuggestion } from '../profile';
+import { reader } from './db';
+import { gameHistory } from './history';
+import { modeStats } from './mode-stats';
+import { todayActivity, dailyActivity } from './activity';
+import { listPlayers, operate } from './players';
+import { trafficReport, zero, hour } from './network';
+import { wallet } from './wallet';
+
+async function api(req: Request, env: Env) {
+  const url = new URL(req.url),
+    path = url.pathname.slice('/admin/api/'.length);
+  const q = Object.fromEntries(url.searchParams);
+  const db = reader(env.DB);
+  const now = Date.now();
+  const overview = async () =>
+    (await lobby(env, '/overview')).json<{
+      traffic?: GameHeartbeat['traffic'];
+      incidents: GameHeartbeat['incidents'];
+    }>();
+  const match = /^players\/([1-9]\d*)\/wallet$/.exec(path);
+  if (req.method === 'POST') {
+    const body = await req.json();
+    if (!body || typeof body !== 'object') return fail('无效请求');
+    if (path === 'players') return operate(env, body);
+    if (path === 'suggestions/create') {
+      const { category, title, content, status } = body;
+      if (!isSuggestionStatus(status) || !validSuggestion({ category, title, content, mode: 'lobby', arena: -1 }))
+        return fail('请检查分类和状态，标题需 2–60 字，内容需 5–1200 字');
+      const added = await env.DB.prepare(
+        `INSERT INTO suggestions(player,category,title,content,mode,arena,created,status)
+         VALUES(NULL,?,?,?,'lobby',-1,?,?) RETURNING id,status`,
+      ).bind(category,title.trim(),content.trim(),Date.now(),status).first();
+      return added ? json(added) : fail('建议未保存', 500);
+    }
+    if (path === 'suggestions') {
+      const { id, status } = body;
+      if (!Number.isSafeInteger(id) || id < 1) return fail('无效的建议编号');
+      if (!isSuggestionStatus(status)) return fail('无效的处理状态');
+      const saved = await env.DB.prepare('UPDATE suggestions SET status=? WHERE id=? RETURNING id,status')
+        .bind(status, id)
+        .first();
+      return saved ? json(saved) : fail('找不到这条建议', 404);
+    }
+    if (match) return wallet(env.DB, +match[1], Number.MAX_SAFE_INTEGER, body);
+    if (path !== 'network' || !Number.isInteger(body.mb) || body.mb < 1 || body.mb > 100000000)
+      return fail('无效请求');
+    await env.DB.prepare('UPDATE network_budget SET mb=? WHERE id=1').bind(body.mb).run();
+  } else if (req.method === 'PUT' && path === 'origins') {
+    const body = await req.json();
+    if (body?.reset === true) await env.DB.prepare('DELETE FROM origin_policy').run();
+    else {
+      const values = body?.origins,
+        allowed = new Set<string>();
+      if (!Array.isArray(values) || values.length > 64) return fail('最多允许 64 个来源');
+      for (const v of values) {
+        if (typeof v !== 'string' || !/^https?:\/\/[^/@?#\\\s]+\/?$/i.test(v) || !URL.canParse(v))
+          return fail('请输入完整的 HTTP 或 HTTPS 来源');
+        allowed.add(new URL(v).origin);
+      }
+      await env.DB.prepare(
+        'INSERT INTO origin_policy VALUES(1,?) ON CONFLICT(id) DO UPDATE SET origins=excluded.origins',
+      )
+        .bind(JSON.stringify([...allowed]))
+        .run();
+    }
+  } else if (req.method !== 'GET') return fail('无效请求', 405);
+  if (match) return wallet(env.DB, +match[1], Number(q.before ?? Number.MAX_SAFE_INTEGER));
+  switch (path) {
+    case 'origins':
+      return json({ defaults: defaults(env), origins: await origins(env) });
+    case 'players':
+      return json(await listPlayers(env, q));
+    case 'history':
+      return json(await gameHistory(db, q));
+    case 'live':
+      return json(await overview());
+    case 'overview':
+      return json({
+        ...(await overview()),
+        today: await todayActivity(db),
+        accounts: (await db.one<{ n: number }>('SELECT count(*) n FROM players')).n,
+      });
+    case 'stats': {
+      const hours = ['168', '72'].includes(q.hours) ? Number(q.hours) : 24;
+      const start = Math.floor(now / hour) - hours + 1;
+      const peaks = new Map(
+        (
+          await db.many<{ hour: number; peak: number }>('SELECT * FROM hourly_online WHERE hour>=?', start)
+        ).map((r) => [r.hour, r.peak]),
+      );
+      const { count } = await db.one<{ count: number }>(
+        'SELECT count(DISTINCT player) count FROM sessions WHERE seen>?',
+        now - 90000,
+      );
+      return json({
+        count,
+        points: Array.from({ length: hours }, (_, i) => ({
+          time: (start + i) * hour,
+          peak: peaks.get(start + i) ?? null,
+        })),
+        modes: await modeStats(db, hours),
+        dailyActivity: await dailyActivity(db, q.month),
+      });
+    }
+    case 'network':
+      return json({
+        ...(q.live === '1' ? {} : await trafficReport(db, now)),
+        recent: zero(),
+        peak: 0,
+        p95: null,
+        p99: null,
+        rtt: null,
+        ...(await overview()).traffic,
+      });
+    case 'incidents': {
+      const live = (await overview()).incidents ?? [];
+      const rows = await db.many<GameHeartbeat['incidents'][number] & { name: string }>(
+        'SELECT v.*,p.name FROM violations v JOIN players p ON v.player=p.id ORDER BY minute DESC LIMIT 100',
+      );
+      return json({
+        incidents: rows.map((r) => ({
+          ...r,
+          level: live.find((i) => i.player === r.player && i.reason === r.reason)?.level ?? 0,
+        })),
+      });
+    }
+    case 'suggestions': {
+      if (q.before !== undefined && (!Number.isSafeInteger(+q.before) || +q.before < 1))
+        return fail('无效的建议编号');
+      const { status } = q;
+      if (status !== undefined && !isSuggestionStatus(status)) return fail('无效的处理状态');
+      const rows = await readSuggestions(env.DB, 31, q.before ? +q.before : undefined, status);
+      return json({
+        suggestions: rows
+          .slice(0, 30)
+          .map(({ mode, arena, ...item }) => ({
+            ...item,
+            context:
+              item.player === null ? '管理台' : mode === 'lobby' ? '主页面' : modeNames[mode] + ' · ' + (arenas[arena]?.name ?? '未知地图'),
+          })),
+        more: rows.length > 30,
+      });
+    }
+    default:
+      return fail('未找到', 404);
+  }
+}
+
+export async function admin(req: Request, env: Env) {
+  const path = new URL(req.url).pathname;
+  if (path === '/admin') return Response.redirect(new URL('/admin/', req.url), 302);
+  const response =
+    path === '/admin/'
+      ? new Response(html, { headers: { 'Content-Type': 'text/html;charset=utf-8' } })
+      : path === '/admin/style.css'
+        ? new Response(css, { headers: { 'Content-Type': 'text/css' } })
+        : path === '/admin/panel.js'
+          ? new Response(js, { headers: { 'Content-Type': 'text/javascript' } })
+          : path.startsWith('/admin/api/')
+            ? await api(req, env)
+            : fail('未找到', 404);
+  response.headers.set('Cache-Control', 'no-store');
+  response.headers.set(
+    'Content-Security-Policy',
+    "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'",
+  );
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Referrer-Policy', 'no-referrer');
+  response.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return response;
+}

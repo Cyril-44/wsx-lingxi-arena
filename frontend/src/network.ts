@@ -12,6 +12,7 @@ import {
   type Command,
   type Hello,
 } from '../../shared/protocol';
+import { routes } from '../../shared/routes';
 import { endpoints } from './config';
 
 type Ticket = { code: string; ticket: string; expires: number; quick: boolean; rtcOptIn: boolean };
@@ -61,10 +62,13 @@ export class Session {
   get open() {
     return this.admitted && this.ws?.readyState === WebSocket.OPEN;
   }
-  connect(hello: Hello) {
+  connect(hello: Hello, repeat = false) {
     if (!endpoints.rooms) return this.events.error('请通过网页进入服务器房间，或选择好友直连。');
     if (hello.type === 'resume') this.ticket = readReturn() ?? this.ticket;
-    const ws = (this.ws = new WebSocket(endpoints.rooms));
+    this.openLink(hello, undefined, repeat ? 2 : 0);
+  }
+  private openLink(hello: Hello, transfer?: {url:string;ticket:string}, retries = 0) {
+    const ws = (this.ws = new WebSocket(transfer?.url ?? endpoints.rooms));
     ws.binaryType = 'arraybuffer';
     // Relay clients only restore their own state. No peer can upload a world
     // for other browsers to hydrate. A cold join still starts from the seed.
@@ -111,13 +115,13 @@ export class Session {
     this.lastSeen = performance.now();
     // 申请入场票和连接并行。确认席位之前，禁止心跳和战斗输入抢先成为首包。
     this.admitted = false;
-    const admission = this.events.admission().catch((e: unknown) => (e instanceof Error ? e : null));
+    const admission = transfer ? transfer.ticket : this.events.admission().catch((e: unknown) => (e instanceof Error ? e : null));
     ws.onopen = async () => {
       const token = await admission;
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
-      ws.send(JSON.stringify({ ...hello, rules, admission: token, rtcOptIn: this.rtcOptIn }));
+      ws.send(JSON.stringify(transfer ? {type:"enter",ticket:token} : { ...hello, rules, admission: token, rtcOptIn: this.rtcOptIn }));
     };
     ws.onmessage = ({ data }) => {
       if (this.ws !== ws) return;
@@ -150,7 +154,29 @@ export class Session {
       } catch {
         return this.events.error('服务器响应异常，请检查高级设置中的地址。');
       }
-      if (m.type === 'error') return this.events.error(m.message);
+      if (m.type === 'transfer') {
+        // The home server only receives the one-time pass. Reconnect via the lobby.
+        const url = typeof m.url === 'string' && URL.canParse(m.url) ? new URL(m.url) : null;
+        const local = url && ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+        if (transfer || !url || (url.protocol !== 'wss:' && !(local && url.protocol === 'ws:' && location.protocol === 'http:')) ||
+            url.pathname !== routes.rooms || url.username || url.password || url.search || url.hash ||
+            typeof m.ticket !== 'string' || !/^[0-9a-f-]{36}$/.test(m.ticket))
+          return this.events.error('无法连接对战服务器，请稍后重试。');
+        clearInterval(this.timer);
+        ws.close();
+        this.openLink(hello,m);
+        return;
+      }
+      if (m.type === 'error') {
+        // The lobby can still see the last game's seat until the next heartbeat.
+        // Retry only a rejected requeue, never a transfer, draft or ambiguous disconnect.
+        if (m.retryQueue === true && retries > 0 && hello.type === 'queue' && !transfer && !this.admitted) {
+          this.close();
+          this.retry = window.setTimeout(() => this.openLink(hello, undefined, retries - 1), retries === 2 ? 1200 : 1800);
+          return;
+        }
+        return this.events.error(m.message);
+      }
       if (m.type === 'begin' || m.type === 'roster') {
         this.battling = m.type === 'begin';
         if (this.battling) this.stream = new InputStream();

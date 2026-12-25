@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Battle } from '../../shared/battle';
 import { CAST } from '../../shared/powers';
 import { type Mode } from '../../shared/protocol';
-import { visibleFrame } from '../src/visibility';
+import { visibleFrame } from '../../shared/visibility';
 
 function battle(mode: Mode) {
   const b = new Battle(0, 1, () => {}, CAST, {

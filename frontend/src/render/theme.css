@@ -26,49 +26,41 @@
   color: #c7d1ee;
   line-height: 1.55;
 }
-#detailField,
-#wireUI {
+#detailField {
   display: none;
   pointer-events: none;
 }
-html[data-wire],
-html[data-wire] body {
-  background: #000;
-  scrollbar-width: none;
-}
-html[data-wire] * {
-  scrollbar-width: none;
-}
-html[data-wire] ::-webkit-scrollbar {
-  display: none;
-}
-html[data-wire] #wireUI {
+#wireUI {
+  pointer-events: none;
   position: fixed;
   inset: 0;
-  z-index: 2147483647;
-  display: block;
-  width: 100vw;
-  height: 100dvh;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
 }
-html[data-wire] #game:after,
-html[data-wire] .menuOpen:after {
-  display: none;
+html[data-observe] #wireUI {
+  -webkit-backdrop-filter: grayscale(1);
+  backdrop-filter: grayscale(1);
+  mask-image: radial-gradient(
+    circle var(--lens-size) at var(--lens-x) var(--lens-y),
+    transparent 99%,
+    #000 100%
+  );
+}
+/* A browser without top-layer filters still gets readable monochrome menus. */
+html[data-wire] body {
+  background: #000;
 }
 html[data-wire] dialog::backdrop {
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+  background: rgb(5 5 5 / 35%);
 }
-/* Opacity and masks preserve the original focus, layout, scrolling and pointer targets. */
-html[data-wire] :is(#lobby, #screenNotice, #bootStatus, dialog, #game > :not(#field, #detailField)) {
-  opacity: 0 !important;
-  transition: none !important;
-}
-html[data-wire][data-observe]
-  :is(#lobby, #screenNotice, dialog, #game > :not(#field, #detailField))[data-aperture] {
-  opacity: 1 !important;
-  mask-image: var(--aperture, linear-gradient(transparent, transparent)) !important;
-  -webkit-mask-image: var(--aperture, linear-gradient(transparent, transparent)) !important;
+html[data-wire]:not([data-observe]) :is(#lobby, #screenNotice, #bootStatus, dialog, #game),
+html[data-wire]:not(:has(#wireUI))
+  :is(#lobby, #screenNotice, #bootStatus, dialog, #game > :not(#field, #detailField)) {
+  filter: grayscale(1);
 }
 html[data-wire][data-observe] #detailField {
   display: block;
@@ -78,12 +70,10 @@ html[data-wire][data-observe] #detailField {
   height: 100%;
   clip-path: circle(var(--lens-size) at var(--lens-x) var(--lens-y));
 }
-html[data-observe] #wireUI {
-  mask-image: radial-gradient(
-    circle var(--lens-size) at var(--lens-x) var(--lens-y),
-    transparent 99%,
-    #000 100%
-  );
+html[data-black],
+html[data-black] body,
+html[data-black] dialog::backdrop {
+  background: black !important;
 }
 html[data-black] body,
 html[data-black] body * {
@@ -93,19 +83,4 @@ html[data-black] body > *,
 html[data-black] dialog[open] {
   opacity: 0 !important;
   transition: none !important;
-}
-html[data-black] #wireUI {
-  display: none !important;
-}
-/* Keep item artwork and reference text on their original, accessible controls. */
-html[data-wire]:not([data-black]) #modal:is(.records,:has(#settingsPanel,#pauseMenu,#career,#festival)),
-html[data-wire]:not([data-black]) #game > #store,
-html[data-wire]:not([data-black]) #game > #timeMist {
-  opacity: 1 !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
-  filter: grayscale(1);
-}
-html[data-wire] #modal:is(.records,:has(#settingsPanel,#pauseMenu,#career,#festival))::backdrop {
-  background: #000a;
 }

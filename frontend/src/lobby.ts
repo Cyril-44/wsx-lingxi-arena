@@ -31,29 +31,40 @@ export function modeTitle(mode: Mode, n: number) {
 
 export const navigation = reactive({
   step: 'home' as 'home' | 'servers' | 'manual' | 'modes' | 'ready',
-  multi: false,
-  intent: 'host' as 'host' | 'quick',
+  multi: true,
+  intent: 'quick' as 'host' | 'quick',
   hosting: 'private' as 'private' | 'public' | 'direct',
   connected: false,
   casual: false,
   rtcOptIn: false,
   assisted: false,
   joinRTC: false,
-  enter(multi: boolean) {
-    this.multi = multi;
-    this.step = multi ? 'servers' : 'modes';
+  get atHome(): boolean {
+    return this.step === 'home' || this.step === 'servers';
   },
-  configure(intent: 'host' | 'quick') {
-    this.intent = intent;
+  get tab(): string {
+    if (this.step === 'servers') return 'multi';
+    return !this.multi ? 'single' : this.casual ? 'casual' : 'competitive';
+  },
+  select(tab: 'competitive' | 'casual' | 'single' | 'multi') {
+    this.multi = tab !== 'single';
+    this.casual = tab === 'casual';
+    this.intent = tab === 'multi' ? 'host' : 'quick';
+    this.rtcOptIn = this.assisted = this.joinRTC = false;
+    this.step = tab === 'multi' ? 'servers' : 'home';
+  },
+  host() {
+    this.intent = 'host';
     this.rtcOptIn = false;
     this.assisted = false;
     this.hosting = directory.status === 'offline' ? 'direct' : 'private';
     this.step = 'modes';
   },
   back() {
-    if (this.step === 'ready') this.step = 'modes';
-    else if (this.multi && (this.step === 'manual' || this.step === 'modes')) this.step = 'servers';
-    else this.step = 'home';
+    if (this.step === 'ready') {
+      this.step = this.multi && this.intent === 'host' ? 'modes' : 'home';
+    } else if (this.step === 'manual' || this.step === 'modes') this.select('multi');
+    else this.select('competitive');
   },
 });
 watch(
@@ -66,8 +77,6 @@ watch(
   () => directory.status,
   (status) => {
     if (status !== 'offline' || !directory.browsing) return;
-    if (navigation.intent === 'quick' && ['ready', 'modes'].includes(navigation.step))
-      navigation.step = 'servers';
     navigation.hosting = 'direct';
   },
 );

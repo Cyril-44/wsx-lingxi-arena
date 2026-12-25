@@ -1,0 +1,402 @@
+import { historyPanel } from './history';
+import {renderTraffic} from './traffic';
+import { walletButton } from './wallet';
+import type { Data } from './traffic';
+import { modeComparison } from './comparison';
+import type { ModeSummary } from '../src/admin/mode-stats';
+import { chart, stamp, type Trend } from './trend';
+import type { PlayerRow as Player } from '../src/admin/players';
+import type { dailyActivity } from '../src/admin/activity';
+import type { GameHeartbeat } from '../../shared/cloud';
+import { renderRooms } from './rooms';
+import { suggestionPanel } from './suggestions';
+type Overview = Pick<GameHeartbeat,'rooms'> & {
+  presence:number;
+  accounts: number;
+  uptime: number;
+  serverOnline: boolean;
+  today: number;
+};
+const el = (id: string) => document.getElementById(id)!;
+const input = (id: string) => el(id) as HTMLInputElement;
+const message = el('message');
+let token = '',
+  tab = '',
+  cursor = 0,
+  query = '',
+  version = 0;
+async function request<T>(route: string, body?: object): Promise<T> {
+  const response = await fetch('api/' + route, {
+    headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    method: body ? (route === 'origins' ? 'PUT' : 'POST') : 'GET',
+    redirect: 'error',
+    credentials: 'omit',
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  const value = await response.json();
+  if (!response.ok) throw Object.assign(Error(value.error || '操作未完成，请重试。'), {status: response.status});
+  return value;
+}
+function run(task: () => Promise<void>) {
+  message.textContent = '';
+  void task().catch((e) => {
+    message.textContent = e instanceof Error ? e.message : '连接失败，请重试。';
+  });
+}
+const duration = (seconds: number) =>
+  [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+function row(parent: HTMLElement, values: (string | number)[]) {
+  const r = document.createElement('tr');
+  for (const v of values) r.insertCell().textContent = String(v);
+  parent.append(r);
+  return r;
+}
+function empty(parent: HTMLElement, text: string, n: number) {
+  if (!parent.children.length) row(parent, [text]).cells[0].colSpan = n;
+}
+function select(name: string) {
+  version++;
+  tab = name;
+  document.querySelectorAll('section').forEach((s) => (s.hidden = s.id !== tab));
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tab]'))
+    b.setAttribute('aria-current', String(tab === b.dataset.tab));
+}
+const history = historyPanel(request, run);
+let loading = false;
+let nextTotals = 0;
+async function overview(live = false) {
+  if (loading) return;
+  loading = true;
+  try {
+    const data = live && Date.now() < nextTotals
+      ? await request<Omit<Overview,'today'|'accounts'>>('live')
+      : await request<Overview>('overview');
+    if (!tab) {
+      el('login').hidden = true;
+      el('exit').hidden = el('panel').hidden = false;
+      select('rooms');
+    }
+    if (tab !== 'rooms') return;
+    renderRooms(el('games'), data.rooms, (id, name) =>
+      run(async () => {
+        if (!confirm('将「' + name + '」踢出对局？')) return;
+        await request('players', { action: 'kick', id });
+        await overview();
+      }),
+    );
+    el('total').textContent = String(data.rooms.length);
+    el('connected').textContent = String(data.rooms.reduce((n, r) => n + r.online, 0));
+    if ('accounts' in data && 'today' in data) {
+      nextTotals = Date.now() + 300000;
+      el('dau').textContent = String(data.today);
+      el('accounts').textContent = String(data.accounts);
+    }
+    el('presence').textContent = String(data.presence);
+    el('time').textContent = new Date().toLocaleTimeString() + ' 更新';
+    const runtime = data.serverOnline
+        ? '大厅在线 · 游戏服在线 · 已运行 ' + duration(data.uptime)
+        : '大厅在线 · 游戏服离线 · 辅助直连仍可使用';
+    el('uptime').textContent = runtime + ' · 房间每 5 秒刷新，账号概览每 5 分钟刷新';
+  } finally {
+    loading = false;
+  }
+}
+const chosen = new Map<number, string>();
+const buttons = document.querySelectorAll<HTMLButtonElement>('[data-op]');
+let sort = 'id',
+  dir = 'asc',
+  busy = false;
+function selection() {
+  const all = input('all'),
+    boxes = el('users').querySelectorAll<HTMLInputElement>('input:enabled');
+  all.disabled = !boxes.length;
+  all.checked = !!boxes.length && Array.from(boxes).every((b) => b.checked);
+  all.indeterminate = !all.checked && chosen.size > 0;
+  el('count').textContent = '已选 ' + chosen.size + ' 人' + (chosen.size > 200 ? '，单次最多 200 人' : '');
+  buttons.forEach(
+    (b) =>
+      (b.disabled =
+        busy ||
+        !chosen.size ||
+        chosen.size > 200 ||
+        (['rename', 'reset'].includes(b.dataset.op!) && chosen.size !== 1)),
+  );
+}
+input('all').onchange = () => {
+  const checked = input('all').checked;
+  for (const box of el('users').querySelectorAll<HTMLInputElement>('input:enabled')) {
+    box.checked = checked;
+    if (checked) chosen.set(Number(box.value), box.dataset.name!);
+    else chosen.delete(Number(box.value));
+  }
+  selection();
+};
+el('clear').onclick = () => {
+  chosen.clear();
+  el('users')
+    .querySelectorAll('input')
+    .forEach((b) => (b.checked = false));
+  selection();
+};
+async function players(append = false) {
+  const id = ++version;
+  if (!append) {
+    query = input('query').value.trim();
+    cursor = 0;
+    chosen.clear();
+    el('users').replaceChildren();
+    selection();
+  }
+  const data = await request<{ players: Player[]; more: boolean }>(
+    'players?' + new URLSearchParams({ offset: String(cursor), q: query, sort, dir }),
+  );
+  if (id !== version) return;
+  const list = el('users');
+  for (const p of data.players) {
+    const tr = row(list, [
+      '',
+      p.id,
+      p.name,
+      p.manager ? '管理员' : p.disabled ? '已停用' : p.until ? '禁赛至 ' + stamp(p.until) : '正常',
+      p.online ? '● 在线' : '离线',
+      stamp(p.created),
+      p.login ? stamp(p.login) : '—',
+      duration(Math.floor(p.duration / 1000)),
+    ]);
+    tr.cells[4].className = p.online ? 'active' : 'muted';
+    tr.cells[2].append(walletButton(p, request));
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.value = String(p.id);
+    box.dataset.name = p.name;
+    box.disabled = !!p.manager;
+    box.setAttribute('aria-label', '选择 ' + p.name);
+    box.onchange = () => {
+      if (box.checked) chosen.set(p.id, p.name);
+      else chosen.delete(p.id);
+      selection();
+    };
+    tr.cells[0].append(box);
+    tr.onclick = (e) => {
+      if (e.target !== box) box.click();
+    };
+  }
+  cursor += data.players.length;
+  empty(list, '没有匹配的账号', 8);
+  el('more').hidden = !data.more;
+  selection();
+}
+const headers = document.querySelectorAll<HTMLButtonElement>('[data-sort]');
+function sortLabel() {
+  headers.forEach((b) =>
+    b.parentElement!.setAttribute(
+      'aria-sort',
+      b.dataset.sort === sort ? (dir === 'asc' ? 'ascending' : 'descending') : 'none',
+    ),
+  );
+}
+sortLabel();
+headers.forEach(
+  (b) =>
+    (b.onclick = () => {
+      dir =
+        sort === b.dataset.sort && dir === 'asc'
+          ? 'desc'
+          : sort === b.dataset.sort
+            ? 'asc'
+            : ['name', 'id'].includes(b.dataset.sort!)
+              ? 'asc'
+              : 'desc';
+      sort = b.dataset.sort!;
+      sortLabel();
+      run(() => players());
+    }),
+);
+buttons.forEach(
+  (b) =>
+    (b.onclick = () =>
+      run(async () => {
+        const ids = [...chosen.keys()],
+          action = b.dataset.op!;
+        if (busy || !ids.length) return;
+        const who = ids.length === 1 ? '「' + chosen.get(ids[0]) + '」' : ids.length + ' 个账号';
+        const name =
+          action === 'rename'
+            ? prompt('为' + who + '输入新昵称。旧登录将失效，请将生成的临时重置码私发给本人。')?.trim()
+            : undefined;
+        if (action === 'rename' && !name) return;
+        if (!confirm(b.textContent + who + (name ? ' → ' + name : '') + '？')) return;
+        busy = true;
+        selection();
+        try {
+          const reply = await request<{ code?: string }>('players', { ids, action, name });
+          if (reply.code) {
+            el('code').textContent = reply.code;
+            document.querySelector('dialog')!.showModal();
+          }
+          message.textContent = '已处理 ' + ids.length + ' 个账号';
+          if (tab === 'players') await players();
+        } finally {
+          busy = false;
+          selection();
+        }
+      })),
+);
+const render = chart(el('trend') as HTMLCanvasElement, el('point'));
+const compare = modeComparison();
+let selectedMonth = '',
+  daily = false;
+for (const id of ['hourly', 'daily']) {
+  el(id).onclick = () => {
+    daily = id === 'daily';
+    el('archive').hidden = !daily;
+    el('daily').setAttribute('aria-pressed', String(daily));
+    el('hourly').setAttribute('aria-pressed', String(!daily));
+    run(stats);
+  };
+}
+function showMonth(month: string) {
+  selectedMonth = month;
+  run(stats);
+}
+input('month').onchange = () => showMonth(input('month').value);
+el('thisMonth').onclick = () => showMonth('');
+for (const [id, step] of [
+  ['prevMonth', -1],
+  ['nextMonth', 1],
+] as const) {
+  input(id).disabled = true;
+  el(id).onclick = () => {
+    const d = new Date(input('month').value + '-01T00:00:00Z');
+    d.setUTCMonth(d.getUTCMonth() + step);
+    showMonth(d.toISOString().slice(0, 7));
+  };
+}
+async function stats() {
+  const v = ++version;
+  const params = new URLSearchParams({ hours: input('hours').value, month: selectedMonth });
+  const data = await request<Trend & { modes: ModeSummary[]; dailyActivity: Awaited<ReturnType<typeof dailyActivity>> }>(
+    'stats?' + params,
+  );
+  if (v !== version) return;
+  compare(data.modes);
+  const { firstMonth, currentMonth, month, days } = data.dailyActivity;
+  render(
+    daily
+      ? days
+          .slice()
+          .reverse()
+          .map((d) => ({ time: Date.parse(d.date), peak: d.active }))
+      : data.points,
+    daily,
+  );
+  el('now').textContent = daily ? '全服 · 每日去重' : '全服 · 当前在线 ' + data.count + ' 人　灰色表示未采样';
+  const picker = input('month');
+  picker.min = firstMonth;
+  picker.max = currentMonth;
+  if (picker.value !== month) picker.value = month;
+  input('prevMonth').disabled = month === firstMonth;
+  input('nextMonth').disabled = input('thisMonth').disabled = month === currentMonth;
+}
+input('hours').onchange = () => run(stats);
+const suggestions = suggestionPanel(request, run);
+async function audit() {
+  const v = ++version;
+  const data = await request<{ incidents: (GameHeartbeat['incidents'][number]&{name:string})[] }>(
+    'incidents',
+  );
+  if (v !== version) return;
+  const incidents = el('incidents');
+  incidents.replaceChildren();
+  for (const e of data.incidents)
+    row(incidents, [stamp(e.minute * 60000), e.name + ' #' + e.player, e.reason, e.hits, e.level]);
+  empty(incidents, '暂无异常', 5);
+}
+const list = el('list') as HTMLTextAreaElement;
+async function origins(body?: object) {
+  const id = ++version;
+  list.disabled = true;
+  try {
+    const data = await request<{ origins: string[] }>('origins', body);
+    if (id !== version) return;
+    list.value = data.origins.join('\n');
+    if (body) message.textContent = '来源已生效';
+  } finally {
+    list.disabled = false;
+  }
+}
+document.querySelector('dialog')!.onclose = () => {
+  el('code').textContent = '';
+};
+el('login').onsubmit = (e) => {
+  e.preventDefault();
+  if (loading) return;
+  token = input('token').value.trim();
+  input('token').value = '';
+  run(overview);
+};
+el('exit').onclick = () => location.reload();
+let report: Data | undefined;
+async function network(body?:{mb:number}, live = false){
+ const v = ++version;
+ const data = live && report
+    ? {...report,...await request<Pick<Data,'recent'|'peak'|'p95'|'p99'|'rtt'>>('network?live=1')}
+    : await request<Data>('network',body);
+ if(tab!=='network'||v!==version)return;
+ report = data;
+ if(body||!input('budget').value)input('budget').value=String(data.budget);
+ renderTraffic(data);
+}
+el('refreshTraffic').onclick=()=>run(()=>network());
+el('saveBudget').onclick=()=>run(()=>network({mb:input('budget').valueAsNumber}));
+el('refresh').onclick = () => run(overview);
+el('search').onsubmit = (e) => {
+  e.preventDefault();
+  run(() => players());
+};
+el('more').onclick = () => run(() => players(true));
+el('apply').onclick = () => {
+  const values = list.value
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!list.disabled && confirm(values.length ? '保存新的允许来源？' : '将拒绝所有新的游戏连接，确认清空？'))
+    run(() => origins({ origins: values }));
+};
+el('reset').onclick = () => {
+  if (!list.disabled && confirm('恢复后端启动时配置的来源？')) run(() => origins({ reset: true }));
+};
+document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
+  (b) =>
+    (b.onclick = () => {
+      select(b.dataset.tab!);
+      if (tab === 'history') return run(history);
+      if (tab === 'suggestions') return run(suggestions);
+      run(() =>
+        tab === 'rooms'
+          ? overview()
+          : tab === 'players'
+            ? players()
+            : tab === 'stats'
+              ? stats()
+              : tab === 'network' ? network() : tab === 'audit'
+                ? audit()
+                : origins(),
+      );
+    }),
+);
+setInterval(() => {
+  if (tab === 'rooms' && !document.hidden) run(() => overview(true));
+}, 5000);
+
+setInterval(() => {
+  if(!document.hidden && tab==='network')run(()=>network(undefined,true));
+  if (!document.hidden && tab === 'audit') run(audit);
+}, 15000);
+
+setInterval(() => {
+  if (!document.hidden && tab === 'stats') run(stats);
+}, 300000);

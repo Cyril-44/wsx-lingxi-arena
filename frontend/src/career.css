@@ -3,16 +3,16 @@
  display:flex;gap:12px;justify-content:space-between;align-items:center
 }
 #career header>div:last-child {min-width:38%;text-align:right;color:#f2ffce}
-#career h3 {margin:0;font:900 23px/1.4 var(--headline)}
+#career h3:not(:where(.records *)) {margin:0;font:900 23px/1.4 var(--headline)}
 #career header h3 {color:var(--lime)}
 #career .gauge {height:5px;overflow:hidden;margin:9px 0 5px;background:#080d21aa;border-radius:8px}
 #career .gauge i {display:block;background:var(--hero,var(--lime));height:100%}
-#career button,#career input {background:#303957;border:1px solid #d0dfff24;border-radius:6px;color:white;min-height:38px;font-size:inherit;min-width:0;padding:5px 12px}
-#career button:is([aria-pressed=true],:hover),#career .rival button,#career form button,#career .duelInvites button {color:#101524;background:var(--lime);font-weight:bold}
+#career button:not(:where(.records *)),#career input {background:#303957;border:1px solid #d0dfff24;border-radius:6px;color:white;min-height:38px;font-size:inherit;min-width:0;padding:5px 12px}
+#career button:not(:where(.records *)):is([aria-pressed=true],:hover),#career .rival button,#career form button,#career .duelInvites button {color:#101524;background:var(--lime);font-weight:bold}
 #career .duelInvites button {margin-top:8px}
 #career input {flex:1}
 #career :is(form,.rival,.standing) button {width:auto;flex:none}
-#career small {display:block;font-size:13px;color:#bdc8e7}
+#career small:not(:where(.records *)) {display:block;font-size:13px;color:#bdc8e7}
 #career .heroPass {display:grid;grid-template-columns:38% 1fr;align-items:center;gap:5%;padding-right:7%;margin:12px 0;overflow:hidden;background:linear-gradient(115deg,var(--hero) -50%,#171e37 52%,#11162e);border-radius:10px;border-left:4px solid var(--hero)}
 #career .heroPass h3 {font-size:clamp(24px,3.5vw,40px);margin:4px 0}
 #career .heroPass b,#career .heroPass small:first-child {color:var(--hero)}
@@ -46,9 +46,9 @@
 @keyframes masterEntry {from {transform:translateY(40%) scale(.61) rotate(var(--tilt));opacity:0} 58% {filter:brightness(1.65);transform:scale(1.07)} to {filter:brightness(1);transform:none;opacity:1}}
 @keyframes starSweep {to {background-position:100%}}
 @media(max-width:550px) {
- #career,#career small {font-size:12px}
+ #career,#career small:not(:where(.records *)) {font-size:12px}
  #career header {padding:10px;gap:4px}
- #career h3 {font-size:18px}
+ #career h3:not(:where(.records *)) {font-size:18px}
  #career nav {gap:3px}
  #career .heroPass {padding-right:4%;grid-template-columns:42% 1fr}
  #career .standing {gap:5px}
@@ -294,4 +294,13 @@ dialog:has(#career) .close {right:var(--gutter);top:calc(clamp(12px,3vh,36px) + 
   #career .heroPass .gauge {margin:6px 0}
   #career .milestones {gap:3px}
   #career .personalFeat {padding:9px}
+}
+
+#career > .records {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;font-variant-numeric:tabular-nums}
+#career > .records .secondary {margin:0;width:auto;padding:8px 14px;font-size:15px}
+#career > nav {gap:4px}
+#career > nav button {flex:1;white-space:nowrap}
+@media(max-width:600px) {
+  #career > nav {display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+  #career > nav button {min-height:32px;font-size:13px}
 }

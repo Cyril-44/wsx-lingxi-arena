@@ -1,0 +1,228 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import type { Settlement } from '../../shared/cloud';
+import { isMode } from '../../shared/modes';
+import { supportsMap } from '../../shared/maps';
+import { power } from '../../shared/validation/config';
+import { opening } from '../../shared/festival';
+import { seasonDelta } from '../../shared/career';
+import { seasonAt } from './profile';
+
+const natural = (n: number) => Number.isSafeInteger(n) && n >= 0;
+function valid(s: Settlement) {
+  const r = s?.roster;
+  if (
+    !r ||
+    !isMode(s.mode) ||
+    !supportsMap(s.mode, r.arena) ||
+    typeof s.uuid !== 'string' ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s.uuid) ||
+    !natural(s.played) ||
+    s.played > Date.now() + 300000 ||
+    !natural(s.seconds) ||
+    !['quick', 'room', 'casual', 'aborted'].includes(r.source) ||
+    !/^[A-Z2-9]{8}$/.test(r.room) ||
+    !natural(r.capacity) ||
+    r.capacity > 10 ||
+    !Array.isArray(r.members) ||
+    r.members.length !== s.participants ||
+    !s.participants ||
+    s.participants > r.capacity ||
+    !Array.isArray(s.rows) ||
+    !Array.isArray(s.details) ||
+    s.details.length !== s.rows.length ||
+    (s.rows.length &&
+      (s.rows.length !== s.participants || s.mode === 'spy' || ['aborted', 'casual'].includes(r.source)))
+  )
+    return false;
+  const members = new Map(r.members.map((m) => [m.player, m]));
+  if (
+    members.size !== s.participants ||
+    new Set(r.members.map((m) => m.slot)).size !== members.size ||
+    r.members.some(
+      (m) =>
+        !natural(m.player) ||
+        !m.player ||
+        !natural(m.slot) ||
+        m.slot >= r.capacity ||
+        ![0, 1].includes(m.takeover) ||
+        !power(m.power!),
+    )
+  )
+    return false;
+  if (
+    s.duel &&
+    (s.mode !== 'duel' ||
+      !members.has(s.duel.a) ||
+      !members.has(s.duel.b) ||
+      s.duel.a >= s.duel.b ||
+      ![-1, 0, 1].includes(s.duel.result) ||
+      ['aborted', 'casual'].includes(r.source))
+  )
+    return false;
+  const details = new Map(s.details);
+  return (
+    new Set(s.rows.map(([id]) => id)).size === s.rows.length &&
+    s.rows.every(([id, row]) => {
+      const d = details.get(id),
+        m = members.get(id);
+      return (
+        d &&
+        m &&
+        row.uuid === s.uuid &&
+        row.mode === s.mode &&
+        row.played === s.played &&
+        row.arena === r.arena &&
+        m.power === row.power &&
+        [row.won, row.mvp, row.silver ?? 0].every((v) => v === 0 || v === 1) &&
+        [row.rank, row.kills, row.deaths, row.assists, row.damage, row.siege ?? 0, row.towers ?? 0].every(
+          natural,
+        ) &&
+        !(row.mvp && row.silver) &&
+        (d.disconnected === undefined || (d.disconnected === true && !d.win)) &&
+        Number.isInteger(d.team) &&
+        [d.feat, d.rated, d.win].every((v) => typeof v === 'boolean') &&
+        (!d.rated ||
+          (s.mode !== 'gift' &&
+            r.source === 'quick' &&
+            s.participants === r.capacity &&
+            !r.members.some((p) => p.takeover))) &&
+        (!d.journey ||
+          (!m.takeover &&
+            s.seconds >= 45 &&
+            [d.journey.gifts, d.journey.dodges, d.journey.reversals].every(natural)))
+      );
+    })
+  );
+}
+
+// The unique archive insert guards the entire atomic D1 batch, including season and wallet effects.
+export async function settle(db: D1Database, s: Settlement) {
+  try {
+    if (!valid(s)) throw Error();
+  } catch {
+    return Response.json({ error: '无效结算' }, { status: 400 });
+  }
+  const r = s.roster,
+    t = s.played,
+    season = seasonAt(t);
+  const start = Math.floor((t + 28800000) / 86400000) * 86400000 - 28800000;
+  const sql = (text: string, ...params: (string | number | null)[]) => db.prepare(text).bind(...params);
+  const batch = [
+    sql(
+      'INSERT INTO game_history(uuid,ended,mode,source,arena,room,seconds,participants,capacity,reason) VALUES(?,?,?,?,?,?,?,?,?,?)',
+      s.uuid,
+      t,
+      s.mode,
+      r.source,
+      r.arena,
+      r.room,
+      s.seconds,
+      s.participants,
+      r.capacity,
+      r.reason,
+    ),
+  ];
+  if (r.source !== 'aborted')
+    batch.push(
+      sql('INSERT INTO mode_sessions VALUES(?,?,?,?,?)', s.uuid, s.mode, t, s.participants, s.seconds),
+    );
+  for (const m of r.members)
+    batch.push(
+      sql('INSERT INTO game_members VALUES(?,?,?,?,?)', s.uuid, m.player, m.slot, m.power, m.takeover),
+    );
+  if (s.duel)
+    batch.push(
+      sql(
+        'INSERT INTO duels(uuid,played,a,b,result) VALUES(?,?,?,?,?)',
+        s.uuid,
+        t,
+        s.duel.a,
+        s.duel.b,
+        s.duel.result,
+      ),
+    );
+  const details = new Map(s.details);
+  for (const [id, row] of s.rows) {
+    const d = details.get(id)!,
+      j = d.journey;
+    const delta = seasonDelta(d, row);
+    batch.push(
+      sql(
+        `INSERT INTO matches(player,uuid,played,mode,arena,power,online,won,mvp,kills,deaths,assists,damage,rank,silver,siege,towers,verified,team,feat,rated,delta)
+      VALUES(?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,1,?,?,?,max(?, -coalesce((SELECT points FROM seasons WHERE player=? AND season=?),0)))`,
+        id,
+        s.uuid,
+        t,
+        s.mode,
+        r.arena,
+        row.power,
+        row.won,
+        row.mvp,
+        row.kills,
+        row.deaths,
+        row.assists,
+        row.damage,
+        row.rank,
+        row.silver ?? 0,
+        row.siege ?? 0,
+        row.towers ?? 0,
+        d.team,
+        +d.feat,
+        +d.rated,
+        delta,
+        id,
+        season,
+      ),
+    );
+    if (d.rated)
+      batch.push(
+        sql(
+          `INSERT INTO seasons VALUES(?,?,?,?,1)
+      ON CONFLICT(player,season) DO UPDATE SET points=max(0,points+?),peak=max(peak,points+?),games=games+1`,
+          id,
+          season,
+          Math.max(0, delta),
+          Math.max(0, delta),
+          delta,
+          delta,
+        ),
+      );
+    if (j && t >= opening)
+      batch.push(
+        sql(
+          `INSERT INTO journeys VALUES(?,?,?,?,?,?,?,?,?,?,?,?,
+      CASE WHEN EXISTS(SELECT 1 FROM journeys WHERE player=? AND played>=? AND played<?) THEN 1 ELSE 5 END)`,
+          id,
+          s.uuid,
+          t,
+          row.power,
+          row.won,
+          row.kills,
+          row.mvp,
+          +(r.arena === 9),
+          j.gifts,
+          j.dodges,
+          j.reversals,
+          20 + 10 * row.won + Math.min(20, j.gifts * 2),
+          id,
+          start,
+          start + 86400000,
+        ),
+      );
+  }
+  try {
+    await db.batch(batch);
+  } catch (e) {
+    if (
+      !(await sql(
+        'SELECT 1 FROM game_history WHERE uuid=? AND room=? AND ended=? AND mode=?',
+        s.uuid,
+        r.room,
+        t,
+        s.mode,
+      ).first())
+    )
+      throw e;
+  }
+  return Response.json({ ok: true });
+}

@@ -337,7 +337,7 @@ function inviteFriend() {
 }
 function connectRoom(
   code = '',
-  queueing = false,
+  queueing: boolean | 'again' = false,
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
   joinRTC = false,
@@ -349,7 +349,7 @@ function connectRoom(
   const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
   closeRoom();
   if (direct) suspendPresence(true);
-  const quick = saved?.quick ?? queueing;
+  const quick = saved?.quick ?? !!queueing;
   const options: Options = opponent ? {mode:"duel",size:2,map:0,level:quickLevel} : { mode: format, size, level: !queueing ? difficulty : quickLevel, map: resolveMap() };
   if (queueing) options.casual = navigation.casual;
   if (options.mode === 'freight') options.firstSide = preferences.firstSide;
@@ -503,10 +503,11 @@ function connectRoom(
         : code
           ? { type: 'join', code }
           : { type: 'create', options, opponent, listed: !opponent && navigation.hosting === 'public' },
+    queueing === 'again',
   );
 }
 export function repeatQueue() {
-  connectRoom('', true);
+  connectRoom('', 'again');
 }
 function resumeGame() {
   const t = readReturn();
@@ -665,7 +666,7 @@ function showSeats() {
   lock.textContent = locked ? '✓ 已锁定' : '锁定角色';
   $('#netStatus').textContent = mine === null ? '请先选择可用角色。' : locked ? '' : '锁定前可更换角色。';
   updateQueue(r);
-  if (conf.opponent && count < 2) $('#netStatus').textContent = '等待 ' + conf.opponent + ' 在「角色与排位」中应战。';
+  if (conf.opponent && count < 2) $('#netStatus').textContent = '等待 ' + conf.opponent + ' 在「个人战绩」中应战。';
   const swap = $('[data-action=switchTeam]');
   if (swap) swap.disabled = locked || !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
 }

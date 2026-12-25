@@ -3,14 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "tsx scripts/panel.ts",
-    "dev": "tsx watch src/main.ts",
+    "dev": "tsx watch src/game/main.ts",
     "build": "tsx scripts/build.ts",
-    "start": "node dist/main.mjs",
+    "start": "node dist/game.mjs",
     "test": "tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "fastify": "^5",
     "ws": "^8"
   },
   "devDependencies": {

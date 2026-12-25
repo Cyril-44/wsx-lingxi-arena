@@ -8,12 +8,37 @@ export function validKey(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 }
 
+// Presence tokens can authorize routine account actions. Password, manager and
+// login operations always require fresh proof, including session creation.
+export function allowsSession(action: string) {
+  return [
+    'history', 'training', 'admit', 'direct', 'career', 'rewards', 'leaders', 'rivals', 'follow', 'unfollow',
+    'suggestion', 'festival', 'buy', 'equip',
+  ].includes(action);
+}
+
 export const suggestionCategories = ['玩法建议', '平衡性', 'Bug 反馈', '其他'] as const;
 export type Suggestion = { category: string; title: string; content: string } & (
   | { mode: 'lobby'; arena: -1 }
   | { mode: Mode; arena: number }
 );
-export type InboxItem = Suggestion & { id: number; player: number; name: string; created: number; status: string };
+export const suggestionStatuses = {
+  new: '待处理',
+  ignored: '忽略',
+  planned: '计划中',
+  completed: '已完成',
+} as const;
+export type SuggestionStatus = keyof typeof suggestionStatuses;
+export function isSuggestionStatus(value: unknown): value is SuggestionStatus {
+  return typeof value === 'string' && Object.hasOwn(suggestionStatuses, value);
+}
+export type InboxItem = Suggestion & {
+  id: number;
+  player: number | null;
+  name: string;
+  created: number;
+  status: SuggestionStatus;
+};
 
 type Stat = 'kills' | 'deaths' | 'assists' | 'damage' | 'online' | 'won' | 'mvp';
 export type Score = Record<Stat, number> & {

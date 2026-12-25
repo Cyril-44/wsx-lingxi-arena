@@ -5,34 +5,17 @@ import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
-import {checkPanel} from '../../backend/test/panel.ts';
+import { checkPanel } from '../../worker/test/panel';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 import { CAST, CHARLOTTE, POWERS } from '../../shared/powers.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
-import { chromium, type Page } from 'playwright-core';
-import { createServer as staticServer } from 'node:http';
-import { readFileSync } from 'node:fs';
-import { once } from 'node:events';
+import type { Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite, html } from './site';
 import { Receiver } from '../../shared/lockstep/receiver.ts';
 
-const html = new URL('../../gh-pages/index.html', import.meta.url);
-let backend: string;
-const web = staticServer((req, res) => {
-  res.setHeader('content-type', req.url === '/config.json' ? 'application/json' : 'text/html; charset=utf-8');
-  res.end(req.url === '/config.json' ? JSON.stringify({ backend }) : readFileSync(html));
-});
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHROME_CHANNEL || 'chrome' }),
-  headless: true,
-});
-web.listen(0, '127.0.0.1');
-await once(web, 'listening');
-const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const adminToken=crypto.randomUUID();
-const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
-const alternative = createServer({ file: ':memory:', origins: [url] });
+const site = await startSite({ adminName: '本地管理', adminId: '2' });
+const { browser, backend, url, adminToken } = site;
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -41,7 +24,7 @@ const click = (p: Page, a: string) =>
     .click();
 async function open(address: string) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
   if (!new URL(address).hash) await closeBulletin(page);
@@ -50,14 +33,13 @@ async function open(address: string) {
   assert.equal(await page.locator('#powers').isVisible(), false);
   return page;
 }
-try {
-  backend = await app.listen({ port: 0, host: '127.0.0.1' });
+async function checkPages() {
   const startup = await browser.newPage();
   await startup.goto(url);
   await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();
   assert.equal(await startup.locator('#serviceNotice').count(), 0);
   await startup.close();
-  await checkTheme(browser, html.href);
+  await checkTheme(browser, html.href, url);
   console.log('wire theme and blackout ok');
   await checkTraining(browser, html.href);
   console.log('guided training ok');
@@ -151,9 +133,15 @@ try {
   await release.locator('summary').press('Enter');
   assert.ok(await release.locator('ol').isVisible());
   await offline.getByRole('button', { name: '关闭更新日志' }).click();
-  await click(offline, 'multi');
+  assert.equal(await offline.getAttribute('#competitive','aria-pressed'),'true');
+  assert.equal(await offline.locator('#formats button:visible').count(),6);
+  await offline.click('[data-format=solo]');
+  await offline.locator('[data-action=quick]:disabled', { hasText:'服务器不可用' }).waitFor();
   await click(offline, 'previous');
-  await click(offline, 'localHistory');
+  await click(offline, 'multi');
+  await offline.locator('.roomBrowser').waitFor();
+  await click(offline, 'competitive');
+  await click(offline, 'profileHistory');
   await offline.waitForSelector('#modal.records[open] #matchHistory');
   assert.ok(await offline.locator('#modal').evaluate(el =>
     el.getBoundingClientRect().width === innerWidth && el.getBoundingClientRect().height === innerHeight));
@@ -168,7 +156,7 @@ try {
   assert.equal(await offline.locator('.portrait[data-power]').count(), 25);
   await click(offline, 'accounts');
   const offlineHelp = await offline.locator('#modal').innerText();
-  assert.match(offlineHelp, /单人游戏/);
+  assert.match(offlineHelp, /练习/);
   assert.match(offlineHelp, /好友直连/);
   assert.doesNotMatch(offlineHelp, /HTTPS|服务器|后端|config\.json/);
   await offline.locator('#modal [data-action=back]').last().click();
@@ -252,6 +240,9 @@ try {
   await click(offline,'settings');
   await click(offline, 'bindings');
   await offline.locator('.bindingGrid').waitFor();
+  await click(offline, 'accountSettings');
+  await offline.locator('.accountOptions + p', { hasText: '结束本局' }).waitFor();
+  assert.equal(await offline.locator('.accountOptions button').count(), 0);
   await offline.locator('#settingsPanel [data-action=settings]').click();
   assert.equal(await offline.locator('#settingsPanel [data-action=home],#settingsPanel [data-action=full],#settingsPanel [data-action=resume]').count(),0);
   await offline.keyboard.press('Escape');
@@ -287,7 +278,7 @@ try {
     disconnect = () => socket.close().then(() => upstream.close());
   });
   await click(directory, 'multi');
-  await directory.locator('[data-action=browseQuick]:enabled').waitFor();
+  await directory.locator('.roomStatus.available').waitFor();
   await click(directory, 'host');
   await directory.click('[data-format=tower]');
   await directory.click('[data-policy=public]');
@@ -318,8 +309,10 @@ try {
   assert.equal(await profile.locator('#suggestionForm').count(), 0);
   await profile.locator('#modal [data-action=signIn]').waitFor();
   await click(profile, 'back');
-  await click(profile, 'multi');
-  await click(profile, 'browseQuick');
+  await click(profile, 'casual');
+  assert.equal(await profile.getAttribute('#casual','aria-pressed'), 'true');
+  await click(profile, 'competitive');
+  assert.equal(await profile.getAttribute('#competitive','aria-pressed'), 'true');
   for (const casual of [true, false]) {
     await profile.locator('.queueTypes button').nth(Number(casual)).click();
     assert.equal(await profile.locator('#formats button:visible').count(), casual ? 5 : 6);
@@ -361,6 +354,12 @@ try {
   },{times:1});
   await profile.click('#accountBtn');
   await profile.waitForSelector('.pickRing');
+  assert.equal(await profile.innerText('#cloudStats .winRing .winCount'),'2 / 4');
+  assert.equal(await profile.locator('#cloudStats .mvpBadge').count(),2);
+  assert.equal(await profile.locator('#modal #changePass,#modal #newCode').count(),0);
+  await profile.click('#career [data-tab="0"]');
+  await profile.locator('.heroPass').waitFor();
+  await profile.click('#career [data-tab="5"]');
   assert.equal(await profile.locator('.pickRow b').first().textContent(),'75%');
   await profile.locator('#performanceCharts button').nth(2).click();
   assert.equal(await profile.locator('.pickRow b').textContent(),'100%');
@@ -386,8 +385,7 @@ try {
   assert.equal(await profile.inputValue('#suggestionContent'), '');
   assert.equal(await profile.innerText('#suggestionCount'), '0 / 1200');
   await profile.click('#modal .close');
-  await click(profile, 'multi');
-  await click(profile, 'browseQuick');
+  await click(profile, 'competitive');
   await profile.click('[data-format=solo]');
   await click(profile, 'quick');
   assert.ok(await profile.locator('#levels').isHidden());
@@ -420,10 +418,18 @@ try {
   assert.equal(await profile.locator('.seats .seat').count(), 1);
   await profile.click('.picker [data-action=back].secondary');
   console.log('quick match draft ok');
-  const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
+  const other = await site.alternative();
   const requests: string[] = [];
   profile.on('request', request => {
-    if (request.url().endsWith('/profile')) requests.push(request.url());
+    if (!request.url().endsWith('/profile')) return;
+    // A renewal or pagehide may reach the original server during navigation.
+    // Still fail if any session or credential goes to the new server before signup.
+    const body = request.postDataJSON();
+    if (request.url() === backend + '/profile' && body?.action === 'pulse') {
+      assert.deepEqual(Object.keys(body).sort(), ['action', 'leave', 'token']);
+      return;
+    }
+    requests.push(request.url());
   });
   await click(profile, 'settings');
   await click(profile, 'advanced');
@@ -481,7 +487,8 @@ try {
   const owner = await open(url);
   await click(owner, 'accounts');
   await owner.fill('#gameName', '本地管理');
-  await owner.fill('#gamePass', 'smoke-' + Date.now());
+  const originalPass = 'smoke-' + Date.now();
+  await owner.fill('#gamePass', originalPass);
   await owner.click('#accountForm [type=submit]');
   await owner.locator('#recoveryCode').waitFor();
   await owner.locator('#modal [data-action=back]').last().click();
@@ -534,25 +541,68 @@ try {
   await guest.evaluate(() => window.dispatchEvent(new Event('online')));
   await guest.locator('#signature', { hasText: /^分身$/ }).waitFor();
   await click(owner, 'accounts');
+  await owner.locator('#cloudStats').waitFor();
+  assert.equal(await owner.locator('#changePass,#managePlayers,#newCode,[data-action=logout]').count(), 0);
+  await owner.click('#modal .close');
+  await click(owner, 'settings');
+  await click(owner, 'accountSettings');
+  await owner.locator('.accountIdentity strong', { hasText: '本地管理' }).waitFor();
+  await owner.click('#managePlayers');
+  await owner.locator('#playerAdmin span', { hasText: '本地测试' }).waitFor();
+  await owner.click('#modal [data-action=accountSettings]');
+  owner.once('dialog', dialog => dialog.accept());
+  await owner.click('#newCode');
+  const oldCode = await owner.inputValue('#recoveryCode');
+  assert.ok(oldCode);
+  await owner.click('#modal [data-action=accountSettings]');
+  await owner.click('#changePass');
+  const nextPass = originalPass + '-new';
+  await owner.fill('#accountForm [name=current]', originalPass);
+  await owner.fill('#accountForm [name=pass]', nextPass);
+  await owner.fill('#accountForm [name=repeat]', nextPass);
+  await owner.click('#accountForm [type=submit]');
+  assert.notEqual(await owner.inputValue('#recoveryCode'), oldCode);
+  await owner.click('#modal [data-action=accountSettings]');
   await click(owner, 'logout');
-  assert.equal(await owner.locator('[data-action=edit]').count(), 0);
+  await owner.locator('.accountIdentity strong', { hasText: '游客' }).waitFor();
+  assert.equal(await owner.locator('[data-action=edit],#changePass,#managePlayers,#newCode').count(), 0);
+  await owner.click('#settingsLogin');
+  await owner.fill('#gameName', '本地管理');
+  await owner.fill('#gamePass', nextPass);
+  await owner.click('#accountForm [type=submit]');
+  await owner.locator('.accountIdentity strong', { hasText: '本地管理' }).waitFor();
+  await click(owner, 'logout');
+  await click(owner, 'closeSettings');
   await guest.close();
   await owner.close();
   console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
+}
+
+async function checkGames() {
   for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel', 'gift']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
     let frames = 0,
       restored = false,
       latest: import('../../shared/protocol').Frame | undefined;
+    const transfers = new Set<string>();
     b.on('websocket', (ws) => {
+      const isGame = ws.url() === site.game;
+      if (isGame) ws.once('framesent', ({payload}) => {
+        const hello = JSON.parse(payload.toString());
+        assert.deepEqual(Object.keys(hello).sort(), ['ticket', 'type']);
+        assert.equal(hello.type, 'enter');
+        assert.ok(typeof hello.ticket === 'string' && hello.ticket.length > 0);
+        transfers.add(hello.ticket);
+      });
       const decoder = new Receiver();
       ws.on('framesent', ({ payload }) => {
         if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
         if (typeof payload === 'string' || isProbe(payload)) return;
+        assert.ok(isGame, '战斗指令必须直接经游戏连接下发');
         latest = decoder.decode(payload);
         if (!latest) errors.push('lost baseline');
         frames++;
@@ -638,6 +688,7 @@ try {
     await b.reload();
     await b.locator('#game').waitFor();
     assert.ok(restored);
+    assert.equal(transfers.size, 2, '开战、重连都必须另领一次性对局票');
     if (mode === 'tower') {
       const before = frames;
       await b.keyboard.press('F8');
@@ -700,9 +751,13 @@ try {
     console.log(mode, 'ok');
     await b.close();
   }
+}
+
+try {
+  const part = process.argv[2];
+  if (part && part !== '--games' && part !== '--ui') throw Error('请选择 --games 或 --ui');
+  if (part !== '--games') await checkPages();
+  if (part !== '--ui') await checkGames();
 } finally {
-  await browser.close();
-  web.close();
-  await alternative.close();
-  await app.close();
+  await site.stop();
 }

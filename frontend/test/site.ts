@@ -1,0 +1,54 @@
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { chromium } from 'playwright-core';
+import { startLocal } from '../../worker/test/local';
+
+export const html = new URL('../../gh-pages/index.html', import.meta.url);
+
+// Serve the release artifact separately from both Wrangler and the game server.
+// Every test gets fresh D1, DO and outbox databases, including server switches.
+export async function startSite(manager?: { adminName: string; adminId: string }) {
+  const adminToken = crypto.randomUUID();
+  let backend = '';
+  const web = createServer((req, res) => {
+    const config = req.url === '/config.json';
+    res.setHeader('Content-Type', config ? 'application/json' : 'text/html; charset=utf-8');
+    res.end(config ? JSON.stringify({ backend }) : readFileSync(html));
+  });
+  const servers: Awaited<ReturnType<typeof startLocal>>[] = [];
+  async function stopServers() {
+    web.close();
+    await Promise.all(servers.map(server => server.stop()));
+  }
+  try {
+    web.listen(0, '127.0.0.1');
+    await once(web, 'listening');
+    const url = 'http://127.0.0.1:' + (web.address() as AddressInfo).port;
+    const primary = await startLocal({ origin: url, admin: adminToken, ...manager });
+    servers.push(primary);
+    backend = primary.endpoint;
+    const browser = await chromium.launch(process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: process.env.CHROME_CHANNEL || 'chrome' });
+    return {
+      browser, url, adminToken, backend, game: primary.game,
+      async alternative() {
+        const other = await startLocal({ origin: url, admin: crypto.randomUUID() });
+        servers.push(other);
+        return other.endpoint;
+      },
+      async stop() {
+        try {
+          await browser.close();
+        } finally {
+          await stopServers();
+        }
+      },
+    };
+  } catch (error) {
+    await stopServers();
+    throw error;
+  }
+}

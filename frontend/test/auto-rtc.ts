@@ -1,30 +1,13 @@
 import { isProbe } from '../../shared/protocol.ts';
 import { closeBulletin } from './bulletin';
-import { chromium, type Page } from 'playwright-core';
-import { createServer as staticServer } from 'node:http';
-import { readFileSync } from 'node:fs';
-import { once } from 'node:events';
+import type { Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite } from './site';
 import { Receiver } from '../../shared/lockstep/receiver';
 import { isWorldFrame } from '../../shared/snapshot';
 
-const html = new URL('../../gh-pages/index.html', import.meta.url);
-let backend: string;
-const web = staticServer((req, res) => {
-  res.setHeader('content-type', req.url === '/config.json' ? 'application/json' : 'text/html; charset=utf-8');
-  res.end(req.url === '/config.json' ? JSON.stringify({ backend }) : readFileSync(html));
-});
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHROME_CHANNEL || 'chrome' }),
-  headless: true,
-});
-web.listen(0, '127.0.0.1');
-await once(web, 'listening');
-const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const adminToken=crypto.randomUUID();
-const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
-
+const site = await startSite();
+const { browser, url } = site;
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -44,9 +27,7 @@ async function open(address: string, mobile = false) {
   assert.equal(await page.locator('#powers').isVisible(), false);
   return page;
 }
-try {
-  backend = await app.listen({ port: 0, host: '127.0.0.1' });
-
+async function assisted() {
   // Two clients should find each other even when the backend is idle and AI seats remain.
   const group = await Promise.all([open(url+'?debug=1'), open(url+'?debug=1')]);
   await Promise.all(group.map(async (page,i) => {
@@ -57,9 +38,7 @@ try {
     await page.click('#accountForm [type=submit]');
     await page.locator('#recoveryCode').waitFor();
     await page.locator('#modal [data-action=back]').last().click();
-    await click(page,'multi');
-    await click(page,'browseQuick');
-    await page.click('#casual');
+    await click(page,'casual');
     await page.click('[data-format=solo]');
     const consent = page.getByRole('checkbox',{name:'允许创建/加入 RTC 直连房间'});
     assert.equal(await consent.isChecked(),false);
@@ -75,6 +54,9 @@ try {
     await page.locator('.seats .seat').nth(1).waitFor();
     if (page===group[1]) await page.locator('[data-pick]:enabled').last().click();
     await click(page,'lockRole');
+    await page.locator('.seat.current[data-slot=ready]').waitFor();
+  }));
+  await Promise.all(group.map(async page => {
     await page.waitForSelector('#game');
     await page.click('#debugButton');
     await page.locator('#netDebug',{hasText:'服务器辅助直连'}).waitFor();
@@ -86,6 +68,7 @@ try {
     const a=await open(url+'?debug=1'), b=await open(url,true);
     let upward = false;
     if (fallback) b.on('websocket', ws => {
+      if (ws.url() !== site.game) return;
       const decoder = new Receiver();
       ws.on('framereceived', ({payload}) => {
         if (typeof payload === 'string' || isProbe(payload)) return;
@@ -208,6 +191,8 @@ try {
     await a.close();
     await b.close();
   }
+}
+async function quickRematch() {
   const player = await open(url);
   await click(player,'accounts');
   await player.fill('#gameName','queue');
@@ -215,8 +200,7 @@ try {
   await player.click('#accountForm [type=submit]');
   await player.locator('#recoveryCode').waitFor();
   await player.locator('#modal [data-action=back]').last().click();
-  await click(player,'multi');
-  await click(player,'browseQuick');
+  await click(player,'competitive');
   await player.click('[data-format=duel]');
   await click(player,'quick');
 
@@ -227,13 +211,21 @@ try {
   await player.locator('.resultActions [data-action=rematch]').waitFor({timeout:135000});
   await player.keyboard.up('j');
   await click(player,'rematch');
-  await player.locator('#queueStatus').waitFor();
+  try {
+    await player.locator('#queueStatus').waitFor();
+  } catch (cause) {
+    throw Error('再匹配失败 ' + (await player.innerText('#modal')).slice(0,150) + ' ' + errors.join(', '), {cause});
+  }
   await click(player,'lockRole');
   await player.waitForSelector('#game');
   assert.deepEqual(errors,[]);
   console.log('quick rematch ok');
+}
+try {
+  const part = process.argv[2];
+  if (part && part !== '--quick' && part !== '--assisted') throw Error('请选择 --quick 或 --assisted');
+  if (part !== '--quick') await assisted();
+  if (part !== '--assisted') await quickRematch();
 } finally {
-  await browser.close();
-  await app.close();
-  web.close();
+  await site.stop();
 }
