@@ -1,3 +1,4 @@
+import { historyPanel } from './history';
 import {renderTraffic} from './traffic';
 import type {Traffic} from '../src/traffic';
 import { modeComparison } from './comparison';
@@ -60,6 +61,7 @@ function select(name: string) {
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-tab]'))
     b.setAttribute('aria-current', String(tab === b.dataset.tab));
 }
+const history = historyPanel(request, run);
 let loading = false;
 async function overview() {
   if (loading) return;
@@ -389,6 +391,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
   (b) =>
     (b.onclick = () => {
       select(b.dataset.tab!);
+      if (tab === 'history') return run(history);
       if (tab === 'suggestions') return run(() => suggestions());
       run(() =>
         tab === 'rooms'

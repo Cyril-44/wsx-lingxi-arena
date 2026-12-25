@@ -16,6 +16,7 @@ export function saveDirect(db: Database, player: number, r?: DirectScore) {
       player,uuid,r.played,r.mode,r.arena,r.power,+(r.rank===1),r.mvp,r.kills,r.deaths,r.assists,
       r.damage,r.rank,r.silver??0,r.siege??0,r.towers??0,
     );
+    if (saved.changes) db.run('UPDATE game_members SET slot=? WHERE uuid=? AND player=?',r.slot,uuid,player);
     if (r.auto && saved.changes)
       db.run('UPDATE direct_seats SET outcome=? WHERE uuid=? AND player=?',JSON.stringify(r.ranks),uuid,player);
     db.raw.exec('COMMIT');

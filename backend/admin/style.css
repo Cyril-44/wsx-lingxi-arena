@@ -590,3 +590,41 @@ select {
 .trafficTables div {overflow:auto;max-height:440px}
 .trafficTables :is(td,th) {font-size:12px;padding:6px;text-align:right;font-variant-numeric:tabular-nums}
 .trafficTables :is(td,th):first-child {text-align:left}
+
+#historyFilters {
+  gap:8px;
+  flex-wrap:wrap;
+  padding-bottom:12px;
+}
+#historyFilters input[type=search] { flex:1;min-width:214px }
+#historyFilters select {
+  background:white;
+  border:1px solid #ccd4e6;
+  border-radius:3px;
+  color:inherit;
+  padding:4px;
+  font:inherit;
+}
+#historyRows { background:white;border:1px solid #dce2f0 }
+#historyRows details+details { border-top:1px solid #e3e7f1 }
+#historyRows summary,.historyHead {
+  display:grid;
+  grid-template-columns:14px 143px 84px 94px 100px 58px 76px 1fr 75px;
+  align-items:center;
+  margin:0;
+  gap:8px;
+  padding:8px 12px;
+  font-variant-numeric:tabular-nums;
+  color:#334162;
+}
+#historyRows summary::before {content:'›';text-align:center;font:700 16px system-ui}
+#historyRows details[open] summary::before {transform:rotate(90deg)}
+#historyRows summary:hover,#historyRows details[open] summary {background:#f3f5ff}
+.historyBadge {padding:1px 5px;border:1px solid #c8d2ef;border-radius:3px}
+.historyDetail {padding:8px 20px 14px;color:#5a688b}
+.historyDetail>span {margin-right:20px}
+.historyDetail table {margin-top:8px;color:#203055}
+
+.historyHead {background:#e5ebf7;font-weight:600}
+#historyRows:not(:has(details)) {padding:24px;text-align:center;color:#7885a0}
+#history button:disabled {opacity:.48;cursor:default}

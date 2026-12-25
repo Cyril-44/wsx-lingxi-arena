@@ -1,3 +1,4 @@
+import { recordRoster, type roomRecord } from './game-history';
 import type { Battle, Fighter } from '../../shared/battle.ts';
 import type { Score } from '../../shared/accounts.ts';
 import type { Database } from './database.ts';
@@ -20,6 +21,7 @@ export function settle(
   casual = false,
   inherited?: ReadonlyMap<number, ReturnType<typeof counters>>,
   competitive = false,
+  roster?: ReturnType<typeof roomRecord>,
 ) {
   if (!game.rank || !players.size) return;
   const played = Date.now();
@@ -29,6 +31,7 @@ export function settle(
         result: game.winner === -1 ? 0 : players.get(game.winner) === Math.min(a,b) ? 1 : -1 } : undefined;
   const session = {
     duel,
+    roster,
     uuid,
     mode: game.mode,
     played,
@@ -82,7 +85,7 @@ export function writeScores(
   db: Database,
   rows: [number, Score][],
   session?: { uuid: string; mode: string; played: number; participants: number; seconds: number;
-    duel?: {a:number; b:number; result:number} },
+    roster?:ReturnType<typeof roomRecord>; duel?: {a:number; b:number; result:number} },
   details?: ReadonlyMap<number, Detail>,
 ) {
   db.raw.exec('BEGIN IMMEDIATE');
@@ -98,6 +101,7 @@ export function writeScores(
         session.participants,
         session.seconds,
       );
+    if (session?.roster) recordRoster(db,session.uuid,session.roster);
     const insert = db.raw
       .prepare(`INSERT INTO matches(player,uuid,played,mode,arena,power,online,won,mvp,kills,deaths,assists,damage,rank,silver,siege,towers,verified)
     VALUES(?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,1) ON CONFLICT(player,uuid) DO NOTHING`);

@@ -1,3 +1,4 @@
+import { interrupted, roomRecord } from './game-history';
 import { listenLinks, type NetworkObserver } from './rooms/transport';
 import { Room, pickQueueRoom } from './rooms/host';
 import { roomDirectory } from './rooms/directory';
@@ -70,11 +71,12 @@ export function listenRooms(
       try {
         const ended = !!r.finished;
         const keep = r.advance(now);
-        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited, r.rated);
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited, r.rated, roomRecord(r));
         if(!ended && r.finished && r.timeline?.relay) writeScores(db,[],{
-          uuid:r.matchId,mode:r.config.mode,played:Date.now(),seconds:Math.round(r.tick/60),participants:r.players.size,
+          roster:roomRecord(r),uuid:r.matchId,mode:r.config.mode,played:Date.now(),seconds:Math.round(r.tick/60),participants:r.players.size,
         });
         if (keep) continue;
+        interrupted(db,r);
       } catch (e) {
         console.error('Room simulation failed', e);
       }
@@ -373,6 +375,7 @@ export function listenRooms(
     log.stop();
     clearInterval(loop);
     directory.stop();
+    for (const room of rooms.values()) interrupted(db,room);
     stopLinks();
   }
   function connectedIds() {

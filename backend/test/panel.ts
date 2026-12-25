@@ -9,6 +9,14 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.click('#login button');
     await page.waitForSelector('#total');
     assert.ok(Number(await page.innerText('#dau')) >= 1);
+    await page.click('[data-tab=history]');
+    await page.waitForSelector('#historyFilters');
+    await page.selectOption('#historyFilters [name=mode]', 'duel');
+    await page.fill('#historyFilters [name=q]','未参战玩家');
+    await page.click('#historyFilters [type=submit]');
+    await page.locator('#historyRows',{hasText:'暂无符合条件的对局'}).waitFor();
+    await page.click('#historyFilters [type=reset]');
+    assert.equal(await page.inputValue('#historyFilters [name=mode]'),'');
     await page.click('[data-tab=network]');
     await page.waitForSelector('#rates article');
     assert.equal(await page.locator('#trafficTrend div').count(),24);

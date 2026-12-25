@@ -16,7 +16,7 @@ test('管理 API 独立验证密钥，角色和游戏来源不能代替授权', 
   const page = await app.inject('/admin/');
   assert.equal(page.statusCode, 200);
   assert.ok(!page.body.includes(adminToken));
-  for (const route of ['overview', 'players', 'origins', 'stats', 'incidents', 'suggestions']) {
+  for (const route of ['overview', 'history', 'players', 'origins', 'stats', 'incidents', 'suggestions']) {
     const res = await app.inject({
       url: '/admin/api/' + route,
       headers: { origin, authorization: 'Bearer wrong' },

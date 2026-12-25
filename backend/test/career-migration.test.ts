@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import {gameHistory} from '../src/game-history';
 import { openDatabase } from '../src/database';
 
 test('从网络统计版升级保留账号、战绩和月预算，重复启动不重复计算单挑', t => {
@@ -33,6 +34,10 @@ test('从网络统计版升级保留账号、战绩和月预算，重复启动�
       assert.equal(db.many('SELECT * FROM players').length, 2);
       assert.equal(db.many('SELECT * FROM matches').length, 2);
       assert.deepEqual(db.many<{result:number}>('SELECT result FROM duels').map(r=>r.result), [1]);
+      const {games}=gameHistory(db,{});
+      assert.equal(games.length,1);
+      assert.equal(games[0].members.length,2);
+      assert.equal(games[0].seconds,null);
       assert.equal(db.many('SELECT * FROM purchases').length, 0);
       assert.equal(db.many('PRAGMA foreign_key_check').length, 0);
       assert.equal(db.one<{integrity_check:string}>('PRAGMA integrity_check')?.integrity_check, 'ok');

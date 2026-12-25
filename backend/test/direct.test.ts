@@ -1,3 +1,4 @@
+import {gameHistory} from '../src/game-history';
 import assert from 'node:assert/strict';
 import { openDatabase } from '../src/database';
 import { profile } from '../src/accounts';
@@ -28,4 +29,8 @@ assert.equal((await call('乙乙','direct',row)).status,400);
 assert.equal((await call('乙乙','direct',{...row,slot:1,ranks:[2,1]})).status,200);
 assert.equal((await page()).history[0].agreement,-1);
 assert.equal((await page()).games,0);
+assert.equal(gameHistory(db,{source:'rtc'}).games.length,1);
+const auto=gameHistory(db,{source:'auto'}).games;
+assert.equal(auto.length,1);
+assert.deepEqual(auto[0].members.map(m=>m.slot),[0,1]);
 db.raw.close();

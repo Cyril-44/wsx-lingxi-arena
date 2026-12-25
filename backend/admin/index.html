@@ -22,6 +22,7 @@
       <div hidden id="panel">
         <nav>
           <button data-tab="rooms">在线对局</button>
+          <button data-tab="history">历史对局</button>
           <button data-tab="players">账号管理</button>
           <button data-tab="suggestions">玩家建议</button>
           <button data-tab="stats">统计信息</button>
@@ -43,6 +44,24 @@
 
           <div id="games"></div>
           <p id="uptime"></p>
+        </section>
+        <section id="history" hidden>
+          <div class="bar">
+            <h1>历史对局</h1>
+            <span id="historyStatus" role="status"></span>
+            <button id="historyPrev" disabled>上一页</button><button id="historyNext" disabled>下一页</button>
+          </div>
+          <form id="historyFilters" class="bar">
+            <input name="q" type="search" maxlength="128" placeholder="昵称、#账号、房间码或对局编号" aria-label="搜索历史对局">
+            <select name="mode" aria-label="对战模式"><option value="">全部模式</option></select>
+            <select name="source" aria-label="对局来源"><option value="">全部来源</option></select>
+            <label>结束日期 <input type="date" name="from"></label>
+            <label>至 <input type="date" name="to"></label>
+            <button class="primary" type="submit">查询</button><button type="reset">重置</button>
+          </form>
+          <div class="historyHead"><span></span><span>结束时间</span><span>模式</span><span>来源</span><span>地图</span><span>时长</span><span>参与人数</span><span>真人玩家</span><span>结算</span></div>
+          <div id="historyRows"></div>
+          <p>北京时间 · 点击对局查看成员详情。旧记录可能只有场次统计。直连仅展示已收到的上报，不计正式战绩。</p>
         </section>
         <section id="network" hidden>
           <div class="bar"><h1>网络统计</h1><span>每 15 秒刷新 · 北京时间</span>

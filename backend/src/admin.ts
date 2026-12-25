@@ -1,3 +1,4 @@
+import { gameHistory } from './game-history';
 import type {Traffic} from './traffic';
 import { modeStats } from './mode-stats';
 import { suggestionPage } from './suggestions';
@@ -95,6 +96,7 @@ export function registerAdmin(
           dailyActivity: dailyActivity(db, req.query.month),
         };
       });
+      panel.get<{ Querystring: Record<string,string> }>('/api/history', async req => gameHistory(db,req.query));
       panel.get('/api/incidents', async () => ({ incidents: live.incidents() }));
       panel.get<{ Querystring: { before?: string } }>('/api/suggestions', async (req, reply) => {
         const raw = req.query.before;
