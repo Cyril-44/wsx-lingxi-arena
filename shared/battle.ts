@@ -27,6 +27,9 @@ type Tower = Point & {
 };
 export type { Point, Card, DynamicEntity, Tower, Entity, Fighter, MatchOptions };
 type Fighter = Entity & {
+  delivered?: number;
+  dodges?: number;
+  reversals?: number;
   feat?: boolean;
   returnAt?: number;
   casting?: number;

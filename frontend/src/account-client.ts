@@ -9,6 +9,9 @@ export function accountError(error: unknown): Error & { status?: number; tempora
   return error instanceof Error ? error : Error(String(error));
 }
 type Replies = {
+  festival: import('../../shared/festival.ts').FestivalPage;
+  buy: import('../../shared/festival.ts').FestivalPage;
+  equip: import('../../shared/festival.ts').FestivalPage;
   career: import('../../shared/career.ts').Career;
   follow: { ok: boolean };
   unfollow: { ok: boolean };

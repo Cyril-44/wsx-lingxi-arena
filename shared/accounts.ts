@@ -31,6 +31,7 @@ export type Action = {
   name: string;
   key: string;
   action: string;
+  look?: import('./festival.ts').Look;
   login?: boolean;
   token?: string;
   leave?: boolean;
@@ -49,6 +50,7 @@ export type Action = {
 };
 
 export type HistoryPage = {
+  look?: import('./festival.ts').Look;
   heroes?: import('./career.ts').Mastery[];
   playerId?: number;
   session?: string;

@@ -3,7 +3,8 @@ import type { Score } from '../../shared/accounts.ts';
 import type { Database } from './database.ts';
 import { rate } from './career.ts';
 
-type Detail = { team: number; feat: boolean; rated: boolean; win: boolean };
+import { earn, type Journey } from './festival.ts';
+type Detail = { journey?: Journey; team: number; feat: boolean; rated: boolean; win: boolean };
 
 // A replacement keeps the battlefield state. Personal counters start at takeover.
 export function counters(f: Fighter) {
@@ -48,7 +49,9 @@ export function settle(
     const f = game.fighters[slot];
     const before = inherited?.get(slot);
     const rank = game.teamGame ? (game.winner === f.team ? 1 : 2) : f.rank;
-    details.set(id, { team: f.team, feat: !!f.feat && !before, rated,
+    const journey = f.human && !before && seconds>=45 && (f.total>0 || f.delivered)
+      ? {gifts:f.delivered??0, dodges:f.dodges??0, reversals:f.reversals??0} : undefined;
+    details.set(id, { journey, team: f.team, feat: !!f.feat && !before, rated,
       win: f.human && (game.mode === 'solo' ? rank <= game.fighters.length / 2 : rank === 1) });
     rows.push([
       id,
@@ -119,6 +122,7 @@ export function writeScores(
       );
       const detail = details?.get(id);
       if (!saved.changes || !detail) continue;
+      if (detail.journey) earn(db,id,r,detail.journey);
       const delta = detail.rated ? rate(db,id,r.played,detail.win) : 0;
       db.run('UPDATE matches SET team=?,feat=?,rated=?,delta=? WHERE id=?',
         detail.team,+detail.feat,+detail.rated,delta,saved.lastInsertRowid);

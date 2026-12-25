@@ -31,6 +31,7 @@ export function defeat(b: Battle, victim: Fighter, killer: Fighter | null, cause
       if (entry.tier >= 2) entry.title = titles[entry.tier];
       if (low) {
         entry.reversal = true;
+        killer.reversals = (killer.reversals ?? 0) + 1;
         b.effect('reversal', killer, '#ffbf59', 92, 0.85, { subject: killer.id });
       }
       if (entry.title || entry.reversal) entry.by = name;
@@ -48,6 +49,7 @@ export function checkDodge(b: Battle, attacker: Fighter, reaches: (origin: Point
     b.effect('perfect', start, '#7affec', 0, 0.62, {
       subject: f.id, to: { x: f.x, y: f.y }, msg: '完美闪避',
     });
+    f.dodges = (f.dodges ?? 0) + 1;
     f.evade = null;
   }
 }

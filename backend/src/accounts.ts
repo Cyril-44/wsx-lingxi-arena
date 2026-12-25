@@ -1,4 +1,5 @@
 import { saveDirect } from './direct-score';
+import { costume, festival, wardrobe } from './festival';
 import { career, mastery } from './career';
 import { POWERS } from '../../shared/powers';
 import { recordActivity } from './activity';
@@ -78,7 +79,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     !validName(name) ||
     !validKey(key) ||
     !['register', 'direct', 'training', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions',
-      'career','follow','unfollow'].includes(action) ||
+      'festival','equip','buy','career','follow','unfollow'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -155,6 +156,11 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     manager = isManager(accounts, player);
   if (action === 'change' || action === 'reset') accounts.online?.revoke(id);
   recordActivity(db, id);
+  if (action === 'festival') return json(festival(db,id,time));
+  if (action === 'equip' || action === 'buy') {
+    const result=action==='buy' ? wardrobe(db,id,time,body.id??-1) : wardrobe(db,id,time,undefined,body.look);
+    return typeof result==='string' ? fail(result) : json(result);
+  }
   if (action === 'career') {
     if (!within(body.power ?? 0, POWERS.length - 1)) return fail('请选择角色');
     return json({ ...career(db,id,body.power ?? 0,time), invites: accounts.invites?.(id) });
@@ -232,6 +238,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   return json({
     name: player.name,
     playerId: id,
+    look: costume(db,id),
     session: body.login === true ? accounts.online?.login(id) : undefined,
     manager,
     recovery,
