@@ -33,7 +33,7 @@ async function open(address: string) {
   assert.equal(await page.locator('#powers').isVisible(), false);
   return page;
 }
-try {
+async function checkPages() {
   const startup = await browser.newPage();
   await startup.goto(url);
   await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();
@@ -562,6 +562,9 @@ try {
   await owner.close();
   console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
+}
+
+async function checkGames() {
   for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel', 'gift']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
@@ -733,6 +736,13 @@ try {
     console.log(mode, 'ok');
     await b.close();
   }
+}
+
+try {
+  const part = process.argv[2];
+  if (part && part !== '--games' && part !== '--ui') throw Error('请选择 --games 或 --ui');
+  if (part !== '--games') await checkPages();
+  if (part !== '--ui') await checkGames();
 } finally {
   await site.stop();
 }

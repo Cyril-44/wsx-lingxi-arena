@@ -70,7 +70,7 @@
 
 ## 开场、道具与战绩
 
-`node --import tsx frontend/test/lineup.ts` 验证七种模式和不同屏幕尺寸下的开场、头像与比分对应关系。装备图标映射由 `frontend/test/equipment.test.ts` 检查。完整冒烟测试覆盖线稿登录、战绩总览、设置账号与购买交互。
+`node --import tsx frontend/test/lineup.ts` 验证七种模式和不同屏幕尺寸下的开场、头像与比分对应关系。装备图标映射由 `frontend/test/equipment.test.ts` 检查。完整冒烟测试覆盖线稿登录、战绩总览、设置账号与购买交互。运行时间受限时，可依次执行 `npm run smoke -- --ui` 和 `npm run smoke -- --games`，分别覆盖页面流程与七种在线对战。
 
 ## 生涯与再战回归
 
