@@ -9,6 +9,12 @@ export function accountError(error: unknown): Error & { status?: number; tempora
   return error instanceof Error ? error : Error(String(error));
 }
 type Replies = {
+  festival: import('../../shared/festival.ts').FestivalPage;
+  buy: import('../../shared/festival.ts').FestivalPage;
+  equip: import('../../shared/festival.ts').FestivalPage;
+  career: import('../../shared/career.ts').Career;
+  follow: { ok: boolean };
+  unfollow: { ok: boolean };
   direct: { ok: boolean };
   training: { progress: import('../../shared/training').Checkpoint[] };
   admit: { admission: string };
@@ -85,6 +91,7 @@ export function createAccountClient(
     } catch (caught) {
       const e = accountError(caught);
       if (e.status) throw e;
+      if (action === 'suggestion') throw Error('未能确认提交结果。内容已保留，请检查网络后再试。');
       throw Object.assign(
         Error(
           navigator.onLine === false

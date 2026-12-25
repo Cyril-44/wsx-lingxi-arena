@@ -28,8 +28,10 @@ export const rules = {
 };
 // 队伍由席位决定，首席可选，交换两席的阵营仍保留 4/4/2。阵营向全场公开。
 const seats = [0, 1, 2, 0, 1, 2, 0, 1, 0, 1];
-export function freightSide(slot: number, first = 0) {
-  return seats[slot === 0 ? first : slot === first ? 0 : slot];
+const byTeam = [0,3,6,8,1,4,7,9,2,5];
+export function freightSide(slot: number, first = 0, rotation = 0) {
+  const seat = slot === 0 ? first : slot === first ? 0 : slot;
+  return seats[byTeam[(byTeam.indexOf(seat) + 4 * rotation) % 10]];
 }
 type Parcel = Point & {
   lane: number;

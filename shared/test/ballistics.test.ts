@@ -133,7 +133,7 @@ test('反弹改变归属和方向，穿透继续飞行，二者都不误判终�
 
 test('两次模拟步之间按下并松开不会丢首发或持续开火',()=>{
   const room = new ArenaRoom('ABCDEFGH',{mode:'duel',map:0,size:2,level:1},false);
-  const seat = room.join({readyState:1,bufferedAmount:0,send(){},close(){},terminate(){}},15,0);
+  const seat = room.join({readyState:1,bufferedAmount:0,send(){},close(){},terminate(){}},0);
   room.launch();
   room.clock = 0;
   room.game!.blocks = [];

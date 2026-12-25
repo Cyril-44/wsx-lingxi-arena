@@ -1,0 +1,175 @@
+dialog:has(#career) {width:min(94vw,735px);background:linear-gradient(137deg,#202742f8,#080d21fa);padding:clamp(16px,3vw,30px)}
+#career {font-size:14px;text-align:left;line-height:1.55}
+#career header,#career .careerHeading,#career .rival,#career form,#career .standing,#career .personalFeat {
+ display:flex;gap:12px;justify-content:space-between;align-items:center
+}
+#career header {position:static;flex-wrap:nowrap;padding:16px 20px;border-radius:9px;background:linear-gradient(115deg,#334142,#1a203b 73%);border:1px solid #cffa6436}
+#career header>div:last-child {min-width:38%;text-align:right;color:#f2ffce}
+#career h3 {margin:0;font:900 23px/1.4 var(--headline)}
+#career header h3 {color:var(--lime)}
+#career .gauge {height:5px;overflow:hidden;margin:9px 0 5px;background:#080d21aa;border-radius:8px}
+#career .gauge i {display:block;background:var(--hero,var(--lime));height:100%}
+#career nav {display:flex;gap:5px;margin:15px 0}
+#career button,#career input,#career select {background:#303957;border:1px solid #d0dfff24;border-radius:6px;color:white;min-height:38px;font-size:inherit;min-width:0;padding:5px 12px}
+#career nav button {padding:4px 0;font-weight:bold;white-space:nowrap}
+#career button:is([aria-pressed=true],:hover),#career .rival button,#career form button,#career .duelInvites button {color:#101524;background:var(--lime);font-weight:bold}
+#career .duelInvites button {margin-top:8px}
+#career input {flex:1}
+#career :is(form,.rival,.standing) button {width:auto;flex:none}
+#career small {display:block;font-size:13px;color:#bdc8e7}
+#career select {font-weight:bold;max-width:62%}
+#career .heroPass {display:grid;grid-template-columns:38% 1fr;align-items:center;gap:5%;padding-right:7%;margin:12px 0;overflow:hidden;background:linear-gradient(115deg,var(--hero) -50%,#171e37 52%,#11162e);border-radius:10px;border-left:4px solid var(--hero)}
+#career .heroPass h3 {font-size:clamp(24px,3.5vw,40px);margin:4px 0}
+#career .heroPass b,#career .heroPass small:first-child {color:var(--hero)}
+#career .heroPass p {margin:4px 0}
+#career .passArt {position:relative;align-self:stretch;min-height:164px}
+#career .passArt canvas {width:100%;height:100%;object-fit:cover;display:block}
+#career .milestones {display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+#career .milestones>button,#career .personalFeat {background:#ffffff0a;padding:10px;border:1px solid #fff1;border-radius:6px;color:#b1b9d2}
+#career .milestones>button {text-align:center;padding:10px 1px;display:block}
+#career .milestones>button:is(:hover,[aria-pressed=true]) {background:#29374a;color:#f5ffe8;border-color:var(--lime)}
+#career .previewTip {font-size:12px;margin-top:6px}
+#career .stars {position:absolute;inset:0;background:#090d235c;filter:none;z-index:1}
+#career .lit b,#career .rival b {color:#e7ff8a}
+#career .milestones .lit,#career .personalFeat.lit {background:#c1ee3512;border-color:#d6ff3655}
+#career .personalFeat {margin-top:10px;flex-wrap:wrap;gap:4px}
+#career .personalFeat span {color:#f0efff}
+#career .rival,#career .standing {padding:10px 5px;border-bottom:1px solid #d2e1ff24}
+#career .rival strong {margin-left:10px}
+#career .standing b {flex:1;overflow-wrap:anywhere}
+#career .standing i {width:2em;color:#a1abca;text-align:center;font-weight:bold}
+#career .standing:nth-of-type(-n+4) i {color:#ffdb80}
+#career .standing span {color:#b6c6e4}
+#career .standing strong {text-align:right}
+#career .standing button {font-size:12px;padding:4px 9px;min-height:30px}
+#again {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#again small {width:100%;color:#c4ceed}
+#again button {flex:1 0 auto;margin:0;min-height:40px;height:auto;padding:10px;font-size:15px}
+#again button[aria-pressed=true] {box-shadow:inset 0 0 0 2px white}
+#earned:not(:empty) {margin-top:10px;color:#e6ff88;font-weight:800;font-size:14px}
+:is(.playerFace,.passArt).framed:before {position:absolute;inset:0;z-index:1;pointer-events:none;content:'';box-shadow:inset 0 0 0 2px var(--aura),inset 0 0 17px var(--aura);clip-path:polygon(0 0,37% 0,0 41%,0 100%,62% 100%,100% 59%,100% 100%,0 100%)}
+@media(prefers-reduced-motion:no-preference) {
+ #matchIntro .playerFace.debut,.passArt.debut {animation:masterEntry .75s cubic-bezier(.17,.88,.3,1.16)}
+ .playerFace.legend small,#career .heroPass:has(.legend) small:first-child {background:linear-gradient(110deg,#ffbf59,#fff5ca,#fff,#ffcd6c);background-size:230%;animation:starSweep 2.2s infinite alternate;color:transparent;background-clip:text;font-weight:900}
+}
+@keyframes masterEntry {from {transform:translateY(40%) scale(.61) rotate(var(--tilt));opacity:0} 58% {filter:brightness(1.65);transform:scale(1.07)} to {filter:brightness(1);transform:none;opacity:1}}
+@keyframes starSweep {to {background-position:100%}}
+@media(max-width:550px) {
+ #career,#career small {font-size:12px}
+ #career header {padding:10px;gap:4px}
+ #career h3 {font-size:18px}
+ #career nav {gap:3px}
+ #career .heroPass {padding-right:4%;grid-template-columns:42% 1fr}
+ #career .standing {gap:5px}
+ #career .milestones b {display:block;line-height:1.35;margin-bottom:5px}
+ #career .milestones b span,#career header>div:last-child span {display:block}
+ #career .milestones small {font-size:11px}
+ .entryLinks {flex-wrap:wrap;row-gap:0}
+}
+
+.crest {width:52px;flex:none;vertical-align:middle;filter:drop-shadow(0 2px 8px color-mix(in srgb,var(--metal) 34%,transparent))}
+#career header {overflow:hidden;position:relative;inset:auto;isolation:isolate;justify-content:flex-start;
+ background:radial-gradient(circle at 12% 110%,#425170,#161e37 46%),#161d38;padding-block:10px}
+#career header>div:last-child {margin-left:auto}
+#career header .crest {width:clamp(60px,11vw,104px)}
+#career header:before,.heroPass:after,.duelSeries:after {
+ content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
+ background:repeating-linear-gradient(117deg,transparent 0 12px,#c1d9ff0b 12px 14px,transparent 14px 32px),
+ radial-gradient(ellipse at 80% 0,#afaae026,transparent 64%)
+}
+#career .heroPass {position:relative;isolation:isolate}
+#career .heroPass>div:not(.passArt)>.featMark {position:absolute;right:0;top:1%;height:98%;width:auto;color:var(--hero);opacity:.11;transform:rotate(-12deg);z-index:-1}
+#career .heroPass small:first-of-type {color:var(--hero);font-weight:900;letter-spacing:.12em}
+#career .personalFeat b {display:flex;align-items:center;gap:10px}
+#career .personalFeat .featMark,#career .standing .featMark {width:29px;padding:4px;border:1px solid currentColor;border-radius:8px}
+#career .personalFeat.lit .featMark {color:var(--hero);filter:drop-shadow(0 0 6px var(--hero))}
+#career .standing .crest {width:42px}
+#career .standing[data-place="1"] {--award:#ffda78}
+#career .standing[data-place="2"] {--award:#cee4ff}
+#career .standing[data-place="3"] {--award:#ffad72}
+#career .standing:is([data-place="1"],[data-place="2"],[data-place="3"]) {
+ background:linear-gradient(105deg,color-mix(in srgb,var(--award) 15%,transparent),transparent);
+ border-left:3px solid var(--award);padding-left:8px;margin-top:6px;border-radius:4px
+}
+#career .standing[data-place] i {font:italic 900 19px var(--headline);color:var(--award,#9299b7);width:1.6em}
+#career .standing[data-place] .featMark {color:var(--award,#babfd6)}
+.rankRoad {display:grid;grid-template-columns:repeat(7,1fr);gap:2px;align-items:center;text-align:center}
+.rankRoad>div {background:#ffffff05;padding:10px 0;border-radius:6px}
+.rankRoad .crest {display:block;width:100%;margin-bottom:6px}
+.rankRoad .current {background:#edff9514;outline:1px solid #ddff56;color:var(--lime)}
+#matchIntro .playerFace .lineHonor {display:flex;align-items:center;justify-content:center;font-size:clamp(9px,.8vw,14px);white-space:normal;color:#f9edce}
+#matchIntro .lineHonor .crest {width:24%}
+#matchIntro:has(.duelSeries) .playerFace {width:min(26vw,22svh,215px);font-size:clamp(13px,1.6vw,24px)}
+#matchIntro:has(.duelSeries) .lineHonor {font-size:clamp(10px,1.1vw,17px)}
+#matchIntro:has(.duelSeries)>div:not(.duelSeries) {flex-direction:row;gap:3vw}
+.duelSeries {
+ display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;column-gap:10px;
+ position:relative;isolation:isolate;color:white;text-align:center;line-height:1.12;
+ background:linear-gradient(115deg,#204668ee,#111629f5 48%,#56253bee);
+ box-shadow:inset 0 -2px 0 #ffef9d42;border-radius:7px;overflow:hidden;
+}
+.duelSeries small {grid-column:1/-1;font-size:12px;letter-spacing:.12em;color:#fff1bc;font-weight:bold}
+.duelSeries b {font:900 italic 24px/1.2 var(--headline);color:#fff8c6;text-shadow:0 0 14px #f9bf4b8c}
+.duelSeries span {font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.duelSeries span:first-of-type {color:var(--lime)}
+#battleLine .duelSeries {min-width:clamp(155px,18vw,245px);padding:3px 6px;gap:1px 5px;font-size:12px}
+#battleLine .duelSeries b {font-size:18px}
+#battleLine .duelSeries small {font-size:10px}
+#battleLine:has(.duelSeries) .playerFace {width:clamp(34px,3vw,44px);flex:none}
+#battleLine:has(.duelSeries) .newSide {margin-left:0}
+#matchIntro .duelSeries,#medal .duelSeries {display:grid;gap:5px 12px;width:min(100%,460px);padding:12px 14px;margin:0 auto 14px}
+#matchIntro .duelSeries {margin:3svh auto 0;flex-direction:row;width:min(80vw,450px)}
+#medal .duelSeries b,#matchIntro .duelSeries b {grid-row:auto;font:italic 900 clamp(25px,3vw,42px)/1 var(--headline)}
+#career .heroPass:has(.legend) small:first-of-type {color:#ffe4a8}
+@media(prefers-reduced-motion:no-preference) {
+ #career header .crest,#medal .duelSeries b {animation:crestUp .6s cubic-bezier(.19,.89,.25,1.23)}
+ .rankRoad>div {animation:crestUp .45s ease-out backwards}
+ .rankRoad>div:nth-child(2n) {animation-delay:.08s}
+ #career .heroPass:has(.legend) small:first-of-type {background:linear-gradient(105deg,#ffdc77,#fff,#ffbf4c);background-size:220%;background-clip:text;color:transparent;animation:starSweep 2s infinite alternate}
+}
+@keyframes crestUp {from {opacity:0;transform:translateY(8px) scale(.65);filter:brightness(2.4)}}
+@media(max-width:550px) {
+ #career header {gap:7px;padding:8px}
+ #career header>div {min-width:0;overflow-wrap:anywhere}
+ #career header>div:last-child {min-width:28%;max-width:38%}
+ #career header .crest {width:49px}
+ .rankRoad {grid-template-columns:repeat(4,1fr);gap:5px}
+ #career .standing .crest {width:31px}
+ #career .standing .featMark {width:22px}
+ #career .standing[data-place] i {font-size:15px}
+ #career .standing span {white-space:nowrap}
+}
+@media(max-height:500px) {
+ #matchIntro:has(.duelSeries) .playerFace {width:18svh}
+ #matchIntro .duelSeries {margin-top:1svh;padding:6px}
+ #matchIntro:has(.duelSeries) h2 {margin-bottom:1svh}
+}
+
+
+svg.crest {stroke:none;height:auto}
+svg.featMark {height:auto}
+.frameArt {position:absolute;inset:0;pointer-events:none;z-index:2;border:2px solid var(--aura);box-shadow:inset 0 0 18px #090a20a6}
+.frameArt:before,.frameArt:after {content:'';position:absolute;inset:0;background:linear-gradient(140deg,#fff9cb,var(--aura) 25%,#fff 52%,var(--aura) 80%,#fdc675);clip-path:polygon(0 0,60% 0,52% 3%,28% 3%,22% 6%,8% 6%,4% 11%,4% 40%,0 48%)}
+.frameArt:after {transform:rotate(180deg)}
+.frameArt>div {position:absolute;top:4%;right:4%;width:22%;aspect-ratio:1;display:grid;place-items:center;background:#10162f;color:var(--aura);border:2px solid;border-radius:50%;box-shadow:0 0 13px currentColor}
+.frameArt .featMark {width:74%}
+#battleLine .frameArt>div {display:none}
+.legend .frameArt {--aura:#ffde88}
+.legend .frameArt>div {background:radial-gradient(ellipse at top,#865236,#1a1427);color:#ffe695}
+@media(prefers-reduced-motion:no-preference) {
+ .legend .frameArt {animation:frameGlow 2.4s ease-in-out infinite alternate}
+}
+@keyframes frameGlow {to {box-shadow:inset 0 0 15px #ffbc53a1;filter:brightness(1.25)}}
+
+
+#earned:not(:empty) {display:flex;align-items:center;gap:9px;text-align:left;padding:10px;
+ background:linear-gradient(105deg,#323556,#101528);border:1px solid #abb7ff47;border-radius:8px;}
+#earned .featMark {width:30px;margin-left:auto;color:#fff3c4}
+#earned small {display:block;color:#eff3ff;font-size:13px;line-height:1.6}
+#earned.promoted {background:linear-gradient(105deg,#75512f,#342f4b 65%,#20213e);border-color:#f2ce82}
+#earned.promoted strong {color:#ffefab}
+@media(prefers-reduced-motion:no-preference) {
+ #earned .crest {animation:crestUp .64s cubic-bezier(.13,.83,.33,1.28)}
+ #earned.promoted {animation:honorFlare .96s ease-out}
+}
+@keyframes honorFlare {from {transform:translateY(9px);filter:brightness(1.8);box-shadow:0 0 25px #ffd77388}}

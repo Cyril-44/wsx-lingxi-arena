@@ -40,17 +40,17 @@ export function drawSight(c: Brush, b: Battle, sight: Sight, scale: number) {
       c.rotate(a);
       c.moveTo(Math.min(muzzle, end), 0);
       c.lineTo(end, 0);
-      c.moveTo(end, -5 * px);
-      c.lineTo(end, 5 * px);
+      c.moveTo(end, -7 * px);
+      c.lineTo(end, 7 * px);
     }
     // Retain both tones even on a monochrome floor or inside the detail lens.
     c.lineCap = 'butt';
-    const width = (sight.manual ? 2.1 : 1.4) * px;
-    c.lineWidth = width + 1.8 * px;
-    c.strokeStyle = 'rgba(0,0,0,.53)';
+    const width = (sight.manual ? 3.6 : 2.7) * px;
+    c.lineWidth = width + 2.6 * px;
+    c.strokeStyle = 'rgba(0,0,0,.74)';
     c.stroke();
     c.lineWidth = width;
-    c.globalAlpha *= (sight.manual ? .86 : .74) + sight.flash * .14;
+    c.globalAlpha *= (sight.manual ? .94 : .88) + sight.flash * .12;
     c.strokeStyle = '#fff';
     c.stroke();
   }

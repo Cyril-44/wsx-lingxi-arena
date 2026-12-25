@@ -1,4 +1,5 @@
 import { icon, emblem } from './icons';
+import { monoCaption } from './brush';
 import { display } from './display';
 
 type Brush = CanvasRenderingContext2D;
@@ -8,7 +9,7 @@ const panels =
   '.roomBrowser, #gearPreview, #messageFeed > div, .emptyRooms, .settingRow, .serverCheck, .seat, #battleLine .playerFace, #matchIntro .playerFace, #casePanel, #freightPanel, #storyHud, #gearHud, #chat, #store, #liveBoard, #debate, #tutorialCoach, #netDebug';
 const lines =
   'p, .help-grid span, .moveNote, #chatLog > *, tr, .invite strong, #menuTitle, #chatLog:empty, [role=status]';
-const targets = [controls, panels, lines, 'progress'].join(',');
+const targets = [controls, panels, lines, 'progress', '#modeName'].join(',');
 const paper = '#fff';
 const ink = '#000';
 const tau = Math.PI * 2;
@@ -37,6 +38,24 @@ function keyOf(el: HTMLElement) {
   return el.dataset.mode || el.dataset.format || el.dataset.policy || el.dataset.action || el.id;
 }
 
+// Read only the direct caption of known menu controls. Never copy account names,
+// form values, chat, room titles or the explanatory text nested in a button.
+const actions = new Set([
+  'single', 'multi', 'previous', 'start', 'quick', 'create', 'prepareDirect', 'browseQuick',
+  'host', 'manual', 'online', 'direct', 'lockRole', 'watch', 'ready', 'match', 'back', 'home', 'resume',
+  'settings', 'full', 'courseTree', 'returnGame', 'rematch', 'returnMode', 'maps',
+  'tutorialPracticeStart', 'localHistory', 'notice', 'changelog', 'accounts',
+]);
+function caption(el: HTMLElement) {
+  if (el.matches('.statusLink')) return '服务状态 ↗';
+  if (el.id === 'accountBtn') return '账号';
+  if (el.matches('.ruleSlider [role=slider]')) return el.getAttribute('aria-valuetext');
+  if (!actions.has(el.dataset.action ?? '') &&
+      !el.matches('[data-format],[data-level],[data-policy],#competitive,#casual,#settingsPanel nav button,#themeToggle,#themeKey,[data-visibility]'))
+    return;
+  return Array.from(el.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())?.textContent?.trim();
+}
+
 function drawControl(c: Brush, el: HTMLElement, box: DOMRect, index: number) {
   const { width: w, height: h, left, top } = box;
   const x = left + w / 2,
@@ -55,7 +74,14 @@ function drawControl(c: Brush, el: HTMLElement, box: DOMRect, index: number) {
   const seed = el.dataset.hero ?? el.dataset.power ?? el.dataset.pick ?? el.dataset.map ?? el.dataset.buy ?? el.dataset.bind;
   const slider = el.getAttribute('role') === 'slider';
   const key = keyOf(el);
-  if (slider || el.matches('input[type=range]')) {
+  const title = caption(el);
+  if (key === 'help') monoCaption(c, '?', x, y, 22, w, active);
+  else if (title && w >= 48) {
+    const size = Math.min(21, Math.max(12, Math.round(h * 0.34)));
+    const gap = w >= 200 && h >= 42 && !slider ? size * 1.6 : 0;
+    if (gap) icon(c, key, left + gap, y, size * 1.2);
+    monoCaption(c, title, x, y, size, w - 12 - 2 * gap, active);
+  } else if (slider || el.matches('input[type=range]')) {
     const input = el as HTMLInputElement;
     const min = Number(slider ? el.getAttribute('aria-valuemin') : input.min);
     const max = Number(slider ? el.getAttribute('aria-valuemax') : input.max);
@@ -89,7 +115,7 @@ function drawControl(c: Brush, el: HTMLElement, box: DOMRect, index: number) {
   }
 }
 
-// A geometric index of the existing controls, with no duplicate hit targets or copied text.
+// A geometric index of the existing controls, without duplicate hit targets.
 function layer(c: Brush, root: HTMLElement) {
   const modal = root instanceof HTMLDialogElement;
   if (modal) {
@@ -108,10 +134,16 @@ function layer(c: Brush, root: HTMLElement) {
   const nodes = Array.from(root.querySelectorAll<HTMLElement>(targets));
   // Popups and the score sheet sit above the field controls even if mounted earlier.
   const priority = (el: HTMLElement) =>
-    el.closest('#liveBoard,#debate') ? 2 : el.closest('#chat,#store,#tutorialCoach') ? 1 : 0;
+    el.closest('#liveBoard,#debate') ? 3 : el.closest('#chat,#tutorialCoach') ? 2 : el.closest('#store') ? 1 : 0;
   if (root.id === 'game') nodes.sort((a, b) => priority(a) - priority(b));
   nodes.forEach((el, index) => {
+    if (el.matches('#store *')) return;
     const box = el.getBoundingClientRect();
+    if (el.id === 'store') {
+      // The real grayscale shop supplies icons and labels. Keep chat and Tab above it.
+      c.clearRect(box.left, box.top, box.width, box.height);
+      return;
+    }
     if (
       box.width < 3 ||
       box.height < 3 ||
@@ -131,6 +163,8 @@ function layer(c: Brush, root: HTMLElement) {
       if (p === root) break;
     }
     if (el.matches(controls)) drawControl(c, el, box, index);
+    else if (el.id === 'modeName')
+      monoCaption(c, el.textContent ?? '', box.left + box.width / 2, box.top + box.height / 2, 16, box.width);
     else if (el instanceof HTMLProgressElement && !el.closest('button')) {
       border(c, box, 2, ink, '#999');
       c.fillStyle = paper;
@@ -195,7 +229,7 @@ export function paintInterface(canvas: HTMLCanvasElement) {
   c.setTransform(ratio, 0, 0, ratio, 0, 0);
   c.clearRect(0, 0, innerWidth, innerHeight);
   c.lineCap = c.lineJoin = 'round';
-  if (display.black) return;
+  if (display.black || document.querySelector('dialog[open]:is(.records,:has(#settingsPanel,#pauseMenu))')) return;
   const lobby = document.querySelector<HTMLElement>('#lobby')!;
   if (!lobby.hidden) {
     const setup = lobby.querySelector('.setup:not([hidden])');

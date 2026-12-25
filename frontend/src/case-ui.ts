@@ -1,5 +1,5 @@
-import { basic, WHITE } from './render/brush';
-import { dots, meter } from './render/basic';
+import { monoCaption, basic, WHITE } from './render/brush';
+import { meter } from './render/basic';
 import { localChat, room, toggleChat } from './online.ts';
 import {
   match,
@@ -233,6 +233,7 @@ function finishCase(won: boolean, actions: string) {
       '<details class="caseReport" open><summary>作案与行动记录</summary><p></p></details>' +
       actions,
   );
+
   $('#caseOutcome').textContent = outcome + ' · ' + b.reason + '　真件 ' + b.score[0] + ' / 假件 ' + b.score[1];
   for (const f of b.fighters) {
     const row = document.createElement('div'),
@@ -339,8 +340,9 @@ function caseHud(c: CanvasRenderingContext2D, b: Battle, mid: number, glass: Hud
   const rule = undercover.rooms[b.size];
   glass(mid - 108, 15, 216, 56, '#bcaaff99');
   if (basic(c)) {
-    dots(c, mid - 48, 40, rule.real, b.score[0], 8);
-    dots(c, mid + 48, 40, rule.fake, b.score[1], 8);
+    monoCaption(c, b.score[0] + '/' + rule.real, mid - 72, 35, 15, 52);
+    monoCaption(c, timeText(Math.ceil(b.timer)), mid, 35, 16, 72);
+    monoCaption(c, b.score[1] + '/' + rule.fake, mid + 72, 35, 15, 52);
     const progress = b.caseFile!.progress[b.me.id];
     if (progress) meter(c, mid - 64, 53, 128, 9, progress);
     return;

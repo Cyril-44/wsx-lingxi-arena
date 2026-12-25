@@ -77,3 +77,15 @@ dialog[open].picker {
   .picker #menuTitle {margin-bottom:6px;}
   .picker .roomFooter {font-size:11px;}
 }
+
+.picker .seat.playerFace {position:relative;}
+.picker .seat[data-slot=ready] {box-shadow:inset 0 0 0 1px var(--lime);}
+.picker .seat b {position:absolute;left:1px;bottom:1px;color:#131a24;background:var(--lime);border-radius:50%;width:19px;line-height:19px;font-size:15px;text-align:center;}
+.picker #queueStatus {position:static;color:var(--lime);font-variant-numeric:tabular-nums;}
+.picker [data-action=lockRole]:disabled {opacity:.65;}
+#liveChoices {display:grid;grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:8px;}
+#liveChoices button {display:grid;justify-items:center;gap:6px;padding:8px;font-size:14px;}
+#game.spectating :is(#touch,#store,#gearHud,#casePanel,#debate,#chatToggle,#chat,#freightPanel) {display:none!important;}
+#game.spectating::before {content:'旁观中 · 禁言';position:absolute;left:50%;bottom:12%;transform:translateX(-50%);z-index:5;background:#0b1224df;color:white;padding:6px 18px;pointer-events:none;}
+html[data-wire] #game.spectating::before {background:black;}
+@media(max-width:950px) {.picker #roomRoute {display:none;}}

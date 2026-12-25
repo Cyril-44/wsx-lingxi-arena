@@ -5,6 +5,8 @@ import { basicRange } from './powers';
 
 export const muzzle = 18;
 export const boltRadius = 6;
+export const projectileContact = (p: Point, shot: Point, r: number) =>
+  sim.hypot(p.x - shot.x, p.y - shot.y) < 19 + r;
 export const punchHalfAngle = Math.PI / 3;
 export const melee = (p: number) => p === 21;
 // Configured range is travel after spawning. The HUD measures from the actor.

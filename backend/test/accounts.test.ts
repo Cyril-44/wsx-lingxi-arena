@@ -9,6 +9,7 @@ const call = async (data: Parameters<typeof profile>[1], status = 200) => {
   const r = await profile({ db, adminId: '2', adminName: 'Player2' }, data, 'localhost');
   assert.equal(r.status, status, JSON.stringify(r.value));
   return r.value as {
+    breakdown?:import("../../shared/accounts").PerformanceRow[];
     games: number;
     history: Array<{ arena: number; damage: number; towers: number; siege: number; silver: number }>;
     players: object[];
@@ -41,7 +42,9 @@ const record = {
 const untrusted={...a,action:'save',record};
 await call(untrusted,400);
 for (let i=0;i<2;i++)writeScores(db,[[1,record]]);
-assert.equal((await call({ ...a, action: 'history' })).games, 1);
+const initial=await call({...a,action:'history'});
+assert.equal(initial.games,1);
+assert.deepEqual(initial.breakdown?.map(r=>({...r})),[{mode:'bomb',power:3,games:1,wins:1,kills:3,deaths:2,assists:5,damage:650}]);
 assert.equal((await call({ ...b, action: 'history', id: 1 })).history.length, 0);
 await call({ ...a, key: b.key, action: 'history' }, 401);
 const list = await call({ ...b, action: 'manage', cursor: 0 });

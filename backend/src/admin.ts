@@ -1,4 +1,6 @@
+import type {Traffic} from './traffic';
 import { modeStats } from './mode-stats';
+import { suggestionPage } from './suggestions';
 import { listPlayers, operate, type Operation } from './admin-players';
 import { dailyActivity, todayActivity } from './activity';
 import type { FastifyInstance } from 'fastify';
@@ -32,6 +34,7 @@ export function registerAdmin(
   accounts: AccountContext,
   live: ReturnType<typeof listenRooms>,
   allowed: Set<string>,
+  meter: Traffic,
   token?: string,
 ) {
   const { db } = accounts;
@@ -71,6 +74,13 @@ export function registerAdmin(
       panel.get('/panel.js', (_, reply) =>
         reply.type('text/javascript').send(readFileSync(new URL('../dist/panel.js', import.meta.url))),
       );
+      panel.get('/api/network',async()=>meter.snapshot());
+      panel.post<{Body:{mb:number}}>('/api/network',async(req,reply)=>{
+        const mb=req.body?.mb;
+        if(!Number.isInteger(mb)||mb<1||mb>100000000)return reply.code(400).send({error:'请输入有效的月预算'});
+        db.run('UPDATE network_budget SET mb=? WHERE id=1',mb);
+        return meter.snapshot();
+      });
       panel.get('/api/overview', async () => ({
         ...live.overview(),
         uptime: Math.floor(process.uptime()),
@@ -86,6 +96,13 @@ export function registerAdmin(
         };
       });
       panel.get('/api/incidents', async () => ({ incidents: live.incidents() }));
+      panel.get<{ Querystring: { before?: string } }>('/api/suggestions', async (req, reply) => {
+        const raw = req.query.before;
+        if (raw === undefined) return suggestionPage(db);
+        if (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw)))
+          return reply.code(400).send({ error: '无效的建议编号' });
+        return suggestionPage(db, Number(raw));
+      });
       panel.get<{ Querystring: Record<string, string> }>('/api/players', async (req) =>
         listPlayers(accounts, req.query),
       );

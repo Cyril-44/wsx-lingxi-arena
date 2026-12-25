@@ -1,8 +1,9 @@
+import { stop } from '../input.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ArenaRoom } from '../room.ts';
 import { Receiver } from '../lockstep/receiver.ts';
-import { stop, batchID, decodeBatch } from '../lockstep/batch.ts';
+import { batchID, decodeBatch } from '../lockstep/batch.ts';
 
 // Simulated ordered transport with a retransmission stall, then a silent sender.
 // No wall-clock sleeps. Only the room clock decides which tick receives input.
@@ -36,7 +37,6 @@ for (const [lo, hi] of [
           assert.fail();
         },
       },
-      15,
       0,
     );
     r.launch();

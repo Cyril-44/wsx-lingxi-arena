@@ -8,8 +8,12 @@ export function validKey(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 }
 
-export type Suggestion = { category: string; title: string; content: string; mode: Mode; arena: number };
-export type InboxItem = Suggestion & { id: number; name: string; created: number; status: string };
+export const suggestionCategories = ['玩法建议', '平衡性', 'Bug 反馈', '其他'] as const;
+export type Suggestion = { category: string; title: string; content: string } & (
+  | { mode: 'lobby'; arena: -1 }
+  | { mode: Mode; arena: number }
+);
+export type InboxItem = Suggestion & { id: number; player: number; name: string; created: number; status: string };
 
 type Stat = 'kills' | 'deaths' | 'assists' | 'damage' | 'online' | 'won' | 'mvp';
 export type Score = Record<Stat, number> & {
@@ -27,6 +31,7 @@ export type Action = {
   name: string;
   key: string;
   action: string;
+  look?: import('./festival.ts').Look;
   login?: boolean;
   token?: string;
   leave?: boolean;
@@ -38,11 +43,18 @@ export type Action = {
   nextKey?: string;
   code?: string;
   suggestion?: Suggestion;
+  power?: number;
+  friend?: string;
   direct?: import('./direct-score').DirectScore;
   progress?: import('./training').Checkpoint[];
 };
 
+export type PerformanceRow = Pick<Score,'mode'|'power'|'kills'|'deaths'|'assists'|'damage'> & {games:number;wins:number};
 export type HistoryPage = {
+  breakdown?:PerformanceRow[];
+  look?: import('./festival.ts').Look;
+  crystals?: number;
+  heroes?: import('./career.ts').Mastery[];
   playerId?: number;
   session?: string;
   name: string;

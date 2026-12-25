@@ -1,14 +1,14 @@
 import { capacity, type Config, type Input, type Mode } from '../protocol.ts';
 
-export const modes = ['duel', 'tower', 'bomb', 'solo', 'freight', 'spy'] as const;
+export const modes = ['duel', 'tower', 'bomb', 'solo', 'freight', 'spy', 'gift'] as const;
 export const workloads = ['idle', 'move', 'fire'] as const;
 export type Load = (typeof workloads)[number];
 export function setup(mode: Mode, full: boolean, offset = 0): Config {
-  const size = mode === 'duel' ? 2 : mode === 'spy' ? 10 : 5;
+  const size = mode==='gift'?4:mode === 'duel' ? 2 : mode === 'spy' ? 10 : 5;
   const seats = Array.from({ length: capacity({ mode, size }) }, (_, i) =>
     full || i < (mode === 'duel' ? 1 : 2) ? { p: (i + offset) % 25 } : null,
   );
-  return { mode, size, map: mode === 'freight' ? 8 : 1, level: 1, online: true, seats };
+  return { mode, size, map: mode==='gift'?9:mode === 'freight' ? 8 : 1, level: 1, online: true, seats };
 }
 export function sample(load: Load, frame: number, slot: number): Input {
   const t = frame + slot * 23;

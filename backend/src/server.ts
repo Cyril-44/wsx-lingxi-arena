@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import type {Card} from '../../shared/cards';
+import {traffic} from './traffic';
 import { trackOnline } from './online';
 import { routes } from '../../shared/routes.ts';
 import { registerAdmin } from './admin';
@@ -11,16 +14,16 @@ export function createServer(options: {
   adminId?: string;
   adminName?: string;
   adminToken?: string;
-  pressure?: import('./pressure').Pressure;
 }) {
   const app = Fastify({ bodyLimit: 4096 });
   const db = openDatabase(options.file);
+  const meter=traffic(app,db);
   const allowed = new Set(options.origins.filter((origin) => origin && origin !== 'null'));
   const admissions = new Map<string, { playerId: number; expires: number }>();
   const live: ReturnType<typeof listenRooms> = listenRooms(
     app.server,
     allowed,
-    db,
+    db,meter,
     (id) => {
       for (const [token, pass] of admissions) if (pass.playerId === id) admissions.delete(token);
     },
@@ -34,11 +37,10 @@ export function createServer(options: {
         Date.now(),
       )?.id;
     },
-    () => online.count(),
-    options.pressure,
   );
   const online = trackOnline(db, live.connectedIds);
   const accounts = {
+    invites: live.invites,
     online,
     db,
     kick: live.kick,
@@ -46,9 +48,9 @@ export function createServer(options: {
     adminId: options.adminId,
     adminName: options.adminName,
   };
-  registerAdmin(app, accounts, live, allowed, options.adminToken);
+  registerAdmin(app, accounts, live, allowed, meter, options.adminToken);
   app.addHook('preClose', async () => {online.stop();live.stop()});
-  app.addHook('onClose', async () => db.raw.close());
+  app.addHook('onClose', async () => {meter.stop();db.raw.close()});
   app.get('/healthz', async () => ({ ok: true }));
   app.addHook('onRequest', async (req, reply) => {
     if (req.routeOptions.url !== routes.profile && req.routeOptions.url !== routes.cards) return;
@@ -63,14 +65,27 @@ export function createServer(options: {
       'Access-Control-Allow-Headers': 'Content-Type',
     });
   });
-  app.get<{ Querystring: { since?: string } }>(routes.cards, async (req, reply) => {
-    const since = Number(req.query.since || 0);
-    if (!Number.isSafeInteger(since) || since < 0) return reply.code(400).send({ error: '无效版本' });
-    const cards = db.many(
-      'SELECT p,alias,ability,image,revision FROM character_cards WHERE revision>? ORDER BY revision',
-      since,
-    );
-    return reply.header('Cache-Control', 'no-store').send({ cards });
+  const tag=(value:string)=>createHash('sha256').update(value).digest('hex').slice(0,24);
+  let manifest:{version:string;cards: (Omit<Card,'image'>&{tag:string})[];dbVersion:number}|undefined;
+  app.get<{Querystring:{manifest?:string;ids?:string;version?:string}}>(routes.cards,async(req,reply)=>{
+    reply.header('Cache-Control','no-store');
+    const {ids,version}=req.query;
+    if(req.query.manifest==='1'){
+      const dbVersion=db.one<{data_version:number}>('PRAGMA data_version')!.data_version;
+      if(!manifest||manifest.dbVersion!==dbVersion){
+        const cards=db.many<Card>('SELECT * FROM character_cards ORDER BY p')
+          .map(({image,p,alias,ability,revision})=>({p,alias,ability,revision,tag:image?tag(image):''}));
+        manifest={cards,version:tag(JSON.stringify(cards)),dbVersion};
+      }
+      if(version===manifest.version)return reply.code(204).send();
+      return {cards:manifest.cards,version:manifest.version};
+    }
+    if(ids!==undefined){
+      if(!/^\d{1,2}(,\d{1,2}){0,24}$/.test(ids))return reply.code(400).send({error:'无效角色'});
+      const slots=ids.split(',').map(Number);
+      return {cards:db.many('SELECT p,image,revision FROM character_cards WHERE p IN ('+slots.map(()=>'?').join(',')+')',...slots)};
+    }
+    return reply.code(400).send({error:'请指定角色或目录'});
   });
   for (const path of [routes.profile, routes.cards]) {
     app.options(path, async (_, reply) => reply.code(204).send());
@@ -90,6 +105,7 @@ export function createServer(options: {
           return reply.code(400).send({ error: '无效请求' });
         if(body?.action==='pulse')return {ok:online.pulse(body.token??"",body.leave===true)};
         const r = await profile(accounts, body, req.ip);
+        if(body?.action==='publish'&&r.status===200)manifest=undefined;
         if (
           body?.action === 'admit' &&
           r.status === 200 &&

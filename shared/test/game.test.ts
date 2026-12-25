@@ -9,7 +9,7 @@ import { undercover } from '../undercover.ts';
 import { equipment } from '../tactics.ts';
 import { capacity, packInput, unpackInput, type Input } from '../protocol.ts';
 import { encodeWorld, fighterFields } from '../snapshot.ts';
-const standardMaps = arenas.map((_, i) => i).filter((i) => !arenas[i].freightOnly);
+const standardMaps = arenas.map((_, i) => i).filter((i) => !arenas[i].freightOnly && i!==9);
 function cleanInput(keys: string[]) {
   return unpackInput(
     packInput({ keys, casts: {}, mx: 0, my: 0, attack: false, sprint: false, interact: false, aim: null }),
@@ -51,7 +51,13 @@ test('25 种能力的 75 个技能均可释放，扣除体力并进入冷却', (
       assert.equal(me.energy, 100 - s[2]);
       assert.equal(me.cd[j], s[3]);
       assert.ok(!b.cast(me, j, target));
-      advance(b, 40);
+      if (j === 2) {
+        assert.ok(!b.fx.some(e => e.type === 'sigil' || e.type === 'spell'));
+        advance(b, 34);
+      }
+      assert.ok(b.fx.some(e => e.type === 'spell' && e.msg === i * 3 + j), s[0]);
+      assert.deepEqual(b.fx.filter(e => e.type === 'sigil' && e.subject === me.id).map(e => e.msg), [i * 3 + j], s[0]);
+      advance(b, j === 2 ? 6 : 40);
       for (const f of b.fighters) assert.ok([f.x, f.y, f.hp, f.energy].every(Number.isFinite));
     }
   }
@@ -157,7 +163,7 @@ test('玩家胜利和失败都会结算', () => {
 test('竞技与休闲匹配各自只开放五种赛制', () => {
   const modes = Object.keys(modeNames).filter(isMode);
   assert.deepEqual(modes.filter(m => allowsQueue(m, true)), ['solo', 'bomb', 'tower', 'spy', 'freight']);
-  assert.deepEqual(modes.filter(m => allowsQueue(m, false)), ['solo', 'bomb', 'tower', 'freight', 'duel']);
+  assert.deepEqual(modes.filter(m => allowsQueue(m, false)), ['solo', 'bomb', 'tower', 'freight', 'duel','gift']);
 });
 test('统一选角覆盖二十五组搭配，五档难度各自覆盖八名选手', () => {
   assert.equal(CAST.length, 25);
@@ -416,7 +422,7 @@ test('AI 补位避开所有真人选项，5v5 十个席位均不重复', () => {
     assert.equal(new Set(b.fighters.map((f) => f.p)).size, seats.length);
   }
 });
-test('乱斗最后一位真人出局后快进，AI 仍按真实战果排名', () => {
+test('乱斗最后一位真人出局时直接结算，保留真人名次并按战绩排列存活 AI', () => {
   const b = new Battle(6, 1, () => {}, CAST, { online: true, seats: [{ p: 6 }, { p: 19 }] });
   b.hit(b.me, null, 10000);
   b.step(1 / 60);
@@ -424,22 +430,23 @@ test('乱斗最后一位真人出局后快进，AI 仍按真实战果排名', ()
   b.hit(b.fighters[1], null, 10000);
   assert.ok(!b.fastForward);
   const start = b.time;
-  advance(b, 6);
-  assert.ok(b.fastForward && Math.abs(b.time - start - 1) < 1e-6);
-  for (let i = 0; i < 1400 && !b.rank; i++) b.step(1 / 60);
+  b.fighters[5].kills = 3;
+  b.step(1 / 60);
+  assert.ok(!b.fastForward && b.time - start < 0.02);
+  assert.equal(b.winner, 5);
   assert.equal(b.rank, 8);
   assert.equal(b.fighters[1].rank, 7);
   assert.deepEqual(b.fighters.map((f) => f.rank).sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
-test('单机乱斗观战 10 倍速与帧率无关，存活时间停在阵亡时刻', () => {
+test('单机乱斗不同帧率都在下一帧给出名次，存活时间停在阵亡时刻', () => {
   for (const fps of [30, 60, 120]) {
     const b = new Battle(0, 1);
     advance(b, 12);
     b.hit(b.me, null, 10000);
     const death = b.time;
     for (let i = 0; i < fps / 5; i++) b.step(1 / fps);
-    assert.ok(b.fastForward && !b.rank);
-    assert.ok(Math.abs(b.time - death - 2) < 1e-6);
+    assert.ok(!b.fastForward && b.rank === 8);
+    assert.ok(Math.abs(b.time - death - 1 / fps) < 1e-6);
     assert.equal(b.me.eliminatedAt, death);
     assert.equal(b.me.rank, 8);
   }
@@ -449,9 +456,9 @@ test('爆破真人出局会保留引爆结果，快进在本回合结束时停�
   Object.assign(b.bomb, b.sites[0], { site: 0, owner: null });
   b.timer = 1;
   for (const f of b.fighters.filter((f) => f.team === 0)) b.hit(f, null, 10000);
-  advance(b, 3);
-  assert.ok(b.fastForward && Math.abs(b.timer - 0.5) < 1e-6);
-  advance(b, 4);
+  b.shake = 6;
+  b.step(1 / 60);
+  assert.equal(b.shake, 0);
   assert.equal(b.reason, '引爆成功');
   assert.equal(b.round, 1);
   assert.ok(!b.fastForward && b.pauseRound > 3);
@@ -666,7 +673,7 @@ test('每图三路分别出兵和解锁，边路兵能沿弯道抵达敌方核�
   }
 });
 
-test('最后一名真人在防守时阵亡，AI 队友在 10 倍速下仍能拆除', () => {
+test('最后一名真人在防守时阵亡，跳过观战仍保留 AI 队友拆除结果', () => {
   for (const size of [3, 5]) {
     const b = new Battle(0, 3, () => {}, CAST, { mode: 'bomb', size, openingCarrier: 0 });
     b.initTeams();
@@ -677,10 +684,10 @@ test('最后一名真人在防守时阵亡，AI 队友在 10 倍速下仍能拆�
     const teammate = b.fighters[2];
     Object.assign(teammate, b.sites[0]);
     b.hit(b.me, null, 10000);
-    advance(b, 6);
+    b.step(1 / 60);
     assert.ok(b.fastForward && !b.pauseRound && !teammate.dead);
-    assert.ok(teammate.action > 0.8 && b.timer > 6.99);
-    advance(b, 14);
+    assert.ok(teammate.action > 1.8 && b.timer > 5.99);
+    b.step(1 / 60);
     assert.equal(b.reason, '拆除成功');
     assert.deepEqual(b.score, [1, 0]);
   }

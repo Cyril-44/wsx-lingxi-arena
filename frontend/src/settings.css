@@ -124,3 +124,51 @@ dialog[open]:has(#settingsPanel) {
 #presenceOptions { display:flex; padding:3px; background:#0a1025; border-radius:6px; }
 #presenceOptions button { width:auto; padding:7px 18px; color:#c1c8e3; border-radius:4px; background:transparent; }
 #presenceOptions [aria-pressed=true] { color:#0c1523; background:var(--lime); }
+#pauseMenu [data-action=help] svg{width:20px;height:20px;vertical-align:middle}
+.playerHelp section{line-height:1.65;text-align:left;color:#d2ddf3}
+.playerHelp :is(h3,h4,summary){color:#fff;line-height:1.45}
+.playerHelp h3{font-size:20px;border-left:4px solid var(--lime);padding-left:12px;margin:12px 0}
+.playerHelp :is(h4,em,strong){color:var(--lime)}
+.playerHelp u{text-decoration-color:#6ce8dc;text-underline-offset:4px}
+.playerHelp h4{margin:18px 0 3px}
+.playerHelp p{margin:4px 0 14px}
+.playerHelp details{border-bottom:1px solid #ffffff25}
+.playerHelp summary{padding:15px 2px;cursor:pointer;font-weight:750}
+.playerHelp details[open] summary{color:var(--lime)}
+.modeBook{display:flex;gap:7px;flex-wrap:wrap}
+.modeBook input{position:absolute;opacity:0;pointer-events:none;width:1px}
+.modeBook label{cursor:pointer;padding:7px 10px;color:white;background:#ffffff12;font-weight:700}
+.modeBook input:checked+label{color:#14172a;background:var(--lime)}
+.modeBook input:focus-visible+label{outline:2px solid white}
+.modeBook article{order:1;width:100%;display:none;padding:12px 0}
+.modeBook input:checked+label+article{display:block}
+button:enabled:active {
+  scale:.96;
+  translate:0 1px;
+  filter:brightness(1.18);
+  transition-duration:40ms;
+}
+
+.serverDefault {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:0 14px;
+  margin-bottom:10px;
+}
+.serverDefault p { overflow-wrap:anywhere; }
+.statusLink {
+  display:inline-flex;
+  align-items:center;
+  min-height:36px;
+  color:#8be6ed;
+  font-weight:700;
+  text-decoration:none;
+  white-space:nowrap;
+}
+.statusLink:is(:hover,:focus-visible) {color:var(--lime); text-decoration:underline; text-underline-offset:4px}
+.statusLink:active {scale:.96}
+@media(max-width:540px) {
+  .entryLinks {flex-wrap:wrap;row-gap:0}
+  .entryLinks :is(button,.statusLink) {min-height:32px}
+}

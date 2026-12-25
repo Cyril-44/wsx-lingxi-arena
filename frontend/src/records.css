@@ -27,8 +27,8 @@ dialog.records #menuTitle {
 .records .close {position:absolute;right:var(--space);top:22px;}
 .records #who {color:#7de6d1;font-size:20px;margin:0 0 10px;}
 .records #cloudStats .stats {grid-template-columns:repeat(5,1fr);gap:8px;}
-.records .stats div {background:#ffffff08;border:1px solid #ffffff14;padding:14px;}
-.records .stats b {display:block;font-size:clamp(22px,2.8vw,44px);color:white;}
+.records .stats div {font-size:clamp(15px,1.3vw,18px);line-height:1.5;background:#ffffff08;border:1px solid #ffffff14;padding:14px;}
+.records .stats b {display:block;font-size:clamp(21px,2vw,29px);color:white;}
 .records .stats div:nth-child(3) b {color:var(--lime);}
 .records #syncState {font-size:14px;}
 .records .recordNav,.records .resultActions {display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
@@ -66,3 +66,26 @@ dialog.records .secondary,dialog.records .primary {margin:0;width:auto;font-size
   dialog.records .resultActions button {flex:1;min-width:132px;font-size:14px;padding:10px;}
   .records .resultActions {position:static;}
 }
+#performanceCharts {display:grid;grid-template-columns:1fr 1.15fr;gap:16px;margin-top:22px}
+#performanceCharts:empty{display:none}
+#performanceCharts section{min-width:0;background:#151e34;border:1px solid #ffffff20;padding:18px;margin:0}
+#performanceCharts h3{font-size:20px;border-left:4px solid var(--lime);padding-left:10px;margin:0 0 8px}
+#performanceCharts small{color:#c3cfe4;font-size:14px}
+#performanceCharts button{width:100%;display:grid;align-items:center;grid-template-columns:5em 8em 1fr 4em;gap:6px;font:500 15px/1.5 system-ui;text-align:left;padding:10px 8px;background:transparent;color:white;border:1px solid transparent;margin:4px 0 0}
+#performanceCharts button[aria-pressed=true]{background:#ffffff0e;border-color:#abc9fc70}
+#performanceCharts button:hover{background:#ffffff16}
+#performanceCharts button b{text-align:right}
+.rateTrack,.rateTrack i{display:block;height:8px;border-radius:4px;background:#364563}
+.pickChart{display:flex;align-items:center;gap:18px;margin:18px 0;min-height:174px}
+.pickRing{width:29%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center}
+.pickRing b{width:74%;aspect-ratio:1;border-radius:50%;background:#151e34;display:grid;place-items:center;font-size:15px}
+.pickLegend{flex:1;max-height:213px;overflow:auto}
+.pickRow{display:grid;grid-template-columns:40px 1fr auto;border-left:4px solid var(--accent);padding:3px 8px;column-gap:10px;align-items:center;margin:5px 0;background:#ffffff06;font-size:15px}
+.pickRow .playerFace{grid-row:span 2;width:40px}
+.pickRow .playerFace span{display:none}
+.pickRow small{grid-column:2/-1}
+.pickRow b{color:var(--accent)}
+.recordAvg{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #ffffff26;text-align:center;padding-top:14px;font-size:14px;color:#c3cfe4}
+.recordAvg b{display:block;font-size:20px;color:white}
+@media(max-width:950px){#performanceCharts{grid-template-columns:1fr}.pickRing{max-width:160px}}
+@media(max-width:520px){#performanceCharts section{padding:10px}#performanceCharts button{font-size:13px;grid-template-columns:4.4em 7em 1fr 4em;padding:8px 2px}.pickChart{flex-direction:column}.pickLegend{width:100%}.recordAvg{grid-template-columns:1fr 1fr;gap:8px}}

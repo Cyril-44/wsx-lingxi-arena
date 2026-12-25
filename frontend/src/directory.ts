@@ -1,5 +1,5 @@
 import { reactive, watch } from 'vue';
-import { capacity, type PublicRoom } from '../../shared/protocol';
+import { isProbe, probeByte, capacity, type PublicRoom } from '../../shared/protocol';
 import { isMode, validSize } from '../../shared/modes';
 import { LEVELS } from '../../shared/powers';
 import { supportsMap } from '../../shared/maps';
@@ -32,7 +32,7 @@ function valid(r: PublicRoom) {
     typeof r.playing === 'boolean' &&
     Number.isInteger(r.players) &&
     r.players > 0 &&
-    r.players < capacity(r)
+    (r.playing ? r.players <= capacity(r) : r.players < capacity(r))
   );
 }
 export function checkServer() {
@@ -69,24 +69,44 @@ watch(
       try {
         const ws = (socket = new WebSocket(endpoints.rooms));
         timer = window.setTimeout(offline, 4500);
+        let nonce = 0,
+          version = -1;
+        ws.binaryType = 'arraybuffer';
         ws.onopen = () => ws.send(JSON.stringify({ type: 'directory' }));
         ws.onclose = offline;
         ws.onmessage = ({ data }) => {
           try {
-            const message = JSON.parse(data);
+            const packet = data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+            if (packet && (!isProbe(packet) || packet[0] !== nonce)) return offline();
+            const message = packet ? { type: 'pong' } : JSON.parse(data);
             if (
-              message.type === 'directory' &&
+              (message.type === 'directory' || message.type === 'directoryDelta') &&
+              Number.isSafeInteger(message.version) &&
+              message.version >= 0 &&
               Array.isArray(message.rooms) &&
               message.rooms.length <= 200 &&
               message.rooms.every(valid)
             ) {
-              directory.rooms = message.rooms;
+              if (message.type === 'directoryDelta') {
+                if (version < 0 || message.version !== version + 1) {
+                  checkServer();
+                  return;
+                }
+                if (!Array.isArray(message.removed) || message.removed.length > 200) return offline();
+                const next = new Map(directory.rooms.map((r) => [r.code, r]));
+                for (const code of message.removed) next.delete(code);
+                for (const r of message.rooms) next.set(r.code, r);
+                if (next.size > 200) return offline();
+                directory.rooms = [...next.values()];
+              } else directory.rooms = message.rooms;
+              version = message.version;
               directory.status = 'online';
             } else if (message.type !== 'pong' || !directory.online) return offline();
             clearTimeout(timer);
             timer = window.setTimeout(() => {
               if (ws.readyState !== WebSocket.OPEN) return offline();
-              ws.send(JSON.stringify({ type: 'ping', stamp: performance.now() }));
+              nonce = probeByte(nonce + 1);
+              ws.send(Uint8Array.of(nonce));
               timer = window.setTimeout(offline, 4500);
             }, 6000);
           } catch {

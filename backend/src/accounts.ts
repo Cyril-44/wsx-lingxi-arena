@@ -1,14 +1,17 @@
 import { saveDirect } from './direct-score';
+import {crystals} from '../../shared/festival';
+import { costume, festival, wardrobe,progress } from './festival';
+import { career, mastery } from './career';
+import { POWERS } from '../../shared/powers';
 import { recordActivity } from './activity';
 import { validProgress } from '../../shared/training';
 import { syncTraining } from './training';
-import { isMode } from '../../shared/modes';
+import { readSuggestions, validSuggestion } from './suggestions';
 import { validCard } from '../../shared/cards.ts';
-import { validName, validKey, type Action, type Score, type InboxItem } from '../../shared/accounts.ts';
+import { validName, validKey, type Action, type Score } from '../../shared/accounts.ts';
 import type { Database } from './database';
-import { supportsMap } from '../../shared/maps.ts';
 type Player = { id: number; name: string; disabled: number; salt: string; verifier: string };
-export type AccountContext = { online?:ReturnType<typeof import('./online').trackOnline>; db: Database; kick?:(id:number)=>void; clear?:(id:number)=>void; adminName?: string; adminId?: string };
+export type AccountContext = { invites?:(id:number)=>{name:string;code:string}[]; online?:ReturnType<typeof import('./online').trackOnline>; db: Database; kick?:(id:number)=>void; clear?:(id:number)=>void; adminName?: string; adminId?: string };
 const json = (value: object, status = 200) => ({ value, status });
 const fail = (error: string, status = 400) => json({ error }, status);
 const encoder = new TextEncoder();
@@ -76,7 +79,8 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   if (
     !validName(name) ||
     !validKey(key) ||
-    !['register', 'direct', 'training', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions'].includes(action) ||
+    !['register', 'direct', 'training', 'history', 'manage', 'recovery', 'reset', 'change', 'publish', 'admit', 'suggestion', 'suggestions',
+      'festival','equip','buy','career','follow','unfollow'].includes(action) ||
     !within(cursor, Number.MAX_SAFE_INTEGER)
   )
     return fail('请检查昵称、密码和操作');
@@ -153,6 +157,23 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     manager = isManager(accounts, player);
   if (action === 'change' || action === 'reset') accounts.online?.revoke(id);
   recordActivity(db, id);
+  if (action === 'festival') return json(festival(db,id,time));
+  if (action === 'equip' || action === 'buy') {
+    const result=action==='buy' ? wardrobe(db,id,time,body.id??-1) : wardrobe(db,id,time,undefined,body.look);
+    return typeof result==='string' ? fail(result) : json(result);
+  }
+  if (action === 'career') {
+    if (!within(body.power ?? 0, POWERS.length - 1)) return fail('请选择角色');
+    return json({ ...career(db,id,body.power ?? 0,time), invites: accounts.invites?.(id) });
+  }
+  if (action === 'follow' || action === 'unfollow') {
+    if (!validName(body.friend)) return fail('请输入好友昵称');
+    const friend = db.one<Player>('SELECT id FROM players WHERE name=? AND disabled=0',body.friend);
+    if (!friend || friend.id === id) return fail('请填写其他玩家的昵称');
+    if (action === 'follow') db.run('INSERT OR IGNORE INTO friends(owner,player) VALUES(?,?)',id,friend.id);
+    else db.run('DELETE FROM friends WHERE owner=? AND player=?',id,friend.id);
+    return json({ok:true});
+  }
   if (action === 'direct') return saveDirect(db,id,body.direct) ? json({ok:true}) : fail('无效直连记录');
   if (action === 'training') {
     if (!validProgress(body.progress)) return fail('无效的教程进度');
@@ -165,14 +186,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   }
   if (action === 'suggestion') {
     const s = body.suggestion;
-    if (
-      !s ||
-      !['玩法建议', '平衡性', 'Bug 反馈', '其他'].includes(s.category) ||
-      typeof s.title !== 'string' || s.title.trim().length < 2 || s.title.trim().length > 60 ||
-      typeof s.content !== 'string' || s.content.trim().length < 5 || s.content.trim().length > 1200 ||
-      !isMode(s.mode) ||
-      !supportsMap(s.mode, s.arena)
-    ) return fail('请检查建议分类、标题和内容。');
+    if (!validSuggestion(s)) return fail('请检查建议分类、标题和内容。');
     const saved = db.one<{ id: number }>(
       'INSERT INTO suggestions(player,category,title,content,mode,arena,created) VALUES(?,?,?,?,?,?,?) RETURNING id',
       id, s.category, s.title.trim(), s.content.trim(), s.mode, s.arena, time,
@@ -181,10 +195,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   }
   if (action === 'suggestions') {
     if (!manager) return fail('需要管理员权限', 403);
-    const items = db.many<InboxItem>(
-      'SELECT s.id,p.name,s.category,s.title,s.content,s.mode,s.arena,s.created,s.status FROM suggestions s JOIN players p ON p.id=s.player ORDER BY s.id DESC LIMIT 100',
-    );
-    return json({ suggestions: items });
+    return json({ suggestions: readSuggestions(db, 100) });
   }
   if (action === 'publish') {
     if (!manager) return fail('没有角色发布权限', 403);
@@ -228,10 +239,16 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
   return json({
     name: player.name,
     playerId: id,
+    look: costume(db,id),
+    crystals: cursor===0?crystals(progress(db,id)):undefined,
     session: body.login === true ? accounts.online?.login(id) : undefined,
     manager,
     recovery,
     ...stats,
+    breakdown: cursor ? undefined : db.many(
+      `SELECT mode,power,count(*) games,sum(won) wins,sum(kills) kills,sum(deaths) deaths,
+       sum(assists) assists,sum(damage) damage FROM matches WHERE player=? AND verified=1 GROUP BY mode,power`,id),
+    heroes: cursor === 0 ? mastery(db,id) : undefined,
     more: results.length > 20,
     history: results.slice(0, 20),
   });

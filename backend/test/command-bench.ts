@@ -55,7 +55,8 @@ for (const mode of modes)
         mem = process.memoryUsage().heapUsed - heap;
       sizes.sort((a, b) => a - b);
       const rejoin = log.recover(0).reduce((s,b)=>s+b.length,0);
-      const prior = baseline.find((s) => s.startsWith([mode, n, load, ''].join(',')))!.split(',');
+      const prior = baseline.find((s) => s.startsWith([mode, n, load, ''].join(',')))?.split(',');
+      if (!prior && mode !== 'gift') throw Error('Missing snapshot baseline for ' + mode);
       const rate = (down * 0.48) / steps / n;
       console.log(
         [
@@ -75,7 +76,7 @@ for (const mode of modes)
           (cpu.user + cpu.system) / 1000,
           mem,
           startOne,
-          (100 * (1 - rate / Number(prior[6]))).toFixed(1),
+          prior ? (100 * (1 - rate / Number(prior[6]))).toFixed(1) : '',
         ].join(','),
       );
     }

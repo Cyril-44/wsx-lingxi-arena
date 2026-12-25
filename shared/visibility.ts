@@ -59,6 +59,9 @@ export function visibleFrame(game: Battle, clock: number, slot: number): WorldFr
   frame.fx = frame.fx.filter((e, i) => {
     const id = effects[i]?.subject;
     if (id != null && !(id < 0 ? visibleIds.has(id) : seen[id])) return false;
+    // 接收方只知道自己是否参与了重击，不附带攻击者或受击者编号。
+    if (e.type === 'heavy') e.personal = id === slot || effects[i]?.attacker === slot;
+    if (e.type === 'elimination') e.personal = effects[i]?.attacker === slot;
     return effectPoint(e) && (!e.to || effectPoint(e.to));
   });
   frame.items = frame.items.filter(point);
@@ -83,6 +86,9 @@ export function visibleFrame(game: Battle, clock: number, slot: number): WorldFr
       state.bomb.owner = -1;
       state.bomb.x = state.bomb.y = 0;
     }
+  }
+  if(state.gifts) {
+    state.gifts={...state.gifts,bags:state.gifts.bags.map((v,i)=>seen[i]?v:0),counts:state.gifts.counts.map((v,i)=>seen[i]?v:0)};
   }
   if (state.freight) {
     for (const q of state.freight.parcels)

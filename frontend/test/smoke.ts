@@ -1,3 +1,4 @@
+import { isProbe } from '../../shared/protocol.ts';
 import { basicReach } from '../../shared/ballistics';
 import { checkTheme } from './theme.ts';
 import { closeBulletin } from './bulletin.ts';
@@ -13,7 +14,6 @@ import { createServer as staticServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { Pressure } from '../../backend/src/pressure';
 import { createServer } from '../../backend/src/server.ts';
 import { Receiver } from '../../shared/lockstep/receiver.ts';
 
@@ -31,9 +31,7 @@ web.listen(0, '127.0.0.1');
 await once(web, 'listening');
 const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
 const adminToken=crypto.randomUUID();
-// This suite asserts authoritative snapshots and reconnection even on busy CI machines.
-class Healthy extends Pressure { override sample() { return false; } }
-const app = createServer({ pressure: new Healthy(), file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
+const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
 const alternative = createServer({ file: ':memory:', origins: [url] });
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
@@ -205,6 +203,11 @@ try {
   await click(offline, 'start');
   await offline.locator('#game').waitFor();
   await offline.waitForSelector('body > #game #field');
+  await offline.keyboard.down('ArrowRight');
+  await offline.waitForSelector('#timeMist');
+  await offline.waitForFunction(()=>document.getElementById('timeMist')?.textContent==='» 3×');
+  await offline.keyboard.up('ArrowRight');
+  await offline.waitForSelector('#timeMist',{state:'hidden'});
   await offline.keyboard.down('Tab');
   await offline.waitForSelector('#liveBoard');
   assert.ok(await offline.locator('#liveBoard header').evaluate((header) =>
@@ -216,7 +219,7 @@ try {
   await offline.waitForSelector('#modal[open]');
   assert.match(await offline.locator('#modal').evaluate((el) => getComputedStyle(el, '::backdrop').backdropFilter), /blur/);
   for (const id of ['full', 'resume', 'settings', 'home']) await offline.waitForSelector('#pauseMenu [data-action='+id+']');
-  await click(offline, 'settings');
+  await click(offline, 'help');
   await click(offline, 'handbook');
   const cards = offline.locator('.heroGallery button');
   assert.equal(await cards.count(), 25);
@@ -235,8 +238,14 @@ try {
     else await offline.click('#galleryBack');
     assert.equal(await offline.locator('.heroGallery button:focus').getAttribute('data-hero'), String(p));
   }
-  await click(offline, 'help');
+  await offline.click('#settingsPanel [data-action=help]');
   await offline.locator('.help-grid').waitFor();
+  await click(offline,'modeHelp');
+  assert.equal(await offline.locator('.modeBook input').count(),7);
+  await click(offline,'faq');
+  await offline.locator('.playerHelp details').first().click();
+  await offline.keyboard.press('Escape');
+  await click(offline,'settings');
   await click(offline, 'bindings');
   await offline.locator('.bindingGrid').waitFor();
   await offline.locator('#settingsPanel [data-action=settings]').click();
@@ -279,6 +288,8 @@ try {
   await directory.click('[data-format=tower]');
   await directory.click('[data-policy=public]');
   await directory.locator('[data-action=create]').waitFor();
+  assert.equal(await directory.isChecked('#assistHost'),false);
+  assert.equal((await directory.locator('label:has(#assistHost)').innerText()).trim(),'使用服务器辅助 RTC 直连');
   deny = true;
   await disconnect();
   await directory.locator('[data-action=prepareDirect]').waitFor();
@@ -294,11 +305,21 @@ try {
   await directory.close();
   console.log('server outage and recovery ok');
   const profile = await open(url);
+  const statusPage = 'https://stats.uptimerobot.com/Fe71FWAEh6';
+  const statusLink = profile.locator('.entryLinks .statusLink');
+  await statusLink.waitFor();
+  assert.equal(await statusLink.getAttribute('href'), statusPage);
+  assert.equal(await statusLink.getAttribute('target'), '_blank');
+  await click(profile, 'suggestions');
+  assert.equal(await profile.locator('#suggestionForm').count(), 0);
+  await profile.locator('#modal [data-action=signIn]').waitFor();
+  await click(profile, 'back');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
   for (const casual of [true, false]) {
     await profile.locator('.queueTypes button').nth(Number(casual)).click();
-    assert.equal(await profile.locator('#formats button:visible').count(), 5);
+    assert.equal(await profile.locator('#formats button:visible').count(), casual ? 5 : 6);
+    assert.equal(await profile.locator('[data-format=gift]').isVisible(),!casual);
     assert.equal(await profile.locator('[data-format=spy]').isVisible(), casual);
     assert.equal(await profile.locator('[data-format=duel]').isVisible(), !casual);
   }
@@ -312,6 +333,7 @@ try {
   await profile.fill('#gamePass', 'smoke-' + Date.now());
   await profile.click('#accountForm [type=submit]');
   await profile.locator('#recoveryCode').waitFor();
+  await profile.evaluate(() => localStorage.setItem('lx.autoRTC','1'));
   await profile.reload();
   await profile.locator('#accountBtn', { hasText: '本地测试' }).waitFor();
   await profile.locator('#modal.bulletin[open]').waitFor();
@@ -324,43 +346,59 @@ try {
   assert.equal(await profile.locator('#modal [data-action=signIn]').count(), 0);
   await closeBulletin(profile);
   assert.equal(await profile.locator('[data-action=edit]').count(), 0);
+  await profile.route('**/profile', async route=>{
+    const response=await route.fetch();
+    const json=await response.json();
+    assert.deepEqual(json.breakdown,[]);
+    const row={kills:4,deaths:2,assists:1,damage:600,wins:1};
+    await route.fulfill({response,json:{...json,games:4,wins:2,breakdown:[
+      {...row,mode:'solo',power:0,games:3},{...row,mode:'bomb',power:1,games:1},
+    ]}});
+  },{times:1});
+  await profile.click('#accountBtn');
+  await profile.waitForSelector('.pickRing');
+  assert.equal(await profile.locator('.pickRow b').first().textContent(),'75%');
+  await profile.locator('#performanceCharts button').nth(2).click();
+  assert.equal(await profile.locator('.pickRow b').textContent(),'100%');
+  await profile.click('#modal .close');
+  await click(profile, 'suggestions');
+  await profile.selectOption('#suggestionCategory', { label: '玩法建议' });
+  await profile.fill('#suggestionTitle', '改进大厅');
+  await profile.fill('#suggestionContent', '     ');
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '去掉首尾空白' }).waitFor();
+  const suggestionText = '希望能直接查看地图。\n保留 <b>原文</b>';
+  await profile.fill('#suggestionContent', suggestionText);
+  assert.equal(await profile.innerText('#suggestionCount'), suggestionText.length + ' / 1200');
+  await profile.route('**/profile', route =>
+    route.request().postDataJSON()?.action === 'suggestion' ? route.abort() : route.continue(),
+  );
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '内容已保留' }).waitFor();
+  assert.equal(await profile.inputValue('#suggestionContent'), suggestionText);
+  await profile.unroute('**/profile');
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '提交成功' }).waitFor();
+  assert.equal(await profile.inputValue('#suggestionContent'), '');
+  assert.equal(await profile.innerText('#suggestionCount'), '0 / 1200');
+  await profile.click('#modal .close');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
   await profile.click('[data-format=solo]');
   await click(profile, 'quick');
   assert.ok(await profile.locator('#levels').isHidden());
   await profile.getByText('AI 难度 · 普通').waitFor();
-  const maxWait = profile.getByRole('slider', { name: '最长匹配时间' });
-  assert.equal(await maxWait.inputValue(), '15');
-  await profile.locator('.countWheel').hover();
-  await profile.mouse.wheel(0, 100);
-  await profile.waitForFunction(() => document.querySelector<HTMLInputElement>('#maxWait')?.value === '16');
-  await maxWait.press('End');
-  assert.equal(await maxWait.inputValue(), '60');
-  assert.equal(await profile.innerText('.matchWait small'), '5–60 秒 · 满员提前开战');
-  await maxWait.press('Home');
-  await profile.setViewportSize({ width: 844, height: 390 });
-  assert.ok(await profile.locator('#modal').evaluate((el) => el.scrollHeight <= el.clientHeight));
-  const wheel = await profile.locator('.countWheel').boundingBox();
-  assert.ok(wheel);
-  const x = wheel.x + wheel.width / 2, y = wheel.y + wheel.height / 2;
-  const touch = await profile.context().newCDPSession(profile);
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - wheel.height * 2 / 3 }] });
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await touch.detach();
-  assert.equal(await maxWait.inputValue(), '7');
-  await click(profile, 'back');
-  await profile.setViewportSize({ width: 1440, height: 960 });
-  await click(profile, 'quick');
-  assert.equal(await maxWait.inputValue(), '7');
+  assert.equal(await profile.getByRole('slider',{name:'最长匹配时间'}).count(),0);
   await click(profile, 'match');
-  await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
+  await profile.locator('#queueStatus', { hasText: '锁定剩余' }).waitFor();
   await profile.click('.picker [data-action=back].secondary');
   await click(profile, 'previous');
   await profile.click('#casual');
   await profile.click('[data-format=solo]');
-  assert.ok(await profile.isChecked('.setup .autoRoute input'));
+  const optIn = profile.getByRole('checkbox', {name:'允许创建/加入 RTC 直连房间'});
+  assert.equal(await optIn.isChecked(),false);
+  await optIn.check();
+  assert.ok(await optIn.isChecked());
   await click(profile,'previous');
   await profile.click('[data-format=spy]');
   assert.equal(await profile.locator('.setup .autoRoute').count(),0);
@@ -373,12 +411,11 @@ try {
   await profile.click('[data-format=duel]');
   assert.equal(await profile.locator('.setup .autoRoute').count(),0);
   await click(profile, 'quick');
-  assert.equal(await maxWait.inputValue(), '15');
   await click(profile, 'match');
-  await profile.locator('#queueStatus', { hasText: '秒后自动开战' }).waitFor();
+  await profile.locator('#queueStatus', { hasText: '锁定剩余' }).waitFor();
   assert.equal(await profile.locator('.seats .seat').count(), 1);
   await profile.click('.picker [data-action=back].secondary');
-  console.log('quick match maxWait ok');
+  console.log('quick match draft ok');
   const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
   const requests: string[] = [];
   profile.on('request', request => {
@@ -388,6 +425,7 @@ try {
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.equal(await profile.inputValue('#backendAddress'), backend);
+  assert.equal(await profile.locator('#backendForm .statusLink').getAttribute('href'),statusPage);
   assert.match(await profile.innerText('#backendRecommended'), /默认服务器/);
   assert.equal(await profile.innerText('#backendReset'), '恢复默认服务器');
   await profile.fill('#backendAddress', 'https://invalid.test/path');
@@ -472,6 +510,17 @@ try {
   await guest.click('[data-format=solo]');
   await guest.click('[data-power="23"]');
   await guest.locator('#callSign', { hasText: '新乌冬' }).waitFor();
+  const warm=guest.waitForResponse(r=>r.url().includes('/cards?manifest=1'));
+  const fetched:string[]=[];
+  guest.on('request',r=>{if(r.url().includes('/cards?ids='))fetched.push(r.url())});
+  await guest.reload();
+  assert.equal((await warm).status(),204);
+  await closeBulletin(guest);
+  await click(guest,'single');
+  await guest.click('[data-format=solo]');
+  await guest.click('[data-power="23"]');
+  await guest.locator('#callSign',{hasText:'新乌冬'}).waitFor();
+  assert.equal(fetched.length,0);
   assert.equal(await guest.locator('#signature').textContent(), '影分身');
   assert.equal(await guest.locator('[data-action=edit]').count(), 0);
   await click(owner, 'edit');
@@ -487,7 +536,7 @@ try {
   await owner.close();
   console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
-  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel', 'gift']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
     let frames = 0,
@@ -499,7 +548,7 @@ try {
         if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') return;
+        if (typeof payload === 'string' || isProbe(payload)) return;
         latest = decoder.decode(payload);
         if (!latest) errors.push('lost baseline');
         frames++;
@@ -565,7 +614,10 @@ try {
     }
     await a.click('[data-pick="0"]');
     await b.click('[data-pick="' + (mode === 'solo' ? CHARLOTTE : 23) + '"]');
-    await click(a, 'launch');
+    await click(a,'lockRole');
+    await b.locator('.seat[data-slot=ready] b').waitFor();
+    await click(b,'lockRole');
+    await b.locator('#queueStatus',{hasText:'秒后自动开战'}).waitFor();
     await b.locator('#game').waitFor();
     await a.locator('#battleLine .playerFace').first().waitFor();
     if (mode==='bomb') {
@@ -600,9 +652,18 @@ try {
         await extra.fill('#roomCode', code);
         await click(extra, 'join');
       }
-      await extra.locator('#game').waitFor();
-      await extra.reload();
-      await extra.locator('#game').waitFor();
+      await extra.locator('#liveChoices').waitFor();
+      if (mode==='bomb') {
+        await click(extra,'watch');
+        await extra.locator('#game.spectating').waitFor();
+        await extra.keyboard.press('Enter');
+        assert.ok(await extra.locator('#chat').isHidden());
+      } else {
+        await extra.locator('[data-takeover]').first().click();
+        await extra.locator('#game').waitFor();
+        await extra.reload();
+        await extra.locator('#game').waitFor();
+      }
       await extra.close();
     }
     await a.close();

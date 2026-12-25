@@ -1,3 +1,5 @@
+import {renderTraffic} from './traffic';
+import type {Traffic} from '../src/traffic';
 import { modeComparison } from './comparison';
 import type { ModeSummary } from '../src/mode-stats';
 import { chart, stamp, type Trend } from './trend';
@@ -5,6 +7,7 @@ import type { PlayerRow as Player } from '../src/admin-players';
 import type { dailyActivity } from '../src/activity';
 import type { listenRooms } from '../src/rooms';
 import { renderRooms } from './rooms';
+import type { suggestionPage } from '../src/suggestions';
 type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & {
   accounts: number;
   uptime: number;
@@ -284,6 +287,44 @@ async function stats() {
   input('nextMonth').disabled = input('thisMonth').disabled = month === currentMonth;
 }
 input('hours').onchange = () => run(stats);
+const moreSuggestions = el('moreSuggestions') as HTMLButtonElement;
+let beforeSuggestion = 0;
+async function suggestions(append = false) {
+  const v = ++version;
+  const status = el('suggestionStatus');
+  const list = el('suggestionRows');
+  moreSuggestions.disabled = true;
+  status.textContent = '正在读取建议…';
+  try {
+    const data = await request<ReturnType<typeof suggestionPage>>(
+      append ? 'suggestions?before=' + beforeSuggestion : 'suggestions',
+    );
+    if (v !== version) return;
+    if (!append) {
+      list.replaceChildren();
+      list.closest('.scroll')!.scrollTop = 0;
+    }
+    for (const item of data.suggestions) {
+      const tr = row(list, [
+        '#' + item.id, stamp(item.created), item.name + ' #' + item.player, item.category, '', item.context,
+      ]);
+      const title = document.createElement('strong');
+      title.textContent = item.title;
+      tr.cells[4].append(title, item.content);
+      beforeSuggestion = item.id;
+    }
+    status.textContent = list.childElementCount ? '已显示 ' + list.childElementCount + ' 条 · 最新在前' : '';
+    empty(list, '暂时还没有玩家建议', 6);
+    moreSuggestions.hidden = !data.more;
+  } catch {
+    if (v === version) status.textContent = '读取建议失败，请重试。';
+  } finally {
+    if (v === version) moreSuggestions.disabled = false;
+  }
+}
+el('refreshSuggestions').onclick = () => run(() => suggestions());
+moreSuggestions.onclick = () => run(() => suggestions(true));
+
 async function audit() {
   const v = ++version;
   const data = await request<{ incidents: ReturnType<ReturnType<typeof listenRooms>['incidents']> }>(
@@ -320,6 +361,13 @@ el('login').onsubmit = (e) => {
   run(overview);
 };
 el('exit').onclick = () => location.reload();
+async function network(body?:{mb:number}){
+ const data=await request<ReturnType<Traffic['snapshot']>>('network',body);
+ if(tab!=='network')return;
+ if(body||!input('budget').value)input('budget').value=String(data.budget);
+ renderTraffic(data);
+}
+el('saveBudget').onclick=()=>run(()=>network({mb:input('budget').valueAsNumber}));
 el('refresh').onclick = () => run(overview);
 el('search').onsubmit = (e) => {
   e.preventDefault();
@@ -341,6 +389,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
   (b) =>
     (b.onclick = () => {
       select(b.dataset.tab!);
+      if (tab === 'suggestions') return run(() => suggestions());
       run(() =>
         tab === 'rooms'
           ? overview()
@@ -348,7 +397,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
             ? players()
             : tab === 'stats'
               ? stats()
-              : tab === 'audit'
+              : tab === 'network' ? network() : tab === 'audit'
                 ? audit()
                 : origins(),
       );
@@ -359,5 +408,6 @@ setInterval(() => {
 }, 5000);
 
 setInterval(() => {
+  if(!document.hidden && tab==='network')run(network);
   if (!document.hidden && (tab === 'audit' || tab === 'stats')) run(tab === 'audit' ? audit : stats);
 }, 15000);

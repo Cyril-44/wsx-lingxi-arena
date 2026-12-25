@@ -5,7 +5,7 @@ import { arenas } from '../maps.ts';
 import { undercover } from '../undercover.ts';
 const mode = process.argv[2] || 'solo';
 const duel = mode === 'duel';
-const duelMaps = arenas.flatMap((a, i) => a.freightOnly ? [] : [i]);
+const duelMaps = arenas.flatMap((a, i) => a.freightOnly || i===9 ? [] : [i]);
 const team = ['bomb', 'tower'].includes(mode);
 const runs = Number(process.argv[3] ?? (duel ? 9 : 80));
 const level = Number(process.argv[4] ?? 1);

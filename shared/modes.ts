@@ -7,9 +7,11 @@ export const modeNames: Record<Mode, string> = {
   spy: '卧底',
   freight: '亡命快递',
   duel: '单挑',
+  gift: '金币争夺战',
 };
 
 export function allowsQueue(mode: Mode, casual: boolean) {
+  if (mode === 'gift') return !casual;
   return casual ? mode !== 'duel' : mode !== 'spy';
 }
 
@@ -18,6 +20,7 @@ export function isMode(value: unknown): value is Mode {
 }
 
 export function validSize(mode: Mode, size: number) {
+  if (mode === 'gift') return size === 4;
   if (mode === 'duel') return size === 2;
   if (mode === 'spy') return Number.isInteger(size) && size >= 5 && size <= 10;
   if (mode === 'freight') return size === 5;

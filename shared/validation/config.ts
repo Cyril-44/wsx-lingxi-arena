@@ -9,6 +9,7 @@ export function valid(o: Options) {
     isMode(o.mode) &&
     (o.casual === undefined || typeof o.casual === 'boolean') &&
     (o.firstSide === undefined || [0, 1, 2].includes(o.firstSide)) &&
+    (!('rotation' in o) || o.rotation === undefined || [0,1,2,3,4].includes(Number(o.rotation)) && typeof o.rotation === 'number') &&
     Number.isInteger(o.level) &&
     !!LEVELS[o.level] &&
     supportsMap(o.mode, o.map) &&

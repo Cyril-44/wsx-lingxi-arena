@@ -1,4 +1,4 @@
-import { routes } from '../../shared/routes';
+import { refreshCards } from './card-cache';
 import { validCard, type Card } from '../../shared/cards.ts';
 import { endpoints } from './config.ts';
 import { CAST, POWERS } from '../../shared/powers.ts';
@@ -169,7 +169,7 @@ const inkLayers = [
     'M70 293L231 365 179 320 243 353 177 386ZM277 388L364 290 336 353 419 307 313 410 329 368Z',
   ],
 ];
-function printPortrait(index: number, color: string) {
+function printPortrait(index: number, color: string, legendary = false) {
   if (!inkLayers[index]) {
     const number = String(index + 1).padStart(2, '0');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480">
@@ -182,7 +182,7 @@ function printPortrait(index: number, color: string) {
     return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
   const [hair, shine, details, coat] = inkLayers[index];
-  const body = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="840" height="840">
+  let body = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="840" height="840">
   <defs><pattern id="dots" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(26)"><circle cx="2" cy="2" r="1.2" fill="#101221"/></pattern></defs>
   <rect width="480" height="480" fill="#f5efdf"/><circle cx="242" cy="235" r="184" fill="${color}"/><circle cx="243" cy="232" r="194" fill="none" stroke="${color}" stroke-width="2"/>
   <path d="M0 129L200 0H0ZM0 175L325 0 0 220ZM480 389L332 480H480ZM338 408L480 155V480Z" fill="url(#dots)" opacity=".45"/>
@@ -205,6 +205,28 @@ function printPortrait(index: number, color: string) {
   <path d="M0 407L264 345 0 436ZM364 356L480 292V328Z" fill="${color}"/>
   <path d="M0 399L127 322 0 356ZM460 387L347 458 480 429Z" fill="url(#dots)"/>
   </svg>`;
+  if (legendary) {
+    const tint = ['#ffcb7a','#b6a3ff','#84fff9','#ff92bb','#a7dfff'][index % 5];
+    const stars = Array.from({length:18},(_,n) => {
+      const x = 88 + ((n*131 + index*31) % 300), y = 34 + ((n*61 + index*11) % 276);
+      if (x > 158 && x < 324 && y > 124 && y < 260) return '';
+      return `<path transform="translate(${x} ${y}) scale(${n%3===0 ? 1 : .42})"
+        fill="#fff3bb" d="M0 -12L2 -2 10 0 2 2 0 12 -2 2 -10 0 -2 -2Z"/>`;
+    }).join('');
+    const defs = `<linearGradient id="sky" x2=".4" y2="1"><stop stop-color="#0d1133"/><stop offset="1" stop-color="#44488b"/></linearGradient>
+      <linearGradient id="prism" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#fff3bc"/><stop offset=".34" stop-color="${color}"/><stop offset=".7" stop-color="${tint}"/><stop offset="1" stop-color="#916bff"/></linearGradient>
+      <linearGradient id="ink" x2="0" y2="1"><stop stop-color="#363675"/><stop offset=".5" stop-color="#090d26"/><stop offset="1" stop-color="#1e2445"/></linearGradient>`;
+    body = body.replaceAll('fill="' + color + '"','fill="url(#prism)"')
+      .replace('fill="#f5efdf"','fill="url(#sky)"').replace('fill="#111321"','fill="url(#ink)"')
+      .replace('</defs>',defs+'</defs>').replace('<path d="'+hair+'"/>','<path d="'+hair+'" stroke="#ffe4a5" stroke-width="3"/>')
+      .replace('</svg>', `<g fill="none" stroke="#ffedb4" stroke-width="3">
+        <path d="M88 111L131 65 169 87 228 20 337 89 385 67 419 125M115 252L144 283 180 295M301 284L353 258 377 219"/>
+        <path d="M105 174L127 198 118 215 98 194ZM356 138L372 107 389 138 371 167Z" fill="${color}"/>
+        <path d="M153 291L221 323 304 305 253 367Z" fill="#14182e"/>
+        <path d="M211 315L240 281 269 315 240 353Z" fill="url(#prism)"/></g>
+        ${stars}</svg>`);
+  }
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(body);
 }
 
@@ -224,6 +246,16 @@ const players: Portrait[] = CAST.map((data, index) => {
   image.src = url;
   return { ...data, index, image, url, revision: 0, zoom: 1, cx: 50, cy: 50 };
 });
+const starCards = new Map<number, Portrait>();
+export function starCard(card: Portrait) {
+  const saved = starCards.get(card.p);
+  if (saved && saved.revision === card.revision) return saved;
+  const image = new Image();
+  image.src = printPortrait(card.index,card.color,true);
+  const skin = {...card,image,custom:false};
+  starCards.set(card.p,skin);
+  return skin;
+}
 function paintPortrait(
   c: CanvasRenderingContext2D,
   card: Portrait,
@@ -260,14 +292,14 @@ function cardLabel(p: number) {
   const c = players.find(v => v.p === p);
   return c ? [c.alias, c.ability].filter(Boolean).join(' · ') : POWERS[p].name;
 }
-async function applyCard(card: Card) {
+async function applyCard(card: Card, replace=false) {
   if (!validCard(card)) throw Error('角色资料无效');
   const target = players.find(v => v.p === card.p)!;
-  if (target.revision >= card.revision) return;
+  if (!replace && target.revision >= card.revision) return;
   const image = new Image();
   image.src = card.image || target.url;
   await image.decode();
-  if (target.revision >= card.revision) return;
+  if (!replace && target.revision >= card.revision) return;
   Object.assign(target, {
     image, custom: !!card.image, revision: card.revision,
     alias: card.alias || CAST[target.index].alias,
@@ -275,22 +307,26 @@ async function applyCard(card: Card) {
   });
   window.dispatchEvent(new Event('cards-updated'));
 }
-let since = 0, syncing = false;
+let syncing=false;
 async function syncCards() {
   if (!endpoints.profile || syncing || document.hidden) return;
   syncing = true;
+  const initial=players.map(p=>p.revision);
   try {
-    const response = await fetch(new URL(routes.cards + '?since=' + since, endpoints.profile), {
-      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
+    await refreshCards(endpoints.profile,async cards=>{
+      for(const target of players){
+        if(target.revision!==initial[target.index])continue;
+        const card=cards.find(c=>c.p===target.p);
+        if(card)await applyCard(card,true);
+        else if(target.revision){
+          const image=new Image();
+          image.src=target.url;
+          Object.assign(target,CAST[target.index],{image,revision:0,custom:false});
+          window.dispatchEvent(new Event('cards-updated'));
+        }
+        initial[target.index]=target.revision;
+      }
     });
-    if (!response.ok) return;
-    const { cards } = await response.json();
-    if (!Array.isArray(cards) || cards.length > players.length) return;
-    for (const card of cards) {
-      if (!validCard(card) || card.revision <= since) return;
-      await applyCard(card);
-      since = card.revision;
-    }
   } catch {
     // Keep the most recent working portraits during a network outage.
   } finally {
