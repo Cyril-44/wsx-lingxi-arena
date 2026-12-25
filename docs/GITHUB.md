@@ -10,7 +10,7 @@
 
 ## 本项目的发布目录
 
-前端源码在 `frontend/`，共享规则在 `shared/`，后端在 `backend/`。GitHub Pages 只负责发布静态文件。发布时需要同时包含 `gh-pages/index.html` 和 `gh-pages/config.json`。后端运行和跨域配置见[部署说明](deployment.md)。
+前端源码在 `frontend/`，共享规则在 `shared/`，控制服务在 `worker/`，游戏服在 `backend/`。GitHub Pages 只负责发布静态文件。发布时需要同时包含 `gh-pages/index.html` 和 `gh-pages/config.json`。后端运行和跨域配置见[部署说明](deployment.md)。
 
 ## 一、在本机保存修改
 
