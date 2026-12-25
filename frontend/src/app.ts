@@ -432,7 +432,7 @@ function groupInvite() {
 }
 function showBulletin(request?: number | 'welcome') {
   state = 'help';
-  const pages = bulletins(keyLabel('f'));
+  const pages = bulletins();
   const last = pages.length - 1;
   const welcome = request === 'welcome';
   const page = welcome ? 0 : Math.max(0, Math.min(last, request ?? last));
