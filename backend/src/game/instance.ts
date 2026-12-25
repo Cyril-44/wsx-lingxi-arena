@@ -3,7 +3,6 @@ import type { CloudPlayer, GameHeartbeat, GamePass, Launch, Settlement } from '.
 import { arenas } from '../../../shared/maps';
 import { afterDuel, capacity } from '../../../shared/protocol';
 import { valid, power, type RoomLink } from '../../../shared/room';
-import { roomRecord } from '../game-history';
 import { BattleRoom } from '../rooms/host';
 import { calculate } from './calculate';
 
@@ -116,7 +115,7 @@ export class Instance extends BattleRoom {
 
   takeover(ws: RoomLink, player: CloudPlayer, slot: number) {
     this.profiles.set(player.id, player);
-    return this.admit(ws, player.id, undefined, player.name, slot);
+    return this.takeSlot(ws, player.id, slot, player.name);
   }
 
   override advance(now: number) {
@@ -124,9 +123,25 @@ export class Instance extends BattleRoom {
     return super.advance(now);
   }
 
+  private resultRoster(): Settlement['roster'] {
+    return {
+      source: this.config.casual ? 'casual' : this.quick ? 'quick' : 'room',
+      arena: this.config.map,
+      room: this.code,
+      capacity: this.config.seats.length,
+      reason: this.game?.reason || null,
+      members: Array.from(this.players, ([slot, player]) => ({
+        slot,
+        player,
+        power: this.config.seats[slot]?.p ?? null,
+        takeover: +this.inherited.has(slot),
+      })),
+    };
+  }
+
   result(): Settlement | undefined {
     if (!this.started || !this.players.size) return;
-    const roster = roomRecord(this);
+    const roster = this.resultRoster();
     if (this.finished && this.game) {
       const scores = calculate(
         this.game,

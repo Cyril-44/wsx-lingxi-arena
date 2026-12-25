@@ -1,4 +1,4 @@
-import type { ModeSummary } from '../src/mode-stats';
+import type { ModeSummary } from '../src/admin/mode-stats';
 import { modeNames } from '../../shared/modes';
 
 type Mode = ModeSummary['mode'];

@@ -18,6 +18,7 @@ async function recommendation() {
     });
     if (response.ok) {
       const config = await response.json();
+      if (!config.backend) return '';
       const backend = normalize(config.backend);
       // Only the trusted Pages configuration can opt into the original account namespace.
       if (config.credentialOrigin && (!custom || custom === backend)) credentialOrigin = normalize(config.credentialOrigin);

@@ -1,3 +1,4 @@
+import type { Career } from '../../shared/career';
 import { routes } from '../../shared/routes';
 import { allowsSession, validKey, validName, type Action, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
@@ -12,7 +13,10 @@ type Replies = {
   festival: import('../../shared/festival.ts').FestivalPage;
   buy: import('../../shared/festival.ts').FestivalPage;
   equip: import('../../shared/festival.ts').FestivalPage;
-  career: import('../../shared/career.ts').Career;
+  career: Career;
+  rewards: Pick<Career, 'current' | 'heroes' | 'last' | 'income'>;
+  leaders: Pick<Career, 'leaders' | 'looks'>;
+  rivals: Pick<Career, 'rivals' | 'looks'>;
   follow: { ok: boolean };
   unfollow: { ok: boolean };
   direct: { ok: boolean };
@@ -100,7 +104,7 @@ export function createAccountClient(
         result.name?.toLowerCase() !== u.name.toLowerCase()
       )
         throw Error();
-      if (data.login && result.sessionAuth === true && typeof result.session === 'string') {
+      if (data.login && typeof result.session === 'string') {
         active = { name: u.name, key: action === 'change' ? data.nextKey! : u.key, token: result.session };
       }
       return result;

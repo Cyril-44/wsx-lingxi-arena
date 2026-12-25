@@ -1,19 +1,20 @@
 import { historyPanel } from './history';
 import {renderTraffic} from './traffic';
 import { walletButton } from './wallet';
-import type {Traffic} from '../src/traffic';
+import type { Data } from './traffic';
 import { modeComparison } from './comparison';
-import type { ModeSummary } from '../src/mode-stats';
+import type { ModeSummary } from '../src/admin/mode-stats';
 import { chart, stamp, type Trend } from './trend';
-import type { PlayerRow as Player } from '../src/admin-players';
-import type { dailyActivity } from '../src/activity';
-import type { listenRooms } from '../src/rooms';
+import type { PlayerRow as Player } from '../src/admin/players';
+import type { dailyActivity } from '../src/admin/activity';
+import type { GameHeartbeat } from '../../shared/cloud';
 import { renderRooms } from './rooms';
-import type { suggestionPage } from '../src/suggestions';
-type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & {
+import type { InboxItem } from '../../shared/accounts';
+type Overview = Pick<GameHeartbeat,'rooms'> & {
+  presence:number;
   accounts: number;
   uptime: number;
-  serverOnline?: boolean;
+  serverOnline: boolean;
   today: number;
 };
 const el = (id: string) => document.getElementById(id)!;
@@ -65,11 +66,14 @@ function select(name: string) {
 }
 const history = historyPanel(request, run);
 let loading = false;
-async function overview() {
+let nextTotals = 0;
+async function overview(live = false) {
   if (loading) return;
   loading = true;
   try {
-    const data = await request<Overview>('overview');
+    const data = live && Date.now() < nextTotals
+      ? await request<Omit<Overview,'today'|'accounts'>>('live')
+      : await request<Overview>('overview');
     if (!tab) {
       el('login').hidden = true;
       el('exit').hidden = el('panel').hidden = false;
@@ -85,16 +89,17 @@ async function overview() {
     );
     el('total').textContent = String(data.rooms.length);
     el('connected').textContent = String(data.rooms.reduce((n, r) => n + r.online, 0));
-    el('dau').textContent = String(data.today);
-    el('accounts').textContent = String(data.accounts);
+    if ('accounts' in data && 'today' in data) {
+      nextTotals = Date.now() + 300000;
+      el('dau').textContent = String(data.today);
+      el('accounts').textContent = String(data.accounts);
+    }
     el('presence').textContent = String(data.presence);
     el('time').textContent = new Date().toLocaleTimeString() + ' 更新';
-    const runtime = data.serverOnline === undefined
-      ? '服务运行 ' + duration(data.uptime)
-      : data.serverOnline
+    const runtime = data.serverOnline
         ? '大厅在线 · 游戏服在线 · 已运行 ' + duration(data.uptime)
         : '大厅在线 · 游戏服离线 · 辅助直连仍可使用';
-    el('uptime').textContent = runtime + ' · 每 5 秒刷新';
+    el('uptime').textContent = runtime + ' · 房间每 5 秒刷新，账号概览每 5 分钟刷新';
   } finally {
     loading = false;
   }
@@ -273,7 +278,7 @@ for (const [id, step] of [
 async function stats() {
   const v = ++version;
   const params = new URLSearchParams({ hours: input('hours').value, month: selectedMonth });
-  const data = await request<Trend & { modes: ModeSummary[]; dailyActivity: ReturnType<typeof dailyActivity> }>(
+  const data = await request<Trend & { modes: ModeSummary[]; dailyActivity: Awaited<ReturnType<typeof dailyActivity>> }>(
     'stats?' + params,
   );
   if (v !== version) return;
@@ -306,7 +311,7 @@ async function suggestions(append = false) {
   moreSuggestions.disabled = true;
   status.textContent = '正在读取建议…';
   try {
-    const data = await request<ReturnType<typeof suggestionPage>>(
+    const data = await request<{suggestions:(Omit<InboxItem,'mode'|'arena'>&{context:string})[];more:boolean}>(
       append ? 'suggestions?before=' + beforeSuggestion : 'suggestions',
     );
     if (v !== version) return;
@@ -337,7 +342,7 @@ moreSuggestions.onclick = () => run(() => suggestions(true));
 
 async function audit() {
   const v = ++version;
-  const data = await request<{ incidents: ReturnType<ReturnType<typeof listenRooms>['incidents']> }>(
+  const data = await request<{ incidents: (GameHeartbeat['incidents'][number]&{name:string})[] }>(
     'incidents',
   );
   if (v !== version) return;
@@ -371,12 +376,18 @@ el('login').onsubmit = (e) => {
   run(overview);
 };
 el('exit').onclick = () => location.reload();
-async function network(body?:{mb:number}){
- const data=await request<ReturnType<Traffic['snapshot']>>('network',body);
- if(tab!=='network')return;
+let report: Data | undefined;
+async function network(body?:{mb:number}, live = false){
+ const v = ++version;
+ const data = live && report
+    ? {...report,...await request<Pick<Data,'recent'|'peak'|'p95'|'p99'|'rtt'>>('network?live=1')}
+    : await request<Data>('network',body);
+ if(tab!=='network'||v!==version)return;
+ report = data;
  if(body||!input('budget').value)input('budget').value=String(data.budget);
  renderTraffic(data);
 }
+el('refreshTraffic').onclick=()=>run(()=>network());
 el('saveBudget').onclick=()=>run(()=>network({mb:input('budget').valueAsNumber}));
 el('refresh').onclick = () => run(overview);
 el('search').onsubmit = (e) => {
@@ -415,10 +426,14 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
     }),
 );
 setInterval(() => {
-  if (tab === 'rooms' && !document.hidden) run(overview);
+  if (tab === 'rooms' && !document.hidden) run(() => overview(true));
 }, 5000);
 
 setInterval(() => {
-  if(!document.hidden && tab==='network')run(network);
-  if (!document.hidden && (tab === 'audit' || tab === 'stats')) run(tab === 'audit' ? audit : stats);
+  if(!document.hidden && tab==='network')run(()=>network(undefined,true));
+  if (!document.hidden && tab === 'audit') run(audit);
 }, 15000);
+
+setInterval(() => {
+  if (!document.hidden && tab === 'stats') run(stats);
+}, 300000);

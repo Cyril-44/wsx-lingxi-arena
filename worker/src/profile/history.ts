@@ -3,7 +3,8 @@ import { validDirect, type DirectScore } from '../../../shared/direct-score';
 import type { Checkpoint, Chapter } from '../../../shared/training';
 import type { HistoryPage } from '../../../shared/accounts';
 import { crystals } from '../../../shared/festival';
-import { mastery } from './career';
+import { masteryTotals } from './career';
+import type { Mastery } from '../../../shared/career';
 import { costume, progress } from './festival';
 import { query, many } from './sql';
 
@@ -91,44 +92,68 @@ export async function syncTraining(db: D1Database, id: number, updates: Checkpoi
   return batch.at(-1)!.results.map((row) => ({ ...row, skipped: !!row.skipped, played: !!row.played }));
 }
 
-export async function history(db: D1Database, id: number, cursor: number) {
-  const [stats, results, look, statsPage, breakdown, heroes] = await Promise.all([
-    query(
+type Totals = Pick<HistoryPage, 'games' | 'wins' | 'mvp' | 'silver'>;
+type Group = NonNullable<HistoryPage['breakdown']>[number] & Mastery & Totals;
+async function summary(db: D1Database, id: number, cursor: number) {
+  if (cursor)
+    return (await query(
       db,
-      `SELECT count(*) games,coalesce(sum(won),0) wins,coalesce(sum(won AND mvp),0) mvp,
-      coalesce(sum(NOT won AND (mvp OR silver)),0) silver FROM matches WHERE player=? AND verified=1`,
+      `SELECT total(games) games,total(wins) wins,total(gold) mvp,total(silver) silver FROM profile_totals WHERE player=?`,
       id,
-    ).first<Pick<HistoryPage, 'games' | 'wins' | 'mvp' | 'silver'>>(),
+    ).first<Totals>())!;
+
+  // The first history page used to read every verified match three times.
+  // Aggregate at the finest displayed granularity, then fold the bounded
+  // set of mode × character rows into account and mastery totals.
+  const groups = await many<Group>(
+    db,
+    `SELECT m.mode,${masteryTotals},
+      sum(m.gold) mvp,sum(m.silver) silver,
+      sum(m.kills) kills,sum(m.deaths) deaths,sum(m.assists) assists,sum(m.damage) damage
+      FROM profile_totals m WHERE m.player=? GROUP BY m.mode,m.power`,
+    id,
+  );
+  const totals: Totals = { games: 0, wins: 0, mvp: 0, silver: 0 };
+  const heroes = new Map<number, Mastery>();
+  const breakdown = groups.map(({ xp, feat, mvp, silver, ...row }) => {
+    const { power, games, wins } = row;
+    totals.games += games;
+    totals.wins += wins;
+    totals.mvp += mvp;
+    totals.silver += silver;
+    const hero = heroes.get(power) ?? { power, games: 0, wins: 0, xp: 0, feat: 0 };
+    hero.games += games;
+    hero.wins += wins;
+    hero.xp += xp;
+    hero.feat = Math.max(hero.feat, feat);
+    heroes.set(power, hero);
+    return row;
+  });
+  return { ...totals, breakdown, heroes: [...heroes.values()].sort((a, b) => a.power - b.power) };
+}
+
+export async function history(db: D1Database, id: number, cursor: number) {
+  const [stats, results, look, statsPage] = await Promise.all([
+    summary(db, id, cursor),
     many<HistoryPage['history'][number]>(
       db,
       `SELECT id,verified,(uuid LIKE 'rtc:%' OR uuid LIKE 'auto:%') AS direct,
-      (SELECT CASE WHEN count(DISTINCT outcome)>1 THEN -1 WHEN count(outcome)=count(*) AND count(*)>0 THEN 1 ELSE 0 END
-       FROM direct_seats WHERE uuid=matches.uuid) AS agreement,played,mode,arena,power,online,won,(won AND mvp) AS mvp,
+      CASE WHEN uuid LIKE 'auto:%' THEN
+        (SELECT CASE WHEN count(DISTINCT outcome)>1 THEN -1 WHEN count(outcome)=count(*) AND count(*)>0 THEN 1 ELSE 0 END
+         FROM direct_seats WHERE uuid=matches.uuid) ELSE 0 END AS agreement,
+       played,mode,arena,power,online,won,(won AND mvp) AS mvp,
        (NOT won AND (mvp OR silver)) AS silver,siege,towers,kills,deaths,assists,damage,rank
-       FROM matches WHERE player=? AND (?=0 OR id<?) ORDER BY id DESC LIMIT 21`,
+       FROM matches WHERE player=? ${cursor ? 'AND id<?' : ''} ORDER BY id DESC LIMIT 21`,
       id,
-      cursor,
-      cursor,
+      ...(cursor ? [cursor] : []),
     ),
     costume(db, id),
     cursor ? undefined : progress(db, id),
-    cursor
-      ? undefined
-      : many<NonNullable<HistoryPage['breakdown']>[number]>(
-          db,
-          `SELECT mode,power,count(*) games,sum(won) wins,
-      sum(kills) kills,sum(deaths) deaths,sum(assists) assists,sum(damage) damage
-      FROM matches WHERE player=? AND verified=1 GROUP BY mode,power`,
-          id,
-        ),
-    cursor ? undefined : mastery(db, id),
   ]);
   return {
-    ...stats!,
+    ...stats,
     look,
     crystals: statsPage ? crystals(statsPage) : undefined,
-    breakdown,
-    heroes,
     more: results.length > 20,
     history: results.slice(0, 20),
   };

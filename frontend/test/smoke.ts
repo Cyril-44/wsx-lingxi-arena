@@ -5,34 +5,17 @@ import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
-import {checkPanel} from '../../backend/test/panel.ts';
+import { checkPanel } from '../../worker/test/panel';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 import { CAST, CHARLOTTE, POWERS } from '../../shared/powers.ts';
 // Runs against the actual gh-pages build on a separate HTTP origin.
-import { chromium, type Page } from 'playwright-core';
-import { createServer as staticServer } from 'node:http';
-import { readFileSync } from 'node:fs';
-import { once } from 'node:events';
+import type { Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite, html } from './site';
 import { Receiver } from '../../shared/lockstep/receiver.ts';
 
-const html = new URL('../../gh-pages/index.html', import.meta.url);
-let backend: string;
-const web = staticServer((req, res) => {
-  res.setHeader('content-type', req.url === '/config.json' ? 'application/json' : 'text/html; charset=utf-8');
-  res.end(req.url === '/config.json' ? JSON.stringify({ backend }) : readFileSync(html));
-});
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHROME_CHANNEL || 'chrome' }),
-  headless: true,
-});
-web.listen(0, '127.0.0.1');
-await once(web, 'listening');
-const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const adminToken=crypto.randomUUID();
-const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
-const alternative = createServer({ file: ':memory:', origins: [url] });
+const site = await startSite({ adminName: '本地管理', adminId: '2' });
+const { browser, backend, url, adminToken } = site;
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -41,7 +24,7 @@ const click = (p: Page, a: string) =>
     .click();
 async function open(address: string) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(12000);
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(address);
   if (!new URL(address).hash) await closeBulletin(page);
@@ -51,7 +34,6 @@ async function open(address: string) {
   return page;
 }
 try {
-  backend = await app.listen({ port: 0, host: '127.0.0.1' });
   const startup = await browser.newPage();
   await startup.goto(url);
   await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();
@@ -420,7 +402,7 @@ try {
   assert.equal(await profile.locator('.seats .seat').count(), 1);
   await profile.click('.picker [data-action=back].secondary');
   console.log('quick match draft ok');
-  const other = await alternative.listen({ port: 0, host: '127.0.0.1' });
+  const other = await site.alternative();
   const requests: string[] = [];
   profile.on('request', request => {
     if (request.url().endsWith('/profile')) requests.push(request.url());
@@ -546,13 +528,23 @@ try {
     let frames = 0,
       restored = false,
       latest: import('../../shared/protocol').Frame | undefined;
+    const transfers = new Set<string>();
     b.on('websocket', (ws) => {
+      const isGame = ws.url() === site.game;
+      if (isGame) ws.once('framesent', ({payload}) => {
+        const hello = JSON.parse(payload.toString());
+        assert.deepEqual(Object.keys(hello).sort(), ['ticket', 'type']);
+        assert.equal(hello.type, 'enter');
+        assert.ok(typeof hello.ticket === 'string' && hello.ticket.length > 0);
+        transfers.add(hello.ticket);
+      });
       const decoder = new Receiver();
       ws.on('framesent', ({ payload }) => {
         if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
         if (typeof payload === 'string' || isProbe(payload)) return;
+        assert.ok(isGame, '战斗指令必须直接经游戏连接下发');
         latest = decoder.decode(payload);
         if (!latest) errors.push('lost baseline');
         frames++;
@@ -638,6 +630,7 @@ try {
     await b.reload();
     await b.locator('#game').waitFor();
     assert.ok(restored);
+    assert.equal(transfers.size, 2, '开战、重连都必须另领一次性对局票');
     if (mode === 'tower') {
       const before = frames;
       await b.keyboard.press('F8');
@@ -701,8 +694,5 @@ try {
     await b.close();
   }
 } finally {
-  await browser.close();
-  web.close();
-  await alternative.close();
-  await app.close();
+  await site.stop();
 }

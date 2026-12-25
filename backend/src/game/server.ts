@@ -2,7 +2,7 @@ import { rules } from '../../../shared/simulation/version';
 import { createServer } from 'node:http';
 import type { GameHeartbeat } from '../../../shared/cloud';
 import { listenLinks } from '../rooms/transport';
-import { Levels } from '../anticheat/levels';
+import { Incidents } from '../anticheat/incidents';
 import { control, type GameOptions } from './control';
 import { Instance, validatePass } from './instance';
 import { meter } from './meter';
@@ -14,9 +14,7 @@ export function createGameServer(options: GameOptions) {
   const usage = meter();
   const rooms = new Map<string, Instance>();
   const clients = new Set<ReturnType<typeof session>>();
-  const levels = new Levels();
-  const pendingBans = new Map<number, number>();
-  const incidents = new Map<string, GameHeartbeat['incidents'][number]>();
+  const incidents = new Incidents();
   const server = createServer((req, res) => {
     if (req.url === '/healthz' && req.method === 'GET') {
       res.writeHead(origins.size ? 200 : 503, { 'Content-Type': 'application/json' });
@@ -39,19 +37,10 @@ export function createGameServer(options: GameOptions) {
     }
   }
   function report(player: number, reason: string, strike: boolean) {
-    const minute = Math.floor(Date.now() / 60000);
-    const key = [minute, player, reason].join('/');
-    const event = incidents.get(key) ?? { player, reason, minute, hits: 0, level: 0 };
-    event.hits++;
-    event.level = strike ? levels.add(player, reason) : levels.read(player, reason);
-    if (event.level >= 3) {
-      event.banUntil = Date.now() + 900000;
-      pendingBans.set(player, event.banUntil);
-      levels.clear(player);
+    if (incidents.report(player, reason, strike)) {
       kick(player);
       changed();
     }
-    incidents.set(key, event);
   }
   // Heartbeats only carry aggregate counters and public room metadata. A slow
   // or offline lobby cannot delay the fixed-step loop or mutate a running game.
@@ -63,32 +52,21 @@ export function createGameServer(options: GameOptions) {
       uptime: Math.floor(process.uptime()),
       rooms: [],
       directory: [],
-      incidents: [...incidents.values()],
+      incidents: incidents.drain(),
       traffic: { ...usage.snapshot(), buckets: [...usage.pending.values()] },
     };
-    incidents.clear();
     usage.clear();
-    levels.prune();
     for (const room of rooms.values()) room.describe(beat);
     try {
       const reply = await remote.heartbeat(beat);
       if (stopped) return;
-      for (const event of beat.incidents) {
-        if (event.banUntil && pendingBans.get(event.player) === event.banUntil)
-          pendingBans.delete(event.player);
-      }
+      incidents.confirm(beat.incidents, true);
       origins.clear();
       for (const origin of reply.origins) origins.add(origin);
       for (const id of reply.kick) kick(id);
       next = performance.now() + 30000;
     } catch {
-      // Delivery of counters is best effort. Retry absolute ban expiry without
-      // adding to counters a second time if only the response was lost.
-      for (const event of beat.incidents)
-        if (event.banUntil) {
-          if (event.banUntil <= Date.now()) pendingBans.delete(event.player);
-          else incidents.set('ban/' + event.player, { ...event, hits: 0 });
-        }
+      incidents.confirm(beat.incidents, false);
       next = performance.now() + 5000;
       if (!stopped) console.warn('大厅暂时不可用，已有对局继续运行。');
     } finally {
@@ -103,7 +81,7 @@ export function createGameServer(options: GameOptions) {
         const pass = await remote.redeem(ticket);
         if (stopped || ws.readyState !== 1 || !validatePass(pass)) throw Error('Invalid pass');
         const id = pass.player.id;
-        if ((pendingBans.get(id) ?? 0) > Date.now()) throw Error('Suspended');
+        if (incidents.suspended(id)) throw Error('Suspended');
         let room = rooms.get(pass.code);
         if (
           pass.type !== 'resume' &&

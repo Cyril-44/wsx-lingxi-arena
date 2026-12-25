@@ -2,6 +2,7 @@ import type { D1Database, DurableObjectNamespace } from '@cloudflare/workers-typ
 
 export interface Env {
   DB: D1Database;
+  AUTH: DurableObjectNamespace;
   LOBBY: DurableObjectNamespace;
   ADMIN_ID?: string;
   ADMIN_NAME?: string;

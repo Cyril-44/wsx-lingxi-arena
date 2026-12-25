@@ -327,7 +327,7 @@ export class Lobby {
     if (!live) return reject(ws, '房间不存在或已关闭');
     if (cmd.type === 'join') this.transfer(ws, { type: 'join', player, code });
     else if (
-      live.players.some((p) => p.id === player.id) &&
+      // Roster heartbeats can lag behind takeover. The game verifies account and seat ticket.
       typeof cmd.ticket === 'string' &&
       cmd.ticket.length <= 64 &&
       (cmd.since === undefined || (Number.isSafeInteger(cmd.since) && cmd.since >= 0))

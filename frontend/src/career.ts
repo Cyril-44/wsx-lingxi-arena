@@ -8,6 +8,8 @@ import './career.css';
 
 export type Challenge = (opponent?: string, code?: string) => void;
 type Load = (power: number, action?: 'follow'|'unfollow', name?: string) => Promise<Career>;
+type LoadBoard = (kind: 'leaders' | 'rivals', power: number) =>
+  Promise<Pick<Career,'leaders'|'looks'> | Pick<Career,'rivals'|'looks'>>;
 const hero = (p?: number) => players.find(c => c.p === p)?.alias || '暂无';
 const tabs = ['角色名片','好友排行','角色排行','宿敌','赛季'];
 function escape(text: string) {
@@ -18,9 +20,9 @@ function escape(text: string) {
 function gauge(value: number, max: number) {
   return '<div class="gauge"><i style="width:' + Math.min(100,value / max * 100) + '%"></i></div>';
 }
-export function openCareer(box: HTMLElement, me: string, initial: number, load: Load, challenge: Challenge) {
+export function openCareer(box: HTMLElement, me: string, initial: number, load: Load, loadBoard: LoadBoard, challenge: Challenge) {
   let p = initial, tab = 0, loaded = -1, sequence = 0;
-  let page: Career;
+  let page: Career, loadedRivals = false;
   box.innerHTML = '<header></header><div class="duelInvites"></div><nav></nav><div class="careerDeck"><aside hidden><div class="careerHeading"><strong>角色阵容</strong><small></small></div><div class="heroPicker"></div></aside><div class="careerBody"></div></div><small role="status"></small>';
   const content = box.querySelector<HTMLElement>('.careerBody')!, message = box.querySelector<HTMLElement>('[role=status]')!;
   const aside = box.querySelector('aside')!;
@@ -34,10 +36,20 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
     const request = ++sequence, which = p;
     message.textContent = '正在同步…';
     try {
-      const result = await load(which,action,name);
-      if (request !== sequence || !box.isConnected) return;
-      page = result;
-      loaded = which;
+      // Changing the selected leaderboard does not re-read the full career or rivalry history.
+      if (tab === 2 || tab === 3) {
+        const result = await loadBoard(tab === 2 ? 'leaders' : 'rivals',which);
+        if (request !== sequence || !box.isConnected) return;
+        if ('leaders' in result) loaded = which;
+        else loadedRivals = true;
+        page = { ...page, ...result, looks: { ...page.looks, ...result.looks } };
+      } else {
+        const result = await load(which,action,name);
+        if (request !== sequence || !box.isConnected) return;
+        page = result;
+        loaded = -1;
+        loadedRivals = false;
+      }
       aside.querySelector('small')!.textContent = '已获成就　' + page.heroes.filter(m => m.feat).length + ' / ' + players.length;
       picker.levels(power => levelOf(page.heroes.find(m => m.power === power)?.xp ?? 0));
       message.textContent = '';
@@ -97,7 +109,7 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
     const reveal = aside.hidden;
     aside.hidden = tab !== 0 && tab !== 2;
     if (reveal && !aside.hidden) picker.reveal();
-    if (tab === 2 && loaded !== p) {
+    if ((tab === 2 && loaded !== p) || (tab === 3 && !loadedRivals)) {
       content.replaceChildren();
       void refresh();
       return;
@@ -156,7 +168,7 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
     if (d.tab != null) {
       if (tab === +d.tab) void refresh();
       else {
-        if (tab === 2) { sequence++; message.textContent = ''; }
+        if (tab === 2 || tab === 3) { sequence++; message.textContent = ''; }
         tab = +d.tab;
         content.scrollTop = 0;
         render();

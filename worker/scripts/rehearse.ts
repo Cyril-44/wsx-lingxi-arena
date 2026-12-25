@@ -76,8 +76,9 @@ export function rehearse(backup: string) {
   try {
     source.exec('BEGIN');
     const applied = source.prepare('SELECT 1 FROM migrations WHERE name=?');
-    for (const name of readdirSync(join(cwd, '../backend/migrations')))
-      if (name.endsWith('.sql') && !applied.get(name)) throw Error('请先在备份副本完成 SQLite 迁移 ' + name);
+    for (const name of readdirSync(join(cwd, 'migrations')))
+      if (name < '0017' && name.endsWith('.sql') && !applied.get(name))
+        throw Error('请先在备份副本完成 SQLite 迁移 ' + name);
     if (source.prepare('PRAGMA foreign_key_check').get()) throw Error('备份存在无效外键');
     const counts: Record<string, number> = {};
     const fd = openSync(sql, 'wx', 0o600);

@@ -1,5 +1,6 @@
-import type { Traffic } from '../src/traffic';
-type Data = ReturnType<Traffic['snapshot']>;
+import type { GameHeartbeat } from '../../shared/cloud';
+import type { trafficReport } from '../src/admin/network';
+export type Data = Awaited<ReturnType<typeof trafficReport>> & Omit<NonNullable<GameHeartbeat['traffic']>,'buckets'>;
 const el = (id: string) => document.getElementById(id)!;
 const format = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 3 });
 function node(tag: string, value: string) {

@@ -1,4 +1,4 @@
-import type { Config, PublicRoom } from './protocol';
+import type { Config, PublicRoom, Mode } from './protocol';
 import type { Look } from './festival';
 import type { Mastery } from './career';
 import type { Score } from './accounts';
@@ -31,7 +31,7 @@ export type GameHeartbeat = {
     listed: boolean;
     quick: boolean;
     casual: boolean;
-    mode: string;
+    mode: Mode;
     map: string;
     status: string;
     seconds: number;

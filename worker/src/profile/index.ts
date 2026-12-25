@@ -17,7 +17,7 @@ import { invites, lobby } from '../control';
 import type { Env } from '../env';
 import { authenticate, digest, fail, isManager, json, manage, newCode, within } from './auth';
 import { cards, publish } from './cards';
-import { career } from './career';
+import { career, leadersPage, rivalsPage, rewards } from './career';
 import { festival, wardrobe } from './festival';
 import { history, saveDirect, syncTraining } from './history';
 import { login, pulse, recordActivity } from './sessions';
@@ -88,6 +88,9 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
       'equip',
       'buy',
       'career',
+      'rewards',
+      'leaders',
+      'rivals',
       'follow',
       'unfollow',
     ].includes(action)
@@ -99,7 +102,8 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
   const { player, recovery } = result;
   const id = player.id,
     manager = isManager(env, player);
-  await recordActivity(db, id, time);
+  if (!(body.login === true && ['history', 'register', 'change', 'reset'].includes(action)))
+    await recordActivity(db, player, time);
 
   if (action === 'festival') return json(await festival(db, id, time));
   if (action === 'equip' || action === 'buy') {
@@ -109,9 +113,12 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
         : await wardrobe(db, id, time, undefined, body.look);
     return typeof page === 'string' ? fail(page) : json(page);
   }
-  if (action === 'career') {
+  if (action === 'rewards') return json(await rewards(db, id, time));
+  if (action === 'rivals') return json(await rivalsPage(db, id));
+  if (action === 'career' || action === 'leaders') {
     if (!within(body.power ?? 0, POWERS.length - 1)) return fail('请选择角色');
-    const [page, list] = await Promise.all([career(db, id, body.power ?? 0, time), invites(env, id)]);
+    if (action === 'leaders') return json(await leadersPage(db, body.power ?? 0));
+    const [page, list] = await Promise.all([career(db, id, time), invites(env, id)]);
     return json({ ...page, invites: list });
   }
   if (action === 'follow' || action === 'unfollow') {
@@ -186,6 +193,5 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
     manager,
     recovery,
     session,
-    sessionAuth: session ? true : undefined,
   });
 }

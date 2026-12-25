@@ -2,15 +2,15 @@ import { Commands } from '../../shared/lockstep/commands.ts';
 import { once } from 'node:events';
 import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
-import { createServer } from '../src/server.ts';
-import { rules } from '../../shared/simulation/kernel.ts';
+import { createGameServer } from '../src/game/server';
+import { launch, listen, localControl, origin, until } from './control-fixture';
 import { numberedInput, packInput, unpackInput } from '../../shared/protocol.ts';
 import { sample } from '../../shared/test/scenario.ts';
 import { batchID, decodeBatch } from '../../shared/lockstep/batch.ts';
-const origin = 'http://localhost:5173',
-  adminToken = 'a'.repeat(48);
-const app = createServer({ file: ':memory:', origins: [origin], adminToken });
-const url = (await app.listen({ port: 0, host: '127.0.0.1' })).replace('http', 'ws') + '/rooms';
+const control = await localControl();
+const app = createGameServer({ url: control.url, secret: control.secret, outbox: ':memory:' });
+const home = await listen(app);
+const url = home.replace('http', 'ws') + '/rooms';
 const peers: WebSocket[] = [],
   seq: number[] = [];
 let tx = 0,
@@ -30,16 +30,15 @@ console.log(
   'players,seconds,upKbps,downKbps,upPps,downPps,MBh,batchGapP95ms,batchGapP99ms,cpuMsPerSecond,echoP50ms,echoP95ms',
 );
 try {
+  await until(async () => (await fetch(home + '/healthz')).ok);
   for (let stage = 1; stage <= 4; stage++) {
-    let code = '';
+    const code = 'ROOMAAA' + (stage + 1);
+    const plan = launch(10, { mode: 'tower', size: 5, map: 1, level: 1 }, peers.length);
+    plan.quick = false;
     for (let i = 0; i < 10; i++) {
       const id = peers.length;
-      const account = { name: '测试' + id, key: 'c'.repeat(64) };
-      const post = (action: string) =>
-        app.inject({ method: 'POST', url: '/profile', headers: { origin }, payload: { ...account, action } });
-      await post('register');
-      const admission = (await post('admit')).json().admission;
-      if (!admission) throw Error('admission');
+      const ticket = crypto.randomUUID();
+      control.passes.set(ticket, { type: 'start', code, launch: plan, player: plan.members[i].player });
       const ws = new WebSocket(url, { origin });
       peers.push(ws);
       seq.push(0);
@@ -69,15 +68,7 @@ try {
           last[id] = now;
         }
       });
-      const send = (m: object) => ws.send(JSON.stringify({ ...m, rules }));
-      send(
-        i
-          ? { type: 'join', code, admission }
-          : { type: 'create', options: { mode: 'tower', size: 5, map: 1, level: 1 }, admission },
-      );
-      code = JSON.parse(String((await once(ws, 'message'))[0])).code;
-      send({ type: 'pick', p: i });
-      send({ type: 'lock' });
+      ws.send(JSON.stringify({ type: 'enter', ticket }));
     }
     while (started < peers.length) await sleep(50);
     await sleep(300);
@@ -127,5 +118,6 @@ try {
 } finally {
   clearTimeout(timeout);
   for (const p of peers) p.terminate();
-  await app.close();
+  app.close();
+  control.api.close();
 }

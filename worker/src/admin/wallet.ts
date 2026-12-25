@@ -3,14 +3,16 @@ import { fail, json } from '../profile/auth';
 import { balance } from '../profile';
 import { reader } from './db';
 
-type Grant = { request: string; coins: number; diamonds: number; name: string; reason: string };
+type Entry = Omit<Grant, 'request'> & {id:number;created:number;coinsAfter:number;diamondsAfter:number};
+export type Ledger = {name:string;coins:number;diamonds:number;history:Entry[];more:boolean};
+export type Grant = { request: string; coins: number; diamonds: number; name: string; reason: string };
 const amount = (n: number) => Number.isSafeInteger(n) && n >= 0;
 export async function wallet(db: D1Database, id: number, before: number, grant?: Grant) {
   if (!amount(id) || !amount(before)) return fail('无效的账号或记录编号');
   const target = await db.prepare('SELECT name FROM players WHERE id=?').bind(id).first<{ name: string }>();
   if (!target) return fail('找不到账号', 404);
   if (!grant) {
-    const history = await reader(db).many(
+    const history = await reader(db).many<Entry>(
       `SELECT id,name,created,coins,diamonds,reason,
       coins_after coinsAfter,diamonds_after diamondsAfter FROM wallet_grants
       WHERE player=? AND id<? ORDER BY id DESC LIMIT 21`,

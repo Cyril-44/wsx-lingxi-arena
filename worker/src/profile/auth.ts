@@ -3,6 +3,7 @@ import { kick } from '../control';
 import type { Env } from '../env';
 import { many, query } from './sql';
 
+export const sessionTtl = 90000;
 export const json = (value: object, status = 200) => Response.json(value, { status });
 export const fail = (error: string, status = 400) => json({ error }, status);
 export type Player = {
@@ -12,20 +13,22 @@ export type Player = {
   salt: string;
   verifier: string;
   banned_until: number;
+  last_active_day: number | null;
 };
 const encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 export const digest = async (s: string) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(s)));
-async function verifyKey(key: string, salt: string) {
-  const base = await crypto.subtle.importKey('raw', encoder.encode(key), 'PBKDF2', false, ['deriveBits']);
-  return hex(
-    await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', hash: 'SHA-256', iterations: 100000, salt: encoder.encode(salt) },
-      base,
-      256,
-    ),
-  );
+async function verifyKey(env: Env, key: string, salt: string) {
+  const auth = env.AUTH.get(env.AUTH.idFromName('password'));
+  const response = await auth.fetch('https://auth/derive', {
+    method: 'POST',
+    body: JSON.stringify({ key, salt }),
+  });
+  if (!response.ok) throw Error('密码验证服务不可用');
+  const proof = await response.arrayBuffer();
+  if (proof.byteLength !== 32) throw Error('密码验证结果异常');
+  return hex(proof);
 }
 function equal(a: string, b: string) {
   let n = a.length ^ b.length;
@@ -99,14 +102,16 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
       ? 'signup'
       : (action === 'suggestion' ? 'feedback:' : 'account:') + name.toLowerCase();
   const bucket = await digest(period + ':' + ip + ':' + scope);
+  const limit = action === 'register' ? 60 : action === 'suggestion' ? 5 : 45;
   const hits = await query(
     db,
-    'INSERT INTO throttle(key,count,expires) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count',
+    `INSERT INTO throttle(key,count,expires) VALUES(?,1,?)
+      ON CONFLICT(key) DO UPDATE SET count=count+1 WHERE count<? RETURNING count`,
     bucket,
     time + 120000,
+    limit,
   ).first<number>('count');
-  if (!hits || hits > (action === 'register' ? 60 : action === 'suggestion' ? 5 : 45))
-    return fail('操作频繁，请一分钟后重试', 429);
+  if (!hits) return fail('操作频繁，请一分钟后重试', 429);
   if (hits === 1)
     await query(
       db,
@@ -117,11 +122,11 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
   if (body.token) {
     const player = await query(
       db,
-      `SELECT p.id,p.name,p.disabled,p.salt,p.verifier,p.banned_until
+      `SELECT p.id,p.name,p.disabled,p.salt,p.verifier,p.banned_until,p.last_active_day
       FROM sessions s JOIN players p ON s.player=p.id
       WHERE s.hash=? AND s.seen>? AND p.name=? AND p.disabled=0`,
       await digest(body.token),
-      time - 90000,
+      time - sessionTtl,
       name,
     ).first<Player>();
     return player
@@ -131,11 +136,11 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
   if (action === 'register') {
     const recovery = newCode(),
       salt = crypto.randomUUID(),
-      proof = await verifyKey(key, salt);
+      proof = await verifyKey(env, key, salt);
     const player = await query(
       db,
       `INSERT INTO players(name,salt,verifier,created,recovery_hash)
-      VALUES(?,?,?,?,?) ON CONFLICT(name) DO NOTHING RETURNING id,name,disabled,salt,verifier,banned_until`,
+      VALUES(?,?,?,?,?) ON CONFLICT(name) DO NOTHING RETURNING id,name,disabled,salt,verifier,banned_until,last_active_day`,
       name,
       salt,
       proof,
@@ -146,7 +151,7 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
   }
   const result = await query(
     db,
-    'SELECT id,name,disabled,salt,verifier,banned_until FROM players WHERE name=?',
+    'SELECT id,name,disabled,salt,verifier,banned_until,last_active_day FROM players WHERE name=?',
     name,
   ).first<Player>();
   if (action === 'change' || action === 'reset') {
@@ -162,7 +167,7 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
       condition = '(recovery_hash=? OR (reset_hash=? AND reset_until>?))';
       values = [hash, hash, Date.now()];
     } else {
-      const previous = await verifyKey(key, result?.salt || crypto.randomUUID());
+      const previous = await verifyKey(env, key, result?.salt || crypto.randomUUID());
       if (!result || !equal(previous, result.verifier) || result.disabled)
         return fail('当前密码不正确或账号已停用', 401);
       if (next === key) return fail('新密码不能和原密码相同');
@@ -172,9 +177,9 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
     const player = await query(
       db,
       `UPDATE players SET salt=?,verifier=?,recovery_hash=?,reset_hash=NULL,reset_until=NULL
-      WHERE name=? AND disabled=0 AND ${condition} RETURNING id,name,disabled,salt,verifier,banned_until`,
+      WHERE name=? AND disabled=0 AND ${condition} RETURNING id,name,disabled,salt,verifier,banned_until,last_active_day`,
       salt,
-      await verifyKey(next, salt),
+      await verifyKey(env, next, salt),
       await digest(recovery),
       name,
       ...values,
@@ -183,12 +188,12 @@ export async function authenticate(env: Env, body: Action, ip: string, time: num
     await kick(env, player.id);
     return { player, recovery };
   }
-  const proof = await verifyKey(key, result?.salt || crypto.randomUUID());
+  const proof = await verifyKey(env, key, result?.salt || crypto.randomUUID());
   if (!result || !equal(proof, result.verifier) || result.disabled)
     return fail('昵称或密码不正确，或账号已停用', 401);
   const player = await query(
     db,
-    `SELECT id,name,disabled,salt,verifier,banned_until FROM players
+    `SELECT id,name,disabled,salt,verifier,banned_until,last_active_day FROM players
     WHERE id=? AND verifier=? AND disabled=0`,
     result.id,
     proof,

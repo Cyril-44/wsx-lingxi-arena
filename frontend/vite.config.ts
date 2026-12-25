@@ -4,7 +4,7 @@ import vue from '@vitejs/plugin-vue';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { readFileSync } from 'node:fs';
 const license = readFileSync(new URL('OFL.txt', import.meta.url), 'utf8');
-const api = process.env.LINGXI_LOCAL_WORKER === '1' ? 'http://127.0.0.1:8787' : 'http://127.0.0.1:8080';
+const api = 'http://127.0.0.1:8787';
 export default defineConfig({
   base: './',
   plugins: [

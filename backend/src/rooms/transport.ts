@@ -21,18 +21,13 @@ function classify(data: Uint8Array | string, up: boolean) {
     return isProbe(data) ? 'WS 心跳' : up ? 'WS 输入' : data[0] === batchID ? 'WS 广播' : 'WS 启动与恢复';
   const type = /"type"\s*:\s*"([a-zA-Z]+)"/.exec(data.slice(0, 100))?.[1];
   switch (type) {
-    case 'directory':
-    case 'directoryDelta':
-      return 'WS 房间列表';
     case 'ping':
     case 'pong':
       return 'WS 心跳';
-    case 'resume':
+    case 'enter':
+    case 'begin':
     case 'resync':
       return 'WS 启动与恢复';
-    case 'presence':
-    case 'count':
-      return 'WS 在线';
     default:
       return 'WS 房间控制';
   }
@@ -74,7 +69,7 @@ export function listenLinks(
       terminate: () => socket.terminate(),
     };
     const client = attach(link);
-    // Allow the HTTP admission request to complete before requiring the first message.
+    // A client must present its one-time ticket in the first message.
     const timer = setTimeout(() => socket.terminate(), 18000);
     let pingAt: number | undefined;
     const heartbeat = setInterval(() => {

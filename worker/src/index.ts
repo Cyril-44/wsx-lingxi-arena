@@ -4,6 +4,7 @@ import { admin } from './admin';
 import { heartbeat, lobby, origins } from './control';
 import { settle } from './settle';
 import type { Env } from './env';
+export { Auth } from './profile/auth-worker';
 export { Lobby } from './lobby';
 
 function authorized(req: Request, token?: string) {

@@ -1,7 +1,7 @@
-import type { listenRooms } from '../src/rooms';
+import type { GameHeartbeat } from '../../shared/cloud';
 import { modeNames } from '../../shared/modes';
 
-type Room = ReturnType<ReturnType<typeof listenRooms>['overview']>['rooms'][number];
+type Room = GameHeartbeat['rooms'][number];
 
 function label(text: string, style = '') {
   const span = document.createElement('span');

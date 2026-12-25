@@ -12,7 +12,7 @@ export function validKey(value: unknown): value is string {
 // login operations always require fresh proof, including session creation.
 export function allowsSession(action: string) {
   return [
-    'history', 'training', 'admit', 'direct', 'career', 'follow', 'unfollow',
+    'history', 'training', 'admit', 'direct', 'career', 'rewards', 'leaders', 'rivals', 'follow', 'unfollow',
     'suggestion', 'festival', 'buy', 'equip',
   ].includes(action);
 }
@@ -66,7 +66,6 @@ export type HistoryPage = {
   heroes?: import('./career.ts').Mastery[];
   playerId?: number;
   session?: string;
-  sessionAuth?: boolean;
   name: string;
   manager: boolean;
   games: number;

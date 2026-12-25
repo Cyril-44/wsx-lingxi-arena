@@ -66,6 +66,11 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
   await call('/internal/heartbeat', { ...beat, rules: rules - 1 }, 400, secret);
   await call('/internal/heartbeat', beat, 200, secret);
   assert.equal((await call(api + 'network')).total.up, 10);
+  const sample = await call(api + 'network?live=1');
+  assert.equal(sample.recent.up, 10);
+  assert.equal('total' in sample, false);
+  assert.equal('accounts' in await call(api + 'live'), false);
+  await call(api + 'live', undefined, 401, secret);
   assert.equal((await call(api + 'incidents')).incidents[0].hits, 1);
   assert.ok((await call(api + 'players?q=测试账号')).players[0].until > now);
   await call(api + 'players', { id: 2, action: 'unban' });

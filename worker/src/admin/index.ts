@@ -1,5 +1,5 @@
-import html from '../../../backend/admin/index.html';
-import css from '../../../backend/admin/style.css';
+import html from '../../admin/index.html';
+import css from '../../admin/style.css';
 import js from '../../dist/panel.txt';
 import { arenas } from '../../../shared/maps';
 import { modeNames } from '../../../shared/modes';
@@ -63,6 +63,8 @@ async function api(req: Request, env: Env) {
       return json(await listPlayers(env, q));
     case 'history':
       return json(await gameHistory(db, q));
+    case 'live':
+      return json(await overview());
     case 'overview':
       return json({
         ...(await overview()),
@@ -93,7 +95,7 @@ async function api(req: Request, env: Env) {
     }
     case 'network':
       return json({
-        ...(await trafficReport(db, now)),
+        ...(q.live === '1' ? {} : await trafficReport(db, now)),
         recent: zero(),
         peak: 0,
         p95: null,

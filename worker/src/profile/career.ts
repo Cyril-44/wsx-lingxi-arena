@@ -24,43 +24,60 @@ export function seasonAt(time: number) {
 }
 
 const xp = '(10 + 4*m.won + 2*m.mvp)';
-const totals = 'm.power, count(*) games, sum(m.won) wins, sum(' + xp + ') xp, max(m.feat) feat';
+export const masteryTotals =
+  'm.power, sum(m.games) games, sum(m.wins) wins, sum(10*m.games+4*m.wins+2*m.mvp) xp, max(m.feat) feat';
 export async function mastery(db: D1Database, id: number) {
   return many<Mastery>(
     db,
-    `SELECT ${totals} FROM matches m WHERE m.player=? AND m.verified=1 GROUP BY m.power`,
+    `SELECT ${masteryTotals} FROM profile_totals m WHERE m.player=? GROUP BY m.power`,
     id,
   );
 }
 
 // 队友不计交手。乱斗看相对名次，多阵营同名次不判胜负。缺少历史阵营的队伍局不猜测。
 async function rivals(db: D1Database, id: number) {
-  type Pair = { name: string; win: number; a: number; b: number };
-  const rows = await many<Pair>(
+  // Return one row per opponent. The sign records whether we won or lost,
+  // the magnitude is the winning character + 1 (character 0 is valid).
+  const rows = await many<{ name: string; outcomes: string }>(
     db,
-    `SELECT p.name, m.rank < n.rank AS win, m.power AS a, n.power AS b
-    FROM matches m JOIN matches n ON m.uuid=n.uuid AND n.verified=1 AND m.player<>n.player
-    JOIN players p ON n.player=p.id AND p.disabled=0
-    WHERE m.verified=1 AND m.player=? AND m.rank<>n.rank AND
-      (m.team<>n.team OR m.mode IN ('solo','duel')) ORDER BY m.played DESC,m.id DESC`,
+    `
+    WITH opponents AS (
+      SELECT n.player rival, max(m.played) recent, max(m.id) latest,
+        json_group_array(iif(m.rank<n.rank,m.power+1,-1-n.power) ORDER BY m.played DESC,m.id DESC) outcomes
+      FROM matches m JOIN matches n INDEXED BY matches_opponents ON m.uuid=n.uuid AND n.verified=1 AND m.player<>n.player
+      WHERE m.verified=1 AND m.player=? AND m.rank<>n.rank
+        AND (m.team<>n.team OR m.mode IN ('solo','duel'))
+      GROUP BY n.player
+    )
+    SELECT p.name,g.outcomes FROM opponents g JOIN players p ON p.id=g.rival
+    WHERE p.disabled=0 ORDER BY g.recent DESC,g.latest DESC`,
     id,
   );
-  const pairs = new Map<string, { row: Rival; mine: Map<number, number>; theirs: Map<number, number> }>();
-  for (const { name, win, a, b } of rows) {
-    if (!pairs.has(name))
-      pairs.set(name, { row: { name, wins: 0, losses: 0, streak: 0 }, mine: new Map(), theirs: new Map() });
-    const { row, mine, theirs } = pairs.get(name)!;
-    const step = win ? 1 : -1;
-    if (row.streak === step * (row.wins + row.losses)) row.streak += step;
-    if (win) {
-      row.wins++;
-      mine.set(a, (mine.get(a) ?? 0) + 1);
-    } else {
-      row.losses++;
-      theirs.set(b, (theirs.get(b) ?? 0) + 1);
+  const pairs = new Map<string, Rival>();
+  const best = (counts: Map<number, number>) => [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  for (const { name, outcomes } of rows) {
+    const results: number[] = JSON.parse(outcomes);
+    const mine = new Map<number, number>(),
+      theirs = new Map<number, number>();
+    let wins = 0,
+      streak = 0;
+    for (let i = 0; i < results.length; i++) {
+      const win = results[i] > 0;
+      const power = Math.abs(results[i]) - 1;
+      const counts = win ? mine : theirs;
+      counts.set(power, (counts.get(power) ?? 0) + 1);
+      if (win) wins++;
+      if (streak === (win ? i : -i)) streak += win ? 1 : -1;
     }
+    pairs.set(name, {
+      name,
+      wins,
+      losses: results.length - wins,
+      streak,
+      mine: best(mine),
+      theirs: best(theirs),
+    });
   }
-  const best = (map: Map<number, number>) => [...map].sort((a, b) => b[1] - a[1])[0]?.[0];
   const duels = await many<{ name: string; wins: number; losses: number; draws: number }>(
     db,
     `
@@ -72,18 +89,71 @@ async function rivals(db: D1Database, id: number) {
     id,
   );
   for (const { name, wins, losses, draws } of duels) {
-    if (!pairs.has(name))
-      pairs.set(name, { row: { name, wins: 0, losses: 0, streak: 0 }, mine: new Map(), theirs: new Map() });
-    pairs.get(name)!.row.duel = { wins: [wins, losses], draws };
+    const row = pairs.get(name) ?? { name, wins: 0, losses: 0, streak: 0 };
+    row.duel = { wins: [wins, losses], draws };
+    pairs.set(name, row);
   }
-  return [...pairs.values()].map(({ row, mine, theirs }) => ({
-    ...row,
-    mine: best(mine),
-    theirs: best(theirs),
-  }));
+  return [...pairs.values()];
 }
 
-export async function career(db: D1Database, id: number, power: number, now = Date.now()): Promise<Career> {
+async function costumes(db: D1Database, members: { name: string }[]) {
+  if (!members.length) return;
+  const names = Array.from(new Set(members.map((v) => v.name)));
+  const looks: NonNullable<Career['looks']> = Object.create(null);
+
+  const rows = await many<{ name: string; ink: number; title: number; frame: number }>(
+    db,
+    'SELECT p.name,c.frame,c.ink,c.title FROM costumes c JOIN players p ON p.id=c.player WHERE p.name IN (SELECT value FROM json_each(?))',
+    JSON.stringify(names),
+  );
+  for (const { name, ...look } of rows) looks[name] = look;
+
+  return rows.length ? looks : undefined;
+}
+
+export async function leadersPage(db: D1Database, power: number) {
+  const leaders = await many<Career['leaders'][number]>(
+    db,
+    `SELECT p.name, ${masteryTotals} FROM profile_totals m
+    JOIN players p ON p.id=m.player AND p.disabled=0 WHERE m.power=?
+    GROUP BY m.player ORDER BY xp DESC,wins DESC,p.name LIMIT 50`,
+    power,
+  );
+
+  return { leaders, looks: await costumes(db, leaders) };
+}
+export async function rivalsPage(db: D1Database, id: number) {
+  const opponents = await rivals(db, id);
+  return { rivals: opponents, looks: await costumes(db, opponents) };
+}
+
+export async function rewards(db: D1Database, id: number, now: number) {
+  const season = seasonAt(now);
+  const current = (await query(
+    db,
+    'SELECT season,points,peak,games FROM seasons WHERE player=? AND season=?',
+    id,
+    season,
+  ).first<Season>()) ?? { season, points: 0, peak: 0, games: 0 };
+  const last =
+    (await query(
+      db,
+      `SELECT uuid,power,rated,delta,played,${xp} xp,feat FROM matches m INDEXED BY matches_verified
+    WHERE player=? AND verified=1 ORDER BY id DESC LIMIT 1`,
+      id,
+    ).first<Career['last']>()) ?? undefined;
+  const earned =
+    last &&
+    (await query(db, 'SELECT coins,diamonds FROM journeys WHERE player=? AND uuid=?', id, last.uuid).first<{
+      coins: number;
+      diamonds: number;
+    }>());
+  const income = earned ? { ...earned, points: crystals(await progress(db, id)) } : undefined;
+
+  return { current, heroes: await mastery(db, id), last, income };
+}
+
+export async function career(db: D1Database, id: number, now: number): Promise<Career> {
   const season = seasonAt(now);
   const seasons = await many<Season>(
     db,
@@ -103,47 +173,15 @@ export async function career(db: D1Database, id: number, power: number, now = Da
     id,
     id,
   );
-  const leaders = await many<Career['leaders'][number]>(
-    db,
-    `SELECT p.name, ${totals} FROM matches m
-    JOIN players p ON p.id=m.player AND p.disabled=0 WHERE m.verified=1 AND m.power=?
-    GROUP BY m.player ORDER BY xp DESC,wins DESC,p.name LIMIT 50`,
-    power,
-  );
-  const last =
-    (await query(
-      db,
-      `SELECT uuid,power,rated,delta,played,${xp} xp,feat FROM matches m
-    WHERE player=? AND verified=1 ORDER BY id DESC LIMIT 1`,
-      id,
-    ).first<Career['last']>()) ?? undefined;
-  const opponents = await rivals(db, id);
-  const names = Array.from(new Set([...friends, ...leaders, ...opponents].map((v) => v.name)));
-  const looks: NonNullable<Career['looks']> = Object.create(null);
 
-  const rows = await many<{ name: string; ink: number; title: number; frame: number }>(
-    db,
-    'SELECT p.name,c.frame,c.ink,c.title FROM costumes c JOIN players p ON p.id=c.player WHERE p.name IN (SELECT value FROM json_each(?))',
-    JSON.stringify(names),
-  );
-  for (const { name, ...look } of rows) looks[name] = look;
-  const earned =
-    last &&
-    (await query(db, 'SELECT coins,diamonds FROM journeys WHERE player=? AND uuid=?', id, last.uuid).first<{
-      coins: number;
-      diamonds: number;
-    }>());
-  const income = earned ? { ...earned, points: crystals(await progress(db, id)) } : undefined;
   return {
     current,
     seasons,
     friends,
-    leaders,
-    last,
+    looks: await costumes(db, friends),
     heroes: await mastery(db, id),
-    rivals: opponents,
-    ...(Object.keys(looks).length ? { looks } : {}),
-    ...(income ? { income } : {}),
+    leaders: [],
+    rivals: [],
   };
 }
 

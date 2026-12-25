@@ -9,9 +9,9 @@
     "binding": "DB",
     "database_name": "lingxi-local",
     "database_id": "local-only",
-    "migrations_dir": "dist/sql"
+    "migrations_dir": "migrations"
   }],
-  "durable_objects": {"bindings": [{"name":"LOBBY","class_name":"Lobby"}]},
-  "migrations": [{"tag":"lobby","new_sqlite_classes":["Lobby"]}],
+  "durable_objects": {"bindings": [{"name":"LOBBY","class_name":"Lobby"},{"name":"AUTH","class_name":"Auth"}]},
+  "migrations": [{"tag":"lobby","new_sqlite_classes":["Lobby"]},{"tag":"auth","new_sqlite_classes":["Auth"]}],
   "rules": [{"type":"Text","globs":["**/*.html","**/*.css","**/*.txt"],"fallthrough":true}]
 }

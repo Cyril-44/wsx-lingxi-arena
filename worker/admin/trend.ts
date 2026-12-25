@@ -1,5 +1,4 @@
-import type { trackOnline } from '../src/online';
-export type Trend = ReturnType<ReturnType<typeof trackOnline>['stats']>;
+export type Trend = { count:number; points:{time:number;peak:number|null}[] };
 export const stamp = (time: number) => new Date(time + 28800000).toISOString().slice(0, 19).replace('T', ' ');
 export function chart(canvas: HTMLCanvasElement, note: HTMLElement) {
   let data: Trend['points'] = [],

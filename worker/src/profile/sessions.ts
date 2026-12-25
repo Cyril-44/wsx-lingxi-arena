@@ -1,44 +1,59 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { digest, type Player } from './auth';
+import { digest, sessionTtl as ttl, type Player } from './auth';
 import { query } from './sql';
 
-const ttl = 90000;
 const today = (now: number) => Math.floor((now + 28800000) / 86400000);
-export function recordActivity(db: D1Database, id: number, now: number) {
-  return query(
+export async function recordActivity(db: D1Database, player: Player, now: number) {
+  const day = today(now);
+  if (player.last_active_day !== null && player.last_active_day >= day) return;
+  await query(
     db,
     `UPDATE players SET last_active_day=? WHERE id=?
     AND (last_active_day IS NULL OR last_active_day<?)`,
-    today(now),
-    id,
-    today(now),
+    day,
+    player.id,
+    day,
   ).run();
 }
-function peak(db: D1Database, now: number) {
+
+// Only a login can raise the online count. The first pulse in a new hour
+// carries over live sessions, without recounting every session on each pulse.
+function peak(db: D1Database, now: number, pulseHash?: string) {
+  const hour = Math.floor(now / 3600000);
   return query(
     db,
-    `INSERT INTO hourly_online(hour,peak) SELECT ?,count(DISTINCT player)
-    FROM sessions WHERE seen>? ON CONFLICT(hour) DO UPDATE SET peak=excluded.peak WHERE peak<excluded.peak`,
-    Math.floor(now / 3600000),
+    `INSERT INTO hourly_online(hour,peak)
+    SELECT ?, (SELECT count(DISTINCT player) FROM sessions WHERE seen>?)
+    WHERE ${pulseHash ? 'NOT EXISTS(SELECT 1 FROM hourly_online WHERE hour=?) AND EXISTS(SELECT 1 FROM sessions WHERE hash=? AND seen>?)' : '1'}
+    ON CONFLICT(hour) DO UPDATE SET peak=excluded.peak WHERE peak<excluded.peak`,
+    hour,
     now - ttl,
+    ...(pulseHash ? [hour, pulseHash, now - ttl] : []),
   );
 }
 export async function login(db: D1Database, p: Player, now: number) {
   const token = crypto.randomUUID();
-  const [, added] = await db.batch([
+  const [, , added] = await db.batch([
     query(db, 'DELETE FROM sessions WHERE seen<=?', now - ttl),
+    // Preserve the duration baseline while another tab is connected.
     query(
       db,
-      `INSERT INTO sessions(hash,player,seen) SELECT ?,id,? FROM players
+      `UPDATE players SET last_login=?,last_active_day=max(coalesce(last_active_day,0),?),
+      online_until=CASE WHEN EXISTS(SELECT 1 FROM sessions WHERE player=players.id)
+        THEN coalesce(online_until,?) ELSE ? END
       WHERE id=? AND verifier=? AND disabled=0`,
-      await digest(token),
+      now,
+      today(now),
+      now,
       now,
       p.id,
       p.verifier,
     ),
     query(
       db,
-      'UPDATE players SET last_login=? WHERE id=? AND verifier=? AND disabled=0',
+      `INSERT INTO sessions(hash,player,seen) SELECT ?,id,? FROM players
+      WHERE id=? AND verifier=? AND disabled=0`,
+      await digest(token),
       now,
       p.id,
       p.verifier,
@@ -52,33 +67,30 @@ export async function pulse(db: D1Database, token: unknown, leave: boolean) {
   const hash = await digest(token),
     now = Date.now(),
     cutoff = now - ttl;
-  // Advance only once per account when two tabs are active. On leave carry the
-  // paid-through timestamp to the other active sessions in the same transaction.
+  // Account for elapsed time once across tabs. A tab logging out never refreshes
+  // the lifetime of any other token. Ignore duplicate pulses within 15 seconds.
+  const due = leave ? Number.MAX_SAFE_INTEGER : now - 15000;
   const [, seen] = await db.batch([
     query(
       db,
-      `UPDATE players SET online_ms=online_ms+max(0,?-(SELECT max(seen) FROM sessions WHERE player=players.id)),
+      `UPDATE players SET online_ms=online_ms+max(0,?-coalesce(online_until,?)), online_until=?,
       last_active_day=max(coalesce(last_active_day,0),?)
-      WHERE id=(SELECT player FROM sessions WHERE hash=? AND seen>?)`,
+      WHERE id=(SELECT player FROM sessions WHERE hash=? AND seen>? AND seen<=?)
+      AND (online_until IS NULL OR online_until<?)`,
+      now,
+      now,
       now,
       today(now),
       hash,
       cutoff,
+      due,
+      now,
     ),
-    query(db, 'UPDATE sessions SET seen=max(?,seen) WHERE hash=? AND seen>?', now, hash, cutoff),
-    ...(leave
-      ? [
-          query(
-            db,
-            'UPDATE sessions SET seen=max(?,seen) WHERE player=(SELECT player FROM sessions WHERE hash=? AND seen>?) AND seen>?',
-            now,
-            hash,
-            cutoff,
-            cutoff,
-          ),
-          query(db, 'DELETE FROM sessions WHERE hash=?', hash),
-        ]
-      : [peak(db, now)]),
+    leave
+      ? query(db, 'DELETE FROM sessions WHERE hash=? AND seen>?', hash, cutoff)
+      : query(db, 'UPDATE sessions SET seen=? WHERE hash=? AND seen>? AND seen<=?', now, hash, cutoff, due),
+    ...(leave ? [] : [peak(db, now, hash)]),
   ]);
-  return !!seen.meta.changes;
+  if (seen.meta.changes || leave) return !!seen.meta.changes;
+  return !!(await query(db, 'SELECT 1 FROM sessions WHERE hash=? AND seen>?', hash, cutoff).first());
 }

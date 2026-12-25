@@ -2,7 +2,6 @@ import type { D1Database } from '@cloudflare/workers-types';
 import {
   closing,
   crystals,
-  midnight,
   opening,
   plain,
   second,
@@ -17,9 +16,7 @@ import {
 import { query, many } from './sql';
 
 export async function costume(db: D1Database, id: number) {
-  return (
-    (await query(db, 'SELECT frame,ink,title FROM costumes WHERE player=?', id).first<Look>()) ?? plain()
-  );
+  return (await query(db, 'SELECT frame,ink,title FROM costumes WHERE player=?', id).first<Look>()) ?? plain();
 }
 export async function progress(db: D1Database, id: number) {
   const [stats, pairs] = await db.batch<Partial<Stats>>([
@@ -37,7 +34,7 @@ export async function progress(db: D1Database, id: number) {
     query(
       db,
       `SELECT total(n) duels,coalesce(max(n),0) repeat FROM (
-      SELECT count(*) n FROM duels d JOIN journeys j ON j.uuid=d.uuid AND j.player=?
+      SELECT count(*) n FROM duels d CROSS JOIN journeys j ON j.uuid=d.uuid AND j.player=?
       WHERE (a=? OR b=?) AND d.played>=? AND d.played<? GROUP BY a,b)`,
       id,
       id,
@@ -57,7 +54,6 @@ export async function balance(db: D1Database, id: number) {
   return (await query(db, funds, id, id, id).first<Pick<Wallet, 'coins' | 'diamonds'>>())!;
 }
 export async function festival(db: D1Database, id: number, now: number): Promise<FestivalPage> {
-  const begin = Date.parse('2026-01-01T00:00:00+08:00');
   const [stats, look, wallet, owned, year, power, peak, rival] = await Promise.all([
     progress(db, id),
     costume(db, id),
@@ -65,19 +61,15 @@ export async function festival(db: D1Database, id: number, now: number): Promise
     many<{ item: number }>(db, 'SELECT item FROM purchases WHERE player=?', id),
     query(
       db,
-      `SELECT count(*) games,total(kills) kills,total(mvp) mvp
-      FROM matches WHERE verified=1 AND player=? AND played>=? AND played<?`,
+      `SELECT total(games) games,total(kills) kills,total(mvp) mvp
+      FROM profile_totals WHERE player=? AND year=2026`,
       id,
-      begin,
-      midnight,
     ).first<{ games: number; kills: number; mvp: number }>(),
     query(
       db,
-      `SELECT power FROM matches WHERE verified=1 AND player=? AND played>=? AND played<?
-      GROUP BY power ORDER BY count(*) DESC,power LIMIT 1`,
+      `SELECT power FROM profile_totals WHERE player=? AND year=2026
+      GROUP BY power ORDER BY sum(games) DESC,power LIMIT 1`,
       id,
-      begin,
-      midnight,
     ).first<number>('power'),
     query(
       db,
@@ -86,13 +78,12 @@ export async function festival(db: D1Database, id: number, now: number): Promise
     ).first<number>('n'),
     query(
       db,
-      `SELECT p.name rival,total(m.rank<n.rank) wins,total(m.rank>n.rank) losses
-      FROM matches m JOIN matches n ON n.uuid=m.uuid AND n.player<>m.player AND n.verified=1 JOIN players p ON p.id=n.player AND p.disabled=0
-      WHERE m.player=? AND m.verified=1 AND m.played>=? AND m.played<? AND (m.team<>n.team OR m.mode IN ('solo','duel'))
-      GROUP BY p.id ORDER BY count(*) DESC,p.id LIMIT 1`,
+      `SELECT p.name rival,r.wins,r.losses FROM (
+        SELECT b opponent,games,a_wins wins,b_wins losses FROM rival_year WHERE a=? AND year=2026 UNION ALL
+        SELECT a opponent,games,b_wins wins,a_wins losses FROM rival_year WHERE b=? AND year=2026
+      ) r JOIN players p ON p.id=r.opponent AND p.disabled=0 ORDER BY r.games DESC,p.id LIMIT 1`,
       id,
-      begin,
-      midnight,
+      id,
     ).first<{ rival: string; wins: number; losses: number }>(),
   ]);
   return {
@@ -135,9 +126,7 @@ export async function wardrobe(db: D1Database, id: number, now: number, item?: n
   const page = await festival(db, id, now);
   if (
     !look ||
-    !(['frame', 'ink', 'title'] as Slot[]).every(
-      (k) => Number.isInteger(look[k]) && unlocked(page, k, look[k]),
-    )
+    !(['frame', 'ink', 'title'] as Slot[]).every((k) => Number.isInteger(look[k]) && unlocked(page, k, look[k]))
   )
     return '请先解锁外观';
   await query(

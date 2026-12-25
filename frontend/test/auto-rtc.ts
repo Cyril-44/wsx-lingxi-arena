@@ -1,30 +1,13 @@
 import { isProbe } from '../../shared/protocol.ts';
 import { closeBulletin } from './bulletin';
-import { chromium, type Page } from 'playwright-core';
-import { createServer as staticServer } from 'node:http';
-import { readFileSync } from 'node:fs';
-import { once } from 'node:events';
+import type { Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite } from './site';
 import { Receiver } from '../../shared/lockstep/receiver';
 import { isWorldFrame } from '../../shared/snapshot';
 
-const html = new URL('../../gh-pages/index.html', import.meta.url);
-let backend: string;
-const web = staticServer((req, res) => {
-  res.setHeader('content-type', req.url === '/config.json' ? 'application/json' : 'text/html; charset=utf-8');
-  res.end(req.url === '/config.json' ? JSON.stringify({ backend }) : readFileSync(html));
-});
-const browser = await chromium.launch({
-  ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: process.env.CHROME_CHANNEL || 'chrome' }),
-  headless: true,
-});
-web.listen(0, '127.0.0.1');
-await once(web, 'listening');
-const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const adminToken=crypto.randomUUID();
-const app = createServer({ file: ':memory:', adminToken, origins: [url], adminName: '本地管理', adminId: '2' });
-
+const site = await startSite();
+const { browser, url } = site;
 const errors: string[] = [];
 const click = (p: Page, a: string) =>
   p
@@ -45,7 +28,6 @@ async function open(address: string, mobile = false) {
   return page;
 }
 try {
-  backend = await app.listen({ port: 0, host: '127.0.0.1' });
 
   // Two clients should find each other even when the backend is idle and AI seats remain.
   const group = await Promise.all([open(url+'?debug=1'), open(url+'?debug=1')]);
@@ -75,6 +57,9 @@ try {
     await page.locator('.seats .seat').nth(1).waitFor();
     if (page===group[1]) await page.locator('[data-pick]:enabled').last().click();
     await click(page,'lockRole');
+    await page.locator('.seat.current[data-slot=ready]').waitFor();
+  }));
+  await Promise.all(group.map(async page => {
     await page.waitForSelector('#game');
     await page.click('#debugButton');
     await page.locator('#netDebug',{hasText:'服务器辅助直连'}).waitFor();
@@ -86,6 +71,7 @@ try {
     const a=await open(url+'?debug=1'), b=await open(url,true);
     let upward = false;
     if (fallback) b.on('websocket', ws => {
+      if (ws.url() !== site.game) return;
       const decoder = new Receiver();
       ws.on('framereceived', ({payload}) => {
         if (typeof payload === 'string' || isProbe(payload)) return;
@@ -233,7 +219,5 @@ try {
   assert.deepEqual(errors,[]);
   console.log('quick rematch ok');
 } finally {
-  await browser.close();
-  await app.close();
-  web.close();
+  await site.stop();
 }

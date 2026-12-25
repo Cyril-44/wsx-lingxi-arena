@@ -687,6 +687,10 @@ function profiles() {
         if (current !== user) throw Error('请重新登录');
         cacheHeroes(data.heroes);
         return data;
+      },async (kind,power) => {
+        const data = await call(current,kind,{power});
+        if (current !== user) throw Error('请重新登录');
+        return data;
       },challenge);
     },
     async rewards(uuid: string, power: number, panel: HTMLElement) {
@@ -694,7 +698,7 @@ function profiles() {
       if (!u) return;
       const old = localHero(power);
       try {
-        const data = await call(u,'career',{power});
+        const data = await call(u,'rewards',{power});
         if (u !== user) return;
         cacheHeroes(data.heroes);
         if(data.income)cacheOutfit(u.name,look,data.income.points);

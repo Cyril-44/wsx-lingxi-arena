@@ -1,5 +1,17 @@
 import type { TrafficSource } from '../rooms/transport';
-import { hour, zero, add, type Totals, type Bucket } from '../traffic-store';
+import type { GameHeartbeat } from '../../../shared/cloud';
+
+type Traffic = NonNullable<GameHeartbeat['traffic']>;
+type Totals = Traffic['recent'];
+type Bucket = Traffic['buckets'][number];
+const hour = 3600000;
+const zero = () => ({ up: 0, down: 0, rx: 0, tx: 0 });
+function add(total: Totals, delta: Totals) {
+  total.up += delta.up;
+  total.down += delta.down;
+  total.rx += delta.rx;
+  total.tx += delta.tx;
+}
 
 function percentile(samples: number[], q: number) {
   const sorted = samples.slice().sort((a, b) => a - b);
@@ -53,7 +65,6 @@ export function meter() {
   return {
     snapshot,
     packet,
-    count,
     clear,
     pending,
     frame(ms: number) {

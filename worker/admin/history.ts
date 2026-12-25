@@ -1,9 +1,9 @@
 import { modeNames, isMode } from '../../shared/modes';
-import type { gameHistory } from '../src/game-history';
+import type { gameHistory } from '../src/admin/history';
 import { stamp } from './trend';
 import { factions } from '../../shared/freight';
 
-type Page = ReturnType<typeof gameHistory>;
+type Page = Awaited<ReturnType<typeof gameHistory>>;
 type Game = Page['games'][number];
 const sources: Record<string, string> = {
   quick: '竞技匹配',

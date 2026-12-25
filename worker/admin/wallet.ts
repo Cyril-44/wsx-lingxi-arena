@@ -1,5 +1,5 @@
-import type { Grant, Ledger } from '../src/admin-grants';
-import type { PlayerRow } from '../src/admin-players';
+import type { Grant, Ledger } from '../src/admin/wallet';
+import type { PlayerRow } from '../src/admin/players';
 import { stamp } from './trend';
 
 export function walletButton(player: PlayerRow, request: <T>(route: string, body?: object) => Promise<T>) {

@@ -1,24 +1,11 @@
 // Run against the local production build and two independent browser contexts.
-import { chromium, type Page } from 'playwright-core';
-import { createServer as staticServer } from 'node:http';
-import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import type { Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite } from './site';
 import { closeBulletin } from './bulletin.ts';
 
-let backend: string;
-const web = staticServer((req,res) => {
-  const cfg = req.url === '/config.json';
-  res.setHeader('content-type',cfg ? 'application/json' : 'text/html; charset=utf-8');
-  res.end(cfg ? JSON.stringify({backend}) : readFileSync(new URL('../../gh-pages/index.html',import.meta.url)));
-});
-web.listen(0,'127.0.0.1');
-await once(web,'listening');
-const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const app = createServer({ file: ':memory:', origins: [url] });
-const browser = await chromium.launch(process.env.CHROME_PATH ?
-  { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+const site = await startSite();
+const { browser, url } = site;
 const click = (p: Page,a: string) => p.locator('[data-action='+a+']:visible').first().click();
 const errors: string[] = [];
 async function player(name: string) {
@@ -54,7 +41,6 @@ async function round(a: Page, b: Page) {
   console.log(await a.innerText('#earned'));
 }
 try {
-  backend = await app.listen({port:0,host:'127.0.0.1'});
   const a = await player('小满'), b = await player('白露');
   await click(a,'career');
   await a.click('[data-character="23"]');
@@ -165,7 +151,5 @@ try {
     console.error((await p.locator('#modal').textContent())?.slice(0,260), errors);
   throw e;
 } finally {
-  await browser.close();
-  await app.close();
-  web.close();
+  await site.stop();
 }

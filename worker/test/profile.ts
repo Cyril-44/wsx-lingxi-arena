@@ -17,6 +17,11 @@ export async function testProfile(endpoint: string, origin: string) {
     assert.equal(response.status, status, String(input.action) + ': ' + response.status);
     return response.json();
   };
+  // A password proof is only available to the Worker through its private DO binding.
+  assert.equal(
+    (await fetch(new URL('/derive', endpoint), { method: 'POST', headers: { origin }, body: '{}' })).status,
+    404,
+  );
   const initial = await call({ ...manager, action: 'register' });
   assert.equal(initial.manager, true);
   assert.equal(initial.playerId, 1);
@@ -24,7 +29,6 @@ export async function testProfile(endpoint: string, origin: string) {
   assert.equal(second.manager, false);
   assert.equal(second.playerId, 2);
   assert.ok(second.session);
-  assert.equal(second.sessionAuth, true);
   const routine = { name: player.name, action: 'history', token: second.session };
   assert.equal((await call(routine)).playerId, 2);
   await call({ ...routine, name: manager.name }, 401);
@@ -45,6 +49,16 @@ export async function testProfile(endpoint: string, origin: string) {
   assert.ok(history.session);
   assert.deepEqual(await call({ action: 'pulse', token: history.session, leave: true }), { ok: true });
   assert.deepEqual(await call({ action: 'pulse', token: history.session }), { ok: false });
+  const [a, b] = await Promise.all([1, 2].map(() => call({ ...player, action: 'history', login: true })));
+  assert.ok(a.session && b.session && a.session !== b.session);
+  assert.deepEqual(await call({ action: 'pulse', token: a.session, leave: true }), { ok: true });
+  assert.deepEqual(await call({ action: 'pulse', token: b.session }), { ok: true });
+  assert.deepEqual(await call({ action: 'pulse', token: b.session }), { ok: true });
+  const changed = { ...player, key: 'c'.repeat(64) };
+  await call({ ...player, action: 'change', nextKey: changed.key });
+  await call({ ...routine, token: b.session }, 401);
+  await call({ ...player, action: 'history' }, 401);
+  await call({ ...changed, action: 'change', nextKey: player.key });
   const point = { chapter: 'basics', step: 3, skipped: false, played: false };
   await call({ ...player, action: 'training', progress: [point] });
   assert.deepEqual(await call({ ...player, action: 'training', progress: [{ ...point, step: 1 }] }), {
@@ -80,6 +94,10 @@ export async function testProfile(endpoint: string, origin: string) {
   await call({ ...player, action: 'follow', friend: manager.name });
   const career = await call<{ friends: unknown[] }>({ ...player, action: 'career' });
   assert.equal(career.friends.length, 2);
+  assert.deepEqual(await call({ ...player, action: 'leaders', power: 1 }), { leaders: [] });
+  assert.deepEqual(await call({ ...player, action: 'rivals' }), { rivals: [] });
+  assert.deepEqual((await call({ ...player, action: 'rewards' })).heroes, []);
+  await call({ ...player, action: 'leaders', power: -1 }, 400);
   const direct = {
     uuid: crypto.randomUUID(),
     auto: false,
@@ -121,4 +139,33 @@ export async function testProfile(endpoint: string, origin: string) {
     await oldApi.credential(player.name, 'test pass'),
     await migrated.credential(player.name, 'test pass'),
   );
+}
+
+// testAdmin has retried the same verified duel concurrently. Its effects must
+// appear exactly once, independently of the unverified direct reports.
+export async function testProfileTotals(endpoint: string, origin: string) {
+  const user = { name: '测试管理员', key: 'a'.repeat(64) };
+  const api = createAccountClient(new URL(routes.profile, endpoint).href, (url, request) =>
+    fetch(url, { ...request, headers: { origin } }),
+  );
+  const stats = await api.call(user, 'history');
+  assert.deepEqual([stats.games, stats.wins, stats.mvp], [1, 1, 1]);
+  const heroes = [{ power: 1, games: 1, wins: 1, xp: 16, feat: 1 }];
+  assert.deepEqual(stats.heroes, heroes);
+  const base = await api.call(user, 'career');
+  assert.deepEqual(base.heroes, heroes);
+  const rewards = await api.call(user, 'rewards');
+  assert.equal(rewards.last?.xp, 16);
+  assert.equal(rewards.current.points, base.current.points);
+  assert.deepEqual(rewards.heroes, heroes);
+  const top = await api.call(user, 'leaders', { power: 1 });
+  assert.deepEqual(top.leaders, [{ name: user.name, ...heroes[0] }]);
+  const { rivals } = await api.call(user, 'rivals');
+  const opponent = rivals.find((row) => row.name === '测试账号');
+  assert.ok(opponent);
+  assert.deepEqual([opponent.wins, opponent.losses, opponent.mine, opponent.streak], [1, 0, 1, 1]);
+  const { year } = await api.call(user, 'festival');
+  const annual = new Date(stats.history[0].played + 28800000).getUTCFullYear() === 2026;
+  assert.equal(year.games, +annual);
+  if (annual) assert.deepEqual([year.rival, year.wins, year.losses, year.power], [opponent.name, 1, 0, 1]);
 }

@@ -1,61 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { DatabaseSync } from 'node:sqlite';
 import WebSocket from 'ws';
 import { createGameServer } from '../src/game/server';
 import { Instance, validatePass } from '../src/game/instance';
-import type { CloudPlayer, GameHeartbeat, GamePass, Launch, Settlement } from '../../shared/cloud';
-import { plain } from '../../shared/festival';
 import { batchID } from '../../shared/lockstep/batch';
 
-const origin = 'http://localhost:5173';
+import { origin, profile, launch, listen, until, localControl } from './control-fixture';
 const code = 'ABCDEFGH';
-const profile = (id: number): CloudPlayer => ({
-  id,
-  name: '玩家' + id,
-  mastery: [],
-  points: 0,
-  crystals: 0,
-  look: plain(),
-});
-function launch(count: number): Launch {
-  const members = Array.from({ length: count }, (_, slot) => ({
-    slot,
-    player: profile(slot + 1),
-    ticket: crypto.randomUUID(),
-  }));
-  const seats = Array.from({ length: 8 }, (_, p) =>
-    p < count ? { p, locked: true, name: members[p].player.name } : null,
-  );
-  return {
-    quick: true,
-    listed: false,
-    matchId: crypto.randomUUID(),
-    members,
-    config: { mode: 'solo', size: 3, map: 0, level: 1, seats, online: true },
-  };
-}
-async function listen(server: Server) {
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  assert(address && typeof address !== 'string');
-  return 'http://127.0.0.1:' + address.port;
-}
-async function until(fn: () => unknown) {
-  const start = performance.now();
-  while (!(await fn())) {
-    if (performance.now() - start > 5000) assert.fail('Timed out: ' + fn);
-    await wait(10);
-  }
-}
-
 test('家庭服只受理大厅预留的席位，全部到齐才启动，临时断开不能改写席位', () => {
   const plan = launch(8);
   const r = new Instance(code, plan);
@@ -86,33 +42,7 @@ test('家庭服只受理大厅预留的席位，全部到齐才启动，临时�
 test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开控制端继续对局、落盘重试', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'lingxi-game-'));
   const outbox = join(dir, 'retry.sqlite');
-  const passes = new Map<string, GamePass>();
-  const beats: GameHeartbeat[] = [],
-    deliveries: Settlement[] = [];
-  let offline = false;
-  const secret = crypto.randomUUID();
-  const api = createServer(async (req, res) => {
-    assert.equal(req.headers.authorization, 'Bearer ' + secret);
-    assert.equal(req.method, 'POST');
-    if (offline) return res.writeHead(503).end();
-    let data = '';
-    for await (const chunk of req) data += chunk;
-    const body = JSON.parse(data);
-    if (req.url === '/internal/heartbeat') {
-      beats.push(body);
-      res.end(JSON.stringify({ kick: [], origins: [origin] }));
-    } else if (req.url === '/internal/redeem') {
-      const pass = passes.get(body.ticket);
-      passes.delete(body.ticket);
-      if (!pass) return res.writeHead(403).end();
-      res.end(JSON.stringify(pass));
-    } else {
-      assert.equal(req.url, '/internal/settle');
-      deliveries.push(body);
-      res.end('{"ok":true}');
-    }
-  });
-  const url = await listen(api);
+  const { api, secret, url, beats, deliveries, passes, setOffline } = await localControl();
   let server = createGameServer({ url, secret, outbox });
   t.after(() => {
     server.close();
@@ -167,7 +97,7 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
   assert(!b.notices.includes('chat'));
   replacement.ws.send('{"type":"leave"}');
   await once(replacement.ws, 'close');
-  offline = true;
+  setOffline(true);
   const count = b.frames();
   await until(() => b.frames() > count + 1);
   b.ws.send('{"type":"leave"}');
@@ -176,7 +106,7 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
   await until(() => stored.prepare('SELECT uuid FROM outbox').get()?.uuid === plan.matchId);
   await new Promise((resolve) => server.close(resolve));
   stored.exec('UPDATE outbox SET retry=0');
-  offline = false;
+  setOffline(false);
   server = createGameServer({ url, secret, outbox });
   await listen(server);
   await until(() => deliveries.length && !stored.prepare('SELECT uuid FROM outbox').get());

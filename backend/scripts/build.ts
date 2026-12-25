@@ -1,11 +1,14 @@
-import './panel.ts';
+import { rm } from 'node:fs/promises';
 import { build } from 'esbuild';
+
+// Remove stale entry points from older builds before producing the game server.
+await rm(new URL('../dist/', import.meta.url), { recursive: true, force: true });
 await build({
-  entryPoints: {main:'src/main.ts',game:'src/game/main.ts'},
+  entryPoints: ['src/game/main.ts'],
   bundle: true,
   format: 'esm',
   platform: 'node',
   target: 'node22',
   packages: 'external',
-  outdir: 'dist',outExtension:{'.js':'.mjs'},
+  outfile: 'dist/game.mjs',
 });
