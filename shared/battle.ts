@@ -96,6 +96,7 @@ type MatchOptions = Partial<Omit<Config, 'online'>> & {
 import { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout, duel } from './maps.ts';
 import { type Beast, type Hunt, callWolf, clearPack, marked, removeBeast, scout, stampede, tame, tickBeasts } from './beasts.ts';
 import { CHARLOTTE, baseMoveSpeed, basicRange, basicInterval, basicDamage, POWERS, LEVELS, UPGRADES } from './powers.ts';
+import { initGifts, dropGifts, tickGifts, giftBot, type Gifts } from './gifts.ts';
 import { initFreight, freightSide, travelScale, freightBot, tickFreight, freightKey, dropFreight, rules as parcelRules, type Freight } from './freight.ts';
 import { undercover as covert } from './undercover.ts';
 import * as combat from './tactics.ts';
@@ -171,7 +172,7 @@ const timers = [
 ];
 
 // 同一玩法下，真人和 AI 使用完全相同的基础生命。
-const baseHealth = (p: number, mode: Mode) => POWERS[p].health[mode === 'spy' ? 'duel' : mode === 'freight' ? 'tower' : mode];
+const baseHealth = (p: number, mode: Mode) => POWERS[p].health[mode === 'spy' ? 'duel' : mode === 'freight' || mode === 'gift' ? 'tower' : mode];
 function fighter(rng: Streams, id: number, p: number, pos: Point, mode: Mode) {
   const f: Fighter = {
     team: id,
@@ -312,6 +313,7 @@ class Battle extends combat.tacticalRules({
   silverId?: number | null;
   personal?: DynamicEntity;
   storyEnabled?: boolean;
+  gifts?: Gifts;
   freight?: Freight;
   caseFile?: DynamicEntity;
   secret?: DynamicEntity & { spies: number[] };
@@ -361,7 +363,8 @@ class Battle extends combat.tacticalRules({
     this.combatAI = combatProfile(this.mode, level);
     this.size = config.size === 5 ? 5 : 3;
     this.online = !!config.online;
-    this.teamGame = this.mode === 'bomb' || this.mode === 'tower' || this.mode === 'freight';
+    this.teamGame = this.mode === 'bomb' || this.mode === 'tower' || this.mode === 'freight' || this.mode === 'gift';
+    if (this.mode==='gift') {this.size=4;this.storyEnabled=false}
     if (this.mode === 'duel') {
       this.size = 2;
       this.storyEnabled = false;
@@ -371,7 +374,7 @@ class Battle extends combat.tacticalRules({
     if (this.mode === 'spy') this.size = covert.sizes.includes(config.size ?? 0) ? config.size! : 8;
     this.score = [0, 0];
     this.winner = null;
-    this.map = config.map !== undefined && Number.isInteger(config.map) && arenas[config.map] && (config.map !== 8 || this.mode === 'freight') ? config.map : 0;
+    this.map = this.mode==='gift' ? 9 : config.map !== 9 && config.map !== undefined && Number.isInteger(config.map) && arenas[config.map] && (config.map !== 8 || this.mode === 'freight') ? config.map : 0;
     if (!this.teamGame) this.loadMap();
     this.castList = cast;
     const reserved = new Set([power, ...(config.seats || []).map((s) => s?.p)]);
@@ -458,6 +461,7 @@ class Battle extends combat.tacticalRules({
     this.special = null;
     for (let f of this.fighters) this.revive(f, true);
     this.loadMap();
+    if (this.mode==='gift') return initGifts(this);
     if (this.mode === 'freight') return initFreight(this);
     if (this.mode === 'bomb') {
       this.timer = bombRules.round;
@@ -506,7 +510,7 @@ class Battle extends combat.tacticalRules({
   revive(f: Fighter, round = false) {
     const team = f.team,
       side = this.mode === 'bomb' ? team ^ this.attacking : team;
-    const pos = { x: side ? WORLD - 254 : 254, y: HALF + (Math.floor(f.id / 2) - (this.size - 1) / 2) * 94 };
+    const pos = { x: this.mode==='gift' ? HALF+(side?1020:-1020) : side ? WORLD - 254 : 254, y: HALF + (Math.floor(f.id / 2) - (this.size - 1) / 2) * 94 };
     const saved = {
       team,
       human: f.human,
@@ -1326,7 +1330,7 @@ class Battle extends combat.tacticalRules({
     const { blocks, supplies, sites, brush, camps, stations } = layout(this.map, this.mode);
     this.stations = stations;
     const from = ((this.round || 1) + this.map) % 2;
-    this.delivery = { ...stations[from], to: 1 - from, owner: null, done: this.mode === 'duel' };
+    this.delivery = { ...stations[from], to: 1 - from, owner: null, done: this.mode === 'duel' || this.mode === 'gift' };
     this.brush = brush;
     this.camps = camps;
     this.blocks = blocks;
@@ -1628,7 +1632,8 @@ class Battle extends combat.tacticalRules({
       if (ally && ally !== f && this.time - Number(when) <= 8) ally.assists++;
     }
     if (this.freight) dropFreight(this, v);
-    v.respawn = this.freight ? parcelRules.revive : 6;
+    if (this.gifts) dropGifts(this,v);
+    v.respawn = this.gifts ? 5 : this.freight ? parcelRules.revive : 6;
     v.action = 0;
     v.rank = this.fighters.filter((o) => !o.dead).length + 1;
     this.effect('elimination', v, v.color, 95, 0.5, { subject: v.id, attacker: f?.id });
@@ -2679,6 +2684,7 @@ class Battle extends combat.tacticalRules({
     let speed = baseMoveSpeed(f.p) * (f.boost ? 1.55 : 1) * (f.slow ? 0.43 : 1) * (f.awake ? 1.18 : 1);
     if (f.beast) speed *= f.beast === 'wolf' ? 1.45 : 1.15;
     if (f.swapSpeed) speed *= 1.2;
+    if (this.gifts && Math.abs(f.y-HALF)<92) speed*=1.18;
     if (this.freight && f.owner == null) speed *= travelScale(this, f);
     if (f.windup) speed *= 0.55;
     if (f.gear[2]) speed *= 1 + 0.1 * combat.gearPower(f, 2);
@@ -2828,7 +2834,7 @@ class Battle extends combat.tacticalRules({
       if (this.time !== this.elapsedTicks/60) this.elapsedTicks = Math.round(this.time*60);
       this.time = ++this.elapsedTicks/60;
     } else this.time += dt;
-    if (this.teamGame) this.tickEconomy(dt);
+    if (this.teamGame && !this.gifts) this.tickEconomy(dt);
     if (this.mode === 'duel')
       this.radius = duel.radius * clamp(1 - (this.time - duel.delay) / duel.shrink, 0, 1);
     else if (!this.teamGame && !this.caseFile) this.radius = fullRadius * clamp(1 - (this.time - 20) / 170, 0, 1);
@@ -2850,7 +2856,8 @@ class Battle extends combat.tacticalRules({
       else if (this.caseFile) covert.bot(this, f);
       else {
         this.decide(f, dt);
-        if (this.teamGame) this.teamAI(f);
+        if(this.gifts) giftBot(this,f);
+        else if (this.teamGame) this.teamAI(f);
       }
       if (f.dead) continue;
       this.walk(f, dt);
@@ -2858,9 +2865,10 @@ class Battle extends combat.tacticalRules({
     if (this.hunts.length) this.hunts = this.hunts.filter(m => m.until > this.time);
     if (this.beasts.length) tickBeasts(this, dt);
     if (this.doubles.length) tickDoubles(this, dt);
-    this.tickDelivery();
+    if(!this.gifts)this.tickDelivery();
     this.tickZones(dt);
     this.moveShots(dt);
+    if (this.gifts) return tickGifts(this,dt);
     if (this.freight) return tickFreight(this, dt);
     if (this.caseFile) return covert.tick(this, dt, input, remote);
     if (this.mode === 'duel') {

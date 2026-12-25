@@ -20,7 +20,7 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     assert.equal(await suggestion.count(), 1);
     await page.click('[data-tab=stats]');
     await page.waitForSelector('#modeRows tr');
-    assert.equal(await page.locator('#modeRows tr').count(), 6);
+    assert.equal(await page.locator('#modeRows tr').count(), 7);
     await page.click('[aria-label="仅查看爆破"]');
     assert.equal(await page.locator('#modeRows tr').count(), 1);
     await page.check('#modePicker input[value=solo]');

@@ -87,6 +87,9 @@ export function visibleFrame(game: Battle, clock: number, slot: number, common?:
       state.bomb.x = state.bomb.y = 0;
     }
   }
+  if(state.gifts) {
+    state.gifts={...state.gifts,bags:state.gifts.bags.map((v,i)=>seen[i]?v:0),counts:state.gifts.counts.map((v,i)=>seen[i]?v:0)};
+  }
   if (state.freight) {
     for (const q of state.freight.parcels)
       if (hidden(q.owner)) {

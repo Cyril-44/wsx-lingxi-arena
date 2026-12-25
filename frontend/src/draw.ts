@@ -1,3 +1,4 @@
+import {winterFloor,town,treasures,giftHud} from './render/winter';
 import { drawSight, drawTerminal } from './render/attack';
 import { casting, spell, ultimateFrame } from './render/spells';
 import { aura, comet, fieldTexture, rise, sigil, skillEdge } from './render/power-effects';
@@ -291,6 +292,7 @@ function paintFloor(c: CanvasRenderingContext2D, id: number, mode: Mode) {
     }
     return;
   }
+  if(id===9)return winterFloor(c);
   if (id) terrain(c, id);
   else city(c);
   if (mode === 'tower') {
@@ -1498,6 +1500,7 @@ class View {
     }
     c.drawImage(ground.canvas, 0, 0, WORLD, WORLD);
     drawWilderness(c, b, t);
+    if(b.gifts)town(c,b,this.actors,this.reduced.matches);
     const q = b.delivery;
     if (!q.done) {
       const stop = b.stations[q.to];
@@ -1528,6 +1531,7 @@ class View {
       return;
     }
     if (b.caseFile) paintCase(c, b);
+    else if(b.gifts)treasures(c,b);
     else if (b.freight) paintFreight(c, b);
     else if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
@@ -1628,6 +1632,7 @@ class View {
                 ' 安放或拆除'
             : b.mode === 'tower'
               ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : b.gifts ? '携带物送回己方光圈得分 · 最后 30 秒双倍'
               : b.freight
                 ? '长按 ' + keyLabel('f') + ' 互动 · ' + keyGroup('12') + ' 阵营技能 · 按箭头行动'
               : b.caseFile
@@ -1738,6 +1743,7 @@ class View {
     // 顶部队列是独立 DOM，给窄屏和横屏的不同缩放比例留出空间。
     const top = small ? 184 : short ? 166 : 152;
     if (b.caseFile) caseHud(c, b, small ? Math.min(mid, width / 2 + 60) : mid, this.glass);
+    else if (b.gifts) giftHud(c,b,mid);
     else if (b.freight) freightHud(c, b, width, this.glass);
     else if (b.teamGame) {
       teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small, this.glass);
@@ -1975,7 +1981,8 @@ class View {
         rect(c, px - 1, py - 3, 2, 6, '#6affb7');
       }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
-    } else if (b.freight) paintFreight(c, b, unit);
+    } else if(b.gifts)treasures(c,b,unit);
+    else if (b.freight) paintFreight(c, b, unit);
     else circle(c, HALF * unit, HALF * unit, b.radius * unit, null, '#ff859e', 2);
     if (b.caseFile) paintCase(c, b, unit);
     for (let f of b.combatants())

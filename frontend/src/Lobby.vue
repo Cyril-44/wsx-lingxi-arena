@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {phase} from '../../shared/festival';
 import RoomBrowser from './RoomBrowser.vue';
 import { directory } from './directory';
 import { factions } from '../../shared/freight';
@@ -14,7 +15,7 @@ const policies = {private:'私密房间',public:'公开房间',direct:'WebRTC �
 const teams = [3, 5].map((value) => ({ value, text: value + 'v' + value }));
 const totals = [5, 6, 7, 8, 9, 10].map((value) => ({ value, text: value + ' 人' }));
 const sides = factions.map((text, value) => ({ value, text }));
-const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺', duel: '一对一决胜' };
+const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔', spy: '找出卧底', freight: '三方争夺', duel: '一对一决胜' };
 </script>
 <template>
   <div id="art" :hidden="nav.step !== 'ready'"><div id="splash"></div></div>
@@ -72,7 +73,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
           "
         >
           <i>0{{ i + 1 }}</i
-          >{{ label }}<small>{{ hints[id] }}</small
+          >{{ id==='gift' && phase(Date.now()) ? '礼物争夺战' : label }}<small>{{ hints[id] }}</small
           ><svg><use href="#arrow" /></svg>
         </button>
       </div>
@@ -113,7 +114,8 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
     <div id="powers"></div>
 
     <div class="rules">
-      <span v-if="prefs.mode === 'solo' || prefs.mode === 'duel'" id="soloSize">
+      <span v-if="prefs.mode==='gift'">4v4 · 5 分钟 · 不计排位</span>
+      <span v-else-if="prefs.mode === 'solo' || prefs.mode === 'duel'" id="soloSize">
         {{ prefs.mode === 'duel' ? '1v1 · 一局定胜负' : '8 人' }}
       </span>
       <RuleSlider
@@ -154,7 +156,7 @@ const hints = { solo: '八人混战', bomb: '攻防拆弹', tower: '摧毁敌塔
       <button v-if="!nav.multi" data-action="start" class="primary">
         开始对战 <svg><use href="#arrow" /></svg>
       </button>
-      <button v-else-if="nav.intent === 'quick'" data-action="quick" class="primary" :disabled="!directory.online">{{nav.casual ? '休闲匹配' : '竞技匹配'}}</button>
+      <button v-else-if="nav.intent === 'quick'" data-action="quick" class="primary" :disabled="!directory.online">{{prefs.mode==='gift'?'钟城匹配 · 不计排位':nav.casual ? '休闲匹配' : '竞技匹配'}}</button>
       <button v-else-if="nav.hosting==='direct'" data-action="prepareDirect" class="primary">创建私密直连房间</button>
       <button v-else data-action="create" class="primary" :disabled="!directory.online">创建{{policies[nav.hosting]}}</button>
     </div>

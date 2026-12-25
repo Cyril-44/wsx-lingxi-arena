@@ -43,7 +43,7 @@ export function settle(
     silver = game.bestPlayer(false, true)?.id;
   const rows: [number, Score][] = [];
   const details = new Map<number, Detail>();
-  const rated = competitive && !inherited?.size && session.participants === game.fighters.length &&
+  const rated = game.mode !== 'gift' && competitive && !inherited?.size && session.participants === game.fighters.length &&
     game.fighters.every(f => players.has(f.id));
   for (const [slot, id] of players) {
     const f = game.fighters[slot];

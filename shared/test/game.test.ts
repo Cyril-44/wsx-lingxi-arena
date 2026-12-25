@@ -9,7 +9,7 @@ import { undercover } from '../undercover.ts';
 import { equipment } from '../tactics.ts';
 import { capacity, packInput, unpackInput, type Input } from '../protocol.ts';
 import { encodeWorld, fighterFields } from '../snapshot.ts';
-const standardMaps = arenas.map((_, i) => i).filter((i) => !arenas[i].freightOnly);
+const standardMaps = arenas.map((_, i) => i).filter((i) => !arenas[i].freightOnly && i!==9);
 function cleanInput(keys: string[]) {
   return unpackInput(
     packInput({ keys, casts: {}, mx: 0, my: 0, attack: false, sprint: false, interact: false, aim: null }),
@@ -163,7 +163,7 @@ test('玩家胜利和失败都会结算', () => {
 test('竞技与休闲匹配各自只开放五种赛制', () => {
   const modes = Object.keys(modeNames).filter(isMode);
   assert.deepEqual(modes.filter(m => allowsQueue(m, true)), ['solo', 'bomb', 'tower', 'spy', 'freight']);
-  assert.deepEqual(modes.filter(m => allowsQueue(m, false)), ['solo', 'bomb', 'tower', 'freight', 'duel']);
+  assert.deepEqual(modes.filter(m => allowsQueue(m, false)), ['solo', 'bomb', 'tower', 'freight', 'duel','gift']);
 });
 test('统一选角覆盖二十五组搭配，五档难度各自覆盖八名选手', () => {
   assert.equal(CAST.length, 25);

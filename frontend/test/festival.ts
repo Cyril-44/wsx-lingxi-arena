@@ -57,6 +57,18 @@ try {
   await p.setViewportSize({width:390,height:844});
   await p.click('[data-tab="0"]');
   assert.equal(await p.locator('#modal').evaluate(el=>el.scrollWidth<=el.clientWidth+2),true);
+  await click(p,'back');
+  await p.setViewportSize({width:1360,height:860});
+  await click(p,'single');
+  await p.click('[data-format=gift]');
+  await click(p,'start');
+  await p.locator('#game').waitFor();
+  await p.waitForTimeout(3700);
+  await p.keyboard.down('d');
+  await p.waitForTimeout(3400);
+  await p.keyboard.up('d');
+  if(process.env.TOWN_PREVIEW) await p.screenshot({path:process.env.TOWN_PREVIEW});
+  assert.equal(await p.locator('#store').isVisible(),false);
   assert.deepEqual(errors,[]);
   console.log('双旦试穿、商店余额校验、年度卡导出、跨年动画、移动端检查通过');
 } catch (e) {

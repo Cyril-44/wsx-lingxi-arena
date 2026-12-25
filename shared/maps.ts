@@ -109,6 +109,7 @@ const arenaData = (() => {
         [2400, 2400],
       ],
     },
+    {name:'雪夜钟城',detail:'零点列车 · 冰封河道',color:'#92dcff',floor:'#1e3553',gap:740,sites:[]},
   ];
   // 书中场景启发的支线，每场从两个中转站之一取件，送到另一站。
   const letters = [
@@ -121,6 +122,7 @@ const arenaData = (() => {
     ['秘银密令', '猎人封锁了内城，从侧门把密令送到王座另一边。'],
     ['号角皇冠', '荆棘正在合拢，沿林间暗径将王冠送还失落的国度。'],
     ['地宫密匣', '穿过环形祭廊与封闭密室，把地宫密匣送到另一端的接收站。'],
+    ['零点列车','把礼物护送回己方车站。'],
   ];
   // 每张地图有一条原创小故事，三个任务分别对应侦察、战斗和终局行动。
   const chapters = [
@@ -133,6 +135,7 @@ const arenaData = (() => {
     ['秘银之誓', '寻找王座密令留下的交接站。', '突破内城防线', '压制拦截密令的敌人。', '王座的回响'],
     ['荆棘归途', '循着林间坐标寻找王冠归还点。', '开辟荆棘暗径', '驱散阻挡归途的敌人。', '春日加冕'],
     ['地宫密匣', '沿着断裂的石廊找到隐藏交接室。', '穿过九曲回廊', '绕开封锁与伏击，打通地宫捷径。', '密室签收'],
+    ['雪夜钟城','抵达钟塔','零点列车','护送礼物','跨年烟火'],
   ];
   const arenas = locations.map((a, i) => ({
     ...a,
@@ -192,6 +195,17 @@ const arenaData = (() => {
     function supply(x: number, y: number, kind: string) {
       if (!blocks.some((b) => Math.abs(x - b.x) < b.w / 2 + 24 && Math.abs(y - b.y) < b.h / 2 + 24))
         supplies.push({ x, y, kind });
+    }
+    if (mode==='gift') {
+      for(const s of [-1,1])for(const t of [-1,1]) {
+        put(HALF+s*264,HALF+t*210,138,72,'barricade');
+        put(HALF+s*690,HALF+t*284,84,224);
+        put(HALF+s*600,HALF+t*589,245,64,'barricade');
+        box(HALF+s*478,HALF+t*165);
+        supply(HALF+s*837,HALF+t*472,'hp');
+        brush.push({x:HALF+s*258,y:HALF+t*507,r:95});
+      }
+      return {blocks,sites,supplies,brush,camps,stations};
     }
     if (mode === 'duel') {
       // 每个场景只使用中央擂台。半圈旋转后掩体位置一致，中央通道保持畅通。
@@ -623,6 +637,7 @@ const arenaData = (() => {
 export const { WORLD, HALF, CENTER, arenas, spawns, laneY, gate, layout } = arenaData;
 
 export function supportsMap(mode: Mode, id: number) {
+  if (mode==='gift' || id===9) return mode==='gift' && id===9;
   return Number.isInteger(id) && !!arenas[id] && (mode === 'freight' || !arenas[id].freightOnly);
 }
 

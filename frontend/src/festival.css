@@ -63,3 +63,9 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 @media(max-width:610px){.ticket{flex-wrap:wrap;gap:3px;padding:6px}.ticket strong{font-size:18px}.journey{width:100%;display:flex;gap:4px;align-items:center;justify-content:center}.journey progress{display:none}#festival button{font-size:12px;padding:6px}.purse{font-size:11px}.crate{grid-template-columns:repeat(2,1fr)}#festival nav{gap:3px}.ticket small{font-size:10px}}
 @media(max-aspect-ratio:4/5){#lobby .startMenu h1{margin-bottom:21svh}}
 @media(prefers-reduced-motion:reduce){.trainShow *,.trainShow,.regalia *,.ename,.gilt,.ticket em{animation:none!important}}
+
+.victoryExpress{display:flex;justify-content:center;gap:7px;background:linear-gradient(#12254a,#391e42);border-block:2px solid #dbb775;overflow:hidden;margin:10px 0;position:relative}
+.victoryExpress canvas{width:15%;max-width:69px;border:2px solid #fad79b;border-radius:7px;margin:9px 0}
+.victoryExpress::after{content:"✦　零 点 列 车　✦";display:grid;place-items:center;color:#ffdfa5;position:absolute;inset:0;background:repeating-linear-gradient(90deg,#72213c 0 5%,#401c37 5% 6%,#1d3957 6% 14%,#672542 14% 15%);border-block:6px solid #e4bc72;animation:passBy 1.8s forwards}
+@keyframes passBy{from{transform:translateX(-105%)}40%,62%{transform:none}to{transform:translateX(105%)}}
+@media(prefers-reduced-motion:reduce){.victoryExpress::after{display:none}}

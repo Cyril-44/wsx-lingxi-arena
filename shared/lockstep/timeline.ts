@@ -7,7 +7,7 @@ import { Commands, encodeBatch, decodeBatch, startID, type Change } from './batc
 import { load, save } from './checkpoint.ts';
 
 export function initialClock(b: Battle) {
-  return b.teamGame ? shoppingSeconds : 3;
+  return b.teamGame && !b.gifts ? shoppingSeconds : 3;
 }
 export function controls(game: Battle, mask: number) {
   for (const f of game.fighters) f.human = !!(mask & (1 << f.id));

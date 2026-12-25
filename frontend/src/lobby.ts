@@ -13,6 +13,7 @@ export const preferences = reactive({
   team: pref('size', '3') === '5' ? 5 : 3,
   spy: [5, 6, 7, 8, 9, 10].includes(spy) ? spy : 8,
   get size(): number {
+    if(this.mode==='gift')return 4;
     if (this.mode === 'duel') return 2;
     if (this.mode === 'freight') return 5;
     return this.mode === 'spy' ? this.spy : this.team;

@@ -2,7 +2,7 @@ import { deflateSync, inflateSync } from 'fflate';
 import { encodeDelta, decodeDelta } from './delta.ts';
 import { equipment } from './tactics.ts';
 
-export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
+export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel' | 'gift';
 export type Options = { casual?: boolean; firstSide?: number; mode: Mode; size: number; map: number; level: number };
 export type DuelScore = { wins: [number, number]; draws: number; local?: boolean };
 export function afterDuel(score: DuelScore, winner: number | null): DuelScore {

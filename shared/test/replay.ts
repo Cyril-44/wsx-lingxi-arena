@@ -16,7 +16,7 @@ if (action === 'record') {
   const game = createGame(config, 2527);
   const timeline = new Timeline(config, 2527);
   const records = timeline.recover(0);
-  let clock = game.teamGame ? 10 : 3;
+  let clock = game.teamGame && !game.gifts ? 10 : 3;
   for (let i = 0; i < 3600 && !game.rank; i++) {
     const inputs: Inputs = {};
     for (const f of game.fighters) if (f.human) inputs[f.id] = sample('fire', i, f.id);

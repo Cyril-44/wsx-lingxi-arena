@@ -267,7 +267,7 @@ export class ArenaRoom {
   command(s: Seat, m: Command, now: number) {
     if (m.type === 'again' && this.finished && this.members.get(s.slot) === s && s.ws &&
         (m.choice === 'keep' || m.choice === 'pick' ||
-          (m.choice === 'swap' && ['tower','bomb','freight'].includes(this.config.mode)))) {
+          (m.choice === 'swap' && ['tower','bomb','freight','gift'].includes(this.config.mode)))) {
       s.again = m.choice;
       return this.rematch(true);
     }
@@ -314,7 +314,7 @@ export class ArenaRoom {
         return;
       }
     }
-    if (m.type === 'swap' && !this.quick && s.slot !== 0 && ['tower', 'bomb'].includes(this.config.mode)) {
+    if (m.type === 'swap' && !this.quick && s.slot !== 0 && ['tower', 'bomb', 'gift'].includes(this.config.mode)) {
       const dest = this.config.seats.findIndex((v, i) => !v && i % 2 !== s.slot % 2);
       if (dest >= 0) {
         this.move(s, dest);

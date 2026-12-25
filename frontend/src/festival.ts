@@ -76,7 +76,7 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
     head.innerHTML=`${portraitRing(preview.frame)}<div><small>LINGXI　/　2027</small><strong></strong><em>${preview.title && titles[preview.title]||'零点列车'}</em>
       <div class="purse"><b>◉ ${page.coins} 金币</b><b>◆ ${page.diamonds} 钻石</b></div></div>
       <div class="journey"><b>✧ ${crystals(page.stats)} / 500</b><progress value="${page.points}" max="500"></progress>
-      <button data-play>选择玩法</button><button data-show>跨年动画</button></div>`;
+      <button data-play>进入钟城</button><button data-show>跨年动画</button></div>`;
     fillCanvas(head.querySelector('canvas')!,hero,true);
     const label=head.querySelector('strong')!;
     label.textContent=name;tint(label,preview);

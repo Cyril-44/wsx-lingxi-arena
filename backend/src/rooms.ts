@@ -134,7 +134,7 @@ export class Room extends ArenaRoom {
     this.config.resultId = this.matchId;
     const a = this.members.get(0)?.playerId, b = this.members.get(1)?.playerId;
     if (this.config.mode === 'duel') this.config.duelScore = a && b ? this.scores?.(a,b) : undefined;
-    this.rated = this.quick && !this.config.casual && this.members.size === capacity(this.config) &&
+    this.rated = this.config.mode !== 'gift' && this.quick && !this.config.casual && this.members.size === capacity(this.config) &&
       [...this.members.values()].every(s => s.playerId && s.ws?.readyState === 1);
     const eligible = this.quick ? this.members.size === capacity(this.config) && this.overloaded() : this.members.size >= 2;
     if (!this.attempted && eligible && this.allowsRTC) {
@@ -283,7 +283,7 @@ export function listenRooms(
           if (!room?.started || room.finished) return;
           if(!game)return room.control(seat,input,now);
           input.keys = input.keys.filter((key) => {
-            if (room!.clock > 0) return game.teamGame && (key === 'ready' || key.startsWith('buy'));
+            if (room!.clock > 0) return game.teamGame && !game.gifts && (key === 'ready' || key.startsWith('buy'));
             if (key === 'ready' || key.startsWith('buy')) return false;
             if (/^(vote|skipTalk|abstain|trick)/.test(key)) return game.mode === 'spy';
             if (key.startsWith('deal')) return game.mode === 'freight';

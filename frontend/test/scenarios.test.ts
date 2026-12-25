@@ -76,7 +76,7 @@ function play(s: Scenario) {
     }
   }
 }
-for (const mode of Object.keys(modeNames) as Mode[]) {
+for (const mode of Object.keys(modeNames).filter(m=>m!=='gift') as Mode[]) {
   test(mode + ' 教程可从开局和每个检查点操作到结算', (t) => {
     let seed = 42;
     t.mock.method(Math, 'random', () => ((seed = Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
@@ -90,7 +90,7 @@ for (const mode of Object.keys(modeNames) as Mode[]) {
 }
 
 test('没有实际操作不会推进任何演练', () => {
-  for (const mode of Object.keys(modeNames) as Mode[]) {
+  for (const mode of Object.keys(modeNames).filter(m=>m!=='gift') as Mode[]) {
     const lesson = setup(mode, 0);
     for (let i = 0; i < 120; i++) {
       lesson.b.step(1 / 60);

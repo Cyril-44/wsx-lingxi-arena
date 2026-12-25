@@ -31,6 +31,7 @@ import {
   clock,
   aimPoint,
 } from './app.ts';
+import {validGifts} from '../../shared/gifts';
 import { factions, freightSide, validFreight } from '../../shared/freight.ts';
 import { modeTitle, preferences, navigation } from './lobby.ts';
 import { WHITE, TEAM_COLORS } from './draw.ts';
@@ -149,6 +150,7 @@ function startBattleChat(online: boolean) {
 }
 function localTip(mode: Mode) {
   return {
+    gift: '靠近拾取，送回己方基地得分。最后 30 秒双倍，平分加时。阵亡掉落，5 秒复活。',
     duel: '只有一条命。利用掩体躲避攻击，注意缩圈，留好体力再反击。',
     solo: '利用草丛避开交火，留好闪避，注意安全区。',
     bomb: '安放和拆除时站定并长按互动键，移动会中断。',
@@ -692,6 +694,7 @@ function readWorld(m: Frame) {
     !Array.isArray(m.state.score)
   )
     throw Error();
+  if(b.mode==='gift' && !validGifts(m.state.gifts))throw Error();
   if (b.mode === 'freight' && (!validFreight(m.state.freight) || m.state.score.length !== 3)) throw Error();
   if (
     b.mode === 'bomb' &&
@@ -740,7 +743,7 @@ function readWorld(m: Frame) {
       f.story = m.stories[i];
     });
   }
-  if (b.freight || b.mode === 'duel') b.storyEnabled = false;
+  if (b.gifts || b.freight || b.mode === 'duel') b.storyEnabled = false;
   if (b.mode === 'spy') {
     if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds))
       throw Error();
