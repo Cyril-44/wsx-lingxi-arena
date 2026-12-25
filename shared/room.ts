@@ -45,6 +45,7 @@ export class ArenaRoom {
   game?: Battle;
   timeline?: Timeline;
   protected dedicated = false;
+  listed = false;
   metrics?: RoomMetrics;
   get started() { return !!this.game || !!this.timeline; }
   deadline = 0;
@@ -202,7 +203,7 @@ export class ArenaRoom {
     return this.game?.bomb?.owner;
   }
   begin(s: Seat, since = 0) {
-    send(s.ws, { type: 'begin', spectator: this.watchers.has(s) || undefined, rematch: this.restarting || undefined, code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
+    send(s.ws, { type: 'begin', privateRoom: this.dedicated && !this.quick && !this.listed ? true : undefined, spectator: this.watchers.has(s) || undefined, rematch: this.restarting || undefined, code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });
     this.recover(s,since);
   }
   private recover(s:Seat, since = 0) {

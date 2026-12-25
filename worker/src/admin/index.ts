@@ -10,12 +10,15 @@ import { lobby, defaults, origins } from '../control';
 import { fail, json } from '../profile/auth';
 import { readSuggestions, validSuggestion } from '../profile';
 import { reader } from './db';
+import { accountDetails } from './ip-audit';
+import { auditCredential } from '../profile/ip-audit';
 import { gameHistory } from './history';
+import { livePlayers } from './game-activity';
 import { modeStats } from './mode-stats';
 import { todayActivity, dailyActivity } from './activity';
 import { listPlayers, operate } from './players';
 import { trafficReport, zero, hour } from './network';
-import { wallet } from './wallet';
+import { wallet, grantWallet } from './wallet';
 
 async function api(req: Request, env: Env) {
   const url = new URL(req.url),
@@ -32,7 +35,13 @@ async function api(req: Request, env: Env) {
   if (req.method === 'POST') {
     const body = await req.json();
     if (!body || typeof body !== 'object') return fail('无效请求');
-    if (path === 'players') return operate(env, body);
+    if (path === 'players') {
+      const reply = await operate(env, body);
+      if (reply.ok && (body.action === 'reset' || body.action === 'rename'))
+        await auditCredential(env.DB, req, body.ids?.[0] ?? body.id,
+          body.action === 'reset' ? 'adminReset' : 'adminRename');
+      return reply;
+    }
     if (path === 'suggestions/create') {
       const { category, title, content, status } = body;
       if (!isSuggestionStatus(status) || !validSuggestion({ category, title, content, mode: 'lobby', arena: -1 }))
@@ -52,7 +61,8 @@ async function api(req: Request, env: Env) {
         .first();
       return saved ? json(saved) : fail('找不到这条建议', 404);
     }
-    if (match) return wallet(env.DB, +match[1], Number.MAX_SAFE_INTEGER, body);
+    if (path === 'players/wallet') return grantWallet(env.DB, body);
+    if (match) return grantWallet(env.DB, { ...body, players: [{ id: +match[1], name: body.name }] });
     if (path !== 'network' || !Number.isInteger(body.mb) || body.mb < 1 || body.mb > 100000000)
       return fail('无效请求');
     await env.DB.prepare('UPDATE network_budget SET mb=? WHERE id=1').bind(body.mb).run();
@@ -75,10 +85,14 @@ async function api(req: Request, env: Env) {
         .run();
     }
   } else if (req.method !== 'GET') return fail('无效请求', 405);
+  const details = /^players\/([1-9]\d*)\/details$/.exec(path);
+  if (details) return accountDetails(db, +details[1], q.before);
   if (match) return wallet(env.DB, +match[1], Number(q.before ?? Number.MAX_SAFE_INTEGER));
   switch (path) {
     case 'origins':
       return json({ defaults: defaults(env), origins: await origins(env) });
+    case 'players/live':
+      return json(await livePlayers(db));
     case 'players':
       return json(await listPlayers(env, q));
     case 'history':

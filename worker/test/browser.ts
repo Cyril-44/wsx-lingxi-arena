@@ -17,7 +17,7 @@ const click = (page: Page, key: string) =>
 async function match(browser: Browser, origin: string, assisted: boolean, monitor: (p: Page) => void) {
   const pages = await Promise.all(
     ['蓝队', '红队'].map(async (team) => {
-      const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+      const p = await (await browser.newContext({ viewport: { width: 1440, height: 960 } })).newPage();
       p.setDefaultTimeout(18000);
       monitor(p);
       // The local peers must be able to establish a channel using host candidates alone.
@@ -110,7 +110,8 @@ export async function testBrowser(
         if (ws.url() !== game) return;
         ws.once('framesent', ({ payload }) => {
           const message = JSON.parse(payload.toString());
-          assert.deepEqual(Object.keys(message).sort(), ['ticket', 'type']);
+          assert.deepEqual(Object.keys(message).sort(), ['serverRTC', 'ticket', 'type']);
+          assert.equal(message.serverRTC, true);
           assert.equal(message.type, 'enter');
           passes.push(message.ticket);
         });
@@ -127,7 +128,70 @@ export async function testBrowser(
     await b.locator('#game').waitFor();
     assert.equal(passes.length, 3);
     assert.equal(new Set(passes).size, 3);
+    const next = await b.context().newPage();
+    next.setDefaultTimeout(15000);
+    await next.goto(origin);
+    await next.click('#recoverRoom');
+    await next.locator('#game').waitFor();
+    await b.locator('#netProblem').waitFor();
+    const last = await b.context().newPage();
+    last.setDefaultTimeout(15000);
+    await last.goto(origin);
+    await last.click('#releaseRoom');
+    await last.click('#confirmRelease');
+    await last.locator('#modal').waitFor({state:'hidden'});
+    await next.locator('#netProblem').waitFor();
+    await last.reload();
+    await closeBulletin(last);
+    assert.equal(await last.locator('#returnGame').isVisible(), false);
+    await checkControls(browser, origin, last);
   } finally {
     await browser.close();
   }
+}
+
+// Start each device with only its saved login. No layout data can pass via
+// localStorage, sessionStorage or the other browser context.
+async function checkControls(browser: Browser, origin: string, desktop: Page) {
+  const storageState = await desktop.context().storageState();
+  const openControls = async (page: Page) => {
+    await click(page, 'settings');
+    await page.click('#settingsPanel [data-action=bindings]');
+  };
+  await openControls(desktop);
+  await desktop.click('[data-bind="4"]');
+  await desktop.keyboard.press('k');
+  await desktop.click('#saveKeys');
+  await desktop.locator('#settingsPanel [data-action=settings][aria-pressed=true]').waitFor();
+  const phone = await browser.newPage({
+    isMobile: true, hasTouch: true, viewport: {width: 844, height: 390}, storageState,
+  });
+  await phone.goto(origin);
+  await closeBulletin(phone);
+  await openControls(phone);
+  await phone.press('#padSize','End');
+  const preview = await phone.locator('[data-pad=move]').boundingBox();
+  assert.ok(preview);
+  await phone.tap('#savePads');
+  await phone.locator('#settingsPanel').waitFor();
+  assert.equal(await phone.evaluate(() => localStorage.getItem('lx.controls.touch')),null);
+  await phone.reload();
+  await closeBulletin(phone);
+  await openControls(phone);
+  assert.equal(await phone.inputValue('#padSize'),'145');
+  await phone.tap('#discardPads');
+  await phone.tap('[data-action=closeSettings]');
+  await click(phone,'single');
+  await phone.tap('[data-format=solo]');
+  await click(phone,'start');
+  await phone.locator('#stick').waitFor();
+  await phone.waitForFunction((preview) => {
+    const rect = document.querySelector('#stick')!.getBoundingClientRect();
+    return Math.abs(rect.x-preview.x)<1 && Math.abs(rect.y-preview.y)<1 && Math.abs(rect.width-preview.width)<1;
+  },preview,{timeout:4000});
+  await phone.close();
+  await desktop.reload();
+  await closeBulletin(desktop);
+  await openControls(desktop);
+  assert.equal(await desktop.innerText('[data-bind="4"] kbd'),'K');
 }

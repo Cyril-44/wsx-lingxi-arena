@@ -1,5 +1,7 @@
+import { gameStun } from '../../../shared/game-ice';
+
 export const stunGroups = {
-  cn: ['stun:stun.miwifi.com:3478', 'stun:stun.chat.bilibili.com:3478'],
+  cn: gameStun,
   global: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'],
 };
 

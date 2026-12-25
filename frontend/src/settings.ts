@@ -1,7 +1,8 @@
-import {touchDevice} from './touch-settings';
+import {touchDevice} from './control-profile';
 import { watchEffect } from 'vue';
 import { checkServer, directory } from './directory';
 import { current, custom, recommended, selectBackend, statusPage } from './config';
+import { pref, save } from './preferences';
 import './settings.css';
 
 const settings = {settings:'常规',bindings:touchDevice?'摇杆设置':'键位设置',accountSettings:'账号',advanced:'高级设置'};
@@ -26,6 +27,11 @@ export const serverSettings = `
     <div class="serverDefault"><p id="backendRecommended"></p>
       <a class="statusLink" href="${statusPage}" target="_blank" rel="noopener noreferrer">默认服务器状态 ↗</a>
     </div>
+    <div class="serverRoute">
+      <label class="settingRow">优先直连游戏服（WebRTC）<input id="serverRTC" type="checkbox" aria-describedby="serverRTCHint"></label>
+      <p id="serverRTCHint">游戏服支持时自动尝试。你和游戏服可能看到彼此的网络地址。连接失败、过慢或不稳定时自动走原线路。此项自动保存，不影响好友直连和服务器辅助直连。</p>
+      <p role="alert" id="serverRTCError"></p>
+    </div>
     <label for="backendAddress">游戏服务器</label>
     <input id="backendAddress" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required aria-describedby="backendHint">
     <p id="backendHint">仅连接你信任的服务器。切换后页面会刷新，账号和正式战绩按服务器独立保存。</p>
@@ -37,7 +43,18 @@ export function bindServerSettings(inGame: boolean) {
   const form = document.querySelector<HTMLFormElement>('#backendForm')!;
   const address = form.querySelector<HTMLInputElement>('#backendAddress')!;
   const reset = form.querySelector<HTMLButtonElement>('#backendReset')!;
+  const rtc = form.querySelector<HTMLInputElement>('#serverRTC')!;
   const local = location.protocol === 'file:';
+  const rtcEnabled = () => pref('serverRTC', '1') !== '0';
+  rtc.checked = rtcEnabled();
+  rtc.disabled = inGame || local;
+  rtc.onchange = () => {
+    const requested = rtc.checked;
+    save('serverRTC', Number(requested));
+    rtc.checked = rtcEnabled();
+    form.querySelector('#serverRTCError')!.textContent = rtc.checked === requested
+      ? '' : '浏览器无法保存直连偏好，请允许本站保存数据。';
+  };
   form.querySelector('#backendCurrent')!.textContent = '当前 · ' + (current || '单人游戏与好友直连');
   form.querySelector('#backendRecommended')!.textContent = '默认服务器 · ' + (recommended || '暂不可用');
   address.value = custom || recommended;

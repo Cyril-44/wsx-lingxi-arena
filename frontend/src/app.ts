@@ -1,5 +1,9 @@
 import {localSpeed,resetSpeed} from './fast-forward';
-import {touchDevice,touchSettings,bindPads} from './touch-settings';
+import {keyLabel,keyGroup,physicalKey,keySettings,bindKeyboard} from './key-settings';
+import {initPads} from './pad-layout';
+import {keyboard, touchDevice} from './control-profile';
+import {keyOrder, allowedBinding} from '../../shared/controls';
+import {touchSettings,bindPads} from './touch-settings';
 import {basics,modeGuide,faq} from './help';
 import { strikeVector, stop } from '../../shared/input';
 import './records.css';
@@ -16,7 +20,7 @@ import { Scenario } from './scenarios';
 import { GuidePanel } from './guide-panel';
 import { renderChangelog } from './changelog';
 import type { Mode } from '../../shared/protocol';
-import { installTheme, themeSettings, bindTheme, themeBinding, bindThemeKey } from './render/theme';
+import { installTheme, themeSettings, bindTheme } from './render/theme';
 import { display } from './render/display';
 import { Training, Lesson, canPractice } from './training';
 import { directory } from './directory';
@@ -67,10 +71,11 @@ import {tint as applyInk} from './render/regalia';
 import { remaining } from './festival';
 import { midnight, closing } from '../../shared/festival';
 import { gameProfiles } from './accounts.ts';
+import { playing } from './game-activity';
 import { presenceSettings, bindPresence, initPresence } from './presence-ui.ts';
 import { navigation, preferences } from './lobby.ts';
 import { watch } from 'vue';
-import { readReturn } from './network.ts';
+import { readReturn, heldRoom } from './network.ts';
 import type { Point } from '../../shared/battle.ts';
 import type { Config, Input } from '../../shared/protocol.ts';
 type Elements = {
@@ -115,57 +120,10 @@ let selected = 0,
   difficulty = +pref('level', 1),
   sound = pref('sound', '1') === '1',
   audio: AudioContext | undefined;
-const keyActions: Record<string, string> = {
-  w: '向上',
-  a: '向左',
-  s: '向下',
-  d: '向右',
-  j: '普攻',
-  c: '按住显示普攻范围',
-  shift: '冲刺',
-  ' ': '闪避',
-  q: '技能一',
-  e: '技能二',
-  r: '大招',
-  t: '觉醒',
-  f: '互动 / 安放 / 拆除',
-  g: '交接 / 揽客 / 丢包',
-  b: '装备商店',
-  1: '阵营技 / 烟雾弹',
-  2: '扫描 / 闪光弹',
-  3: '交易 / 燃烧弹',
-  arrowright: '单人 · 按住快进',
-};
-const keyOrder = ['w', 'a', 's', 'd', 'j', 'shift', ' ', 'q', 'e', 'r', 't', 'f', 'g', 'b', '1', '2', '3', 'c', 'arrowright'];
-const defaultBindings = () => Object.fromEntries(keyOrder.map((k) => [k, k]));
-const keySymbols: Record<string, string> = {
-  ' ': '空格',
-  shift: 'Shift',
-  arrowup: '↑',
-  arrowdown: '↓',
-  arrowleft: '←',
-  arrowright: '→',
-};
-const allowedBinding = (k: string) =>
-  typeof k === 'string' && (/^[a-z0-9]$/.test(k) || Object.prototype.hasOwnProperty.call(keySymbols, k));
-let bindings = defaultBindings(),
-  recording: string | null = null;
-try {
-  const saved = JSON.parse(pref('bindings', 'null'));
-  if (saved && saved.c == null) saved.c = [...'cvxznhklabcdefghijklmnopqrstuvwxyz'].find(k => !Object.values(saved).includes(k));
-  if (saved && saved.arrowright == null)
-    saved.arrowright = ['arrowright', ...'abcdefghijklmnopqrstuvwxyz'].find(k => !Object.values(saved).includes(k));
-  const keys = keyOrder.map((k) => saved?.[k]);
-  if (keys.every(allowedBinding) && new Set(keys).size === keyOrder.length)
-    bindings = Object.fromEntries(keyOrder.map((k) => [k, saved[k]]));
-} catch {}
-const keyLabel = (k: string) => keySymbols[bindings[k]] || bindings[k].toUpperCase();
-const keyGroup = (keys: string) => Array.from(keys, keyLabel).join(' ');
 let stopSettings: (() => void) | undefined;
 function disposeSettings() {
   stopSettings?.();
   stopSettings = undefined;
-  recording = null;
 }
 function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   state = match ? 'paused' : 'help';
@@ -176,9 +134,12 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   else if(tab==='modeHelp')content=modeGuide(keyLabel,match?.mode??format);
   else if(tab==='faq')content=faq;
   else if (tab === 'bindings') {
-    content = touchDevice ? touchSettings() : themeBinding + '<p>点击动作后按新键。重复的键会交换，鼠标左键始终可以普攻。</p><div class="bindingGrid">' +
-      keyOrder.map((k, i) => '<button data-bind="' + i + '">' + keyActions[k] + '<kbd></kbd></button>').join('') +
-      '</div><p role="status" id="keyNote"></p>' + button('resetKeys', '恢复默认', 'secondary');
+    if (touchDevice) {
+      show('摇杆布局',touchSettings());
+      stopSettings=bindPads(()=>openSettings());
+      return;
+    }
+    content = keySettings;
   } else {
     content = presenceSettings + '<div class="settingRow">游戏音效<button data-action="sound" aria-label="游戏音效"></button></div>' +
       (match ? '' : button('full', '切换全屏', 'secondary') + button('tutorialPracticeStart', '新手教程')) + themeSettings();
@@ -186,46 +147,16 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   show(isHelp(tab)?'帮助':'设置', settingsView(tab, content));
   if (tab === 'handbook') bindHandbook($('#settingsPanel section'), moves, initialPower);
   if (tab === 'bindings') {
-    if (touchDevice) bindPads();
-    else { renderBindings(); bindThemeKey(); }
+    stopSettings = bindKeyboard(saved=>{
+      if(saved) choose(selected,difficulty);
+      openSettings();
+    });
   }
   if (tab === 'accountSettings')
     stopSettings = gameProfiles.bindSettings($('#settingsPanel section'), !!match, () => openSettings('accountSettings'));
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); bindPresence(); }
 }
-function renderBindings(message = '更改自动保存在本机') {
-  modal.querySelectorAll<HTMLButtonElement>('[data-bind]').forEach((b) => {
-    const k = keyOrder[Number(b.dataset.bind)];
-    b.setAttribute('aria-pressed', String(recording === k));
-    b.querySelector('kbd')!.textContent = recording === k ? '按键…' : keyLabel(k);
-  });
-  $('#keyNote').textContent = message;
-}
-function applyKeys() {
-  save('bindings', JSON.stringify(bindings));
-  recording = null;
-  choose(selected, difficulty);
-  renderBindings();
-}
-function recordKey(e: KeyboardEvent) {
-  if (recording === null) return;
-  e.preventDefault();
-  if (e.repeat) return;
-  if (e.key === 'Escape') {
-    recording = null;
-    renderBindings();
-    return;
-  }
-  const next = physicalKey(e);
-  if (!allowedBinding(next) || e.altKey || e.ctrlKey || e.metaKey)
-    return renderBindings('请选择字母、数字、方向键、空格或 Shift');
-  const other = keyOrder.find((k) => bindings[k] === next);
-  if (other) bindings[other] = bindings[recording];
-  bindings[recording] = next;
-  applyKeys();
-}
-
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
 const mapLabel = () => format==='gift' ? '雪夜钟城' : supportsMap(format, chosenMap) ? arenas[chosenMap].name : '随机地图';
@@ -244,6 +175,7 @@ function setState(value: string) {
   state = value;
 }
 function clearMatch() {
+  gameProfiles.reportGame(null);
   match = null;
 }
 watch(
@@ -847,6 +779,7 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   // Keep DOM images out of the host simulation and its checkpoints.
   if (hosted) hosted.play = beep;
   if (config) match.me = match.fighters[room!.slot];
+  gameProfiles.reportGame(playing(match.mode, match.me.p, config ? room : null));
   dress(match, config ?? undefined);
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
@@ -922,6 +855,7 @@ function resultActions() {
 function finish() {
   if (tutorialPractice) return course?.menu();
   if (!match || match.rank == null) return;
+  gameProfiles.reportGame(null);
   if (room?.spectator) {
     state = 'end';
     closeRoom();
@@ -1124,10 +1058,10 @@ function back() {
   stopTutorialPractice();
   closeRoom();
   if (match) void syncCards();
-  $('#returnGame').hidden = !readReturn();
+  $('#returnGame').hidden = !readReturn() && !heldRoom;
   closeMenu();
   state = 'lobby';
-  match = null;
+  clearMatch();
   $('#game').hidden = true;
   $('#lobby').hidden = false;
   clearInput();
@@ -1137,17 +1071,12 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const { action = '', power, level } = el.dataset;
   if (/^bulletin\d+$/.test(action)) return showBulletin(Number(action.slice(8)));
-  if (el.dataset.bind !== undefined) {
-    recording = keyOrder[Number(el.dataset.bind)];
-    renderBindings('按下新的按键，按 Esc 取消');
-    return;
-  }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
-  if (['accounts', 'profileHistory', 'accountSettings', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
+  if (['accounts', 'accountSettings', 'bindings', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
-    if (['suggestions','accountSettings','profileHistory','accounts'].includes(action) && !gameProfiles.loggedIn()) await restoring;
+    if (['suggestions','accountSettings','bindings','accounts'].includes(action) && !gameProfiles.loggedIn()) await restoring;
     if (state !== before) return;
   }
   switch (action) {
@@ -1199,12 +1128,6 @@ document.addEventListener('click', async (e) => {
     case 'signIn':
       gameProfiles.menu(false);
       break;
-    case 'profileHistory':
-      if (gameProfiles.loggedIn()) {
-        gameProfiles.menu();
-        break;
-      }
-      // Guests can always open their local matches, including offline.
     case 'localHistory':
       setState('help');
       show('本机战绩', button('back', icon('cross') + '<span class="sr">返回</span>', 'close') +
@@ -1261,10 +1184,6 @@ document.addEventListener('click', async (e) => {
     case 'closeSettings':
       if (match) pauseMenu();
       else back();
-      break;
-    case 'resetKeys':
-      bindings = defaultBindings();
-      applyKeys();
       break;
     case 'ready':
       if (state === 'battle' && match?.teamGame && clock > 0) queue.push('ready');
@@ -1383,6 +1302,8 @@ document.addEventListener('keydown', (event) => {
 });
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
+  if(modal.querySelector('#padEditor[inert],#settingsPanel[inert]')) return;
+  if(modal.querySelector('#padEditor'))return openSettings();
   const gallery = modal.querySelector<HTMLButtonElement>('#galleryBack');
   if (gallery) return gallery.click();
   if (modal.querySelector('.betaPages[data-welcome]')) return showBulletin();
@@ -1452,16 +1373,10 @@ function releaseSkill(key: string) {
   previewKey = '';
   touch.resetCast();
 }
-const physicalKey = (e: KeyboardEvent) =>
-  /^Key[A-Z]$/.test(e.code)
-    ? e.code[3].toLowerCase()
-    : /^Digit[0-9]$/.test(e.code)
-      ? e.code[5]
-      : e.key.toLowerCase();
 const gameKey = (e: KeyboardEvent) => {
   const k = physicalKey(e);
   if (state !== 'battle' || !allowedBinding(k)) return k;
-  return keyOrder.find((a) => bindings[a] === k) || '';
+  return keyOrder.find((a) => keyboard.keys[a] === k) || '';
 };
 function refreshBoard() {
   if (!match) return;
@@ -1507,7 +1422,6 @@ function refreshBoard() {
   }
 }
 window.addEventListener('keydown', (e) => {
-  if (recording) return recordKey(e);
   const key = gameKey(e);
   if (e.target === $('#chatInput')) {
     if (key === 'escape' && !e.isComposing) {
@@ -1626,6 +1540,7 @@ window.addEventListener('mouseup', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (e.pointerType !== 'touch' && e.button === 0) shooting = false;
 });
+initPads();
 const touch = bindTouch({
   activate: () => { mouse = null; },
   playing: () => !!match && state === 'battle',
@@ -1875,7 +1790,7 @@ function frame(now: number) {
     const task = match.bombAction(match.me);
     $('#interact').hidden = !task;
     if (task)
-      $('#interact').textContent = task.name + ' · 长按 ' + (task.duration - match.me.action).toFixed(1) + ' 秒';
+      $('#interact').textContent = task.name + '\n' + (task.duration - match.me.action).toFixed(1) + 's';
   }
   refreshShop();
   refreshStory();
@@ -1938,14 +1853,11 @@ function boot() {
         try {
           history.replaceState(null, '', location.pathname + location.search);
         } catch {}
-      } else if (readReturn() || /^#room=[A-Z0-9]{8}$/.test(location.hash)) {
-        void restoring.then(() => {
-          if (state !== 'lobby' || offerReturn()) return;
-          if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
-        });
       } else {
         void restoring.then(() => {
-          if (untouched && state === 'lobby' && navigation.step === 'home' && !modal.open) showBulletin('welcome');
+          if (!untouched || state !== 'lobby' || modal.open || offerReturn()) return;
+          if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
+          else if (navigation.step === 'home') showBulletin('welcome');
         });
       }
     });

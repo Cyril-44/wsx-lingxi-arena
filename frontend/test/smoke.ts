@@ -1,5 +1,6 @@
 import { isProbe } from '../../shared/protocol.ts';
 import { basicReach } from '../../shared/ballistics';
+import { checkMatchActivity } from './match-activity';
 import { checkTheme } from './theme.ts';
 import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
@@ -39,6 +40,8 @@ async function checkPages() {
   await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();
   assert.equal(await startup.locator('#serviceNotice').count(), 0);
   await startup.close();
+  await checkMatchActivity(browser,url);
+  console.log('competitive and casual activity ok');
   await checkTheme(browser, html.href, url);
   console.log('wire theme and blackout ok');
   await checkTraining(browser, html.href);
@@ -141,7 +144,8 @@ async function checkPages() {
   await click(offline, 'multi');
   await offline.locator('.roomBrowser').waitFor();
   await click(offline, 'competitive');
-  await click(offline, 'profileHistory');
+  await click(offline, 'accounts');
+  await click(offline, 'localHistory');
   await offline.waitForSelector('#modal.records[open] #matchHistory');
   assert.ok(await offline.locator('#modal').evaluate(el =>
     el.getBoundingClientRect().width === innerWidth && el.getBoundingClientRect().height === innerHeight));
@@ -236,6 +240,9 @@ async function checkPages() {
   assert.equal(await offline.locator('.modeBook input').count(),7);
   await click(offline,'faq');
   await offline.locator('.playerHelp details').first().click();
+  const serverHelp = offline.locator('.playerHelp details', { hasText: '直连游戏服' });
+  await serverHelp.locator('summary').click();
+  assert.match(await serverHelp.locator('p').innerText(), /网络地址/);
   await offline.keyboard.press('Escape');
   await click(offline,'settings');
   await click(offline, 'bindings');
@@ -243,6 +250,8 @@ async function checkPages() {
   await click(offline, 'accountSettings');
   await offline.locator('.accountOptions + p', { hasText: '结束本局' }).waitFor();
   assert.equal(await offline.locator('.accountOptions button').count(), 0);
+  await click(offline, 'advanced');
+  assert.ok(await offline.isDisabled('#serverRTC'));
   await offline.locator('#settingsPanel [data-action=settings]').click();
   assert.equal(await offline.locator('#settingsPanel [data-action=home],#settingsPanel [data-action=full],#settingsPanel [data-action=resume]').count(),0);
   await offline.keyboard.press('Escape');
@@ -269,6 +278,7 @@ async function checkPages() {
   }
   console.log('startup bulletin and direct links ok');
   const directory = await open(url);
+  await click(directory, 'single');
   // Lose the server with a public room configured. Reconnecting must preserve private direct play.
   let disconnect!: () => Promise<void>;
   let deny = false;
@@ -426,7 +436,16 @@ async function checkPages() {
     // Still fail if any session or credential goes to the new server before signup.
     const body = request.postDataJSON();
     if (request.url() === backend + '/profile' && body?.action === 'pulse') {
-      assert.deepEqual(Object.keys(body).sort(), ['action', 'leave', 'token']);
+      if ('activity' in body) {
+        assert.equal(body.leave, false);
+        assert.deepEqual(Object.keys(body).sort(), ['action', 'activity', 'leave', 'token']);
+        assert.deepEqual(Object.keys(body.activity).sort(), ['game', 'revision']);
+        const game = body.activity.game;
+        if (game) {
+          assert.equal(game.kind, 'practice');
+          assert.deepEqual(Object.keys(game).sort(), ['kind', 'mode', 'power']);
+        }
+      } else assert.deepEqual(Object.keys(body).sort(), ['action', 'leave', 'token']);
       return;
     }
     requests.push(request.url());
@@ -434,6 +453,10 @@ async function checkPages() {
   await click(profile, 'settings');
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
+  const serverRTC = profile.getByRole('checkbox', { name: '优先直连游戏服（WebRTC）' });
+  assert.ok(await serverRTC.isChecked());
+  await serverRTC.uncheck();
+  assert.equal(await profile.evaluate(() => localStorage.getItem('lx.serverRTC')), '0');
   assert.equal(await profile.inputValue('#backendAddress'), backend);
   assert.equal(await profile.locator('#backendForm .statusLink').getAttribute('href'),statusPage);
   assert.match(await profile.innerText('#backendRecommended'), /默认服务器/);
@@ -448,6 +471,9 @@ async function checkPages() {
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
+  assert.equal(await serverRTC.isChecked(), false);
+  await serverRTC.check();
+  assert.equal(await profile.evaluate(() => localStorage.getItem('lx.serverRTC')), '1');
   assert.deepEqual(requests, []);
   await click(profile, 'closeSettings');
   await click(profile, 'accounts');
@@ -482,8 +508,6 @@ async function checkPages() {
   await profile.locator('#tutorialCoach strong',{hasText:'打开通路'}).waitFor();
   console.log('backend override, account isolation, training sync and reset ok');
   await profile.close();
-  await checkPanel(browser,backend,adminToken);
-  console.log('admin panel ok');
   const owner = await open(url);
   await click(owner, 'accounts');
   await owner.fill('#gameName', '本地管理');
@@ -492,6 +516,8 @@ async function checkPages() {
   await owner.click('#accountForm [type=submit]');
   await owner.locator('#recoveryCode').waitFor();
   await owner.locator('#modal [data-action=back]').last().click();
+  await checkPanel(browser,backend,adminToken);
+  console.log('admin panel ok');
   await click(owner, 'single');
   await owner.click('[data-format=solo]');
   await owner.click('[data-power="0"]');
@@ -591,14 +617,15 @@ async function checkGames() {
       const isGame = ws.url() === site.game;
       if (isGame) ws.once('framesent', ({payload}) => {
         const hello = JSON.parse(payload.toString());
-        assert.deepEqual(Object.keys(hello).sort(), ['ticket', 'type']);
+        assert.deepEqual(Object.keys(hello).sort(), ['serverRTC', 'ticket', 'type']);
+        assert.equal(hello.serverRTC, true);
         assert.equal(hello.type, 'enter');
         assert.ok(typeof hello.ticket === 'string' && hello.ticket.length > 0);
         transfers.add(hello.ticket);
       });
       const decoder = new Receiver();
       ws.on('framesent', ({ payload }) => {
-        if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
+        if (typeof payload === 'string' && !payload.startsWith('~') && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
         if (typeof payload === 'string' || isProbe(payload)) return;

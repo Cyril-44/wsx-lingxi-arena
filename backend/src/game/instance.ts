@@ -23,7 +23,11 @@ export function validatePass(pass: GamePass) {
       typeof pass.ticket === 'string' &&
       (pass.since === undefined || (Number.isSafeInteger(pass.since) && pass.since >= 0))
     );
-  if (pass.type !== 'start') return false;
+  if (pass.type === 'recover') {
+    if (typeof pass.leave !== 'boolean') return false;
+    if (pass.launch === undefined) return true;
+  }
+  if ((pass.type !== 'start' && pass.type !== 'recover') || !pass.launch) return false;
   const { config, matchId, members } = pass.launch;
   const n = capacity(config);
   return (
@@ -66,7 +70,7 @@ export class Instance extends BattleRoom {
     delete this.config.assisted;
     if (this.config.opponent) this.minimumPlayers = 2;
     for (const member of launch.members) {
-      this.reservations.set(member.player.id, member);
+      this.reservations.set(member.player.id, { ...member });
       this.profiles.set(member.player.id, member.player);
     }
     this.honors = (id, p) => {
@@ -89,17 +93,55 @@ export class Instance extends BattleRoom {
   }
   private nextScore: () => void;
 
+  member(id: number) {
+    return [...this.members.values()].find((s) => s.playerId === id);
+  }
+
+  release(id: number) {
+    if (this.assembling) {
+      if (!this.reservations.has(id)) throw Error('Missing reservation');
+      // Cancel the incomplete launch. Keep the empty reservation until the
+      // original transfer timeout so an in-flight start cannot recreate it.
+      this.reservations.clear();
+      this.finished = performance.now();
+      for (const seat of this.members.values()) {
+        const old = seat.ws;
+        seat.ws = undefined;
+        if (seat.playerId !== id && old?.readyState === 1)
+          old.send(JSON.stringify({ type: 'error', message: '有玩家退出，开局已取消。' }));
+        old?.close(seat.playerId === id ? 4001 : 4000);
+      }
+      this.members.clear();
+      return;
+    }
+    const seat = this.member(id);
+    if (!seat) throw Error('Missing seat');
+    const old = seat.ws;
+    this.drop(seat, true);
+    old?.close(4001);
+  }
+
   enter(ws: RoomLink, pass: Exclude<GamePass, { type: 'join' }>) {
     const id = pass.player.id;
-    if (pass.type === 'start' && this.matchId !== pass.launch.matchId) throw Error('Expired launch');
-    const ticket = pass.type === 'resume' ? pass.ticket : this.reservations.get(id)?.ticket;
-    if (!ticket) throw Error('Missing seat');
-    if (!this.assembling) return this.resume(ws, ticket, id, pass.type === 'resume' ? pass.since : 0);
+    if (pass.type === 'recover' && pass.leave) throw Error('Release only');
+    if (pass.type !== 'resume' && pass.launch && this.matchId !== pass.launch.matchId)
+      throw Error('Expired launch');
+    const existing = this.member(id);
     const reserved = this.reservations.get(id);
-    if (!reserved || reserved.ticket !== ticket) throw Error('Wrong seat');
-    const { slot } = reserved;
+    const owner = this.assembling ? reserved : existing;
+    if (!owner) throw Error('Missing seat');
+    if (pass.type === 'resume' && pass.ticket !== owner.ticket) throw Error('Wrong seat');
+    if (pass.type === 'start' && pass.launch.members.find((m) => m.player.id === id)?.ticket !== owner.ticket)
+      throw Error('Expired launch ticket');
+    // Rotate before the roster or begin message goes out. A displaced tab
+    // cannot use its cached ticket to win back the seat on automatic retry.
+    if (pass.type === 'recover' || existing?.ws) owner.ticket = crypto.randomUUID();
+    if (!this.assembling) return this.resume(ws, owner.ticket, id, pass.type === 'resume' ? pass.since : 0);
+    const { slot, ticket } = owner;
     const draft = this.config.seats[slot]!;
-    this.members.get(slot)?.ws?.close(4001);
+    const old = existing?.ws;
+    if (existing) existing.ws = undefined;
+    old?.close(4001);
     const seat = this.assign(ws, slot, draft.p);
     this.config.seats[slot] = draft;
     Object.assign(seat, { playerId: id, ticket });

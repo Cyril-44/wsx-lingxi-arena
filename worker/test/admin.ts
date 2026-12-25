@@ -55,6 +55,8 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
   assert.equal((await call(inbox + '?before=' + added.id)).suggestions[0].id, id);
   assert.equal((await call(api + 'overview')).serverOnline, false);
   const now = Date.now();
+  const bucket = { hour: Math.floor(now / 3600000), room: 'ABCDEFGH', mode: 'duel' };
+  const direct = { up: 23, down: 1500000, rx: 3, tx: 4 };
   const beat = {
     rules,
     uptime: 5,
@@ -71,30 +73,33 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
       },
     ],
     traffic: {
-      recent: { up: 10, down: 5, rx: 2, tx: 1 },
+      recent: { up: 18, down: 5, rx: 3, tx: 1, rtc: direct },
       peak: 0,
       p95: 1,
       p99: 2,
       rtt: 5,
       buckets: [
-        {
-          hour: Math.floor(now / 3600000),
-          kind: 'WS 输入',
-          room: 'ABCDEFGH',
-          mode: 'duel',
-          up: 10,
-          down: 5,
-          rx: 2,
-          tx: 1,
-        },
+        { ...bucket, kind: 'WS 输入', up: 10, down: 5, rx: 2, tx: 1 },
+        { ...bucket, kind: 'WS RTC 协商', up: 8, down: 0, rx: 1, tx: 0 },
+        { ...bucket, kind: 'RTC 广播', ...direct },
       ],
     },
   };
   await call('/internal/heartbeat', { ...beat, rules: rules - 1 }, 400, secret);
   await call('/internal/heartbeat', beat, 200, secret);
-  assert.equal((await call(api + 'network')).total.up, 10);
+  const report = await call(api + 'network');
+  assert.deepEqual(report.total, { up: 18, down: 5, rx: 3, tx: 1 });
+  assert.deepEqual(report.rtc.total, direct);
+  for (const path of [report, report.rtc]) {
+    assert.deepEqual(path.today, path.total);
+    assert.equal(path.hours.length, 24);
+    assert.equal(path.hours.reduce((n: number, row: { up: number }) => n + row.up, 0), path.total.up);
+    assert.deepEqual(path.modes, [{ name: 'duel', ...path.total }]);
+    assert.deepEqual(path.rooms, [{ name: 'duel / ABCDEFGH', ...path.total }]);
+  }
   const sample = await call(api + 'network?live=1');
-  assert.equal(sample.recent.up, 10);
+  assert.equal(sample.recent.up, 18);
+  assert.deepEqual(sample.recent.rtc, direct);
   assert.equal('total' in sample, false);
   assert.equal('accounts' in await call(api + 'live'), false);
   await call(api + 'live', undefined, 401, secret);
@@ -162,6 +167,27 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
     const wallet = await call(path);
     assert.equal(wallet.coins, 45);
     assert.equal(wallet.diamonds, 9);
+  }
+  const payouts = api + 'players/wallet';
+  const people = (await call(api + 'players')).players.slice(0,2).map(({id,name}:{id:number;name:string}) => ({id,name}));
+  const batch = { players: people, coins:11, diamonds:5, reason:'全员奖励', request:crypto.randomUUID() };
+  const history = async () => (await call(path)).history.length;
+  const before = await history();
+  await call(payouts, batch, 401, secret);
+  await call(payouts,{...batch,players:[people[0],people[0]]},400);
+  await call(payouts,{...batch,players:[{...people[0], name:'昵称已变更'},people[1]]},409);
+  await call(payouts,{...batch,coins:Number.MAX_SAFE_INTEGER},409);
+  assert.equal(await history(),before);
+  const reply = await call(payouts,batch);
+  assert.equal(reply.count,2);
+  assert.deepEqual(await call(payouts,{...batch,players:[...people].reverse()}),reply);
+  await call(payouts,{...batch,players:[people[0]]},409);
+  await call(payouts,{...batch,coins:22},409);
+  assert.equal(await history(),before+1);
+  for (const p of people) {
+    const ledger = await call(api+'players/'+p.id+'/wallet');
+    assert.equal(ledger.history[0].coins,11);
+    assert.equal(ledger.history[0].diamonds,5);
   }
   const { games } = await call(api + 'history?source=quick');
   assert.equal(games.length, 1);

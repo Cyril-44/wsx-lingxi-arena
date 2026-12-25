@@ -7,6 +7,9 @@ type Hooks = {
   admit(ticket: string, ws: RoomLink): Promise<{ room: Instance; pass: GamePass }>;
   report(id: number, reason: string, strike: boolean): void;
   changed(): void;
+  admitted(id: number, target: Instance): void;
+  released(): Promise<void>;
+  startRTC?(): void;
 };
 
 export function session(ws: RoomLink, hooks: Hooks) {
@@ -27,13 +30,19 @@ export function session(ws: RoomLink, hooks: Hooks) {
     send({ type: 'error', message });
     ws.close(4000);
   }
-  async function enter(ticket: string) {
+  async function enter(ticket: string, direct: boolean) {
     authorizing = true;
     try {
       const admission = await hooks.admit(ticket, ws);
       if (ws.readyState !== 1) return;
-      room = admission.room;
       const pass = admission.pass;
+      if (pass.type === 'recover' && pass.leave) {
+        admission.room.release(pass.player.id);
+        await hooks.released();
+        send({ type: 'released', code: pass.code });
+        return ws.close(4000);
+      }
+      room = admission.room;
       player = pass.player;
       if (pass.type === 'join') {
         if (!room.started || room.finished) return fail('房间不存在或已关闭');
@@ -42,6 +51,8 @@ export function session(ws: RoomLink, hooks: Hooks) {
         seat = room.enter(ws, pass);
         hooks.changed();
       }
+      hooks.admitted(player.id, room);
+      if (direct && ws.readyState === 1) hooks.startRTC?.();
     } catch {
       if (ws.readyState === 1) fail('对局连接已失效，请重新加入。');
     }
@@ -85,7 +96,7 @@ export function session(ws: RoomLink, hooks: Hooks) {
           !/^[0-9a-f-]{36}$/.test(hello.ticket)
         )
           return ws.close(4000);
-        void enter(hello.ticket);
+        void enter(hello.ticket, hello.serverRTC === true);
         return;
       }
       if (seat && seat.ws !== ws) return;
@@ -115,8 +126,10 @@ export function session(ws: RoomLink, hooks: Hooks) {
   function drop(leave: boolean) {
     if (!room || !seat || seat.ws !== ws) return;
     if (spectator) room.watchers.delete(seat);
-    else if (room.assembling) seat.ws = undefined;
-    else room.drop(seat, leave);
+    else if (room.assembling) {
+      if (leave && seat.playerId) room.release(seat.playerId);
+      else seat.ws = undefined;
+    } else room.drop(seat, leave);
     hooks.changed();
   }
   function leave() {
@@ -127,6 +140,12 @@ export function session(ws: RoomLink, hooks: Hooks) {
     source: () => room,
     id: () => player?.id,
     message,
+    displaceVisitor(current: RoomLink) {
+      if (ws !== current && (!seat || spectator)) {
+        drop(false);
+        ws.close(4001);
+      }
+    },
     kick: leave,
     closed: () => drop(false),
     refresh(now: number) {

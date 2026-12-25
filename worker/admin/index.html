@@ -65,15 +65,20 @@
         </section>
         <section id="network" hidden>
           <div class="bar"><h1>网络统计</h1><span>速率每 15 秒刷新 · 北京时间</span><button id="refreshTraffic">更新报表</button>
-            <label>月预算 <input type="number" id="budget" min="1" max="100000000"> MB</label>
+            <label>花生壳月预算 <input type="number" id="budget" min="1" max="100000000"> MB</label>
             <button id="saveBudget">保存</button>
           </div>
           <div class="stats" id="rates"></div>
           <p id="timing"></p>
-          <h2>最近 24 小时　▣ 收到　▤ 发出</h2>
+          <div class="bar" id="trafficPath">
+            <button id="showWs" aria-pressed="true">花生壳 · WS</button>
+            <button id="showRtc" aria-pressed="false">游戏服直连 · RTC</button>
+            <h2>最近 24 小时</h2><span>收到</span><span>发出</span>
+          </div>
           <div id="trafficTrend"></div>
           <div class="trafficTables"><div id="usage"></div><div id="byMode"></div><div id="byRoom"></div></div>
-          <p>服务端收发口径，按十进制 MB 估算。HTTP 按 Content-Length 计正文，缺失按零计。WS 计应用消息载荷，包含回放。未计请求头、帧头、控制帧、TLS、TCP、穿透隧道和重传。含本机及管理访问，实际额度以服务商为准。</p>
+          <p>月预算只扣游戏服 WS 收发量，含本机访问、RTC 协商及回退后的 WS 消息。RTC 单列游戏服直连数据，不含玩家间直连。速率取最近一次游戏服上报前的 10 秒。</p>
+          <p>按应用消息载荷和十进制 MB 估算。未计 HTTP、协议头、加密、连接保活控制帧、穿透隧道和重传，心跳丢失可能漏计。实际额度以服务商为准。</p>
         </section>
         <section id="suggestions" hidden>
           <div class="bar">
@@ -204,6 +209,8 @@
           </form>
           <div id="actions" class="bar">
             <strong id="count"></strong><button id="clear">清空</button>
+            <button data-op="details">账号详情</button>
+            <button data-op="wallet" class="primary">钱包发放</button>
             <button data-op="rename">强制改名</button><button data-op="reset">生成重置码</button>
             <button data-op="kick">踢出对局</button><button data-op="unban">解除禁赛</button>
             <button data-op="enable">恢复</button><button data-op="disable">停用</button>
@@ -216,7 +223,7 @@
                   <th><button data-sort="id">编号</button></th>
                   <th><button data-sort="name">昵称</button></th>
                   <th><button data-sort="state">状态</button></th>
-                  <th><button data-sort="online">在线</button></th>
+                  <th><button data-sort="online">在线 / 当前对局</button></th>
                   <th><button data-sort="created">注册时间</button></th>
                   <th><button data-sort="login">最后登录</button></th>
                   <th><button data-sort="duration">累计在线</button></th>
@@ -226,7 +233,7 @@
             </table>
           </div>
           <button id="more" hidden>加载更多</button>
-          <p>点击列名排序。时间按北京时间显示，累计在线从统计上线时开始计算。停用会断开对局，保留账号数据。</p>
+          <p>点击列名排序。当前对局由玩家端上报，每 15 秒刷新。时间按北京时间显示，累计在线从统计上线时开始计算。停用会断开对局，保留账号数据。</p>
         </section>
         <section id="origins" hidden>
           <h1>CORS 来源</h1>
@@ -255,16 +262,33 @@
         <p>仅限使用一次，15 分钟内有效。请核实身份后私下交付。</p>
         <form method="dialog"><button>关闭并清除</button></form>
       </dialog>
+      <dialog id="accountDetails" aria-labelledby="accountTitle">
+        <div class="bar">
+          <h2 id="accountTitle">账号详情</h2><span></span>
+          <form method="dialog"><button autofocus>关闭并清除</button></form>
+        </div>
+        <output></output>
+        <h3>登录与凭据日志 · 近 30 天</h3>
+        <p>仅供管理员核查。IP 属地为网络出口的估算位置。标有「管理员」的记录显示操作管理员的 IP。</p>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>时间（北京）</th><th>成功操作</th><th>来源 IP</th><th>IP 属地</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button id="olderEvents" hidden>加载更早记录</button>
+      </dialog>
       <dialog id="wallet" aria-labelledby="walletTitle">
         <div class="bar"><h2 id="walletTitle">钱包</h2><span></span><button id="closeWallet">关闭</button></div>
         <p id="balance"></p>
         <form autocomplete="off">
-          <label>发放金币<input type="number" name="coins" min="0" step="1" placeholder="0"></label>
-          <label>发放钻石<input type="number" name="diamonds" min="0" step="1" placeholder="0"></label>
+          <label>每人金币<input type="number" name="coins" min="0" step="1" placeholder="0"></label>
+          <label>每人钻石<input type="number" name="diamonds" min="0" step="1" placeholder="0"></label>
           <label>发放原因<input name="reason" required maxlength="120" placeholder="例如，活动奖励"></label>
           <button class="primary" type="submit">发放</button>
         </form>
         <output role="status"></output>
+        <section id="ledger">
         <h3>发放记录</h3>
         <small>金额按金币 / 钻石排列，时间为北京时间。</small>
         <div class="scroll">
@@ -274,6 +298,7 @@
           </table>
         </div>
         <button id="olderGrants">加载更早记录</button>
+        </section>
       </dialog>
     </main>
   </body>

@@ -45,6 +45,7 @@ export async function startLocal({
   adminName = '',
   deferGame = false,
   measure = false,
+  serverRTC = false,
 }: {
   origin: string;
   admin: string;
@@ -52,6 +53,7 @@ export async function startLocal({
   adminName?: string;
   deferGame?: boolean;
   measure?: boolean;
+  serverRTC?: boolean;
 }) {
   const dir = mkdtempSync(join(tmpdir(), 'lingxi-wrangler-'));
   const port = await freePort(),
@@ -105,7 +107,13 @@ export async function startLocal({
     throw error;
   }
   async function startGame() {
-    server = createGameServer({ url: endpoint, secret, outbox: join(dir, 'outbox.sqlite') });
+    server = createGameServer({
+      url: endpoint,
+      secret,
+      outbox: join(dir, 'outbox.sqlite'),
+      // Keep browser integration tests independent of Internet STUN servers.
+      serverRTC: serverRTC ? { stun: [], allowLan: true } : false,
+    });
     await listen(server, home);
     await ready('http://127.0.0.1:' + home);
   }

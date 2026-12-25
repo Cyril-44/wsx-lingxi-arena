@@ -13,5 +13,8 @@
   },
   "devDependencies": {
     "@types/ws": "^8"
+  },
+  "optionalDependencies": {
+    "node-datachannel": "^0.33.7"
   }
 }

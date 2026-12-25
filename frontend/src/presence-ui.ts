@@ -63,7 +63,7 @@ let visible = pref('presence', 'online') !== 'hidden';
 export const presenceSettings = `<div class="settingRow">在线状态
   <div id="presenceOptions" role="group" aria-label="在线状态">
     <button data-visibility="online">在线</button><button data-visibility="hidden">隐身</button>
-  </div></div><p>隐身后不计入公开在线人数。房间成员仍能看到你，管理员仍可查看已登录账号的在线状态。</p>`;
+  </div></div><p>隐身后不计入公开在线人数。房间成员仍能看到你，管理员仍可查看已登录账号的在线状态、当前玩法和角色。卧底和旁观时隐藏角色。</p>`;
 
 function refresh() {
   document.querySelectorAll<HTMLButtonElement>('#presenceOptions button').forEach(b =>

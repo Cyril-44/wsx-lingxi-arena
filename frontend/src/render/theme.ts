@@ -1,21 +1,10 @@
+import { keyboard as keyProfile } from '../control-profile';
 import { pref, save } from '../preferences';
 import { display } from './display';
 import './theme.css';
 
 const root = document.documentElement;
 const desktop = !matchMedia('(pointer:coarse)').matches && navigator.maxTouchPoints === 0;
-const keys = [
-  ['Backquote', '反引号'],
-  ['Backslash', '反斜杠'],
-  ['F2', 'F2'],
-  ['F4', 'F4'],
-];
-let key = desktop
-  ? Math.max(
-      0,
-      keys.findIndex(([code]) => code === pref('lensKey', 'Backquote')),
-    )
-  : 0;
 let radius = desktop ? Math.min(200, Math.max(60, Number(pref('lensSize', 110)) || 110)) : 110;
 let toggleLens = desktop && pref('lensToggle', '0') === '1';
 let x = innerWidth / 2,
@@ -43,7 +32,7 @@ function positionLens() {
 // A binding changed while previewing applies to the next press.
 let heldCode: string | undefined;
 function observe(on: boolean) {
-  heldCode = on ? keys[key][0] : undefined;
+  heldCode = on ? keyProfile.lens : undefined;
   if (display.observing === on) return;
   display.observing = on;
   if (on) {
@@ -76,7 +65,7 @@ function keyboard(e: KeyboardEvent) {
   )
     return;
   else if (
-    e.code === (heldCode ?? keys[key][0]) &&
+    e.code === (heldCode ?? keyProfile.lens) &&
     (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))
   ) {
     block(e);
@@ -212,18 +201,4 @@ export function bindTheme() {
     positionLens();
   };
   update();
-}
-
-export const themeBinding = desktop
-  ? `<div class="settingRow">线稿 · 观察键<button type="button" id="themeKey"></button></div>`
-  : '';
-export function bindThemeKey() {
-  const change = document.querySelector<HTMLButtonElement>('#themeKey');
-  if (!change) return;
-  change.textContent = keys[key][1];
-  change.onclick = () => {
-    key = (key + 1) % keys.length;
-    save('lensKey', keys[key][0]);
-    change.textContent = keys[key][1];
-  };
 }

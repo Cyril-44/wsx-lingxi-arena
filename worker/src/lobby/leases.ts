@@ -57,18 +57,27 @@ export class Leases {
     const lease = this.entries.get('lease:' + code);
     if (lease?.kind === 'launch' && Date.now() < lease.expires) return lease.launch;
   }
-  busy(id: number) {
-    if (this.home?.rooms.some((r) => r.status !== '已结束' && r.players.some((p) => p.id === id)))
-      return true;
+  occupied(id: number) {
+    const live = this.home?.rooms.find(
+      (r) => r.status !== '已结束' && r.players.some((p) => p.id === id),
+    );
+    if (live) return live.code;
+    for (const [key, lease] of this.entries) {
+      if (lease.kind === 'launch' && lease.expires > Date.now() &&
+          lease.launch.members.some((m) => m.player.id === id)) return key.slice('lease:'.length);
+    }
+  }
+  transferring(id: number) {
+    // An unredeemed visitor pass alone does not prove seat ownership.
     for (const lease of this.entries.values()) {
-      if (
-        lease.expires > Date.now() &&
-        ((lease.kind === 'launch' && lease.launch.members.some((m) => m.player.id === id)) ||
-          (lease.kind === 'pass' && lease.pass.player.id === id))
-      )
+      if (lease.kind === 'pass' && lease.expires > Date.now() && lease.pass.player.id === id)
         return true;
     }
     return false;
+  }
+  revokePasses(id: number) {
+    for (const [key, lease] of this.entries)
+      if (lease.kind === 'pass' && lease.pass.player.id === id) this.remove(key);
   }
   kick(ids: Set<number>) {
     for (const [key, lease] of this.entries) {

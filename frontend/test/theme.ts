@@ -104,7 +104,7 @@ export async function checkTheme(browser: Browser, url: string, loginUrl?: strin
   assert.ok(await flag('observe'));
   await page.keyboard.up('Backquote');
   assert.ok(!(await flag('observe')));
-  await page.click('#settingsPanel [data-action=settings]');
+  await page.click('#saveKeys');
   await page.press('#themeRadius', 'End');
   await page.reload();
   await page.waitForSelector('#wireUI', { state: 'attached' });
@@ -216,10 +216,26 @@ export async function checkTheme(browser: Browser, url: string, loginUrl?: strin
   assert.equal(await touch.locator('#themeControls, #wireUI').count(), 0);
   assert.equal(await touch.evaluate(() => localStorage.getItem('lx.theme')), 'wire');
   await touch.tap('#settingsPanel [data-action=bindings]');
-  await touch.waitForSelector('.padPreview');
-  await touch.press('#moveSize', 'Home');
-  assert.equal(await touch.evaluate(() => localStorage.getItem('lx.moveSize')), '80');
+  await touch.press('#padSize', 'Home');
+  await touch.tap('#discardPads');
+  await touch.tap('#settingsPanel [data-action=bindings]');
+  assert.equal(await touch.inputValue('#padSize'),'100');
+  await touch.press('#padSize','Home');
+  const center=await touch.locator('[data-pad=move]').boundingBox();
+  assert.ok(center);
+  const x=center.x+center.width/2, y=center.y+center.height/2;
+  const drag=await touch.context().newCDPSession(touch);
+  for(const type of ['touchStart','touchMove','touchEnd'] as const)
+    await drag.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x:type==='touchStart'?x:x+70,y:y-2}]});
+  await touch.tap('#savePads');
+  await touch.tap('#settingsPanel [data-action=bindings]');
+  assert.equal(await touch.inputValue('#padSize'),'75');
+  const moved=await touch.locator('[data-pad=move]').boundingBox();
+  assert.ok(moved && moved.x>center.x+55);
+  await touch.tap('[data-pad=attack]');
+  assert.equal(await touch.inputValue('#padSize'),'100');
   await touch.tap('#resetPads');
-  assert.equal(await touch.evaluate(() => localStorage.getItem('lx.moveSize')), '100');
+  await touch.tap('#savePads');
+  assert.deepEqual(await touch.evaluate(() => JSON.parse(localStorage.getItem('lx.controls.touch')!).layout),{});
   await touch.close();
 }

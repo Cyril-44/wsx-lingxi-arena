@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
 import { createGameServer } from './server';
+import { serverRTCConfig } from '../rooms/game-rtc';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 const server = createGameServer({
+  serverRTC: serverRTCConfig(process.env),
   url: process.env.CONTROL_URL ?? '',
   secret: process.env.GAME_SECRET ?? '',
   outbox: process.env.GAME_OUTBOX || 'data/game-outbox.sqlite',

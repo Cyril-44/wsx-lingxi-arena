@@ -68,7 +68,7 @@ async function fixtures(db: D1Database, games: number) {
     )
     .run();
   await db
-    .prepare(`INSERT OR IGNORE INTO sessions SELECT 'guest'||id,id,? FROM players WHERE id>1`)
+    .prepare(`INSERT OR IGNORE INTO sessions(hash,player,seen) SELECT 'guest'||id,id,? FROM players WHERE id>1`)
     .bind(now)
     .run();
 }

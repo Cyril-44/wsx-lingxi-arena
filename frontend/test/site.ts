@@ -9,7 +9,9 @@ export const html = new URL('../../gh-pages/index.html', import.meta.url);
 
 // Serve the release artifact separately from both Wrangler and the game server.
 // Every test gets fresh D1, DO and outbox databases, including server switches.
-export async function startSite(manager?: { adminName: string; adminId: string }) {
+export async function startSite(
+  options?: Pick<Parameters<typeof startLocal>[0], 'adminName' | 'adminId' | 'serverRTC'>,
+) {
   const adminToken = crypto.randomUUID();
   let backend = '';
   const web = createServer((req, res) => {
@@ -26,7 +28,7 @@ export async function startSite(manager?: { adminName: string; adminId: string }
     web.listen(0, '127.0.0.1');
     await once(web, 'listening');
     const url = 'http://127.0.0.1:' + (web.address() as AddressInfo).port;
-    const primary = await startLocal({ origin: url, admin: adminToken, ...manager });
+    const primary = await startLocal({ origin: url, admin: adminToken, ...options });
     servers.push(primary);
     backend = primary.endpoint;
     const browser = await chromium.launch(process.env.CHROME_PATH

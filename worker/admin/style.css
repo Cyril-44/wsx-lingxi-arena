@@ -610,7 +610,15 @@ select {
   height: 170px;
 }
 #budget {width:110px}
-#rates article {display:grid;gap:6px}
+#rates article {display:grid;gap:4px;font-variant-numeric:tabular-nums}
+#rates b {font-size:16px}
+#rates small {color:#08776f;letter-spacing:0}
+#trafficPath {gap:6px}
+#trafficPath button[aria-pressed=true] {color:white;background:#4149d9;border-color:#4149d9}
+#trafficPath h2 {margin-left:auto}
+#trafficPath span {margin-left:6px}
+#trafficPath span::before {content:"";display:inline-block;width:9px;height:9px;background:#12a592;margin-right:4px}
+#trafficPath span+span::before {background:#5357da}
 #network h2 {font-size:14px}
 #trafficTrend {display:flex;gap:6px;height:134px;padding:4px 10px;background:white;border:1px solid #d6dcec}
 #trafficTrend div {flex:1;display:flex;flex-direction:column;justify-content:flex-end;text-align:center}
@@ -660,6 +668,16 @@ select {
 #historyRows:not(:has(details)) {padding:24px;text-align:center;color:#7885a0}
 #history button:disabled {opacity:.48;cursor:default}
 
+#accountDetails { width:min(1040px,96vw); max-height:88vh; color:#273856 }
+#accountDetails h2 { margin:0; font-size:19px }
+#accountDetails output { display:block; margin-top:8px; color:#55648c }
+#accountDetails h3 { margin-bottom:0 }
+#accountDetails p { margin:4px 0 }
+#accountDetails .scroll { max-height:50vh }
+#accountDetails th { position:sticky; top:0 }
+#accountDetails td { font-variant-numeric:tabular-nums }
+#accountDetails td:nth-child(3) { font-family:monospace }
+#accountDetails td:last-child { white-space:normal; overflow-wrap:anywhere }
 #wallet { width:min(860px,96vw); max-height:90dvh; color:#273856; }
 #wallet h2 { margin:0; font-size:19px; }
 #balance { background:#eef1ff; padding:12px; font-weight:700; }
@@ -671,7 +689,7 @@ select {
 #wallet td:last-child { min-width:140px; white-space:normal; overflow-wrap:anywhere; }
 #wallet .scroll { max-height:36vh; }
 #wallet th { position:sticky; top:0; }
-#users td:nth-child(3) button { margin-left:10px; }
+#balance { max-height: 128px; overflow: auto; line-height:1.65; overflow-wrap:anywhere; }
 #suggestionEditor:not([hidden]) {
   display: grid;
   grid-template-columns: auto 1fr auto;

@@ -13,6 +13,7 @@ import { supportsMap } from '../../../shared/maps';
 import { isMode } from '../../../shared/modes';
 import { POWERS } from '../../../shared/powers';
 import { routes } from '../../../shared/routes';
+import { loadControls, saveControls } from './controls';
 import { validProgress } from '../../../shared/training';
 import { invites, lobby } from '../control';
 import type { Env } from '../env';
@@ -22,6 +23,7 @@ import { career, leadersPage, rivalsPage, rewards } from './career';
 import { festival, wardrobe } from './festival';
 import { history, saveDirect, syncTraining } from './history';
 import { login, pulse, recordActivity } from './sessions';
+import { auditCredential } from './ip-audit';
 import { many, query } from './sql';
 
 export { issueReset } from './auth';
@@ -58,6 +60,19 @@ export function readSuggestions(
   );
 }
 
+// The lobby is advisory during sign-in. Never fail a valid account login
+// because a seat lookup failed; a later admission checks ownership again.
+async function roomCode(env: Env, id: number) {
+  try {
+    const reply = await lobby(env, '/locate', { id });
+    if (!reply.ok) return;
+    const { code } = await reply.json<{ code: unknown }>();
+    if (typeof code === 'string' && /^[A-Z2-9]{8}$/.test(code)) return code;
+  } catch {
+    return;
+  }
+}
+
 export async function profileRequest(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url),
     db = env.DB;
@@ -67,7 +82,7 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
   const body = (await request.json().catch(() => null)) as Action | null;
   if (!body || typeof body !== 'object' || cardRoute !== (body.action === 'publish')) return fail('无效请求');
   const { action, name, key, cursor = 0 } = body;
-  if (action === 'pulse') return json({ ok: await pulse(db, body.token, body.leave === true) });
+  if (action === 'pulse') return json({ ok: await pulse(db, body.token, body.leave === true, body.activity) });
   if (
     !validName(name) ||
     !(body.token === undefined
@@ -82,6 +97,7 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
       'register',
       'direct',
       'training',
+      'controls',
       'history',
       'manage',
       'recovery',
@@ -148,6 +164,7 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
   }
   if (action === 'direct')
     return (await saveDirect(db, id, body.direct)) ? json({ ok: true }) : fail('无效直连记录');
+  if (action === 'controls') return saveControls(db,id,body.controls);
   if (action === 'training') {
     if (!validProgress(body.progress)) return fail('无效的教程进度');
     return json({ progress: await syncTraining(db, id, body.progress) });
@@ -157,7 +174,9 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
     if (until > Date.now())
       return fail('暂时无法参赛，剩余 ' + Math.ceil((until - Date.now()) / 60000) + ' 分钟。', 403);
     const admission = await lobby(env, '/admit', { id });
-    return admission.ok ? json(await admission.json<object>()) : fail('请稍后重试', admission.status);
+    if (!admission.ok) return fail('请稍后重试', admission.status);
+    await auditCredential(db, request, id, 'admit');
+    return json(await admission.json<object>());
   }
   if (action === 'suggestion') {
     const s = body.suggestion;
@@ -178,7 +197,13 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
   if (action === 'suggestions')
     return manager ? json({ suggestions: await readSuggestions(db, 100) }) : fail('需要管理员权限', 403);
   if (action === 'publish') return manager ? publish(db, player, body.card) : fail('没有角色发布权限', 403);
-  if (action === 'manage') return manager ? manage(env, body) : fail('需要管理员权限', 403);
+  if (action === 'manage') {
+    if (!manager) return fail('需要管理员权限', 403);
+    const reply = await manage(env, body);
+    if (reply.ok && body.issue === true && body.id !== undefined)
+      await auditCredential(db, request, body.id, 'adminReset');
+    return reply;
+  }
   if (action === 'recovery') {
     const code = newCode();
     const changed = await query(
@@ -188,13 +213,20 @@ export async function profileRequest(request: Request, env: Env): Promise<Respon
       id,
       player.verifier,
     ).run();
-    return changed.meta.changes ? json({ recovery: code }) : fail('请重新登录', 401);
+    if (!changed.meta.changes) return fail('请重新登录', 401);
+    await auditCredential(db, request, id, 'recovery');
+    return json({ recovery: code });
   }
   const page = await history(db, id, cursor);
   const session = body.login === true ? await login(db, player, time) : undefined;
   if (body.login === true && !session) return fail('请重新登录', 401);
+  if (action === 'register' || action === 'reset' || action === 'change')
+    await auditCredential(db, request, id, action);
+  else if (session) await auditCredential(db, request, id, 'login');
   return json({
     ...page,
+    roomCode: session ? await roomCode(env, id) : undefined,
+    controls: session ? await loadControls(db, id) : undefined,
     name: player.name,
     playerId: id,
     manager,

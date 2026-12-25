@@ -18,7 +18,7 @@
 }
 .touchScreen #game {
   --baseUnit: clamp(46px, min(7.2vw, 14svh), 74px);
-  --unit: calc(var(--baseUnit) * var(--attackSize,1));
+  --unit: var(--baseUnit);
   --edge: max(13px, env(safe-area-inset-bottom));
   --right: max(14px, env(safe-area-inset-right));
   --left: max(14px, env(safe-area-inset-left));
@@ -36,17 +36,13 @@
 .touchScreen #touch {
   display: block;
 }
-#touch > * {
-  position: absolute;
-  bottom: var(--edge);
-  touch-action: none;
+#touch {pointer-events:none}
+#touch #stick,#touch #pad button,#touch #interact {
+  position:absolute;
+  touch-action:none;
+  pointer-events:auto;
 }
 #touch #stick {
-  --unit: calc(var(--baseUnit) * var(--moveSize,1));
-  left: calc(var(--left) + 4vw);
-  bottom: calc(var(--edge) + .45 * var(--unit) + 100svh * var(--padLift,0));
-  width: calc(2.22 * var(--unit));
-  aspect-ratio: 1;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -87,17 +83,8 @@
   top: -22%;
   text-shadow: 1px 1px 3px black;
 }
-#touch #pad {
-  right: var(--right);
-  font-size: var(--unit);
-}
 #touch #pad button {
-  position: absolute;
-  bottom: calc(var(--y) * var(--unit));
-  right: calc(var(--x) * var(--unit));
-  border-radius: 50%;
-  width: var(--unit);
-  height: var(--unit);
+  border-radius:50%;
   touch-action: none;
   border: 2px solid #acbaffbd;
   box-shadow:
@@ -105,7 +92,7 @@
     0 2px 6px #070d28a8;
   background: radial-gradient(at 50% 20%, #454972ef, #101533e6 76%);
   font:
-    800 clamp(11px, calc(var(--unit) * 0.22), 15px) / 1.08 system-ui,
+    800 clamp(11px, calc(var(--diameter) * 0.22), 15px) / 1.08 system-ui,
     sans-serif;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -113,35 +100,11 @@
   letter-spacing: 0;
   text-shadow: 0 1px 3px #07071b;
 }
-#pad [data-input='q'] {
-  --x: 2.98;
-  --y: 0.09;
-}
-#pad [data-input='e'] {
-  --x: 2.44;
-  --y: 1.16;
-}
-#pad [data-input='r'] {
-  --x: 1.39;
-  --y: 1.89;
-}
-#touch #pad [data-input='t'] {
-  --x: 0.12;
-  --y: 2;
-  border-color: #ffce65;
-}
-#pad [data-input=' '] {
-  --x: 1.8;
-  --y: 0;
-}
+#touch #pad [data-input='t'] {border-color:#ffce65}
 #touch #pad [data-input='attack'] {
-  --x: 0.12;
-  --y: 0.22;
-  width: calc(var(--unit) * 1.45);
-  height: calc(var(--unit) * 1.45);
   color: var(--lime);
   border-color: var(--lime);
-  font-size: calc(var(--unit) * 0.31);
+  font-size: calc(var(--diameter) * 0.216);
   background: radial-gradient(#4a5635ef, #15202bf5);
   box-shadow:
     inset 0 0 0 5px #15182b,
@@ -184,13 +147,13 @@
 }
 #touch #cancelCast,
 #touch #interact {
-  right: calc(var(--right) + 2.7 * var(--unit));
-  bottom: calc(var(--edge) + 2.38 * var(--unit));
+  position:absolute;
   border-radius: 28px;
   text-align: center;
   font: bold 14px/1.2 system-ui;
 }
 #touch #cancelCast {
+  left:50%;top:28%;transform:translateX(-50%);
   pointer-events: none;
   color: white;
   background: #812141cf;
@@ -203,17 +166,17 @@
   box-shadow: 0 0 0 5px #ff567966;
 }
 #touch #interact {
-  padding: 12px;
-  white-space: nowrap;
+  padding:1px;
+  font-size:clamp(10px,calc(var(--diameter)*.22),14px);
+  border-radius:50%;
+  white-space:pre-line;
 }
 @media (orientation: portrait) {
   .touchScreen #game {
     --baseUnit: clamp(42px, 12.5vw, 60px);
     --edge: max(26px, env(safe-area-inset-bottom));
   }
-  #touch #stick {
-    left: var(--left);
-  }
+
   .touchScreen #game .controls {
     top: max(70px, env(safe-area-inset-top));
     gap: 3px;
@@ -283,10 +246,7 @@
     top: 84px;
     max-height: calc(100svh - 88px - 2.7 * var(--unit) - var(--edge));
   }
-  #touch #cancelCast {
-    right: calc(var(--right) + 4 * var(--unit));
-    bottom: calc(var(--edge) + 2.1 * var(--unit));
-  }
+
 }
 @media (orientation: portrait) {
   .touchScreen #game .controls {
@@ -308,28 +268,4 @@
   .touchScreen #game #freightPanel {
     top: 178px;
   }
-}
-#touch #pad { bottom: calc(var(--edge) + 100svh * var(--padLift,0)); }
-
-.padPreview {
-  position:relative; height:115px; background:linear-gradient(140deg,#172644,#162035);
-  border:1px solid #ffffff26; border-radius:10px; margin-bottom:10px;
-}
-.padPreview :is(i,b,span) {
-  display:grid; place-items:center; position:absolute; border-radius:50%;
-  background:#7ad3ff26; border:1px solid #93d5fd; font:600 13px sans-serif;
-}
-.padPreview i,.padPreview b {bottom:calc(9px + 200px * var(--padLift));}
-.padPreview i {left:10%;width:68px;height:68px;scale:var(--moveSize);box-shadow:inset 0 0 0 13px #0509274f}
-.padPreview b {right:10%;width:46px;height:46px;scale:var(--attackSize);color:var(--lime)}
-.padPreview span {width:29px;height:29px;color:white}
-.padPreview span:first-child {right:54px;bottom:0}
-.padPreview span:nth-child(2) {right:43px;bottom:38px}
-.padPreview span:last-child {right:4px;bottom:52px}
-.padPreview ~ label input {width:46%;accent-color:var(--lime)}
-.padPreview ~ label output {width:4ch}
-
-@media (max-height:450px) {
-  .padPreview ~ .settingRow { margin-bottom:4px; padding-block:3px; min-height:32px; }
-  #settingsPanel #resetPads { margin-top:2px; font-size:14px; min-height:30px; padding:6px; }
 }

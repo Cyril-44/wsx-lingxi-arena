@@ -1,5 +1,9 @@
+import { selectRoomAccount } from './network';
+import { resumeGame } from './online';
+import { loadControls } from './control-profile';
 import { mvpBadge, performanceCharts, recordSummary } from './records';
 import { uploads } from './rtc/uploads';
+import { activityTracker } from './game-activity';
 import { bindAccountFrames, station } from './festival';
 import { portraitRing, tint } from './render/regalia';
 import { plain } from '../../shared/festival';
@@ -25,17 +29,32 @@ function profiles() {
   let look=plain();
   let session = '', timer = 0;
   let playerId: number | undefined;
-  async function pulse(leave = false) {
-    if (!session) return;
-    const token = session;
+  const tracker = activityTracker(() => void pulse());
+  let renewing = '';
+  async function pulse(leave = false, token = session) {
+    if (!token) return;
+    const activity = leave ? undefined : tracker.pending();
     try {
       const res = await fetch(endpoints.profile, {
         method:'POST', credentials:'omit', redirect:'error', keepalive:leave,
-        body: JSON.stringify({ action:'pulse', token, leave }), signal:AbortSignal.timeout(10000),
+        body: JSON.stringify({ action:'pulse', token, leave, activity }), signal:AbortSignal.timeout(10000),
       });
-      if (!leave && res.ok && !(await res.json()).ok && session===token && user) {
+      if (leave || !res.ok) return;
+      const { ok } = await res.json();
+      if (session !== token || !user) return;
+      if (ok) return tracker.acknowledge(activity);
+      if (renewing === token) return;
+      renewing = token;
+      try {
         const page = await call(user,'history',{login:true});
-        if(session===token)session=page.session||'';
+        if (session !== token) {
+          if (page.session) void pulse(true, page.session);
+          return;
+        }
+        session = page.session || '';
+        tracker.newSession();
+      } finally {
+        if (renewing === token) renewing = '';
       }
     } catch (caught) {
       const { status } = accountError(caught);
@@ -44,7 +63,7 @@ function profiles() {
         session = '';
         queue?.stop();
         queue=undefined;
-        user = null;cacheOutfit();
+        user = null;selectRoomAccount();loadControls();cacheOutfit();
         cacheHeroes();
         window.dispatchEvent(new Event('card-access'));
         update();
@@ -62,11 +81,16 @@ function profiles() {
   function signedIn(u: Account, page: HistoryPage) {
     stopTracking();
     playerId = page.playerId;
+    selectRoomAccount(playerId,page.roomCode);
     window.addEventListener('pagehide', stopTracking);
     session = page.session || '';
     if(session) timer=window.setInterval(()=>void pulse(),30000);
     u.manager = page.manager === true;
     user = u;
+    tracker.newSession();
+    loadControls(page.controls, async controls => {
+      if (user !== u || !(await call(u,'controls',{controls})).ok) throw Error('配置保存失败，请重试。');
+    });
     look=page.look??plain();
     cacheOutfit(u.name,look,page.crystals);
     cacheHeroes(page.heroes);
@@ -500,7 +524,7 @@ function profiles() {
         close() +
           (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回主页面选择练习或好友直连。</p>' :
             '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
-          button('back', '返回', 'secondary'),
+          button('localHistory','本机战绩','secondary') + button('back', '返回', 'secondary'),
       );
       return;
     }
@@ -518,7 +542,9 @@ function profiles() {
         '<div class="accountLine"><label for="gamePass">游戏密码</label><button id="revealPass" type="button" aria-pressed="false">显示密码</button></div>' +
         '<input id="gamePass" type="password" name="pass" required placeholder="8–80 位，请使用独立密码">' +
         '<p id="accountError" role="alert"></p><button type="submit" class="primary"></button></form>' +
+        '<small>为保护账号，服务器记录登录与申请凭据的 IP 和大致属地，管理员可查看近 30 天的记录。</small>' +
         '<button id="forgotPass" class="secondary">忘记密码</button><p id="accountNote"></p>' +
+        button('localHistory','本机战绩','secondary') +
         (returnToSettings ? button('accountSettings', '返回账号设置', 'secondary') : button('back', '继续游客模式', 'secondary')),
     );
     const form = $('#accountForm'),
@@ -611,6 +637,7 @@ function profiles() {
               '<p>登录成功。若未收到找回码，请在「设置 → 账号」中生成并妥善保存。</p>' +
               button('accountSettings', '进入账号设置'),
           );
+        else if (page.roomCode && state !== 'paused') resumeGame();
         else if (returnToSettings) returnToSettings();
         else historyPage(u, page);
       } catch (caught) {
@@ -719,6 +746,7 @@ function profiles() {
     menu,
     restore,
     loggedIn: () => !!user,
+    reportGame: tracker.update,
     station(p:number,play:()=>void,auto=false) {
       const current=user;
       setState('help');
@@ -783,7 +811,7 @@ function profiles() {
     logout() {
       stopTracking();
       cacheHeroes();
-      user = null;cacheOutfit();
+      user = null;selectRoomAccount();loadControls();cacheOutfit();
       window.dispatchEvent(new Event('card-access'));
       try {
         sessionStorage.removeItem(sessionKey);

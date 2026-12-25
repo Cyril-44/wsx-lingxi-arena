@@ -1,8 +1,7 @@
 import type { TrafficSource } from '../rooms/transport';
-import type { GameHeartbeat } from '../../../shared/cloud';
+import type { GameHeartbeat, TrafficTotals as Totals } from '../../../shared/cloud';
 
 type Traffic = NonNullable<GameHeartbeat['traffic']>;
-type Totals = Traffic['recent'];
 type Bucket = Traffic['buckets'][number];
 const hour = 3600000;
 const zero = () => ({ up: 0, down: 0, rx: 0, tx: 0 });
@@ -20,7 +19,7 @@ function percentile(samples: number[], q: number) {
 export function meter() {
   const roomIds = new WeakMap<TrafficSource, string>();
   const pending = new Map<string, Bucket>(),
-    seconds = new Map<number, Totals>();
+    seconds = new Map<number, Traffic['recent']>();
   const frames: number[] = [],
     rtt: number[] = [];
   let cursor = 0,
@@ -37,8 +36,9 @@ export function meter() {
     const delta = { up, down, rx, tx };
     add(bucket, delta);
     pending.set(key, bucket);
-    const recent = seconds.get(s) ?? zero();
-    add(recent, delta);
+    const recent: Traffic['recent'] = seconds.get(s) ?? zero();
+    if (kind.startsWith('RTC ')) add((recent.rtc ??= zero()), delta);
+    else if (kind.startsWith('WS ')) add(recent, delta);
     seconds.set(s, recent);
   }
   function packet(kind: string, bytes: number, up: boolean, room?: TrafficSource) {
@@ -52,8 +52,12 @@ export function meter() {
   function snapshot() {
     const now = Date.now();
     const second = Math.floor(now / 1000);
-    const recent = zero();
-    for (const [s, t] of seconds) if (s >= second - 10 && s < second) add(recent, t);
+    const recent: Traffic['recent'] = zero();
+    for (const [s, t] of seconds) {
+      if (s < second - 10 || s >= second) continue;
+      add(recent, t);
+      if (t.rtc) add((recent.rtc ??= zero()), t.rtc);
+    }
     return {
       recent,
       peak,

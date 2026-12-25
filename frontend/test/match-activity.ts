@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import type { Browser, WebSocketRoute } from 'playwright-core';
+import type { PublicRoom } from '../../shared/protocol';
+import { closeBulletin } from './bulletin';
+
+export async function checkMatchActivity(browser: Browser, url: string) {
+  const page = await browser.newPage({viewport:{width:1360,height:820}});
+  page.setDefaultTimeout(5000);
+  const base: PublicRoom = {
+    code:'ABCDEFGH', mode:'bomb', size:3, level:1, map:0,
+    players:2, playing:false, kind:'competitive', rtc:false,
+  };
+  const rooms: PublicRoom[] = [
+    base,
+    {...base, code:'ABCDEFAA', playing:true, players:4},
+    {...base, code:'ABCDEFBB', size:5, players:1},
+    {...base, code:'ABCDEFCC', kind:'custom'},
+    {...base, code:'ABCDEFDD', kind:'casual', rtc:true, players:1},
+    {...base, code:'ABCDEFEE', mode:'solo', playing:true, players:6},
+    {...base, code:'ABCDEFFF', mode:'tower', size:5, players:4},
+  ];
+  let feed: WebSocketRoute | undefined;
+  await page.routeWebSocket('**/rooms', socket => socket.onMessage(raw => {
+    if (typeof raw !== 'string') return socket.send(raw);
+    if (JSON.parse(raw).type !== 'directory') return;
+    feed = socket;
+    socket.send(JSON.stringify({type:'directory',version:1,rooms}));
+  }));
+  try {
+    await page.goto(url);
+    await closeBulletin(page);
+    const bomb = page.locator('#formats [data-format=bomb]');
+    await bomb.locator('.seekingCount').waitFor();
+    assert.equal(await bomb.locator('.seekingCount b').innerText(),'3');
+    assert.equal(await bomb.locator('.playingCount b').innerText(),'4');
+    assert.equal(await page.locator('.entryBar .newsTools button:visible').count(),3);
+    assert.equal(await page.locator('[data-action=profileHistory]').count(),0);
+    for (const [width,height] of [[1360,820],[844,390],[390,844],[320,620],[568,320],[768,1024]]) {
+      await page.setViewportSize({width,height});
+      await page.waitForTimeout(160);
+      if (process.env.ARENA_PREVIEW) await page.screenshot({path:'/tmp/arena-home-'+width+'.png'});
+      assert.ok(await page.evaluate(() => {
+        const controls = Array.from(document.querySelectorAll<HTMLElement>('.entryBar button,#formats button:not([hidden])'));
+        return controls.every(el => {
+          const r = el.getBoundingClientRect();
+          return r.width && r.x >= 0 && r.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+        });
+      }), 'Controls must fit at '+width);
+    }
+    await page.setViewportSize({width:1360,height:820});
+    await bomb.click();
+    assert.match(await page.innerText('.queueHint'),/3v3 2 人等候.*5v5 1 人等候/);
+    await page.click('[data-action=previous]');
+    await page.click('#casual');
+    assert.equal(await bomb.locator('.seekingCount b').innerText(),'1');
+    assert.equal(await bomb.locator('.playingCount').count(),0);
+    await bomb.click();
+    assert.match(await page.innerText('.queueHint'),/RTC 1 人等候/);
+    await page.click('[data-action=previous]');
+    await page.click('#competitive');
+    assert.ok(feed);
+    feed.send(JSON.stringify({type:'directoryDelta',version:2,rooms:[{...base,playing:true}],removed:['ABCDEFBB']}));
+    await bomb.locator('.playingCount b',{hasText:'6'}).waitFor();
+    assert.equal(await bomb.locator('.seekingCount').count(),0);
+    await page.click('[data-action=single]');
+    assert.equal(await page.locator('.matchCount').count(),0);
+  } finally { await page.close(); }
+}

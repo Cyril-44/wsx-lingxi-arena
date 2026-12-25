@@ -1,0 +1,163 @@
+#modal[open]:has(#padEditor) {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  display: block;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #111833e6, #091226c4),
+    repeating-linear-gradient(90deg, #b2cbff30 0 1px, transparent 1px 5vw),
+    repeating-linear-gradient(0deg, #b2cbff30 0 1px, transparent 1px 5vw);
+}
+#modal:has(#padEditor) #menuTitle {
+  display: none;
+}
+#padEditor {
+  user-select: none;
+  touch-action: none;
+  height: 100%;
+  color: white;
+}
+.padBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  padding: max(7px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 6px
+    max(12px, env(safe-area-inset-left));
+  background: #10172e;
+  border-bottom: 1px solid #ffffff20;
+}
+.padBar strong {
+  white-space: nowrap;
+}
+.padBar small {
+  margin-right: auto;
+  color: #bed5ee;
+  font-size: 12px;
+}
+#padEditor .padBar button,
+.controlBar button {
+  width: auto;
+  flex: none;
+  white-space: nowrap;
+  background: #242c49;
+  border: 1px solid #b4bde455;
+  padding: 0 14px;
+  border-radius: 6px;
+  min-height: 34px;
+  font: bold 14px system-ui;
+  color: white;
+  margin: 0;
+}
+#padEditor #savePads,
+.controlBar #saveKeys {
+  clip-path: none;
+  color: #172206;
+  background: var(--lime);
+}
+.padArea,
+#touch {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  top: max(56px, calc(51px + env(safe-area-inset-top)));
+  bottom: max(13px, env(safe-area-inset-bottom));
+}
+#padEditor .padHandle {
+  position: absolute;
+  touch-action: none;
+  font: 800 clamp(11px, 3vmin, 16px) system-ui;
+  background: radial-gradient(#374b73bd, #1a2843d9);
+  color: #edf2ff;
+  padding: 0;
+  margin: 0;
+  border: 2px solid #b4cbefbc;
+  border-radius: 50%;
+  cursor: grab;
+}
+#padEditor .padHandle[data-pad='move'] {
+  background: radial-gradient(#859dc9 26%, #2b416393 28%, #314669a6 62%, #647dab99 64%);
+}
+#padEditor .padHandle[aria-pressed='true'] {
+  border-color: var(--lime);
+  color: var(--lime);
+  outline: 3px solid #d8ff3333;
+  text-shadow: 0 1px 4px #001;
+  z-index: 2;
+}
+#padScale:not([hidden]) {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(210px, 100%);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: #101831f7;
+  border: 1px solid #c9daff61;
+  box-shadow: 0 3px 16px #05091666;
+  font: 600 13px system-ui;
+  white-space: nowrap;
+}
+#padScale input {
+  accent-color: var(--lime);
+  min-width: 0;
+  flex: 1;
+  touch-action: none;
+  margin: 0;
+  height: 32px;
+  padding: 0;
+}
+#padScale output {
+  width: 4ch;
+}
+.controlBar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  background: #161c37;
+  padding-block: 6px;
+  z-index: 1;
+  justify-content: flex-end;
+}
+.controlBar #keyNote {
+  margin: 0 auto 0 0;
+  font-size: 13px;
+}
+@media (max-width: 620px) {
+  .padBar {
+    gap: 5px;
+    font-size: 13px;
+  }
+  #padEditor .padBar button {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .padBar strong {
+    margin-right: auto;
+  }
+  .padBar small {
+    position: absolute;
+    top: calc(53px + env(safe-area-inset-top));
+    left: 12px;
+    pointer-events: none;
+  }
+}
+@media (orientation: portrait) {
+  .padArea,
+  #touch {
+    top: max(95px, calc(76px + env(safe-area-inset-top)));
+    bottom: max(26px, env(safe-area-inset-bottom));
+  }
+}

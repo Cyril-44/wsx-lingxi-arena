@@ -47,7 +47,7 @@ import { directHelp, settings, exchange } from './rtc/menu';
 import { Negotiation } from './rtc/handoff';
 import { DirectSession } from './rtc/session';
 import { suspendPresence } from './presence-ui';
-import { Session, readReturn, type Events } from './network.ts';
+import { Session, readReturn, heldRoom, rememberRoom, type Events } from './network.ts';
 import { quickLevel, chatText as cleanChat } from '../../shared/protocol.ts';
 import type { Config, Input, Options, Mode, Frame } from '../../shared/protocol.ts';
 import { isWorldFrame } from '../../shared/snapshot.ts';
@@ -57,6 +57,7 @@ type ClientRoom = Motion & {
   negotiation?: Negotiation;
   continued?: boolean;
   quick: boolean;
+  privateRoom?: boolean;
   active: boolean;
   ready: boolean;
   slot: number;
@@ -283,7 +284,25 @@ function joinRoom() {
   }
   connectRoom(code, false, null, undefined, !!document.querySelector<HTMLInputElement>('#codeRTC')?.checked);
 }
+function clearRetry() {
+  document.getElementById('retryRoom')?.remove();
+}
+function showRetry(server:Session) {
+  clearRetry();
+  const bar=document.createElement('div');
+  bar.id='retryRoom';
+  bar.innerHTML='<span role="status">正在重连…</span><button>立即重试</button><button>断开选项</button>';
+  bar.querySelector('button')!.onclick=()=>server.retryNow();
+  bar.querySelectorAll('button')[1].onclick=()=>{
+    if(room?.server!==server || !room.rejoining || !room.code)return;
+    rememberRoom(room.code);
+    back();
+    resumeGame();
+  };
+  (modal.open ? modal : document.body).append(bar);
+}
 function closeRoom() {
+  clearRetry();
   if (room) {
     clearInterval(room.countdown);
     room.negotiation?.cancel();
@@ -342,6 +361,7 @@ function connectRoom(
   direct?: 'host' | 'guest',
   joinRTC = false,
   opponent?: string,
+  recovery?: 'resume'|'leave',
 ) {
   if (!direct && !requireLogin()) return;
   const ice = direct ? readIceSettings() : null;
@@ -363,6 +383,7 @@ function connectRoom(
     admission: gameProfiles.admission,
     error: (msg) => {
       if (r !== room) return;
+      if (recovery || saved) rememberRoom();
       if (state !== 'end') return netFail(msg);
       closeRoom();
       const again = document.querySelector<HTMLButtonElement>('[data-action=rematch]');
@@ -372,7 +393,10 @@ function connectRoom(
       }
     },
     status(retrying) {
+      if (r !== room) return;
       r.rejoining = retrying;
+      if(retrying && r.server instanceof Session) showRetry(r.server);
+      else clearRetry();
       if (retrying) {
         r.negotiation?.cancel();
         r.negotiation=undefined;
@@ -388,6 +412,14 @@ function connectRoom(
     notice(m) {
       if (r !== room) return;
       switch (m.type) {
+        case 'occupied':
+          closeRoom();
+          rememberRoom(m.code);
+          return resumeGame();
+        case 'released':
+          rememberRoom();
+          back();
+          return;
         case 'prepare':
           if (!(r.server instanceof Session) || r.active || m.slot!==r.slot) return;
           if (!r.server.rtcOptIn) return r.server.send({type:'rtc',step:'fail',id:m.id});
@@ -421,6 +453,7 @@ function connectRoom(
           showLiveChoices(r,m.available,m.remaining);
           return;
         case 'roster': {
+          if(!r.direct)rememberRoom();
           if (m.rematch && state === 'end') {
             resetChat();
             clearMatch();
@@ -457,7 +490,9 @@ function connectRoom(
           return;
         }
         case 'begin':
+          if(!r.direct)rememberRoom();
           r.spectator = !!m.spectator;
+          r.privateRoom = !!m.privateRoom;
           Object.assign(r, { ready: true, config: m.config, slot: m.slot });
           if (!r.direct) Object.assign(r, { quick: m.quick, code: m.code });
           if (!r.active) {
@@ -496,7 +531,7 @@ function connectRoom(
     return;
   }
   server.connect(
-    saved
+    recovery ? {type:'recover',code,leave:recovery==='leave'} : saved
       ? { type: 'resume', code: saved.code, ticket: saved.ticket }
       : queueing
         ? { type: 'queue', options, p: selected }
@@ -510,15 +545,31 @@ export function repeatQueue() {
   connectRoom('', 'again');
 }
 function resumeGame() {
-  const t = readReturn();
-  if (t) connectRoom(t.code, false, t);
-  else back();
+  const code = heldRoom;
+  if (!code) {
+    const t = readReturn();
+    if (t) connectRoom(t.code, false, t);
+    else back();
+    return;
+  }
+  setState('room');
+  show('已在房间中', '<p>房间 <strong>'+code+'</strong> 仍保留你的席位。重新加入会断开其他页面上的对局连接。</p>'+
+    '<button class="primary" id="recoverRoom">重新加入</button><button id="releaseRoom">永久断开</button>'+
+    button('back','稍后处理','secondary'));
+  $('#recoverRoom').onclick=()=>connectRoom(code,false,null,undefined,false,undefined,'resume');
+  $('#releaseRoom').onclick=()=>{
+    show('放弃当前席位？','<p>永久断开后，所有设备都无法再恢复这个席位。</p>'+
+      '<button id="confirmRelease">确认永久断开</button>'+button('returnGame','取消','secondary'));
+    $('#confirmRelease').onclick=()=>connectRoom(code,false,null,undefined,false,undefined,'leave');
+  };
 }
 function offerReturn() {
   const t = readReturn();
-  $('#returnGame').hidden = !t;
-  if (!t || location.hash.startsWith('#room=')) return false;
-  resumeGame();
+  $('#returnGame').hidden = !t && !heldRoom;
+  if (location.hash.startsWith('#room=') || !gameProfiles.loggedIn()) return false;
+  if (t && (!heldRoom || t.code === heldRoom)) connectRoom(t.code,false,t);
+  else if(heldRoom) resumeGame();
+  else return false;
   return true;
 }
 function pickInRoom(p: number) {
