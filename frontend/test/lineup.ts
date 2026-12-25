@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Mode } from '../../shared/protocol';
@@ -67,6 +68,51 @@ try {
           throw Error([width, height, mode, size, wire].join(' '), { cause });
         }
       }
+  }
+  await page.evaluate(() => window.lineup.victory());
+  assert.equal(await page.locator('.victorySeal').count(), 0);
+  assert.ok(await page.locator('.resultActions').isVisible());
+  await page.evaluate(() => document.querySelector('dialog')!.remove());
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(() => window.lineup.animatedIntro(.1));
+  assert.ok(await page.locator('#matchIntro').isHidden());
+  assert.equal(await page.locator('#battleLine .playerFace').count(), 2);
+  await page.evaluate(() => window.lineup.animatedIntro());
+  assert.equal(await page.locator('#matchIntro .starArrival').count(), 1);
+  const debut = page.locator('#matchIntro .debut');
+  assert.equal(await debut.evaluate((e) => getComputedStyle(e).animationName), 'masterEntry');
+  assert.equal(await debut.locator('canvas').evaluate((e) => getComputedStyle(e).animationName), 'starEntry');
+  await page.locator('#matchIntro').waitFor({ state:'hidden', timeout:4000 });
+
+  for (const [width, height] of [[1440, 900], [844, 390], [320, 568]]) {
+    await page.setViewportSize({width, height});
+    await page.evaluate(() => {
+      document.documentElement.toggleAttribute('data-wire', innerWidth < 1000);
+      window.lineup.victory();
+    });
+    const word = page.locator('.victoryWord');
+    assert.equal(await word.innerText(), 'Victory');
+    const position = (t: number) => word.evaluate((el, ms) => {
+      const rise = el.getAnimations()[0];
+      rise.pause();
+      rise.currentTime = ms;
+      const box = el.getBoundingClientRect();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    }, t);
+    for (const time of [0, 1999]) {
+      const [x, y] = await position(time);
+      assert.ok(Math.abs(y - height / 2) < 1 && Math.abs(x - width / 2) < 1);
+      assert.ok(await page.locator('.resultActions').isHidden());
+    }
+    if (process.env.LINEUP_PREVIEW)
+      await page.screenshot({ path: process.env.LINEUP_PREVIEW + '-victory-' + width + '.png' });
+    const [, midY] = await position(2260);
+    assert.ok(midY < height / 2 && midY > height * .1);
+    await word.evaluate((el) => el.getAnimations()[0].finish());
+    await page.locator('.resultActions').waitFor();
+    assert.equal(await page.locator('.victorySeal').count(), 0);
+    assert.ok((await word.boundingBox())!.y < height * .1);
+    await page.evaluate(() => document.querySelector('dialog')!.remove());
   }
   console.log('Lineup across seven modes, second duel seat, phone and desktop layouts OK');
 } finally {

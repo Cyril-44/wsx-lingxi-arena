@@ -1,5 +1,7 @@
 import '../style.css';
 import '../src/career.css';
+import '../src/records.css';
+import { celebrate } from '../src/render/victory';
 import '../src/festival.css';
 import '../src/render/theme.css';
 import { Battle } from '../../shared/battle';
@@ -61,4 +63,30 @@ export async function intro(mode: Mode, size: number, wire: boolean) {
       if (order[0] !== seats[1].name || names.join() !== order.join()) throw Error('Inverted score');
     }
   }
+}
+
+export function animatedIntro(elapsed = 0) {
+  const config: Config = {
+    mode: 'duel', size: 2, online: true, map: 0, level: 1, rotation: 1,
+    seats: [
+      { p: 0, name: '大师', mastery: 7, crystals: 420, look: { title: 0, frame: 2, ink: 0 } },
+      { p: 1, name: '玩家', mastery: 1, crystals: 419 },
+    ],
+  };
+  const battle = new Battle(0, 1, undefined, players, { ...config, seed: 42 });
+  battle.time = elapsed;
+  dress(battle, config);
+  resetLineup();
+  updateLineup(battle, config);
+  updateLineup(battle, config);
+}
+
+export function victory() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'records';
+  dialog.innerHTML = '<h2 id="menuTitle">单挑胜利</h2><div id="medal">MVP</div><div class="resultActions"><button>再来一局</button></div>';
+  document.body.append(dialog);
+  dialog.showModal();
+  celebrate(dialog);
+  celebrate(dialog);
 }

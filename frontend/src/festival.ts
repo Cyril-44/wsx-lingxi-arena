@@ -1,5 +1,5 @@
 import {heroPicker} from './hero-picker';
-import {challenges,collection,crystals,effects,emptyStats,midnight,missions,pass,phase,plain,shop,titles,unlocked,
+import {challenges,collection,crystals,effects,emptyStats,frames,midnight,missions,pass,phase,plain,shop,titles,unlocked,
   type FestivalPage,type Look,type Slot} from '../../shared/festival';
 import {festiveCast,winterStyles} from './render/solstice';
 import {spell} from './render/spells';
@@ -83,6 +83,67 @@ function memory(canvas:HTMLCanvasElement,name:string,page:FestivalPage) {
 }
 
 type Load=(action:'festival'|'equip'|'buy',args:{id?:number;look?:Look})=>Promise<FestivalPage>;
+// The portrait is a preview. The saved look belongs to the account, independently of the hero.
+export function bindAccountFrames(box: HTMLElement, power: number, load: Load, current = 0) {
+  const hero = players.find(v => v.p === power) || players[0];
+  let page: FestivalPage | undefined;
+  box.classList.add('accountFrames');
+  box.innerHTML = `<button type="button" aria-expanded="false"></button>
+    <div class="availableFrames" hidden></div><small aria-live="polite"></small>`;
+  const toggle = box.querySelector('button')!;
+  const choices = box.querySelector<HTMLElement>('.availableFrames')!;
+  const note = box.querySelector('small')!;
+  function header() {
+    toggle.innerHTML = `${portraitRing(current)}<span><b>${frames[current]}</b>所有出战角色共用</span>
+      <strong>${choices.hidden ? '更换头像框' : '收起'}</strong>`;
+    toggle.setAttribute('aria-expanded', String(!choices.hidden));
+    fillCanvas(toggle.querySelector('canvas')!, hero, true);
+  }
+  async function sync(frame?: number) {
+    if (toggle.disabled) return;
+    toggle.disabled = true;
+    choices.inert = true;
+    note.textContent = frame === undefined ? '正在读取头像框…' : '正在保存…';
+    try {
+      const data = frame === undefined
+        ? await load('festival', {})
+        : await load('equip', { look: { ...page!.look, frame } });
+      if (!box.isConnected) return;
+      page = data;
+      current = data.look.frame;
+      if (frame === undefined) {
+        choices.innerHTML = frames.map((name, i) => unlocked(data, 'frame', i)
+          ? `<button type="button" data-frame="${i}">${portraitRing(i)}${name}</button>`
+          : '').join('');
+        choices.querySelectorAll('canvas').forEach(canvas => fillCanvas(canvas, hero, true));
+        choices.hidden = false;
+      }
+      for (const item of choices.querySelectorAll('button'))
+        item.setAttribute('aria-pressed', String(Number(item.dataset.frame) === current));
+      header();
+      note.textContent = frame === undefined
+        ? '点选已拥有的头像框即可穿戴，在主页面商店可试戴更多款式。'
+        : '已穿戴 · ' + frames[current];
+    } catch (error) {
+      note.textContent = error instanceof Error ? error.message : '同步失败，请重试。';
+    } finally {
+      toggle.disabled = false;
+      choices.inert = false;
+    }
+  }
+  toggle.onclick = () => {
+    if (!page) return void sync();
+    choices.hidden = !choices.hidden;
+    note.textContent = '';
+    header();
+  };
+  choices.onclick = event => {
+    const target = (event.target as Element).closest('button');
+    if (target && Number(target.dataset.frame) !== current) void sync(Number(target.dataset.frame));
+  };
+  header();
+}
+
 export async function station(box:HTMLElement,name:string,power:number,load:Load|null,play:()=>void,auto=false) {
   let page:FestivalPage={now:Date.now(),points:0,stats:emptyStats(),look:plain(),coins:0,diamonds:0,owned:[],
     year:{games:0,kills:0,mvp:0,wins:0,losses:0,peak:0}};
@@ -110,7 +171,6 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
   }
   function render() {
     identity();
-    if(box.closest('dialog'))box.closest('dialog')!.scrollTop=0;
     nav.innerHTML=tabs.map((s,i)=>`<button aria-pressed="${tab===i}" data-tab="${i}">${s}</button>`).join('');
     let html='';
     if(tab===0) html=`<p>12.25 – 01.03　北京时间　·　星雪结晶自动解锁永久外观，点击试穿</p><div class="crate">${pass.map(([v,k,i])=>
@@ -136,24 +196,47 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
   }
   async function request(action:'festival'|'equip'|'buy',args:{id?:number;look?:Look}={}) {
     if (!load) {msg.textContent='登录后保存奖励和装扮';return}
-    busy=true;msg.textContent='同步中…';
+    busy=true;
+    for(const button of box.querySelectorAll<HTMLButtonElement>('[data-tab],[data-slot],[data-clear]'))
+      button.disabled=true;
+    msg.textContent='同步中…';
     try {
-      page=await load(action,args);preview=page.look;selected=-1;
+      page=await load(action,args);
       if(!box.isConnected)return;
-      render();msg.textContent=action==='buy'?'兑换成功，点击已拥有的外观即可穿戴':action==='equip'?'装扮已保存':'';
-    }catch(e){msg.textContent=e instanceof Error?e.message:'请稍后再试'}
-    finally{busy=false}
+      selected=-1;
+      preview=page.look;
+      if(action==='buy' && args.id!==undefined) {
+        const [slot,id]=shop[args.id];
+        preview={...page.look,[slot]:id};
+        msg.textContent='已兑换 · '+collection[slot][id]+'　';
+        const wear=document.createElement('button');
+        wear.dataset.equip='';
+        wear.textContent='立即穿戴';
+        msg.append(wear);
+      } else msg.textContent=action==='equip'?'装扮已保存':'';
+      render();
+    } catch(e) {
+      preview=page.look;
+      identity();
+      msg.textContent=e instanceof Error?e.message:'请稍后再试';
+    } finally {
+      busy=false;
+      for(const button of box.querySelectorAll<HTMLButtonElement>('[data-tab],[data-slot],[data-clear]'))
+        button.disabled=false;
+    }
   }
   box.onclick=e=>{
     const btn=(e.target as Element).closest('button');
     if (!btn||busy) return;
-    const {slot,item,index,clear,tab:t,confirm}=btn.dataset;
+    const {slot,item,index,clear,tab:t,confirm,equip}=btn.dataset;
+    if(equip!==undefined) return void request('equip',{look:preview});
     if(t!==undefined){tab=+t;preview=page.look;selected=-1;msg.textContent='';render();return}
     if(confirm!==undefined && selected>=0) return void request('buy',{id:selected});
     if (!slot&&!clear) return;
     const k=(slot||clear) as Slot,i=Number(item||0);
     preview={...page.look,[k]:i};identity();selected=-1;
     if (!load) {msg.innerHTML='试穿中　<button data-action="accounts">登录领取</button>';return}
+    if(page.look[k]===i){msg.textContent='已穿戴 · '+collection[k][i];return}
     if(unlocked(page,k,i))return void request('equip',{look:preview});
     msg.textContent='试穿 · '+collection[k][i]+'　';
     if(index && +index>=0) {

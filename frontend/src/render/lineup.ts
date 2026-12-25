@@ -36,12 +36,19 @@ export function portrait(p: number | null, name: string, color?: string, look?: 
 // Wait for the first authoritative frame before displaying AI picks.
 let shown: Battle | undefined;
 let introTimer: number | undefined;
+let activeIntro: HTMLElement | undefined;
 let faces: HTMLElement[] = [];
-export function resetLineup() {
+export function dismissLineup() {
+  if (!activeIntro) return;
   clearTimeout(introTimer);
+  activeIntro.hidden = true;
+  activeIntro = undefined;
+}
+export function resetLineup() {
+  dismissLineup();
   shown = undefined;
   faces = [];
-  document.getElementById('matchIntro')!.hidden = true;
+  document.getElementById('matchIntro')!.replaceChildren();
   document.getElementById('battleLine')!.replaceChildren();
 }
 
@@ -49,6 +56,8 @@ function build(b: Battle, config?: Config) {
   const bar = document.getElementById('battleLine')!;
   const intro = document.getElementById('matchIntro')!;
   const spectating = document.getElementById('game')?.classList.contains('spectating');
+  // Spectators and recoveries already in combat must see the field immediately.
+  const opening = !spectating && !b.time && !(b.round > 1);
   const versus = b.teamGame || b.mode === 'duel';
   const groups = Array.from({ length: b.freight ? 3 : versus ? 2 : 1 }, () => document.createElement('div'));
   const strip = document.createElement('div');
@@ -84,6 +93,7 @@ function build(b: Battle, config?: Config) {
     face.dataset.team = String(f.team);
     faces[f.id] = face;
     bar.append(face);
+    if (!opening) continue;
     const banner = portrait(f.p, name, tint, costume?.look);
     if (f === b.me && !spectating) {
       banner.classList.add('mine');
@@ -117,15 +127,18 @@ function build(b: Battle, config?: Config) {
     const scoreboard = series(config, b.me.id);
     bar.insertBefore(scoreboard, bar.lastElementChild);
   }
-  if (b.time > 1 || b.round > 1) return;
+  if (!opening) return;
   const heading = document.createElement('h2');
   heading.textContent = modeTitle(b.mode, b.size);
   intro.replaceChildren(heading, strip);
   if (b.mode === 'duel' && config?.duelScore) intro.append(series(config, b.me.id));
   intro.hidden = false;
-  introTimer = window.setTimeout(() => {
-    intro.hidden = true;
-  }, 1800);
+  activeIntro = intro;
+  // Follow the actual animation timeline, even when the first paint takes a while.
+  const animation = intro.getAnimations()[0];
+  const finish = () => { if (shown === b) dismissLineup(); };
+  if (animation) void animation.finished.then(finish, finish);
+  else introTimer = window.setTimeout(finish, 1800); // Static roster with reduced motion.
 }
 export function updateLineup(b: Battle, config?: Config) {
   if (shown !== b) {

@@ -8,7 +8,7 @@ import { AttackSight, resolveAttack } from './attack';
 import { dress, stage } from './render/mastery';
 import { series } from './render/honors';
 import { buildShop } from './shop';
-import { resetLineup, updateLineup } from './render/lineup';
+import { dismissLineup, resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
 import { bulletins } from './bulletins';
 import { Course } from './course';
@@ -368,6 +368,8 @@ function choose(p: number, l: number, refresh = false) {
     fillCanvas(splash, hero || players[selected % players.length]);
     $('#splash').textContent = '';
     $('#splash').append(splash);
+    const avatar = document.querySelector<HTMLCanvasElement>('#accountBtn .medallion canvas');
+    if (avatar && hero) fillCanvas(avatar, hero, true);
   }
   if (hero) {
     $('#profileIndex').textContent = 'NO. ' + String(hero.index + 1).padStart(2, '0') + '    /    ' + hero.role;
@@ -1865,6 +1867,7 @@ function frame(now: number) {
       }
     }
   }
+  if (!clock) dismissLineup();
   if (practiceBefore) tutorialPractice?.track(match, input, practiceBefore, practiceKeys, renderer.touch);
   if (match.me.dead || match.pauseRound) {
     previewKey = '';

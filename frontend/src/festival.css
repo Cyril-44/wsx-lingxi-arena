@@ -75,11 +75,12 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 .picker .seat.decorated .ringArt{width:clamp(38px,6svh,64px);top:50%;transform:translateY(-50%)}
 .playerFace.decorated:before,.decorated .frameArt{display:none}
 @media(prefers-reduced-motion:no-preference){
-#matchIntro .starArrival{background:radial-gradient(ellipse at top,#694f97,transparent 60%),#141632;animation:starEntry 1.2s cubic-bezier(.14,.82,.26,1)}
+#matchIntro .starArrival{background:radial-gradient(ellipse at top,#694f97,transparent 60%),#141632}
+#matchIntro .starArrival canvas{animation:starEntry 1.2s cubic-bezier(.14,.82,.26,1)}
 #matchIntro .starArrival:after,.mythMvp:after{content:'';position:absolute;pointer-events:none;inset:-15% 0;background:radial-gradient(#ffeab0 1px,transparent 2px) 0 0/22px 36px,radial-gradient(#c7f6ff 1px,transparent 2px) 6px 4px/31px 43px;animation:starFall 2s ease-out both}
 #medal .mythMvp{box-shadow:0 0 30px #ffbc5288,inset 0 0 15px #ffce83}
 #medal .mythMvp:after{background:repeating-conic-gradient(#ffe591 0deg 2deg,transparent 2deg 18deg);mask-image:radial-gradient(transparent 28%,#000 32%,transparent 59%);animation:goldNova 1.5s ease-out 2}
-@keyframes starEntry{from{transform:translateY(-80px) scale(.5);opacity:0}55%{filter:brightness(1.6);transform:translateY(6px) scale(1.07)}}
+@keyframes starEntry{from{translate:0 -55%;scale:.5;opacity:0}55%{filter:brightness(1.6);translate:0 4%;scale:1.07}}
 @keyframes starFall{from{transform:translateY(-60%)}to{transform:translateY(60%);opacity:0}}
 @keyframes goldNova{from{transform:scale(.15) rotate(0)}to{transform:scale(2) rotate(30deg);opacity:0}}
 }
@@ -103,3 +104,39 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 .midClock{mask-image:none;background:radial-gradient(closest-side,#161631 87%,transparent 88%),repeating-conic-gradient(#ffda88 0deg 1deg,transparent 1deg 30deg)}
 .trainShow strong{z-index:1}
 @media(prefers-reduced-motion:reduce){.midClock:before,.midClock:after{animation:none}}
+
+#festival button:disabled { opacity: .6; cursor: wait; }
+.accountFrames { margin-top: 14px; }
+#settingsPanel .accountFrames button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #abbcee33;
+  background: #9caff418;
+  border-radius: 7px;
+  font: 700 14px/1.5 system-ui, sans-serif;
+}
+#settingsPanel .accountFrames > button {
+  width: 100%;
+  text-align: left;
+  flex-wrap: wrap;
+}
+.accountFrames .medallion { width: 78px; }
+.accountFrames span:not(.medallion) { margin-right: auto; font-size: 13px; color: #dcdfef; }
+.accountFrames b { display: block; font-size: 16px; color: white; }
+.accountFrames strong { margin-inline: 8px; color: var(--lime); }
+.accountFrames small:not(:empty) { display: block; margin-top: 8px; color: #dcdfef; }
+.availableFrames:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+#settingsPanel .availableFrames button { flex-direction: column; }
+#settingsPanel .accountFrames button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  border-color: var(--lime);
+  color: var(--lime);
+  background: #ccff6614;
+}

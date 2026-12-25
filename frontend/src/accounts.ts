@@ -1,7 +1,7 @@
 import { mvpBadge, performanceCharts, recordSummary } from './records';
 import { uploads } from './rtc/uploads';
-import { station } from './festival';
-import { tint } from './render/regalia';
+import { bindAccountFrames, station } from './festival';
+import { portraitRing, tint } from './render/regalia';
 import { plain } from '../../shared/festival';
 import { feats, levelOf, tier, titleOf, milestones } from '../../shared/career';
 import { crest, mark } from './render/honors';
@@ -10,14 +10,14 @@ import { cacheHeroes, cacheOutfit, localHero } from './render/mastery';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
-import { validName, type HistoryPage, type Suggestion } from '../../shared/accounts.ts';
+import { suggestionStatuses, validName, type HistoryPage, type Suggestion } from '../../shared/accounts.ts';
 type AccountFields = HTMLFormControlsCollection &
   Record<'pass' | 'repeat' | 'nickname' | 'current' | 'code', HTMLInputElement>;
 import { $, selected, challengePlayer, button, icon, show, state, setState, groupInvite } from './app.ts';
 import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { portrait } from './render/lineup';
-import { cardLabel } from './portraits.ts';
+import { cardLabel, players, fillCanvas } from './portraits.ts';
 import { endpoints,configReady,credentialOrigin } from './config.ts';
 function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
@@ -139,6 +139,10 @@ function profiles() {
     const btn = $('#accountBtn');
     tint(btn,user?look:undefined);
     btn.textContent = user ? user.name : '注册 / 登录';
+    if (user && look.frame) {
+      btn.insertAdjacentHTML('afterbegin', portraitRing(look.frame));
+      fillCanvas(btn.querySelector('canvas')!, players.find(c => c.p === selected) ?? players[0], true);
+    }
     btn.title = user ? '个人比赛记录' : '注册或登录当前服务器账号';
   }
   function close() {
@@ -314,8 +318,8 @@ function profiles() {
         const heading = document.createElement('strong');
         const meta = document.createElement('small');
         const body = document.createElement('p');
-        heading.textContent = '#' + item.id + ' · ' + item.category + ' · ' + item.title;
-        const context = item.mode === 'lobby' ? '主页面' : modeNames[item.mode] + ' · ' + (arenas[item.arena]?.name || '未知地图');
+        heading.textContent = '#' + item.id + ' · ' + suggestionStatuses[item.status] + ' · ' + item.category + ' · ' + item.title;
+        const context = item.player === null ? '管理台' : item.mode === 'lobby' ? '主页面' : modeNames[item.mode] + ' · ' + (arenas[item.arena]?.name || '未知地图');
         meta.textContent = item.name + ' · ' + context + ' · ' + new Date(item.created).toLocaleString('zh-CN');
         body.textContent = item.content;
         card.append(heading, meta, body);
@@ -418,6 +422,17 @@ function profiles() {
     more.onclick = loadPlayers;
     await loadPlayers();
   }
+  function loadFestival(current: Account): NonNullable<Parameters<typeof station>[3]> {
+    return async (action, args) => {
+      if (user !== current) throw Error('请重新登录');
+      const data = await call(current, action, args);
+      if (user !== current) throw Error('请重新登录');
+      look = data.look;
+      cacheOutfit(current.name, look, data.points);
+      update();
+      return data;
+    };
+  }
   function bindSettings(section: HTMLElement, inGame: boolean, returnToSettings: () => void) {
     const account = user;
     const local = location.protocol === 'file:';
@@ -451,6 +466,9 @@ function profiles() {
       status.textContent = '请私下保存找回码。修改密码或生成新码后，原找回码会失效。';
       $('#changePass').onclick = () => resetPage(account);
       if (account.manager) $('#managePlayers').onclick = () => managerPage(account);
+      const frames = document.createElement('div');
+      section.append(frames);
+      bindAccountFrames(frames, selected, loadFestival(account), look.frame);
       const generate = $('#newCode');
       generate.onclick = async () => {
         if (!confirm('生成后，原个人找回码将立即失效。继续吗？')) return;
@@ -480,7 +498,7 @@ function profiles() {
       show(
         '游戏账号',
         close() +
-          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回主页面选择单人游戏或好友直连。</p>' :
+          (location.protocol === 'file:' ? '<p>请从游戏网页登录，或返回主页面选择练习或好友直连。</p>' :
             '<p>账号暂时不可用，请检查服务器选择。</p>' + button('advanced','高级设置')) +
           button('back', '返回', 'secondary'),
       );
@@ -705,11 +723,7 @@ function profiles() {
       const current=user;
       setState('help');
       show('零点列车 · 双旦庆典',close()+'<div id="festival"></div>');
-      void station($('#festival'),current?.name||'旅行者',p,current?async(action,args)=>{
-        const data=await call(current,action,args);
-        if(user!==current) throw Error('请重新登录');
-        look=data.look;cacheOutfit(current.name,look,data.points);update();return data;
-      }:null,play,auto);
+      void station($('#festival'),current?.name||'旅行者',p,current ? loadFestival(current) : null,play,auto);
     },
     async rewards(uuid: string, power: number, panel: HTMLElement) {
       const u = user;
