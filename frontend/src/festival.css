@@ -85,7 +85,7 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 @keyframes goldNova{from{transform:scale(.15) rotate(0)}to{transform:scale(2) rotate(30deg);opacity:0}}
 }
 
-.festSkills select{display:block;width:100%;background:#19294b;color:#ffe8aa;border:1px solid #ffdf9766;font-size:16px;padding:10px;border-radius:8px}
+.festSkills h3{margin:8px auto;color:#ffe8aa;text-align:center}
 .festSkills>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px auto}
 .festSkills figure{margin:0;background:radial-gradient(circle,#273657,#070d20);border:1px solid #92c4ff40;border-radius:8px;overflow:hidden;text-align:center}
 .festSkills canvas{width:100%}

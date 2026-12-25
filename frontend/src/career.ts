@@ -1,3 +1,4 @@
+import { heroPicker } from './hero-picker';
 import {tint} from './render/regalia';
 import { feats, levelOf, milestones, thresholds, tier, tiers, titleOf, type Career } from '../../shared/career';
 import { players } from './portraits';
@@ -20,8 +21,15 @@ function gauge(value: number, max: number) {
 export function openCareer(box: HTMLElement, me: string, initial: number, load: Load, challenge: Challenge) {
   let p = initial, tab = 0, loaded = -1, sequence = 0;
   let page: Career;
-  box.innerHTML = '<header></header><div class="duelInvites"></div><nav></nav><div class="careerBody"></div><small role="status"></small>';
+  box.innerHTML = '<header></header><div class="duelInvites"></div><nav></nav><div class="careerDeck"><aside hidden><div class="careerHeading"><strong>角色阵容</strong><small></small></div><div class="heroPicker"></div></aside><div class="careerBody"></div></div><small role="status"></small>';
   const content = box.querySelector<HTMLElement>('.careerBody')!, message = box.querySelector<HTMLElement>('[role=status]')!;
+  const aside = box.querySelector('aside')!;
+  const picker = heroPicker(aside.querySelector('.heroPicker')!, p, power => {
+    if (tab === 2) { sequence++; message.textContent = ''; }
+    p = power;
+    content.scrollTop = 0;
+    render();
+  });
   async function refresh(action?: 'follow'|'unfollow', name?: string) {
     const request = ++sequence, which = p;
     message.textContent = '正在同步…';
@@ -30,40 +38,38 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
       if (request !== sequence || !box.isConnected) return;
       page = result;
       loaded = which;
+      aside.querySelector('small')!.textContent = '已获成就　' + page.heroes.filter(m => m.feat).length + ' / ' + players.length;
+      picker.levels(power => levelOf(page.heroes.find(m => m.power === power)?.xp ?? 0));
       message.textContent = '';
       render();
     } catch (e) {
       if (request === sequence) message.textContent = e instanceof Error ? e.message : '请稍后重试';
     }
   }
-  const choose = () => '<select aria-label="选择角色">' + players.map(c =>
-    `<option value="${c.p}" ${p === c.p ? 'selected' : ''}>${escape(c.alias)} · ${escape(c.ability)}</option>`).join('') + '</select>';
   function card() {
     const c = players.find(q => q.p === p)!;
     const row = page.heroes.find(m => m.power === p);
     const xp = row?.xp ?? 0, level = levelOf(xp), next = thresholds[level];
     const [feat,desc] = feats[p];
-    const data = page.heroes.filter(m => m.feat).length;
-    return `<div class="careerHeading">${choose()}<small>已获成就　${data} / ${players.length}</small></div>
-      <section class="heroPass" style="--hero:${c.color}">
+    return `<section class="heroPass" style="--hero:${c.color}">
         <div class="passArt"><canvas width="360" height="360"></canvas></div>
         <div>${mark(p)}<small>LV. ${level}　·　${titleOf(level)}</small><h3>${escape(c.alias)}</h3>
         <b>${escape(c.ability)}</b><p>${row?.games ?? 0} 场　${row?.wins ?? 0} 胜</p>
         ${gauge(next ? xp - thresholds[level-1] : 1, next ? next - thresholds[level-1] : 1)}
         <small>${next ? xp + ' / ' + next + ' 熟练度' : xp + ' 熟练度 · 已满级'}</small></div>
       </section>
-      <div class="milestones">${milestones.map(([n,t,r]) =>
+      <div class="careerHeading"><strong>熟练度奖励</strong><small>点击等级预览</small></div><div class="milestones">${milestones.map(([n,t,r]) =>
         `<button data-preview="${n}" class="${level >= n ? 'lit' : ''}"><b><span>Lv.${n}</span> ${t}</b><small>${r}</small></button>`).join('')}</div>
-      <small class="previewTip">点选等级预览奖励，实际穿戴以已解锁等级为准。</small>
+      <small class="previewTip">已解锁奖励自动穿戴，仅改变外观。</small>
       <div class="personalFeat ${row?.feat ? 'lit' : ''}" style="--hero:${c.color}"><b>${mark(p)}${row?.feat ? '已达成' : '待达成'}　·　${feat}</b><span>${desc}</span></div>
-      <p>服务器正式对局每场 +10，获胜 +4，MVP +2。奖励自动穿戴，只改变外观。单机、直连、休闲和卧底不计入。</p>`;
+      <p>服务器正式对局每场 +10，获胜 +4，MVP +2。单机、直连、休闲和卧底不计入。</p>`;
   }
   function board() {
     if (tab === 1) return `<form><input name="friend" aria-label="好友昵称" required maxlength="12" placeholder="输入好友昵称"><button>添加好友</button></form>
       <p>单向关注后即可比较本赛季积分。</p>` + page.friends.map((q,i) =>
       `<div class="standing" data-place="${i+1}"><i>${i+1}</i>${crest(q.points)}<b>${escape(q.name)}</b><span>${tier(q.points)} · ${q.points} 分</span>
       ${q.name === me ? '<strong>我</strong>' : '<button data-remove="'+i+'">移除</button>'}</div>`).join('');
-    if (tab === 2) return `<div class="careerHeading">${choose()}<small>累计熟练度 · 前 50 名</small></div>` +
+    if (tab === 2) return `<div class="careerHeading"><strong>${escape(hero(p))}</strong><small>累计熟练度 · 前 50 名</small></div>` +
       (page.leaders.map((q,i) => `<div class="standing" data-place="${i+1}"><i>${i+1}</i>${mark(p)}<b>${escape(q.name)}<small>${q.feat ? feats[p][0] : titleOf(levelOf(q.xp))}</small></b>
         <span>${q.wins} 胜 / ${q.games} 场</span><strong>Lv.${levelOf(q.xp)} · ${q.xp}</strong></div>`).join('') ||
         '<p>还没有人用这个角色完成正式对局。</p>');
@@ -88,6 +94,9 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
       `<button data-accept="${i}">${escape(v.name)} 向你发起单挑　·　应战</button>`).join('');
     box.querySelector('nav')!.innerHTML = tabs.map((label,i) =>
       `<button data-tab="${i}" aria-pressed="${i === tab}">${label}</button>`).join('');
+    const reveal = aside.hidden;
+    aside.hidden = tab !== 0 && tab !== 2;
+    if (reveal && !aside.hidden) picker.reveal();
     if (tab === 2 && loaded !== p) {
       content.replaceChildren();
       void refresh();
@@ -98,8 +107,6 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
     content.querySelectorAll<HTMLElement>('.standing b,.rival b').forEach((el,i)=>{
       if (rows[i]) tint(el,page.looks?.[rows[i].name]);
     });
-    const select = content.querySelector('select');
-    if (select) select.onchange = () => { p = Number(select.value); render(); };
     if (!tab) {
       const c = players.find(q => q.p === p)!;
       const art = content.querySelector<HTMLElement>('.passArt')!;
@@ -148,7 +155,12 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
     }
     if (d.tab != null) {
       if (tab === +d.tab) void refresh();
-      else { tab = +d.tab; render(); }
+      else {
+        if (tab === 2) { sequence++; message.textContent = ''; }
+        tab = +d.tab;
+        content.scrollTop = 0;
+        render();
+      }
     }
     if (d.remove != null) void refresh('unfollow',page.friends[+d.remove].name);
     if (d.versus != null) challenge(page.rivals[+d.versus].name);

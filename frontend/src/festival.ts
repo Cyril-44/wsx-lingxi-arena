@@ -1,3 +1,4 @@
+import {heroPicker} from './hero-picker';
 import {challenges,collection,crystals,effects,emptyStats,midnight,missions,pass,phase,plain,shop,titles,unlocked,
   type FestivalPage,type Look,type Slot} from '../../shared/festival';
 import {festiveCast,winterStyles} from './render/solstice';
@@ -118,7 +119,7 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
     if(tab===2) html='<div class="crate">'+challenges(page.stats).map(([s,v,t],i)=>tile('title',i+1,s+' '+Math.min(v,t)+'/'+t)).join('')+'</div>';
     if(tab===3) html=`<p>常驻兑换　·　每局 20 金币，胜利再加 10，每份送达 +2（上限 20）。每日首局 5 钻石，此后每局 1 钻石。</p><div class="crate">${shop.map(([k,i,c,d],idx)=>tile(k,i,[c?c+' 金币':'',d?d+' 钻石':''].filter(Boolean).join(' + '),idx)).join('')}</div>`;
     if(tab===4) html='<canvas class="postcard" width="960" height="540"></canvas><button data-save>保存年度回忆 PNG</button>';
-    if(tab===5)html='<div class="festSkills"><select aria-label="节日角色"></select><div></div></div>';
+    if(tab===5)html='<div class="festSkills"><aside class="heroPicker"></aside><h3></h3><div></div></div>';
     body.innerHTML=html+'<div class="defaults"><button data-clear="frame">默认头像框</button><button data-clear="ink">默认昵称</button><button data-clear="title">隐藏称号</button></div>';
     body.querySelectorAll<HTMLCanvasElement>('.medallion canvas').forEach(c=>fillCanvas(c,hero,true));
     if(tab===5)gallery(body,power);
@@ -166,15 +167,13 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
 }
 
 function gallery(body:HTMLElement,power:number) {
-  const select=body.querySelector<HTMLSelectElement>('.festSkills select')!;
   const list=body.querySelector<HTMLElement>('.festSkills div')!;
-  for(const hero of players)select.add(new Option(hero.alias+' · '+winterStyles[hero.p][0],String(hero.p)));
-  select.value=String(power);
   const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
   let frame=0;
-  function pick() {
+  function pick(p:number) {
     cancelAnimationFrame(frame);
-    const p=Number(select.value),card=players.find(v=>v.p===p)!;
+    const card=players.find(v=>v.p===p)!;
+    body.querySelector('.festSkills h3')!.textContent=card.alias+' · '+winterStyles[p][0];
     list.replaceChildren();
     const screens=POWERS[p].skills.map(([name],slot)=>{
       const figure=document.createElement('figure');
@@ -202,5 +201,7 @@ function gallery(body:HTMLElement,power:number) {
     }
     loop(start);
   }
-  select.onchange=pick;pick();
+  const picker=heroPicker(body.querySelector('.heroPicker')!,power,pick);
+  picker.reveal();
+  pick(power);
 }

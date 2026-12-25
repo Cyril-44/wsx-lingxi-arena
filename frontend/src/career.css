@@ -1,23 +1,18 @@
-dialog:has(#career) {width:min(94vw,735px);background:linear-gradient(137deg,#202742f8,#080d21fa);padding:clamp(16px,3vw,30px)}
 #career {font-size:14px;text-align:left;line-height:1.55}
 #career header,#career .careerHeading,#career .rival,#career form,#career .standing,#career .personalFeat {
  display:flex;gap:12px;justify-content:space-between;align-items:center
 }
-#career header {position:static;flex-wrap:nowrap;padding:16px 20px;border-radius:9px;background:linear-gradient(115deg,#334142,#1a203b 73%);border:1px solid #cffa6436}
 #career header>div:last-child {min-width:38%;text-align:right;color:#f2ffce}
 #career h3 {margin:0;font:900 23px/1.4 var(--headline)}
 #career header h3 {color:var(--lime)}
 #career .gauge {height:5px;overflow:hidden;margin:9px 0 5px;background:#080d21aa;border-radius:8px}
 #career .gauge i {display:block;background:var(--hero,var(--lime));height:100%}
-#career nav {display:flex;gap:5px;margin:15px 0}
-#career button,#career input,#career select {background:#303957;border:1px solid #d0dfff24;border-radius:6px;color:white;min-height:38px;font-size:inherit;min-width:0;padding:5px 12px}
-#career nav button {padding:4px 0;font-weight:bold;white-space:nowrap}
+#career button,#career input {background:#303957;border:1px solid #d0dfff24;border-radius:6px;color:white;min-height:38px;font-size:inherit;min-width:0;padding:5px 12px}
 #career button:is([aria-pressed=true],:hover),#career .rival button,#career form button,#career .duelInvites button {color:#101524;background:var(--lime);font-weight:bold}
 #career .duelInvites button {margin-top:8px}
 #career input {flex:1}
 #career :is(form,.rival,.standing) button {width:auto;flex:none}
 #career small {display:block;font-size:13px;color:#bdc8e7}
-#career select {font-weight:bold;max-width:62%}
 #career .heroPass {display:grid;grid-template-columns:38% 1fr;align-items:center;gap:5%;padding-right:7%;margin:12px 0;overflow:hidden;background:linear-gradient(115deg,var(--hero) -50%,#171e37 52%,#11162e);border-radius:10px;border-left:4px solid var(--hero)}
 #career .heroPass h3 {font-size:clamp(24px,3.5vw,40px);margin:4px 0}
 #career .heroPass b,#career .heroPass small:first-child {color:var(--hero)}
@@ -42,10 +37,6 @@ dialog:has(#career) {width:min(94vw,735px);background:linear-gradient(137deg,#20
 #career .standing span {color:#b6c6e4}
 #career .standing strong {text-align:right}
 #career .standing button {font-size:12px;padding:4px 9px;min-height:30px}
-#again {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-#again small {width:100%;color:#c4ceed}
-#again button {flex:1 0 auto;margin:0;min-height:40px;height:auto;padding:10px;font-size:15px}
-#again button[aria-pressed=true] {box-shadow:inset 0 0 0 2px white}
 #earned:not(:empty) {margin-top:10px;color:#e6ff88;font-weight:800;font-size:14px}
 :is(.playerFace,.passArt).framed:before {position:absolute;inset:0;z-index:1;pointer-events:none;content:'';box-shadow:inset 0 0 0 2px var(--aura),inset 0 0 17px var(--aura);clip-path:polygon(0 0,37% 0,0 41%,0 100%,62% 100%,100% 59%,100% 100%,0 100%)}
 @media(prefers-reduced-motion:no-preference) {
@@ -71,7 +62,6 @@ dialog:has(#career) {width:min(94vw,735px);background:linear-gradient(137deg,#20
 #career header {overflow:hidden;position:relative;inset:auto;isolation:isolate;justify-content:flex-start;
  background:radial-gradient(circle at 12% 110%,#425170,#161e37 46%),#161d38;padding-block:10px}
 #career header>div:last-child {margin-left:auto}
-#career header .crest {width:clamp(60px,11vw,104px)}
 #career header:before,.heroPass:after,.duelSeries:after {
  content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;
  background:repeating-linear-gradient(117deg,transparent 0 12px,#c1d9ff0b 12px 14px,transparent 14px 32px),
@@ -173,3 +163,135 @@ svg.featMark {height:auto}
  #earned.promoted {animation:honorFlare .96s ease-out}
 }
 @keyframes honorFlare {from {transform:translateY(9px);filter:brightness(1.8);box-shadow:0 0 25px #ffd77388}}
+
+/* Keep the roster mounted while switching between a hero and their leaderboard. */
+dialog[open]:has(#career) {
+  --gutter:max(3vw,(100vw - 1460px)/2);
+  position:fixed;
+  inset:0;
+  transform:none;
+  margin:0;
+  width:100%;
+  height:100dvh;
+  max-width:none;
+  max-height:none;
+  border:0;
+  border-radius:0;
+  padding:clamp(12px,3vh,36px) var(--gutter);
+  background:radial-gradient(ellipse at 12% -20%,#364473,transparent 63%),linear-gradient(125deg,#182038,#080c19);
+  overflow:hidden;
+}
+dialog:has(#career) #menuTitle {
+  position:absolute;
+  left:var(--gutter);
+  top:clamp(12px,3vh,36px);
+  margin:0;
+  font:italic 900 clamp(23px,2.6vw,44px)/76px var(--headline);
+}
+dialog:has(#career) .close {right:var(--gutter);top:calc(clamp(12px,3vh,36px) + 20px)}
+#career {
+  display:grid;
+  height:100%;
+  grid-template-rows:auto auto auto minmax(0,1fr) auto;
+  font-size:clamp(14px,1.15vw,18px);
+}
+#career header {
+  width:min(58%,650px);
+  justify-self:end;
+  margin-right:60px;
+  padding:4px 18px;
+  height:76px;
+  border-left:2px solid #96a2d2;
+  gap:15px;
+}
+#career header .crest {width:62px}
+#career header h3 {font-size:21px}
+#career .duelInvites {max-height:18dvh;overflow:auto}
+#career nav {display:flex;margin:clamp(8px,1.8vh,22px) 0;border-bottom:1px solid #ffffff32}
+#career nav button {
+  position:relative;
+  background:none;
+  border:0;
+  border-radius:0;
+  color:#c9d3ef;
+  font-weight:800;
+  padding:10px 0;
+}
+#career nav button:is(:hover,[aria-pressed=true]) {
+  background:linear-gradient(transparent,#cfff4021);
+  color:var(--lime);
+  box-shadow:inset 0 -3px var(--lime);
+}
+.careerDeck {min-height:0;display:grid;grid-template-columns:minmax(0,1fr)}
+.careerDeck:has(aside:not([hidden])) {grid-template-columns:37% minmax(0,1fr);gap:3vw}
+.careerDeck aside:not([hidden]) {display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+#career .heroPicker {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-auto-rows:max-content;
+  align-content:start;
+  gap:clamp(4px,.55vw,10px);
+}
+#career .careerHeading {margin:0 0 12px}
+#career .careerHeading strong {color:white;border-left:4px solid var(--lime);padding-left:10px}
+#career .careerBody {min-width:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#637299 transparent;overscroll-behavior:contain}
+#career .heroPass {margin:0 0 2vh;border-radius:0;grid-template-columns:42% 1fr}
+#career .passArt {height:clamp(210px,36vh,410px);min-height:0}
+#career .passArt canvas {position:absolute;inset:0}
+#career .heroPass h3 {font-size:clamp(28px,3.6vw,60px)}
+#career .heroPass small {font-size:clamp(13px,1.1vw,18px)}
+#career .heroPass .gauge {height:8px;margin:16px 0 8px}
+#career .milestones {gap:7px}
+#career .milestones button {border-radius:0;border-top:3px solid #424c6a;line-height:1.5}
+#career .milestones button.lit {border-top-color:var(--lime)}
+#career .milestones button span {display:block;font:italic 900 clamp(17px,1.5vw,23px) var(--headline)}
+#career .personalFeat {border-radius:0;padding:14px 16px}
+#career .previewTip {font-size:14px}
+#career .careerBody>p {font-size:14px}
+#career>small:empty {display:none}
+@media(max-width:1050px) {
+  #career .heroPicker button {font-size:11px}
+  #career .milestones small {font-size:11px}
+}
+@media(max-height:560px) {
+  dialog[open]:has(#career) {padding-block:6px}
+  dialog:has(#career) #menuTitle {top:6px;line-height:46px}
+  dialog:has(#career) .close {top:10px}
+  #career header {height:46px;padding:0 10px}
+  #career header .crest {width:42px}
+  #career header h3 {font-size:15px}
+  #career header small {font-size:11px}
+  #career nav {margin:4px 0 8px}
+  #career nav button {padding:4px;min-height:32px}
+  #career .heroPicker button {aspect-ratio:1.16}
+  #career .heroPicker button i {font-size:9px}
+  #career .passArt {height:clamp(136px,39vh,200px)}
+  #career .heroPass {margin-bottom:6px}
+  #career .heroPass h3 {font-size:22px;margin:0}
+  #career .heroPass .gauge {margin:5px 0}
+  #career .careerHeading {margin-bottom:5px}
+  #career .milestones button {padding:3px 1px}
+  #career .milestones button span {font-size:14px;display:inline}
+  #career .previewTip {font-size:12px}
+}
+@media(max-width:720px) and (orientation:portrait), (max-width:580px) {
+  dialog:has(#career) #menuTitle {position:static;line-height:38px;text-align:left}
+  dialog[open]:has(#career) {display:grid;grid-template-rows:42px minmax(0,1fr);padding-block:10px}
+  dialog:has(#career) .close {top:12px}
+  #career {font-size:13px}
+  #career header {width:100%;height:62px;margin:0;padding:4px 8px;gap:7px}
+  #career header .crest {width:44px}
+  #career header h3 {font-size:16px}
+  #career nav {margin:8px 0}
+  #career nav button {padding:5px 0}
+  .careerDeck:has(aside:not([hidden])) {grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr);gap:10px}
+  #career .heroPicker {display:flex;gap:6px;scroll-snap-type:x proximity}
+  #career .heroPicker button {flex-basis:clamp(64px,18vw,84px);scroll-snap-align:start}
+  #career .careerHeading {margin-bottom:5px}
+  #career .passArt {height:clamp(155px,23vh,235px)}
+  #career .heroPass {margin-bottom:10px}
+  #career .heroPass h3 {font-size:24px}
+  #career .heroPass .gauge {margin:6px 0}
+  #career .milestones {gap:3px}
+  #career .personalFeat {padding:9px}
+}
