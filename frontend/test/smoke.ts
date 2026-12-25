@@ -133,11 +133,14 @@ async function checkPages() {
   await release.locator('summary').press('Enter');
   assert.ok(await release.locator('ol').isVisible());
   await offline.getByRole('button', { name: '关闭更新日志' }).click();
-  await click(offline, 'competitive');
-  await offline.locator('.emptyRooms', {hasText:'匹配暂不可用'}).waitFor();
+  assert.equal(await offline.getAttribute('#competitive','aria-pressed'),'true');
+  assert.equal(await offline.locator('#formats button:visible').count(),6);
+  await offline.click('[data-format=solo]');
+  await offline.locator('[data-action=quick]:disabled', { hasText:'服务器不可用' }).waitFor();
   await click(offline, 'previous');
   await click(offline, 'multi');
-  await click(offline, 'previous');
+  await offline.locator('.roomBrowser').waitFor();
+  await click(offline, 'competitive');
   await click(offline, 'profileHistory');
   await offline.waitForSelector('#modal.records[open] #matchHistory');
   assert.ok(await offline.locator('#modal').evaluate(el =>
@@ -308,7 +311,6 @@ async function checkPages() {
   await click(profile, 'back');
   await click(profile, 'casual');
   assert.equal(await profile.getAttribute('#casual','aria-pressed'), 'true');
-  await click(profile, 'previous');
   await click(profile, 'competitive');
   assert.equal(await profile.getAttribute('#competitive','aria-pressed'), 'true');
   for (const casual of [true, false]) {

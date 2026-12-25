@@ -15,7 +15,7 @@ const filtered = computed(() => directory.rooms.filter(r =>
 <template>
   <section class="roomBrowser">
     <div class="roomsHeading">
-      <h2>{{ nav.step === 'manual' ? '手动连接' : '公开房间' }}</h2>
+      <h2>{{ nav.step === 'manual' ? '加入房间' : '公开房间' }}</h2>
       <button class="roomStatus" :class="{ available: directory.online }" @click="checkServer" title="重新检测">
         {{ directory.label }} <span aria-hidden="true">↻</span>
       </button>
@@ -70,17 +70,17 @@ const filtered = computed(() => directory.rooms.filter(r =>
             ? kind || route ? '没有符合筛选条件的房间' : '暂无可加入的公开房间'
             : directory.status === 'checking'
               ? '正在查找房间…'
-              : nav.intent === 'quick' ? '匹配暂不可用，可使用好友直连' : '好友直连可用'
+              : '好友直连可用'
         }}</strong>
         <span>{{
           directory.online
             ? '创建自定义房间时，可自选模式和 AI 难度。'
-            : '通过 WebRTC 创建私密房间，或在手动连接中接受邀请。'
+            : '通过 WebRTC 创建私密房间，或在「加入房间」中接受邀请。'
         }}</span>
       </div>
       <div class="roomActions">
-        <button class="secondary" data-action="manual" @click="nav.step = 'manual'">手动连接</button>
-        <button class="primary" data-action="host" @click="nav.configure('host')">创建服务器</button>
+        <button class="secondary" data-action="manual" @click="nav.step = 'manual'">加入房间</button>
+        <button class="primary" data-action="host" @click="nav.host()">创建房间</button>
       </div>
     </template>
   </section>

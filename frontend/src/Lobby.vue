@@ -21,15 +21,15 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
 <template>
   <div id="art" :hidden="nav.step !== 'ready'"><div id="splash"></div></div>
   <header class="entryBar">
-    <div v-if="nav.step === 'home'" class="brand">
+    <div v-if="nav.atHome" class="brand">
       <svg><use href="#mark" /></svg>灵犀宇宙
     </div>
     <button v-else class="previous" data-action="previous" @click="nav.back()">
-      <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : nav.backToRooms ? '公开房间' : '返回主页面' }}
+      <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : '服务器房间' }}
     </button>
     <div class="entryTools">
 
-      <button :disabled="nav.multi && nav.step !== 'home' && directory.status==='offline'" id="accountBtn"  data-action="accounts">注册 / 登录</button>
+      <button :disabled="nav.multi && !nav.atHome && directory.status==='offline'" id="accountBtn"  data-action="accounts">注册 / 登录</button>
       <button data-action="sound" aria-label="音效">
         <svg><use href="#sound" /></svg>
       </button>
@@ -42,34 +42,17 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
   </header>
   <section class="entry" :hidden="nav.step === 'ready'">
     <Horizon />
-    <RoomBrowser v-if="nav.step === 'servers' || nav.step === 'manual'" />
-    <div class="startMenu" :hidden="nav.step !== 'home'">
-      <h1><span>超能力</span><span>大作战</span></h1>
-      <button class="gateway ranked" data-action="competitive" @click="nav.configure('quick')">
-        <svg><use href="#swords" /></svg>竞技<small>快速匹配 · 计入战绩</small><svg><use href="#arrow" /></svg>
-      </button>
-      <button class="gateway" data-action="casual" @click="nav.configure('quick', true)">
-        <svg><use href="#people" /></svg>休闲<small>快速匹配 · 不计战绩</small><svg><use href="#arrow" /></svg>
-      </button>
-      <button class="gateway" data-action="single" @click="nav.enter(false)">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="7" r="4" />
-          <path d="M4 21v-2a8 6 0 0 1 16 0v2z" />
-        </svg>
-        练习<small>单人 · 对战 AI</small><svg><use href="#arrow" /></svg>
-      </button>
-      <button class="roomsLink" data-action="multi" @click="nav.enter(true)">
-        <b>联机房间</b><small>浏览 · 创建 · 好友直连</small><svg><use href="#arrow" /></svg>
-      </button>
-      <button class="festLink" data-action="festival" aria-haspopup="dialog"><b>✦ 零点列车 · 商店</b><small id="festTime">双旦限定</small></button>
-    </div>
-    <div class="modeMenu" :hidden="nav.step !== 'modes'">
-      <div class="queueTypes" v-if="nav.multi && nav.intent==='quick'" role="group" aria-label="匹配类型">
-        <button id="competitive" :aria-pressed="!nav.casual" @click="nav.configure('quick')">竞技匹配<small>计入战绩</small></button>
-        <button id="casual" :aria-pressed="nav.casual" @click="nav.configure('quick', true)">休闲匹配<small>不计战绩</small></button>
+    <div class="modeMenu" :class="{ browsing: nav.step === 'servers' || nav.step === 'manual' }">
+      <h1 v-if="nav.atHome"><span>超能力</span><span>大作战</span></h1>
+      <div class="queueTypes" v-if="nav.atHome" role="group" aria-label="游戏类型">
+        <button id="competitive" data-action="competitive" :aria-pressed="nav.tab === 'competitive'" @click="nav.select('competitive')">竞技</button>
+        <button id="casual" data-action="casual" :aria-pressed="nav.tab === 'casual'" @click="nav.select('casual')">休闲</button>
+        <button data-action="single" :aria-pressed="nav.tab === 'single'" @click="nav.select('single')">练习</button>
+        <button data-action="multi" :aria-pressed="nav.tab === 'multi'" @click="nav.select('multi')">服务器房间</button>
       </div>
-      <strong v-else>{{ !nav.multi ? '单人练习' : '创建服务器' }}</strong>
-      <div id="formats" role="group" aria-label="对战模式">
+      <strong v-if="nav.step === 'modes'">创建房间</strong>
+      <RoomBrowser v-if="nav.step === 'servers' || nav.step === 'manual'" />
+      <div v-else id="formats" role="group" aria-label="对战模式">
         <button
           v-for="(label, id, i) in modeNames"
           :key="id"
@@ -86,7 +69,8 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
         </button>
       </div>
     </div>
-    <footer class="entryLinks" :hidden="nav.step !== 'home'">
+    <footer class="entryLinks" :hidden="!nav.atHome">
+      <button class="festLink" data-action="festival" aria-haspopup="dialog"><b>✦ 商店</b><small id="festTime">双旦限定</small></button>
       <button data-action="tutorialPracticeStart">新手教程</button>
       <button data-action="profileHistory" aria-haspopup="dialog">个人战绩</button>
       <button data-action="suggestions" aria-haspopup="dialog">玩家建议</button>
@@ -164,7 +148,7 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
       <button v-if="!nav.multi" data-action="start" class="primary">
         开始对战 <svg><use href="#arrow" /></svg>
       </button>
-      <button v-else-if="nav.intent === 'quick'" data-action="quick" class="primary" :disabled="!directory.online">{{prefs.mode==='gift'?'钟城匹配 · 不计排位':nav.casual ? '休闲匹配' : '竞技匹配'}}</button>
+      <button v-else-if="nav.intent === 'quick'" data-action="quick" class="primary" :disabled="!directory.online">{{!directory.online ? directory.label : prefs.mode==='gift'?'钟城匹配 · 不计排位':nav.casual ? '休闲匹配' : '竞技匹配'}}</button>
       <button v-else-if="nav.hosting==='direct'" data-action="prepareDirect" class="primary">创建私密直连房间</button>
       <button v-else data-action="create" class="primary" :disabled="!directory.online">创建{{policies[nav.hosting]}}</button>
     </div>

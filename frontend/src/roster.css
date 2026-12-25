@@ -78,17 +78,6 @@ dialog #castPicks { max-height: 50svh; }
   #detail { width: min(100%,310px); justify-self: end; }
   .poster #signature { font-size: 16px; }
 }
-.queueTypes { display: flex; gap: .6em; margin-bottom: .7em; }
-.modeMenu .queueTypes button {
-  flex: 1;
-  border: 1px solid #b4bfe14d;
-  border-radius: 6px;
-  background: #171b34;
-  font-weight: 800;
-  padding: .6em .2em;
-}
-.queueTypes small { margin-left: .6em; font-weight: 500; }
-.modeMenu .queueTypes button[aria-pressed=true] { background: var(--lime); color: var(--ink); }
 #formats button[hidden] { display: none; }
 @media (max-height: 530px) and (min-width:701px) {
   #lobby.characterMode #powers { max-height: 39svh; }

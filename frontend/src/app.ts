@@ -1352,7 +1352,7 @@ document.addEventListener('click', async (e) => {
       returnToMode();
       break;
     case 'home':
-      navigation.step = 'home';
+      navigation.select('competitive');
       back();
       break;
     case 'back':
@@ -1699,9 +1699,7 @@ let trial: Mode | null = null;
 let restoring = Promise.resolve(false);
 function enterTown(){
   back();
-  navigation.enter(gameProfiles.loggedIn() && directory.status!=='offline');
-  if(navigation.multi) navigation.configure('quick');
-  navigation.casual=false;
+  navigation.select(gameProfiles.loggedIn() && directory.status !== 'offline' ? 'competitive' : 'single');
   preferences.mode='gift';
   navigation.step='ready';
 }
