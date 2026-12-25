@@ -31,6 +31,7 @@ export function frameArt(i:number) {
     i===4||i===8?repeat(3,'turn',()=>`<path d="M-44 6Q-47 -70 38 -27Q-34 -52 -44 6" fill="${c}"/><g transform="translate(0 -45)">${star}</g>`):
     i===5?repeat(5,'',()=>`<g transform="translate(0 -45)" class="sparkle">${repeat(10,'',()=>`<path stroke="${a}" stroke-width="1.2" d="M0 -3V-11"/>`)}${star}</g>`):
     repeat(12,'',()=>`<path d="M-8 -42L0 -53 7 -42 0 -46Z" fill="url(#${id})"/>`);
+  if(!i)return '';
   return `<svg viewBox="-76 -65 152 130" class="regalia" aria-hidden="true"><defs>
    <linearGradient id="${id}" x2=".35" y2="1"><stop stop-color="white"/><stop offset=".24" stop-color="${a}"/><stop offset=".5" stop-color="${b}"/><stop offset=".75" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
    ${arms}<circle r="42" fill="none" stroke="url(#${id})" stroke-width="11"/><circle r="43" fill="none" stroke="#06132c" stroke-width="7"/>

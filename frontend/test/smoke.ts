@@ -291,7 +291,8 @@ try {
   await click(profile, 'browseQuick');
   for (const casual of [true, false]) {
     await profile.locator('.queueTypes button').nth(Number(casual)).click();
-    assert.equal(await profile.locator('#formats button:visible').count(), 5);
+    assert.equal(await profile.locator('#formats button:visible').count(), casual ? 5 : 6);
+    assert.equal(await profile.locator('[data-format=gift]').isVisible(),!casual);
     assert.equal(await profile.locator('[data-format=spy]').isVisible(), casual);
     assert.equal(await profile.locator('[data-format=duel]').isVisible(), !casual);
   }

@@ -98,3 +98,9 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 #festival .journey{min-width:208px}
 #festival .ticket strong{overflow-wrap:anywhere}
 #festival .prize{margin:0}
+
+.midClock:before,.midClock:after{content:'';position:absolute;left:50%;bottom:50%;width:3px;height:46%;background:linear-gradient(#ffdc86,transparent);transform-origin:bottom;animation:turn 1.5s ease-out}
+.midClock:after{height:32%;width:5px;animation-duration:1.25s}
+.midClock{mask-image:none;background:radial-gradient(closest-side,#161631 87%,transparent 88%),repeating-conic-gradient(#ffda88 0deg 1deg,transparent 1deg 30deg)}
+.trainShow strong{z-index:1}
+@media(prefers-reduced-motion:reduce){.midClock:before,.midClock:after{animation:none}}

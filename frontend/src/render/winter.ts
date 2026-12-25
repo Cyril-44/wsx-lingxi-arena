@@ -33,6 +33,15 @@ function tracks(c:C,y:number) {
 export function winterFloor(c:C) {
   const year=phase(Date.now())===2;
   rect(c,0,0,WORLD,WORLD,year?'#201e46':'#172e46');
+  for(let j=0;j<3;j++) {
+    const hue=year?['#775fff','#ff83dc','#76acff'][j]:['#2ddab5','#79f89a','#6debff'][j];
+    for(let x=0;x<WORLD;x+=9) {
+      const y=H-585+j*62+Math.sin(x/241+2*j)*96;
+      const g=c.createLinearGradient(x,y-152,x,y);
+      g.addColorStop(0,hue+'00');g.addColorStop(.9,hue+'32');g.addColorStop(1,hue+'09');
+      c.fillStyle=g;c.fillRect(x,y-152,10,152);
+    }
+  }
   for(let k=0;k<4400;k++) circle(c,k*263%WORLD,(k*937+k*k)%WORLD,k%3+.6,'#bce8ff32');
   for(const s of [-1,1]) {
     for(let n=0;n<11;n++) {

@@ -1,9 +1,8 @@
-import type {Battle,Entity} from '../../../shared/battle';
+import type {Entity} from '../../../shared/battle';
 import {phase} from '../../../shared/festival';
 import {marks} from './honors';
 import {basic,mono,glow,circle,path,rect,label} from './brush';
 import {burst} from './winter';
-import {outfit} from './mastery';
 
 type C=CanvasRenderingContext2D;
 const tau=Math.PI*2,white='#fffdf0',gold='#ffdf86',ice='#8feaff';
@@ -134,16 +133,23 @@ export function festiveCast(c:C,code:number,t:number) {
   motif(c,p,r,t,slot,a,b);
   c.restore();
 }
-export function solstice(c:C,b:Battle,e:Entity,t:number) {
+export function solstice(c:C,e:Entity,t:number,crystals=0) {
   if(t>=1||basic(c)||mono(c))return;
   const active=phase(Date.now());
   if(!active && e.type!=='elimination')return;
   c.save();c.translate(e.x,e.y);
-  if(e.type==='sigil')festiveCast(c,e.msg,t);
+  if(e.type==='sigil'){
+    festiveCast(c,e.msg,t);
+    if(e.msg%3===2) {
+      c.globalAlpha*=1-t;
+      rays(c,32,0,k=>{circle(c,0,32+Math.sqrt(t)*(77+k%5*19),1+k%3,white)});
+    }
+    if(Math.floor(e.msg/3)===1) for(let j=0;j<6;j++)circle(c,Math.sin(j*31)*48,-28-t*65-j*4,7+t*16,'#e9fcff29');
+    if(Math.floor(e.msg/3)===2)glow(c,0,0,156,'#81ddff39');
+  }
   else if(e.type==='elimination'){
     if(active){burst(c,0,0,t,ice);c.globalAlpha*=1-t;flake(c,72*t,white)}
-    const source=e.attacker??(e.personal?b.me.id:-1);
-    if((outfit(b,source)?.crystals??0)>=140) {
+    if(crystals>=140) {
       c.globalAlpha=1-t; c.translate(0,-t*55);rect(c,-17,-14,34,31,'#f43b63');rect(c,-20,-18,40,7,gold);
       rect(c,-3,-17,6,34,gold);for(const s of [-1,1])circle(c,s*6,-23,6,null,gold,3);
       burst(c,0,0,t,gold,93);

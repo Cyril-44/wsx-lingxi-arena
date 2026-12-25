@@ -19,6 +19,12 @@ export function celebration(box:HTMLElement,name:string,power:number,page:Festiv
   stage.innerHTML=`<canvas></canvas><div class="midClock"></div><strong>2027</strong><div class="castRow">${players.map(()=>'<canvas width="90" height="140"></canvas>').join('')}</div><p></p><button>跳过</button>`;
   box.append(stage);
   const c=stage.querySelector('canvas')!,ctx=c.getContext('2d')!;
+  const stamp=document.createElement('canvas');stamp.width=340;stamp.height=102;
+  const shape=stamp.getContext('2d')!;
+  shape.font='bold 110px Georgia';shape.textAlign='center';shape.fillText('2027',170,89);
+  const pixels=shape.getImageData(0,0,340,102).data;
+  const sparks:{x:number;y:number}[]=[];
+  for(let y=0;y<102;y+=4)for(let x=0;x<340;x+=4)if(pixels[(y*340+x)*4+3]>120)sparks.push({x:x-170,y:y-51});
   const start=performance.now(),reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
   stage.querySelectorAll<HTMLCanvasElement>('.castRow canvas').forEach((v,i)=>fillCanvas(v,players[i]));
   const text=stage.querySelector('p')!;
@@ -28,10 +34,19 @@ export function celebration(box:HTMLElement,name:string,power:number,page:Festiv
   function show(now:number) {
     if(!stage.isConnected) return;
     const time=(now-start)/1000;
+    if(!stage.closest('dialog[open]'))return leave();
     if (time>9) return leave();
     if(!reduce) {
       c.width=stage.clientWidth;c.height=stage.clientHeight;
       ctx.globalCompositeOperation='lighter';
+      if(time<3.2) {
+        const k=Math.min(1,time/1.8),scale=Math.min(c.width*.22,c.height*.24)/110;
+        ctx.globalAlpha=Math.min(1,3.2-time);ctx.fillStyle='#fff4bd';
+        for(const [i,s] of sparks.entries()) {
+          const d=(1-k)**2*c.width*.7;
+          ctx.fillRect(c.width*.5+s.x*scale+Math.cos(i*11)*d,c.height*.44+s.y*scale+Math.sin(i*5)*d,2,2);
+        }
+      }
       for(let i=0;i<12;i++) {
         const t=time-1.3-i*.49;
         if(t<0||t>1.8) continue;
