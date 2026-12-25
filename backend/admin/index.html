@@ -243,6 +243,26 @@
         <p>仅限使用一次，15 分钟内有效。请核实身份后私下交付。</p>
         <form method="dialog"><button>关闭并清除</button></form>
       </dialog>
+      <dialog id="wallet" aria-labelledby="walletTitle">
+        <div class="bar"><h2 id="walletTitle">钱包</h2><span></span><button id="closeWallet">关闭</button></div>
+        <p id="balance"></p>
+        <form autocomplete="off">
+          <label>发放金币<input type="number" name="coins" min="0" step="1" placeholder="0"></label>
+          <label>发放钻石<input type="number" name="diamonds" min="0" step="1" placeholder="0"></label>
+          <label>发放原因<input name="reason" required maxlength="120" placeholder="例如，活动奖励"></label>
+          <button class="primary" type="submit">发放</button>
+        </form>
+        <output role="status"></output>
+        <h3>发放记录</h3>
+        <small>金额按金币 / 钻石排列，时间为北京时间。</small>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>编号</th><th>发放时间</th><th>当时昵称</th><th>发放数量</th><th>到账后余额</th><th>原因</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <button id="olderGrants">加载更早记录</button>
+      </dialog>
     </main>
   </body>
 </html>

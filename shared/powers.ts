@@ -539,6 +539,5 @@ const LEVELS = [
 const UPGRADES = [
   { name: '强攻', text: '所有攻击造成的伤害提升 16%。' },
   { name: '生存', text: '生命上限增加 35，立即恢复 60 生命。' },
-  { name: '专注', text: '技能冷却缩短 18%，体力恢复加快 30%。' },
 ];
 export { POWERS, LEVELS, CAST, UPGRADES, skillNotes, schoolGuide };

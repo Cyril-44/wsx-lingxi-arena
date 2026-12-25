@@ -61,6 +61,16 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.click('[data-tab=players]');
     await page.waitForSelector('#users tr');
     assert.ok((await page.innerText('#users')).includes('本地测试'));
+    await page.getByRole('button', {name:'本地测试的钱包'}).click();
+    await page.fill('#wallet [name=coins]', '85');
+    await page.fill('#wallet [name=diamonds]', '7');
+    await page.fill('#wallet [name=reason]', '活动奖励');
+    await page.click('#wallet button[type=submit]');
+    await page.locator('#wallet output', {hasText:'发放成功'}).waitFor();
+    await page.locator('#wallet tbody', {hasText:'活动奖励'}).waitFor();
+    assert.match(await page.innerText('#balance'), /85 金币.*7 钻石/);
+    await page.click('#closeWallet');
+    assert.equal(await page.locator('#users :checked').count(), 0);
     await page.check('#all');
     assert.ok(await page.isEnabled('[data-op=rename]'));
     await page.click('[data-sort=login]');

@@ -1,5 +1,6 @@
 import { historyPanel } from './history';
 import {renderTraffic} from './traffic';
+import { walletButton } from './wallet';
 import type {Traffic} from '../src/traffic';
 import { modeComparison } from './comparison';
 import type { ModeSummary } from '../src/mode-stats';
@@ -32,7 +33,7 @@ async function request<T>(route: string, body?: object): Promise<T> {
     signal: AbortSignal.timeout(10000),
   });
   const value = await response.json();
-  if (!response.ok) throw Error(value.error || '操作未完成，请重试。');
+  if (!response.ok) throw Object.assign(Error(value.error || '操作未完成，请重试。'), {status: response.status});
   return value;
 }
 function run(task: () => Promise<void>) {
@@ -155,6 +156,7 @@ async function players(append = false) {
       duration(Math.floor(p.duration / 1000)),
     ]);
     tr.cells[4].className = p.online ? 'active' : 'muted';
+    tr.cells[2].append(walletButton(p, request));
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.value = String(p.id);

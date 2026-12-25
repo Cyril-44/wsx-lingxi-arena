@@ -2,6 +2,7 @@ import { closing, crystals, midnight, opening, plain, second, shop, unlocked,
   type FestivalPage, type Look, type Slot, type Stats } from '../../shared/festival.ts';
 import type { Score } from '../../shared/accounts.ts';
 import type { Database } from './database.ts';
+import { balance } from './wallet';
 
 export type Journey = { gifts:number; dodges:number; reversals:number };
 const day=86400000;
@@ -28,8 +29,6 @@ export function progress(db:Database,id:number) {
 }
 export function festival(db:Database,id:number,now:number):FestivalPage {
   const stats=progress(db,id);
-  const balance=db.one<{coins:number;diamonds:number}>(`SELECT total(coins) coins,total(diamonds) diamonds FROM (
-    SELECT coins,diamonds FROM journeys WHERE player=? UNION ALL SELECT -coins,-diamonds FROM purchases WHERE player=?)`,id,id)!;
   const begin=Date.parse('2026-01-01T00:00:00+08:00');
   const year=db.one<{games:number;kills:number;mvp:number}>(`SELECT count(*) games,total(kills) kills,total(mvp) mvp
     FROM matches WHERE verified=1 AND player=? AND played>=? AND played<?`,id,begin,midnight)!;
@@ -40,7 +39,7 @@ export function festival(db:Database,id:number,now:number):FestivalPage {
     FROM matches m JOIN matches n ON n.uuid=m.uuid AND n.player<>m.player AND n.verified=1 JOIN players p ON p.id=n.player AND p.disabled=0
     WHERE m.player=? AND m.verified=1 AND m.played>=? AND m.played<? AND (m.team<>n.team OR m.mode IN ('solo','duel'))
     GROUP BY p.id ORDER BY count(*) DESC,p.id LIMIT 1`,id,begin,midnight);
-  return {now,look:costume(db,id),points:crystals(stats),stats,...balance,
+  return {now,look:costume(db,id),points:crystals(stats),stats,...balance(db,id),
     owned:db.many<{item:number}>('SELECT item FROM purchases WHERE player=?',id).map(i=>i.item),
     year:{...year,power,peak,wins:0,losses:0,...rival}};
 }

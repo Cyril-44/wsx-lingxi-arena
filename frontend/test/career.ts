@@ -47,6 +47,9 @@ async function round(a: Page, b: Page) {
   await a.locator('.resultActions').waitFor({timeout:32000});
   await a.keyboard.up('j');
   await b.locator('.resultActions').waitFor();
+  await a.locator('#menuTitle.winnerTitle').waitFor();
+  assert.equal(await b.locator('.winnerTitle,.victorySeal').count(),0);
+  await a.locator('.victorySeal').waitFor({state:'detached'});
   await a.locator('#earned',{hasText:'熟练度'}).waitFor();
   console.log(await a.innerText('#earned'));
 }

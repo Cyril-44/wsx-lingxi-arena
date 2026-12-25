@@ -2,6 +2,7 @@ import { gameHistory } from './game-history';
 import type {Traffic} from './traffic';
 import { modeStats } from './mode-stats';
 import { suggestionPage } from './suggestions';
+import { grant, ledger, type Grant } from './admin-grants';
 import { listPlayers, operate, type Operation } from './admin-players';
 import { dailyActivity, todayActivity } from './activity';
 import type { FastifyInstance } from 'fastify';
@@ -110,6 +111,15 @@ export function registerAdmin(
       );
       panel.post<{ Body: Operation }>('/api/players', async (req, reply) => {
         const result = await operate(accounts, req.body ?? {});
+        return reply.code(result.status).send(result.value);
+      });
+      const wallet = '/api/players/:id/wallet';
+      panel.get<{ Params: { id: string }; Querystring: { before?: string } }>(wallet, async (req, reply) => {
+        const result = ledger(db, req.params.id, req.query.before);
+        return reply.code(result.status).send(result.value);
+      });
+      panel.post<{ Params: { id: string }; Body: Grant }>(wallet, async (req, reply) => {
+        const result = grant(db, req.params.id, req.body);
         return reply.code(result.status).send(result.value);
       });
       const policy = () => ({ origins: [...allowed], defaults: initial });
