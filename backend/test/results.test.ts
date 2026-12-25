@@ -97,6 +97,9 @@ test('单挑根据账号确定胜负，真人不足、补位、非竞技及平�
   assert.equal(official.details.get(1)?.feat, true);
   assert.equal(official.details.get(1)?.rated, true);
   assert.equal(official.details.get(2)?.feat, false);
+  win.me.human = false;
+  const left = calculate(win, pair, 'left', 100, false, undefined, true)!.details.get(1)!;
+  assert.deepEqual([left.rated, left.win, left.disconnected], [true, false, true]);
   const swapped = calculate(
     duel(1),
     new Map([

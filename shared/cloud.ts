@@ -91,6 +91,7 @@ export type Settlement = {
       feat: boolean;
       rated: boolean;
       win: boolean;
+      disconnected?: true; // Only the game server flags an absent player at settlement.
     },
   ][];
 };

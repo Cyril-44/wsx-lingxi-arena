@@ -167,6 +167,6 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
   assert.equal(games.length, 1);
   assert.deepEqual(
     games[0].members.map((m: { delta: number }) => m.delta),
-    [25, 0],
+    [40, 0],
   );
 }

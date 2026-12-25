@@ -100,7 +100,7 @@ try {
   await a.click('[data-pick="0"]');
   await b.click('[data-pick="1"]');
   await round(a,b);
-  assert.match(await a.innerText('#earned'),/\+25/);
+  assert.match(await a.innerText('#earned'),/\+40/);
   assert.equal(await a.innerText('#medal .duelSeries b'),'1 ∶ 0');
   assert.equal(await b.innerText('#medal .duelSeries b'),'0 ∶ 1');
   if (process.env.CAREER_PREVIEW) {
@@ -133,7 +133,7 @@ try {
     await a.waitForTimeout(700);
     await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW.replace('.png','-season.png')});
   }
-  assert.match(await a.innerText('#career'),/25 分/);
+  assert.match(await a.innerText('#career'),/40 分/);
   await a.click('[data-tab="3"]');
   assert.match(await a.innerText('.rival'),/2 连胜/);
   await a.click('[data-versus="0"]');

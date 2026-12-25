@@ -71,6 +71,7 @@ export function calculate(
       team: f.team,
       feat: !!f.feat && !before,
       rated,
+      disconnected: f.human ? undefined : true,
       win: f.human && (game.mode === 'solo' ? rank <= game.fighters.length / 2 : rank === 1),
     });
     rows.push([

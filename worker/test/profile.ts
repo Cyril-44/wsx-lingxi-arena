@@ -157,6 +157,7 @@ export async function testProfileTotals(endpoint: string, origin: string) {
   const rewards = await api.call(user, 'rewards');
   assert.equal(rewards.last?.xp, 16);
   assert.equal(rewards.current.points, base.current.points);
+  assert.deepEqual([rewards.last?.delta, rewards.current.points, rewards.current.peak], [40, 40, 40]);
   assert.deepEqual(rewards.heroes, heroes);
   const top = await api.call(user, 'leaders', { power: 1 });
   assert.deepEqual(top.leaders, [{ name: user.name, ...heroes[0] }]);

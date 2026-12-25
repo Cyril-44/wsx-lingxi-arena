@@ -4,6 +4,7 @@ import { isMode } from '../../shared/modes';
 import { supportsMap } from '../../shared/maps';
 import { power } from '../../shared/validation/config';
 import { opening } from '../../shared/festival';
+import { seasonDelta } from '../../shared/career';
 import { seasonAt } from './profile';
 
 const natural = (n: number) => Number.isSafeInteger(n) && n >= 0;
@@ -76,6 +77,8 @@ function valid(s: Settlement) {
         [row.rank, row.kills, row.deaths, row.assists, row.damage, row.siege ?? 0, row.towers ?? 0].every(
           natural,
         ) &&
+        !(row.mvp && row.silver) &&
+        (d.disconnected === undefined || (d.disconnected === true && !d.win)) &&
         Number.isInteger(d.team) &&
         [d.feat, d.rated, d.win].every((v) => typeof v === 'boolean') &&
         (!d.rated ||
@@ -142,7 +145,7 @@ export async function settle(db: D1Database, s: Settlement) {
   for (const [id, row] of s.rows) {
     const d = details.get(id)!,
       j = d.journey;
-    const delta = d.rated ? (d.win ? 25 : -15) : 0;
+    const delta = seasonDelta(d, row);
     batch.push(
       sql(
         `INSERT INTO matches(player,uuid,played,mode,arena,power,online,won,mvp,kills,deaths,assists,damage,rank,silver,siege,towers,verified,team,feat,rated,delta)
