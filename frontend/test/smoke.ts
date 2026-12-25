@@ -236,6 +236,9 @@ async function checkPages() {
   assert.equal(await offline.locator('.modeBook input').count(),7);
   await click(offline,'faq');
   await offline.locator('.playerHelp details').first().click();
+  const serverHelp = offline.locator('.playerHelp details', { hasText: '直连游戏服' });
+  await serverHelp.locator('summary').click();
+  assert.match(await serverHelp.locator('p').innerText(), /网络地址/);
   await offline.keyboard.press('Escape');
   await click(offline,'settings');
   await click(offline, 'bindings');
@@ -243,6 +246,8 @@ async function checkPages() {
   await click(offline, 'accountSettings');
   await offline.locator('.accountOptions + p', { hasText: '结束本局' }).waitFor();
   assert.equal(await offline.locator('.accountOptions button').count(), 0);
+  await click(offline, 'advanced');
+  assert.ok(await offline.isDisabled('#serverRTC'));
   await offline.locator('#settingsPanel [data-action=settings]').click();
   assert.equal(await offline.locator('#settingsPanel [data-action=home],#settingsPanel [data-action=full],#settingsPanel [data-action=resume]').count(),0);
   await offline.keyboard.press('Escape');
@@ -434,6 +439,10 @@ async function checkPages() {
   await click(profile, 'settings');
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
+  const serverRTC = profile.getByRole('checkbox', { name: '优先直连游戏服（WebRTC）' });
+  assert.ok(await serverRTC.isChecked());
+  await serverRTC.uncheck();
+  assert.equal(await profile.evaluate(() => localStorage.getItem('lx.serverRTC')), '0');
   assert.equal(await profile.inputValue('#backendAddress'), backend);
   assert.equal(await profile.locator('#backendForm .statusLink').getAttribute('href'),statusPage);
   assert.match(await profile.innerText('#backendRecommended'), /默认服务器/);
@@ -448,6 +457,9 @@ async function checkPages() {
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.match(await profile.innerText('#backendCurrent'), new RegExp(other));
+  assert.equal(await serverRTC.isChecked(), false);
+  await serverRTC.check();
+  assert.equal(await profile.evaluate(() => localStorage.getItem('lx.serverRTC')), '1');
   assert.deepEqual(requests, []);
   await click(profile, 'closeSettings');
   await click(profile, 'accounts');
@@ -591,14 +603,15 @@ async function checkGames() {
       const isGame = ws.url() === site.game;
       if (isGame) ws.once('framesent', ({payload}) => {
         const hello = JSON.parse(payload.toString());
-        assert.deepEqual(Object.keys(hello).sort(), ['ticket', 'type']);
+        assert.deepEqual(Object.keys(hello).sort(), ['serverRTC', 'ticket', 'type']);
+        assert.equal(hello.serverRTC, true);
         assert.equal(hello.type, 'enter');
         assert.ok(typeof hello.ticket === 'string' && hello.ticket.length > 0);
         transfers.add(hello.ticket);
       });
       const decoder = new Receiver();
       ws.on('framesent', ({ payload }) => {
-        if (typeof payload === 'string' && JSON.parse(payload).type === 'resume') restored = true;
+        if (typeof payload === 'string' && !payload.startsWith('~') && JSON.parse(payload).type === 'resume') restored = true;
       });
       ws.on('framereceived', ({ payload }) => {
         if (typeof payload === 'string' || isProbe(payload)) return;
