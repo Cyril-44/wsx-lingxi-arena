@@ -2,9 +2,9 @@ import { isMode } from '../../shared/modes';
 import { CAST } from '../../shared/powers';
 import { arenas } from '../../shared/maps';
 import type { Database } from './database';
-import type { Room } from './rooms/host';
+import type { Room, BattleRoom } from './rooms/host';
 
-export function roomRecord(room: Room) {
+export function roomRecord(room: BattleRoom) {
   return {
     source: room.config.casual ? 'casual' : room.quick ? 'quick' : 'room',
     arena: room.config.map,

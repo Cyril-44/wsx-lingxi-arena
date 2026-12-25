@@ -3,11 +3,11 @@ import type { Input } from '../../../shared/input.ts';
 import { randomInt } from 'node:crypto';
 import { Witnesses } from './relay';
 import { Handoff, capable } from '../handoff';
-import { counters } from '../results';
+import { counters } from '../game/calculate';
 import { capacity, type Command, type Options } from '../../../shared/protocol.ts';
 import { ArenaRoom, type RoomLink, type Seat } from '../../../shared/room.ts';
 
-export class Room extends ArenaRoom {
+export class BattleRoom extends ArenaRoom {
   protected override dedicated = true;
   private witnesses = new Witnesses();
   listed = false;
@@ -36,7 +36,7 @@ export class Room extends ArenaRoom {
     if (result === 'recover') for (const peer of peers) this.command(peer, { type: 'resync' }, now);
   }
   readonly players = new Map<number, number>();
-  matchId = crypto.randomUUID();
+  matchId: string = crypto.randomUUID();
   opponent?: number;
   rated = false;
   outfit?: (player:number)=>import('../../../shared/festival').Look;
@@ -52,8 +52,6 @@ export class Room extends ArenaRoom {
     this.listed = this.rated = false;
     this.inherited.clear();
     this.witnesses.reset();
-    // Keep the route already chosen for this room.
-    this.attempted = true;
   }
   readonly inherited = new Map<number, ReturnType<typeof counters>>();
 
@@ -69,7 +67,6 @@ export class Room extends ArenaRoom {
       !this.game ||
       this.finished ||
       this.game.rank ||
-      this.handoff ||
       ![...this.members.values()].some((s) => s.ws?.readyState === 1)
     )
       return;
@@ -120,6 +117,37 @@ export class Room extends ArenaRoom {
     const b = this.game;
     return b.fighters[s.slot].team === b.attacking ? super.carrier(s) : undefined;
   }
+  override drop(s: Seat, leave: boolean) {
+    this.witnesses.reset();
+    super.drop(s, leave);
+  }
+  override advance(now: number) {
+    if (this.timeline?.relay && this.witnesses.timedOut(now)) return false;
+    if (this.witnesses.endAt && !this.finished) this.finished = this.witnesses.endAt;
+    return super.advance(now);
+  }
+  protected negotiate() { return false; }
+  override launch() {
+    if (this.started || (this.opponent && !this.members.get(1)?.ws) || !this.prepareLaunch()) return;
+    for (const s of this.members.values()) {
+      const pick = this.config.seats[s.slot]!;
+      if (this.honors && s.playerId) Object.assign(pick, this.honors(s.playerId, pick.p!));
+    }
+    this.config.resultId = this.matchId;
+    const a = this.members.get(0)?.playerId, b = this.members.get(1)?.playerId;
+    if (this.config.mode === 'duel') this.config.duelScore = a && b ? this.scores?.(a,b) : undefined;
+    this.rated = this.config.mode !== 'gift' && this.quick && !this.config.casual && this.members.size === capacity(this.config) &&
+      [...this.members.values()].every(s => s.playerId && s.ws?.readyState === 1);
+    if (this.negotiate()) return;
+    super.launch();
+    if (this.started)
+      for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
+  }
+}
+
+// Only the integrated local server handles pre-game RTC negotiation here.
+// The dedicated game entry point receives a fully assigned launch from the DO.
+export class Room extends BattleRoom {
   handoff?: Handoff;
   private attempted = false;
   fallback() {
@@ -130,13 +158,10 @@ export class Room extends ArenaRoom {
   override drop(s: Seat, leave: boolean) {
     this.handoff?.cancel();
     this.handoff = undefined;
-    this.witnesses.reset();
     super.drop(s, leave);
   }
   override advance(now: number) {
     if (this.handoff && now >= this.handoff.expires) this.fallback();
-    if (this.timeline?.relay && this.witnesses.timedOut(now)) return false;
-    if (this.witnesses.endAt && !this.finished) this.finished = this.witnesses.endAt;
     return super.advance(now);
   }
   get allowsRTC() {
@@ -149,25 +174,18 @@ export class Room extends ArenaRoom {
       [...this.members.values()].every((s) => s.ws && capable.has(s) && s.playerId)
     );
   }
+  protected override resetResult() {
+    super.resetResult();
+    this.attempted = true;
+  }
+  protected override negotiate() {
+    if (this.members.size < 2 || !this.allowsRTC) return false;
+    this.attempted = true;
+    this.handoff = new Handoff(this.members, this.config, this.matchId);
+    return true;
+  }
   override launch() {
-    if (this.started || this.handoff || (this.opponent && !this.members.get(1)?.ws) || !this.prepareLaunch()) return;
-    for (const s of this.members.values()) {
-      const pick = this.config.seats[s.slot]!;
-      if (this.honors && s.playerId) Object.assign(pick, this.honors(s.playerId, pick.p!));
-    }
-    this.config.resultId = this.matchId;
-    const a = this.members.get(0)?.playerId, b = this.members.get(1)?.playerId;
-    if (this.config.mode === 'duel') this.config.duelScore = a && b ? this.scores?.(a,b) : undefined;
-    this.rated = this.config.mode !== 'gift' && this.quick && !this.config.casual && this.members.size === capacity(this.config) &&
-      [...this.members.values()].every(s => s.playerId && s.ws?.readyState === 1);
-    if (this.members.size >= 2 && this.allowsRTC) {
-      this.attempted = true;
-      this.handoff = new Handoff(this.members, this.config, this.matchId);
-      return;
-    }
-    super.launch();
-    if (this.started)
-      for (const seat of this.members.values()) if (seat.playerId) this.players.set(seat.slot, seat.playerId);
+    if (!this.handoff) super.launch();
   }
 }
 

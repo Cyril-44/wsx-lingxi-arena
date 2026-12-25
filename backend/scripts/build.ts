@@ -1,11 +1,11 @@
 import './panel.ts';
 import { build } from 'esbuild';
 await build({
-  entryPoints: ['src/main.ts'],
+  entryPoints: {main:'src/main.ts',game:'src/game/main.ts'},
   bundle: true,
   format: 'esm',
   platform: 'node',
   target: 'node22',
   packages: 'external',
-  outfile: 'dist/main.mjs',
+  outdir: 'dist',outExtension:{'.js':'.mjs'},
 });
