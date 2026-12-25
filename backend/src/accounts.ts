@@ -1,5 +1,6 @@
 import { saveDirect } from './direct-score';
-import { costume, festival, wardrobe } from './festival';
+import {crystals} from '../../shared/festival';
+import { costume, festival, wardrobe,progress } from './festival';
 import { career, mastery } from './career';
 import { POWERS } from '../../shared/powers';
 import { recordActivity } from './activity';
@@ -239,6 +240,7 @@ export async function profile(accounts: AccountContext, body: Action, ip: string
     name: player.name,
     playerId: id,
     look: costume(db,id),
+    crystals: cursor===0?crystals(progress(db,id)):undefined,
     session: body.login === true ? accounts.online?.login(id) : undefined,
     manager,
     recovery,

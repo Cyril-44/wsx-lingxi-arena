@@ -1,5 +1,6 @@
 import type { Battle, Fighter } from '../../../shared/battle';
 import { levelOf, type Mastery } from '../../../shared/career';
+import type {Look} from '../../../shared/festival';
 import type { Config } from '../../../shared/protocol';
 import { basic } from './brush';
 import { sigil } from './power-effects';
@@ -7,11 +8,16 @@ import { mark } from './honors';
 import { players, starCard, fillCanvas } from '../portraits';
 
 // 无需把生涯状态写入模拟、装备、快照或校验和。
+let own:{look?:Look;name?:string;crystals?:number}={};
+const outfits=new WeakMap<Battle,typeof own[]>();
+export function cacheOutfit(name?:string,look?:Look,crystals?:number) { own={name,look,crystals}; }
+export function outfit(b:Battle,i:number) {return outfits.get(b)?.[i]}
 const levels = new WeakMap<Battle, number[]>();
 let owned: Mastery[] = [];
 export function cacheHeroes(rows: Mastery[] = []) { owned = rows; }
 export function localHero(p: number) { return owned.find(row => row.power === p); }
 export function dress(b: Battle, config?: Config) {
+  outfits.set(b,b.fighters.map(f=>config?.seats[f.id]??(f===b.me?own:{})));
   levels.set(b, b.fighters.map(f => config?.seats[f.id]?.mastery ??
     (f === b.me ? levelOf(localHero(f.p)?.xp ?? 0) : 1)));
 }

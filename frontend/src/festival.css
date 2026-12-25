@@ -69,3 +69,18 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 .victoryExpress::after{content:"✦　零 点 列 车　✦";display:grid;place-items:center;color:#ffdfa5;position:absolute;inset:0;background:repeating-linear-gradient(90deg,#72213c 0 5%,#401c37 5% 6%,#1d3957 6% 14%,#672542 14% 15%);border-block:6px solid #e4bc72;animation:passBy 1.8s forwards}
 @keyframes passBy{from{transform:translateX(-105%)}40%,62%{transform:none}to{transform:translateX(105%)}}
 @media(prefers-reduced-motion:reduce){.victoryExpress::after{display:none}}
+
+.playerFace.decorated .ringArt{position:absolute;inset:0 0 auto;width:100%;aspect-ratio:1;display:grid;place-items:center;pointer-events:none;z-index:2}
+.playerFace.decorated .regalia{position:absolute;width:117%;height:100%;max-width:none;fill:none;stroke:none;overflow:visible}
+.playerFace.decorated canvas{transform:scale(.57);border-radius:50%}
+.picker .seat.decorated .ringArt{width:clamp(38px,6svh,64px);top:50%;transform:translateY(-50%)}
+.playerFace.decorated:before,.decorated .frameArt{display:none}
+@media(prefers-reduced-motion:no-preference){
+#matchIntro .starArrival{background:radial-gradient(ellipse at top,#694f97,transparent 60%),#141632;animation:starEntry 1.2s cubic-bezier(.14,.82,.26,1)}
+#matchIntro .starArrival:after,.mythMvp:after{content:'';position:absolute;pointer-events:none;inset:-15% 0;background:radial-gradient(#ffeab0 1px,transparent 2px) 0 0/22px 36px,radial-gradient(#c7f6ff 1px,transparent 2px) 6px 4px/31px 43px;animation:starFall 2s ease-out both}
+#medal .mythMvp{box-shadow:0 0 30px #ffbc5288,inset 0 0 15px #ffce83}
+#medal .mythMvp:after{background:repeating-conic-gradient(#ffe591 0deg 2deg,transparent 2deg 18deg);mask-image:radial-gradient(transparent 28%,#000 32%,transparent 59%);animation:goldNova 1.5s ease-out 2}
+@keyframes starEntry{from{transform:translateY(-80px) scale(.5);opacity:0}55%{filter:brightness(1.6);transform:translateY(6px) scale(1.07)}}
+@keyframes starFall{from{transform:translateY(-60%)}to{transform:translateY(60%);opacity:0}}
+@keyframes goldNova{from{transform:scale(.15) rotate(0)}to{transform:scale(2) rotate(30deg);opacity:0}}
+}

@@ -56,6 +56,8 @@ import {
 import { setupFreight, refreshFreight, freightSummary, freightStats } from './freight-ui.ts';
 import { factions } from '../../shared/freight.ts';
 import { setupCase, finishCase, refreshCase } from './case-ui.ts';
+import {outfit} from './render/mastery';
+import {tint as applyInk} from './render/regalia';
 import { remaining } from './festival';
 import { midnight, closing } from '../../shared/festival';
 import { gameProfiles } from './accounts.ts';
@@ -999,10 +1001,13 @@ function finish() {
           card.style.setProperty('--hero', portrait.color);
         }
       }
+      const costume=outfit(finished,star.id);
+      applyInk(card.querySelector('span')!,costume?.look);
+      if(first&&costume?.look?.frame===6)card.classList.add('mythMvp');
       card.querySelector('span')!.textContent =
         (finished.teamGame ? (first ? '胜方' : '败方') : first ? '冠军' : '银牌') +
         ' · ' +
-        star.name +
+        (costume?.name||star.name) +
         (star === f ? ' · 你' : '');
       card.querySelector('small')!.textContent =
         star.kills +
@@ -1088,9 +1093,10 @@ function finish() {
           m.fighters[m.roundMvp ?? -1].name +
           (m.fighters[m.roundSilver ?? -1] ? ' · 银牌 ' + m.fighters[m.roundSilver ?? -1].name : '')
         : '');
+    document.querySelectorAll<HTMLElement>('.scoreRow b').forEach((el,i)=>applyInk(el,outfit(m,order[i].id)?.look));
     document
       .querySelectorAll('.scoreRow b')
-      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + order[i].name));
+      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + (outfit(m,order[i].id)?.name||order[i].name)));
     return;
   }
   const k = 'bestCast' + difficulty,

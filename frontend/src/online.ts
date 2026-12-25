@@ -31,6 +31,7 @@ import {
   clock,
   aimPoint,
 } from './app.ts';
+import {tint as applyInk} from './render/regalia';
 import {validGifts} from '../../shared/gifts';
 import { factions, freightSide, validFreight } from '../../shared/freight.ts';
 import { modeTitle, preferences, navigation } from './lobby.ts';
@@ -172,6 +173,11 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
       ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide, r.local ? 0 : r.config.rotation)
       : (slot + (r.local ? 0 : r.config.rotation ?? 0)) % 2;
   sender.style.color = ['solo', 'spy', 'duel'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
+  const seat='seats' in r.config?r.config.seats[slot]:null;
+  if (!r.local && r.config.mode!=='spy' && seat?.name) {
+    sender.textContent=(slot===r.slot?'你 · ':'')+seat.name;
+    applyInk(sender,seat.look);
+  }
   row.append(sender, document.createTextNode(text));
   log.append(row);
   if (log.childElementCount > 40) log.firstChild?.remove();
@@ -609,7 +615,7 @@ function showSeats() {
   seats.replaceChildren();
   conf.seats.forEach((s,i) => {
     if (!s) return;
-    const face = portrait(s.p, s.name || seatName(i), solo ? undefined : TEAM_COLORS[team(i)]);
+    const face = portrait(s.p, s.name || seatName(i), solo ? undefined : TEAM_COLORS[team(i)],s.look);
     face.classList.add('seat');
     face.classList.toggle('current',i===r.slot);
     face.dataset.slot = s.away ? 'away' : s.p===null ? 'picking' : 'ready';

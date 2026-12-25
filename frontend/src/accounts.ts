@@ -5,7 +5,7 @@ import { plain } from '../../shared/festival';
 import { feats, levelOf, tier, titleOf, milestones } from '../../shared/career';
 import { crest, mark } from './render/honors';
 import { openCareer, type Challenge } from './career';
-import { cacheHeroes, localHero } from './render/mastery';
+import { cacheHeroes, cacheOutfit, localHero } from './render/mastery';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
@@ -42,7 +42,7 @@ function profiles() {
         session = '';
         queue?.stop();
         queue=undefined;
-        user = null;
+        user = null;cacheOutfit();
         cacheHeroes();
         window.dispatchEvent(new Event('card-access'));
         update();
@@ -66,6 +66,7 @@ function profiles() {
     u.manager = page.manager === true;
     user = u;
     look=page.look??plain();
+    cacheOutfit(u.name,look,page.crystals);
     cacheHeroes(page.heroes);
     if (playerId) queue = uploads(endpoints.profile + '/' + playerId + '/' + u.name.toLowerCase(), async direct =>
       user === u && (await call(u,'direct',{direct})).ok === true);
@@ -662,7 +663,7 @@ function profiles() {
       void station($('#festival'),current?.name||'旅行者',p,current?async(action,args)=>{
         const data=await call(current,action,args);
         if(user!==current) throw Error('请重新登录');
-        look=data.look;update();return data;
+        look=data.look;cacheOutfit(current.name,look,data.points);update();return data;
       }:null,play,auto);
     },
     career(p: number, challenge: Challenge) {
@@ -686,6 +687,7 @@ function profiles() {
         const data = await call(u,'career',{power});
         if (u !== user) return;
         cacheHeroes(data.heroes);
+        if(data.income)cacheOutfit(u.name,look,data.income.points);
         const last = data.last;
         if (!panel.isConnected || !last || last.uuid !== uuid) return;
         const level = levelOf(localHero(power)?.xp ?? 0);
@@ -699,6 +701,7 @@ function profiles() {
         panel.querySelector('small')!.textContent = [
           (level > previous ? '升级！' : '') + titleOf(level) + ' Lv.' + level + '　熟练度 +' + last.xp,
           reward && '解锁' + reward[2],
+          data.income && '+'+data.income.coins+' 金币　+'+data.income.diamonds+' 钻石　✧ '+data.income.points+' 结晶',
           last.feat && !old?.feat ? '解锁成就 · ' + feats[power][0] : '',
         ].filter(Boolean).join('　·　');
       } catch { panel.textContent = '结算同步暂不可用，可稍后在「角色与排位」查看。'; }
@@ -734,7 +737,7 @@ function profiles() {
     logout() {
       stopTracking();
       cacheHeroes();
-      user = null;
+      user = null;cacheOutfit();
       window.dispatchEvent(new Event('card-access'));
       try {
         sessionStorage.removeItem(sessionKey);

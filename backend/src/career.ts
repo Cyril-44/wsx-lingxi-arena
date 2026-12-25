@@ -1,3 +1,5 @@
+import {crystals} from '../../shared/festival';
+import {progress} from './festival';
 import type { Career, Mastery, Rival, Season } from '../../shared/career.ts';
 import type { Database } from './database.ts';
 import type { DuelScore } from '../../shared/protocol.ts';
@@ -79,5 +81,17 @@ export function career(db: Database, id: number, power: number, now = Date.now()
     GROUP BY m.player ORDER BY xp DESC,wins DESC,p.name LIMIT 50`,power);
   const last = db.one<Career['last']>(`SELECT uuid,power,rated,delta,played,${xp} xp,feat FROM matches m
     WHERE player=? AND verified=1 ORDER BY id DESC LIMIT 1`,id);
-  return { current, seasons, friends, leaders, last, heroes: mastery(db,id), rivals: rivals(db,id) };
+  const opponents=rivals(db,id);
+  const names=Array.from(new Set([...friends,...leaders,...opponents].map(v=>v.name)));
+  const looks:NonNullable<Career['looks']>=Object.create(null);
+  for(let i=0;i<names.length;i+=400) {
+    const chunk=names.slice(i,i+400);
+    const rows=db.many<{name:string;ink:number;title:number;frame:number}>(
+      'SELECT p.name,c.frame,c.ink,c.title FROM costumes c JOIN players p ON p.id=c.player WHERE p.name IN ('+chunk.map(()=>'?').join(',')+')',...chunk);
+    for(const {name,...look} of rows)looks[name]=look;
+  }
+  const earned=last && db.one<{coins:number;diamonds:number}>('SELECT coins,diamonds FROM journeys WHERE player=? AND uuid=?',id,last.uuid);
+  const income=earned?{...earned,points:crystals(progress(db,id))}:undefined;
+  return { current, seasons, friends, leaders, last, heroes: mastery(db,id), rivals: opponents,
+    ...(Object.keys(looks).length?{looks}:{}),...(income?{income}:{}) };
 }

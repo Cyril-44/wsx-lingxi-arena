@@ -17,7 +17,7 @@ export type Config = Options & {
   resultId?: string;
   directId?: string;
   assisted?: boolean;
-  seats: ({ p: number | null; name?: string; away?: boolean; mastery?: number; points?: number; feat?: boolean } | null)[];
+  seats: ({ p: number | null; name?: string; away?: boolean; look?: import('./festival').Look; crystals?: number; mastery?: number; points?: number; feat?: boolean } | null)[];
 };
 export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   code: string;

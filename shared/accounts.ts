@@ -51,6 +51,7 @@ export type Action = {
 
 export type HistoryPage = {
   look?: import('./festival.ts').Look;
+  crystals?: number;
   heroes?: import('./career.ts').Mastery[];
   playerId?: number;
   session?: string;

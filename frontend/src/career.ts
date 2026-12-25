@@ -1,3 +1,4 @@
+import {tint} from './render/regalia';
 import { feats, levelOf, milestones, thresholds, tier, tiers, titleOf, type Career } from '../../shared/career';
 import { players } from './portraits';
 import { trim, drawStars } from './render/mastery';
@@ -93,6 +94,10 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
       return;
     }
     content.innerHTML = tab ? board() : card();
+    const rows=tab===1?page.friends:tab===2?page.leaders:tab===3?page.rivals:[];
+    content.querySelectorAll<HTMLElement>('.standing b,.rival b').forEach((el,i)=>{
+      if (rows[i]) tint(el,page.looks?.[rows[i].name]);
+    });
     const select = content.querySelector('select');
     if (select) select.onchange = () => { p = Number(select.value); render(); };
     if (!tab) {

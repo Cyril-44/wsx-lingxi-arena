@@ -15,6 +15,8 @@ export type Season = { season: string; points: number; peak: number; games: numb
 export type Rival = { name: string; wins: number; losses: number; streak: number; mine?: number; theirs?: number;
   duel?: import('./protocol').DuelScore };
 export type Career = {
+  looks?: Record<string,import('./festival').Look>;
+  income?: {coins:number;diamonds:number;points:number};
   invites?: { name: string; code: string }[];
   current: Season; seasons: Season[]; heroes: Mastery[]; rivals: Rival[];
   friends: (Season & { name: string })[];

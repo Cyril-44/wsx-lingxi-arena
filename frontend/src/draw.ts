@@ -1,3 +1,5 @@
+import {outfit} from './render/mastery';
+import {pigments} from './render/regalia';
 import {winterFloor,town,treasures,giftHud} from './render/winter';
 import { drawSight, drawTerminal } from './render/attack';
 import { casting, spell, ultimateFrame } from './render/spells';
@@ -1804,7 +1806,12 @@ class View {
     if (!(b.caseFile?.jam > b.time)) this.radar(b, width, small || short);
     if (!small && !short)
       b.news.slice(0, 3).forEach((n, i) => {
-        if (b.time - n.time < 4) label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4);
+        if(b.time-n.time>=4)return;
+        const player=n.scorer===undefined||b.caseFile?undefined:outfit(b,n.scorer);
+        const colors=pigments[player?.look?.ink??0];
+        const shade=player?.look?.ink && colors ? colors[this.reduced.matches?0:Math.floor(b.time*2)%colors.length] : n.color;
+        const text=player?.name?player.name+n.label.slice(n.label.indexOf('  ×  ')):n.label;
+        label(c,text,width-20,252+i*23,14,shade,'right',4);
       });
     if (!b.caseFile && !b.rank)
       broadcast(c, b, width, b.pauseRound ? top + 88 : noticeY + 43, this.reduced.matches);

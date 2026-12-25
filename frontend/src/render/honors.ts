@@ -1,3 +1,4 @@
+import { tint } from './regalia';
 import { tiers, tier } from '../../../shared/career';
 import { afterDuel, type Config } from '../../../shared/protocol';
 
@@ -29,7 +30,7 @@ export function crest(points: number) {
     <path d="M31 26L37 27 33 33 32 29 26 27Z" fill="white"/>
     </svg>`;
 }
-const marks = [
+export const marks = [
   'M2 12h20M12 2v20M4 4l4 4m12-4-4 4M4 20l4-4m12 4-4-4M12 7a5 5 0 1 0 .01 0',
   'M13 2Q23 12 18 18T6 18Q2 14 7 8L9 13Q14 9 13 2ZM12 13L10 19H15Z',
   'M14 2L4 14H11L9 22L20 9H13Z',
@@ -70,6 +71,7 @@ export function series(config: Config, slot: number, result?: number | null) {
   const names = [slot,1-slot].map((i,index) => {
     const span = document.createElement('span');
     span.textContent = config.seats[i]?.name || (index ? '对手' : '你');
+    tint(span,config.seats[i]?.look);
     return span;
   });
   const count = document.createElement('b');

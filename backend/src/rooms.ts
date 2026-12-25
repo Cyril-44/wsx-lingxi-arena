@@ -1,3 +1,5 @@
+import {costume,progress} from './festival';
+import {crystals} from '../../shared/festival';
 import {Witnesses} from './rooms/relay';
 import {rules} from '../../shared/simulation/kernel';
 import { Pressure } from './pressure';
@@ -38,6 +40,7 @@ export class Room extends ArenaRoom {
   matchId = crypto.randomUUID();
   opponent?: number;
   rated = false;
+  outfit?: (player:number)=>import('../../shared/festival').Look;
   honors?: (player: number, power: number) => { mastery: number; points: number; feat: boolean };
   scores?: (a: number, b: number) => import('../../shared/protocol').DuelScore;
   protected override resetResult() {
@@ -66,7 +69,7 @@ export class Room extends ArenaRoom {
 
   admit(ws: RoomLink, playerId: number, maxWait?: number, p?: number, name?: string) {
     if (!this.started) {
-      const seat = this.join(ws, maxWait, p, name);
+      const seat = this.join(ws, maxWait, p, name, this.outfit?.(playerId));
       seat.playerId = playerId;
       return seat;
     }
@@ -75,6 +78,7 @@ export class Room extends ArenaRoom {
     const seat = this.assign(ws, f.id, f.p);
     seat.playerId = playerId;
     if (name) this.config.seats[f.id]!.name = name;
+    if(this.honors) Object.assign(this.config.seats[f.id]!,this.honors(playerId,f.p));
     this.players.set(f.id, playerId);
     if(this.game) {
       const actor=this.game.fighters[f.id];
@@ -386,10 +390,11 @@ export function listenRooms(
           while (rooms.has(key)) key = code();
           room = new Room(key, o, m.type === 'queue');
           room.scores = (a,b) => duelScore(db,a,b);
+          room.outfit = id=>costume(db,id);
           room.honors = (id,p) => {
             const row = mastery(db,id).find(m => m.power === p);
             const points = db.one<{points:number}>('SELECT points FROM seasons WHERE player=? AND season=?',id,seasonAt(Date.now()))?.points ?? 0;
-            return {mastery: levelOf(row?.xp ?? 0), points, feat: !!row?.feat};
+            return {mastery: levelOf(row?.xp ?? 0), points, feat: !!row?.feat, look:costume(db,id),crystals:crystals(progress(db,id))};
           };
           if (m.type === 'create' && m.opponent !== undefined) {
             const target = o.mode === 'duel' && validName(m.opponent) &&
