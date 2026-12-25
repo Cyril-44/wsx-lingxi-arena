@@ -3,6 +3,7 @@ import {touchDevice,touchSettings,bindPads} from './touch-settings';
 import {basics,modeGuide,faq} from './help';
 import { strikeVector, stop } from '../../shared/input';
 import './records.css';
+import { celebrate } from './render/victory';
 import { AttackSight, resolveAttack } from './attack';
 import { dress, stage } from './render/mastery';
 import { series } from './render/honors';
@@ -950,12 +951,17 @@ function finish() {
     navigation.casual = !!room?.config?.casual;
     if (room?.config?.casual || (room?.config?.seats.filter(Boolean).length ?? 0)<2) closeRoom();
   }
-  if (match.caseFile) return finishCase(won, resultActions());
+  if (match.caseFile) {
+    finishCase(won, resultActions());
+    if (won) celebrate(modal);
+    return;
+  }
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   const draw = match.mode === 'duel' && match.winner === -1;
   const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.gifts ? '个人送达得分　'+match.me.objectives : match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
+    if (won && !draw) celebrate(modal);
     const recent = finished.news.filter(n => finished.time - n.time < 2.15);
     const last = recent.find(n => n.title || n.reversal);
     const shutdown = recent.find(n => n.shutdown);
