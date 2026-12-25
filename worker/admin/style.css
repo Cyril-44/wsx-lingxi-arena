@@ -679,7 +679,7 @@ select {
 #wallet td:last-child { min-width:140px; white-space:normal; overflow-wrap:anywhere; }
 #wallet .scroll { max-height:36vh; }
 #wallet th { position:sticky; top:0; }
-#users td:nth-child(3) button { margin-left:10px; }
+#balance { max-height: 128px; overflow: auto; line-height:1.65; overflow-wrap:anywhere; }
 #suggestionEditor:not([hidden]) {
   display: grid;
   grid-template-columns: auto 1fr auto;

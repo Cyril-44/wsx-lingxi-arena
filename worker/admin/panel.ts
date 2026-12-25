@@ -1,6 +1,6 @@
 import { historyPanel } from './history';
 import {renderTraffic} from './traffic';
-import { walletButton } from './wallet';
+import { openWallet } from './wallet';
 import type { Data } from './traffic';
 import { modeComparison } from './comparison';
 import type { ModeSummary } from '../src/admin/mode-stats';
@@ -106,15 +106,17 @@ async function overview(live = false) {
 }
 const chosen = new Map<number, string>();
 const buttons = document.querySelectorAll<HTMLButtonElement>('[data-op]');
+const regular = '#users input:not([data-manager])';
 let sort = 'id',
   dir = 'asc',
   busy = false;
 function selection() {
   const all = input('all'),
-    boxes = el('users').querySelectorAll<HTMLInputElement>('input:enabled');
+    boxes = document.querySelectorAll<HTMLInputElement>(regular);
+  const manager = !!el('users').querySelector('input[data-manager]:checked');
   all.disabled = !boxes.length;
   all.checked = !!boxes.length && Array.from(boxes).every((b) => b.checked);
-  all.indeterminate = !all.checked && chosen.size > 0;
+  all.indeterminate = !all.checked && Array.from(boxes).some(b => b.checked);
   el('count').textContent = '已选 ' + chosen.size + ' 人' + (chosen.size > 200 ? '，单次最多 200 人' : '');
   buttons.forEach(
     (b) =>
@@ -122,12 +124,13 @@ function selection() {
         busy ||
         !chosen.size ||
         chosen.size > 200 ||
+        (manager && b.dataset.op !== 'wallet') ||
         (['rename', 'reset'].includes(b.dataset.op!) && chosen.size !== 1)),
   );
 }
 input('all').onchange = () => {
   const checked = input('all').checked;
-  for (const box of el('users').querySelectorAll<HTMLInputElement>('input:enabled')) {
+  for (const box of document.querySelectorAll<HTMLInputElement>(regular)) {
     box.checked = checked;
     if (checked) chosen.set(Number(box.value), box.dataset.name!);
     else chosen.delete(Number(box.value));
@@ -167,12 +170,14 @@ async function players(append = false) {
       duration(Math.floor(p.duration / 1000)),
     ]);
     tr.cells[4].className = p.online ? 'active' : 'muted';
-    tr.cells[2].append(walletButton(p, request));
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.value = String(p.id);
     box.dataset.name = p.name;
-    box.disabled = !!p.manager;
+    if (p.manager) {
+      box.dataset.manager = '1';
+      box.title = '管理员仅支持钱包操作，全选不包含管理员';
+    }
     box.setAttribute('aria-label', '选择 ' + p.name);
     box.onchange = () => {
       if (box.checked) chosen.set(p.id, p.name);
@@ -221,7 +226,8 @@ buttons.forEach(
       run(async () => {
         const ids = [...chosen.keys()],
           action = b.dataset.op!;
-        if (busy || !ids.length) return;
+        if (busy || !ids.length || b.disabled) return;
+        if (action === 'wallet') return openWallet([...chosen].map(([id, name]) => ({ id, name })), request);
         const who = ids.length === 1 ? '「' + chosen.get(ids[0]) + '」' : ids.length + ' 个账号';
         const name =
           action === 'rename'

@@ -15,7 +15,7 @@ import { modeStats } from './mode-stats';
 import { todayActivity, dailyActivity } from './activity';
 import { listPlayers, operate } from './players';
 import { trafficReport, zero, hour } from './network';
-import { wallet } from './wallet';
+import { wallet, grantWallet } from './wallet';
 
 async function api(req: Request, env: Env) {
   const url = new URL(req.url),
@@ -52,7 +52,8 @@ async function api(req: Request, env: Env) {
         .first();
       return saved ? json(saved) : fail('找不到这条建议', 404);
     }
-    if (match) return wallet(env.DB, +match[1], Number.MAX_SAFE_INTEGER, body);
+    if (path === 'players/wallet') return grantWallet(env.DB, body);
+    if (match) return grantWallet(env.DB, { ...body, players: [{ id: +match[1], name: body.name }] });
     if (path !== 'network' || !Number.isInteger(body.mb) || body.mb < 1 || body.mb > 100000000)
       return fail('无效请求');
     await env.DB.prepare('UPDATE network_budget SET mb=? WHERE id=1').bind(body.mb).run();
