@@ -18,8 +18,8 @@
 | `npm run budget` | 测量本地 D1 读写和 workerd 进程开销，见[额度样本](measurements/cloud.md) |
 | `npm test` | 测试战斗、账号、真实 WebSocket 连接和协议。测试会在内存中重新构建并比对发布页，先构建再测试 |
 | `npm run smoke` | 用本机 Chrome 和 Playwright 测试发布版。临时启动静态站和两个独立的测试后端，验证黑白线稿、观察圆边界、F8 恢复、教程分支解锁、跳章续学、清空本地缓存后的账号进度恢复、六种体验赛、公开房间加入、断线切换直连与恢复、手机双指移动与普攻、取消施法、触控中断、全屏降级、管理台、自定义地址、恢复默认服务器、账号隔离、延迟入场、注册和会话恢复、六种模式开局、刷新返房和建房者离开后的战局推进 |
-| `npx tsx frontend/test/auto-rtc.ts` | 用两个独立浏览器上下文验证休闲 RTC 自动建房和匹配、AI 补位、自建房协商失败回退、续局和双方战绩同步 |
-| `npm run smoke:rtc` | 直接打开发布版 HTML，关闭公共 STUN，检查没有 HTTP 或 WebSocket 请求，覆盖六种玩法、错误回执、房主黑屏时的聊天转发、三人房间与掉线返房 |
+| `npx tsx frontend/test/auto-rtc.ts` | 用两个独立浏览器上下文验证休闲 RTC 自动建房和匹配、AI 补位、自建房协商失败回退、续局和双方战绩同步。可加 `--assisted` 单测辅助直连，或用 `--quick` 单测常驻服结算后立即重新匹配 |
+| `npm run smoke:rtc` | 直接打开发布版 HTML，关闭公共 STUN，检查没有 HTTP 或 WebSocket 请求，覆盖七种玩法、错误回执、房主黑屏时的聊天转发、三人房间与掉线返房 |
 | `npm run bench` | 六种赛制指令批次对照及 48 组上下行流量和包率检查 |
 | `npm run balance -- solo 240 1` | 固定种子模拟 240 局普通难度乱斗，模式还可选 free、tower、bomb |
 | `npm run balance -- duel 1 1` | 单挑实战每轮遍历 25 种能力的 600 个有序配对，双方交换出生位时使用相同地图和种子，每秒 60 步，单列超时和平局 |
@@ -54,7 +54,7 @@
 
 ### 好友直连节点验证
 
-`npm run smoke:rtc` 默认不使用外部节点。若同时提供 `TEST_TURN_URL`、`TEST_TURN_USER` 和 `TEST_TURN_PASSWORD` 环境变量，测试双方会仅用中继，覆盖六种模式，并检查邀请和回执中的候选类型及凭据隔离。使用临时测试凭据，避免写入仓库或命令历史。分别用服务商支持的 UDP、TCP、TLS 地址运行。公网 STUN 连通性在目标网络用「检测节点」手动验证。
+`npm run smoke:rtc` 默认不使用外部节点。若同时提供 `TEST_TURN_URL`、`TEST_TURN_USER` 和 `TEST_TURN_PASSWORD` 环境变量，测试双方会仅用中继，覆盖七种模式，并检查邀请和回执中的候选类型及凭据隔离。使用临时测试凭据，避免写入仓库或命令历史。分别用服务商支持的 UDP、TCP、TLS 地址运行。公网 STUN 连通性在目标网络用「检测节点」手动验证。
 
 ## 网络诊断
 

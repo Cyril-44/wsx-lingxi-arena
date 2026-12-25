@@ -39,8 +39,8 @@ type Hello = Extract<Command, { type: 'create' | 'queue' | 'join' | 'resume' }>;
 function send(ws: WebSocket | undefined, notice: Notice) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(notice));
 }
-function reject(ws: WebSocket, message: string) {
-  send(ws, { type: 'error', message });
+function reject(ws: WebSocket, message: string, retryQueue?: true) {
+  send(ws, { type: 'error', message, retryQueue });
   ws.close(4000);
 }
 function code() {
@@ -247,12 +247,12 @@ export class Lobby {
     const id = typeof cmd.admission === 'string' && this.leases.consume(cmd.admission);
     const player = id && (await playerInfo(this.env.DB, id));
     if (!player) return reject(ws, '请先注册并登录游戏账号。');
-    if (
-      cmd.type !== 'resume' &&
-      (this.leases.busy(player.id) ||
-        [...this.drafts.values()].some((r) => r.members.some((m) => m.player.id === player.id)))
-    )
-      return reject(ws, '账号已有对局，请先返回原房间。');
+    if (cmd.type !== 'resume') {
+      const busy = '账号已有对局，请先返回原房间。';
+      if (this.leases.busy(player.id)) return reject(ws, busy, cmd.type === 'queue' ? true : undefined);
+      if ([...this.drafts.values()].some((r) => r.members.some((m) => m.player.id === player.id)))
+        return reject(ws, busy);
+    }
     const opted = cmd.rtcOptIn === true;
     let r: Draft | undefined;
     if (cmd.type === 'join' || cmd.type === 'resume') {

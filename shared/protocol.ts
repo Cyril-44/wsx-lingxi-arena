@@ -55,7 +55,7 @@ export type Notice =
   | { type: 'votes'; swap?: boolean; ready: number; total: number; mine: boolean }
   | { type: 'begin'; spectator?: boolean; rematch?: boolean; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; retryQueue?: true }
   | { type: 'taken'; message: string }
   | { type: 'pong'; stamp: number }
   | { type: 'count'; count: number };

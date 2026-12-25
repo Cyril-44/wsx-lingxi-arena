@@ -62,12 +62,12 @@ export class Session {
   get open() {
     return this.admitted && this.ws?.readyState === WebSocket.OPEN;
   }
-  connect(hello: Hello) {
+  connect(hello: Hello, repeat = false) {
     if (!endpoints.rooms) return this.events.error('请通过网页进入服务器房间，或选择好友直连。');
     if (hello.type === 'resume') this.ticket = readReturn() ?? this.ticket;
-    this.openLink(hello);
+    this.openLink(hello, undefined, repeat ? 2 : 0);
   }
-  private openLink(hello: Hello, transfer?: {url:string;ticket:string}) {
+  private openLink(hello: Hello, transfer?: {url:string;ticket:string}, retries = 0) {
     const ws = (this.ws = new WebSocket(transfer?.url ?? endpoints.rooms));
     ws.binaryType = 'arraybuffer';
     // Relay clients only restore their own state. No peer can upload a world
@@ -167,7 +167,16 @@ export class Session {
         this.openLink(hello,m);
         return;
       }
-      if (m.type === 'error') return this.events.error(m.message);
+      if (m.type === 'error') {
+        // The lobby can still see the last game's seat until the next heartbeat.
+        // Retry only a rejected requeue, never a transfer, draft or ambiguous disconnect.
+        if (m.retryQueue === true && retries > 0 && hello.type === 'queue' && !transfer && !this.admitted) {
+          this.close();
+          this.retry = window.setTimeout(() => this.openLink(hello, undefined, retries - 1), retries === 2 ? 1200 : 1800);
+          return;
+        }
+        return this.events.error(m.message);
+      }
       if (m.type === 'begin' || m.type === 'roster') {
         this.battling = m.type === 'begin';
         if (this.battling) this.stream = new InputStream();

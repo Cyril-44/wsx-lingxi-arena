@@ -337,7 +337,7 @@ function inviteFriend() {
 }
 function connectRoom(
   code = '',
-  queueing = false,
+  queueing: boolean | 'again' = false,
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
   joinRTC = false,
@@ -349,7 +349,7 @@ function connectRoom(
   const offer = direct === 'guest' ? document.querySelector<HTMLTextAreaElement>('#rtcOffer')!.value : '';
   closeRoom();
   if (direct) suspendPresence(true);
-  const quick = saved?.quick ?? queueing;
+  const quick = saved?.quick ?? !!queueing;
   const options: Options = opponent ? {mode:"duel",size:2,map:0,level:quickLevel} : { mode: format, size, level: !queueing ? difficulty : quickLevel, map: resolveMap() };
   if (queueing) options.casual = navigation.casual;
   if (options.mode === 'freight') options.firstSide = preferences.firstSide;
@@ -503,10 +503,11 @@ function connectRoom(
         : code
           ? { type: 'join', code }
           : { type: 'create', options, opponent, listed: !opponent && navigation.hosting === 'public' },
+    queueing === 'again',
   );
 }
 export function repeatQueue() {
-  connectRoom('', true);
+  connectRoom('', 'again');
 }
 function resumeGame() {
   const t = readReturn();

@@ -27,8 +27,7 @@ async function open(address: string, mobile = false) {
   assert.equal(await page.locator('#powers').isVisible(), false);
   return page;
 }
-try {
-
+async function assisted() {
   // Two clients should find each other even when the backend is idle and AI seats remain.
   const group = await Promise.all([open(url+'?debug=1'), open(url+'?debug=1')]);
   await Promise.all(group.map(async (page,i) => {
@@ -192,6 +191,8 @@ try {
     await a.close();
     await b.close();
   }
+}
+async function quickRematch() {
   const player = await open(url);
   await click(player,'accounts');
   await player.fill('#gameName','queue');
@@ -210,11 +211,21 @@ try {
   await player.locator('.resultActions [data-action=rematch]').waitFor({timeout:135000});
   await player.keyboard.up('j');
   await click(player,'rematch');
-  await player.locator('#queueStatus').waitFor();
+  try {
+    await player.locator('#queueStatus').waitFor();
+  } catch (cause) {
+    throw Error('再匹配失败 ' + (await player.innerText('#modal')).slice(0,150) + ' ' + errors.join(', '), {cause});
+  }
   await click(player,'lockRole');
   await player.waitForSelector('#game');
   assert.deepEqual(errors,[]);
   console.log('quick rematch ok');
+}
+try {
+  const part = process.argv[2];
+  if (part && part !== '--quick' && part !== '--assisted') throw Error('请选择 --quick 或 --assisted');
+  if (part !== '--quick') await assisted();
+  if (part !== '--assisted') await quickRematch();
 } finally {
   await site.stop();
 }
