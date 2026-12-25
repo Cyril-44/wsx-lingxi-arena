@@ -55,7 +55,7 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
   assert.equal((await fetch(game + '/admin')).status, 404);
   const plan = launch(1);
   const { player, ticket: rosterTicket } = plan.members[0];
-  async function connect(ticket: string) {
+  async function connect(ticket: string, serverRTC = false) {
     const ws = new WebSocket(game.replace('http', 'ws') + '/rooms', { origin });
     const notices: string[] = [];
     let frames = 0;
@@ -64,7 +64,7 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
       else if (Buffer.isBuffer(data) && data[0] === batchID) frames++;
     });
     await once(ws, 'open');
-    ws.send(JSON.stringify({ type: 'enter', ticket }));
+    ws.send(JSON.stringify({ type: 'enter', ticket, serverRTC }));
     return { ws, notices, frames: () => frames };
   }
   const first = crypto.randomUUID();
@@ -72,8 +72,9 @@ test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开
   const a = await connect(first);
   await until(() => a.frames() > 0);
   assert(a.notices.includes('begin'));
-  const replay = await connect(first);
+  const replay = await connect(first, true);
   await until(() => replay.notices.includes('error'));
+  assert.deepEqual(replay.notices, ['error']);
   const resume = crypto.randomUUID();
   passes.set(resume, { type: 'resume', ticket: rosterTicket, code, player });
   const b = await connect(resume);

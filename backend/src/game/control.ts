@@ -2,8 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { GameHeartbeat, GamePass, Settlement } from '../../../shared/cloud';
+import type { ServerRTC } from '../rooms/game-rtc';
 
 export interface GameOptions {
+  serverRTC?: ServerRTC | false;
   url: string;
   secret: string;
   outbox: string;

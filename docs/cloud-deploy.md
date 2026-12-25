@@ -149,6 +149,8 @@ curl -i http://127.0.0.1:8080/healthz
 curl -i https://13xd40rk12307.vicp.fun/healthz
 ```
 
+家庭服启动后默认与玩家尝试 WebRTC，双方可能获知对方网络地址。上线前请核对[游戏服直连设置和验收](deployment.md#游戏服直连)。
+
 首次成功心跳拿到非空来源后应返回 200。该检查无法验证 WebSocket 转发，也无法证明心跳一直正常。需要实际开一局确认。
 
 ## 6. 验收并切换 GitHub Pages

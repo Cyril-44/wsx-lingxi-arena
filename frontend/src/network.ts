@@ -1,3 +1,6 @@
+import { controlPacket, type GamePacket } from '../../shared/game-route';
+import { gameRTC } from './network/game-rtc';
+import { pref } from './preferences';
 import { InputStream } from './network/input';
 import { Playback } from './network/playback';
 import { rules } from '../../shared/simulation/kernel';
@@ -34,6 +37,7 @@ export interface Events {
 export class Session {
   readonly rtcOptIn: boolean;
   private ws?: WebSocket;
+  private direct?: ReturnType<typeof gameRTC>;
   private admitted = false;
   private timer?: number;
   private retry?: number;
@@ -70,6 +74,7 @@ export class Session {
   private openLink(hello: Hello, transfer?: {url:string;ticket:string}, retries = 0) {
     const ws = (this.ws = new WebSocket(transfer?.url ?? endpoints.rooms));
     ws.binaryType = 'arraybuffer';
+    const attempt = !!transfer && typeof RTCPeerConnection === 'function' && pref('serverRTC', '1') !== '0';
     // Relay clients only restore their own state. No peer can upload a world
     // for other browsers to hydrate. A cold join still starts from the seed.
     const cacheKey = ticketKey() + '.point';
@@ -121,13 +126,16 @@ export class Session {
       if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       if (token instanceof Error) return this.events.error(token.message);
       if (!token) return this.events.error('无法验证游戏账号，请重新登录或稍后再试。');
-      ws.send(JSON.stringify(transfer ? {type:"enter",ticket:token} : { ...hello, rules, admission: token, rtcOptIn: this.rtcOptIn }));
+      const message = transfer
+        ? { type: 'enter', ticket: token, serverRTC: attempt || undefined }
+        : { ...hello, rules, admission: token, rtcOptIn: this.rtcOptIn };
+      ws.send(JSON.stringify(message));
     };
-    ws.onmessage = ({ data }) => {
+    const deliver = (data: GamePacket) => {
       if (this.ws !== ws) return;
       this.lastSeen = performance.now();
-      if (data instanceof ArrayBuffer) {
-        const packet = new Uint8Array(data);
+      if (typeof data !== 'string') {
+        const packet = data;
         if (isProbe(packet)) {
           if (!this.probe || packet[0] !== this.nonce) return;
           const ms = Math.round(performance.now() - this.probe);
@@ -193,6 +201,13 @@ export class Session {
       }
       this.events.notice(m);
     };
+    ws.onmessage = ({ data }) => {
+      if (this.ws !== ws) return;
+      const packet = typeof data === 'string' ? data : new Uint8Array(data);
+      if (attempt && !this.direct && controlPacket(packet)) this.direct = gameRTC(ws, deliver);
+      if (this.direct) this.direct.receive(packet, false);
+      else deliver(packet);
+    };
     ws.onclose = (e) => {
       if (ws === this.ws) this.disconnected(e.code);
     };
@@ -212,7 +227,7 @@ export class Session {
       if (!this.probe && now >= this.due && ws.bufferedAmount < 8192) {
         this.probe = now;
         this.nonce = probeByte(this.nonce + 1);
-        ws.send(Uint8Array.of(this.nonce));
+        this.write(Uint8Array.of(this.nonce));
         this.due =
           now + (this.probes.at(-1) === false || (this.rtt ?? 0) > 600 ? 1000 : this.battling ? 3000 : 5000);
       }
@@ -232,6 +247,8 @@ export class Session {
   }
   private disconnected(code: number) {
     clearInterval(this.timer);
+    this.direct?.dispose();
+    this.direct = undefined;
     this.ws = undefined;
     const t = this.ticket;
     if (!t || code === 4001 || code === 4000 || code === 4004 || Date.now() > t.expires)
@@ -245,28 +262,33 @@ export class Session {
       800 + Math.random() * 500,
     );
   }
+  private write(data: string | Uint8Array<ArrayBuffer>) {
+    if (this.direct) this.direct.send(data);
+    else this.ws!.send(data);
+  }
   send(m: Command) {
-    if (this.open) this.ws!.send(JSON.stringify(m));
+    if (this.open) this.write(JSON.stringify(m));
   }
   input(input: Input, now: number, facing = false) {
     if (!this.open) return;
     const ws = this.ws!;
-    if (ws.bufferedAmount > 65536) {
+    const queued = (this.direct?.checkBacklog() ?? 0) + ws.bufferedAmount;
+    if (queued > 65536) {
       ws.close();
       return;
     }
-    const bytes = this.stream.next(input, now, ws.bufferedAmount, facing);
+    const bytes = this.stream.next(input, now, queued, facing);
     if (!bytes) return;
     const packet = numberedInput(bytes, ++this.serial);
     this.sent += packet.length;
-    ws.send(packet);
+    this.write(packet);
   }
   ping(now: number) {
     return now - this.pingAt < 8500 ? this.rtt : null;
   }
   debug() {
     return (
-      'WebSocket · 抖动 ' +
+      (this.direct?.active ? '游戏服 RTC' : 'WebSocket') + ' · 抖动 ' +
       Math.round(this.jitter) +
       ' ms\n最近 ' +
       this.probes.length +
@@ -282,6 +304,9 @@ export class Session {
   close(leave = true) {
     clearInterval(this.timer);
     clearTimeout(this.retry);
+    // Flush unconfirmed operations and explicit leave over the durable link.
+    this.direct?.fallback();
+    this.direct = undefined;
     if (leave) {
       this.send({ type: 'leave' });
       try {

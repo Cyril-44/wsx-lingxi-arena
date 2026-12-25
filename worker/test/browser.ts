@@ -110,7 +110,8 @@ export async function testBrowser(
         if (ws.url() !== game) return;
         ws.once('framesent', ({ payload }) => {
           const message = JSON.parse(payload.toString());
-          assert.deepEqual(Object.keys(message).sort(), ['ticket', 'type']);
+          assert.deepEqual(Object.keys(message).sort(), ['serverRTC', 'ticket', 'type']);
+          assert.equal(message.serverRTC, true);
           assert.equal(message.type, 'enter');
           passes.push(message.ticket);
         });

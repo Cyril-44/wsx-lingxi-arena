@@ -7,6 +7,7 @@ type Hooks = {
   admit(ticket: string, ws: RoomLink): Promise<{ room: Instance; pass: GamePass }>;
   report(id: number, reason: string, strike: boolean): void;
   changed(): void;
+  startRTC?(): void;
 };
 
 export function session(ws: RoomLink, hooks: Hooks) {
@@ -27,7 +28,7 @@ export function session(ws: RoomLink, hooks: Hooks) {
     send({ type: 'error', message });
     ws.close(4000);
   }
-  async function enter(ticket: string) {
+  async function enter(ticket: string, direct: boolean) {
     authorizing = true;
     try {
       const admission = await hooks.admit(ticket, ws);
@@ -42,6 +43,7 @@ export function session(ws: RoomLink, hooks: Hooks) {
         seat = room.enter(ws, pass);
         hooks.changed();
       }
+      if (direct && ws.readyState === 1) hooks.startRTC?.();
     } catch {
       if (ws.readyState === 1) fail('对局连接已失效，请重新加入。');
     }
@@ -85,7 +87,7 @@ export function session(ws: RoomLink, hooks: Hooks) {
           !/^[0-9a-f-]{36}$/.test(hello.ticket)
         )
           return ws.close(4000);
-        void enter(hello.ticket);
+        void enter(hello.ticket, hello.serverRTC === true);
         return;
       }
       if (seat && seat.ws !== ws) return;

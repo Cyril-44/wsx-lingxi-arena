@@ -1,6 +1,7 @@
 import { rules } from '../../../shared/simulation/version';
 import { createServer } from 'node:http';
 import type { GameHeartbeat } from '../../../shared/cloud';
+import { gameStun } from '../../../shared/game-ice';
 import { listenLinks } from '../rooms/transport';
 import { Incidents } from '../anticheat/incidents';
 import { control, type GameOptions } from './control';
@@ -73,8 +74,9 @@ export function createGameServer(options: GameOptions) {
       posting = false;
     }
   }
-  const stopLinks = listenLinks(server, origins, usage, (ws) => {
+  const stopLinks = listenLinks(server, origins, usage, (ws, startRTC) => {
     const client = session(ws, {
+      startRTC,
       changed,
       report,
       async admit(ticket) {
@@ -117,7 +119,7 @@ export function createGameServer(options: GameOptions) {
         client.closed();
       },
     };
-  });
+  }, options.serverRTC ?? { stun: gameStun });
   function save(room: Instance) {
     const result = room.result();
     if (result) remote.settle(result);
