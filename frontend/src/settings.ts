@@ -1,4 +1,4 @@
-import {touchDevice} from './touch-settings';
+import {touchDevice} from './control-profile';
 import { watchEffect } from 'vue';
 import { checkServer, directory } from './directory';
 import { current, custom, recommended, selectBackend, statusPage } from './config';

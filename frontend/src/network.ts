@@ -19,11 +19,23 @@ import { routes } from '../../shared/routes';
 import { endpoints } from './config';
 
 type Ticket = { code: string; ticket: string; expires: number; quick: boolean; rtcOptIn: boolean };
-const ticketKey = () => 'lx.room.' + endpoints.rooms;
+// Auto-resume is local to this tab and account. A different tab requires explicit confirmation.
+let accountId: number | undefined;
+export let heldRoom = '';
+export function selectRoomAccount(id?:number, code?:string) {
+  accountId=id;
+  rememberRoom(code);
+}
+export function rememberRoom(code='') {
+  heldRoom = /^[A-Z2-9]{8}$/.test(code) ? code : '';
+  const button=document.getElementById('returnGame');
+  if(button) button.hidden=!heldRoom && !readReturn();
+}
+const ticketKey = () => 'lx.room.' + endpoints.rooms + '.' + accountId;
 export function readReturn(): Ticket | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(ticketKey()) || 'null');
-    if (saved && saved.expires > Date.now() && typeof saved.ticket === 'string') return saved;
+    if (accountId && saved && /^[A-Z2-9]{8}$/.test(saved.code) && saved.expires > Date.now() && typeof saved.ticket === 'string') return saved;
   } catch {}
   return null;
 }
@@ -155,6 +167,7 @@ export class Session {
         if (
           !m ||
           typeof m.type !== 'string' ||
+          ((m.type==='occupied' || m.type==='released') && !/^[A-Z2-9]{8}$/.test(m.code)) ||
           ((m.type === 'roster' || m.type === 'begin') &&
             (!/^[A-Z2-9]{8}$/.test(m.code) || typeof m.ticket !== 'string' || typeof m.quick !== 'boolean'))
         )
@@ -255,12 +268,18 @@ export class Session {
       return this.events.error(
         code === 4001 ? '该席位已在其他页面恢复。' : '连接已关闭，请检查网络后重新进房。',
       );
+    this.admitted = false;
     this.deadline = t.expires;
     this.events.status(true);
     this.retry = window.setTimeout(
       () => this.connect({ type: 'resume', ticket: t.ticket, code: t.code }),
       800 + Math.random() * 500,
     );
+  }
+  retryNow(){
+    if (!this.deadline || !this.ticket || this.ws) return;
+    clearTimeout(this.retry);
+    this.connect({type:'resume',code:this.ticket.code,ticket:this.ticket.ticket});
   }
   private write(data: string | Uint8Array<ArrayBuffer>) {
     if (this.direct) this.direct.send(data);

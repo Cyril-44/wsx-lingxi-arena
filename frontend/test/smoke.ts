@@ -436,7 +436,16 @@ async function checkPages() {
     // Still fail if any session or credential goes to the new server before signup.
     const body = request.postDataJSON();
     if (request.url() === backend + '/profile' && body?.action === 'pulse') {
-      assert.deepEqual(Object.keys(body).sort(), ['action', 'leave', 'token']);
+      if ('activity' in body) {
+        assert.equal(body.leave, false);
+        assert.deepEqual(Object.keys(body).sort(), ['action', 'activity', 'leave', 'token']);
+        assert.deepEqual(Object.keys(body.activity).sort(), ['game', 'revision']);
+        const game = body.activity.game;
+        if (game) {
+          assert.equal(game.kind, 'practice');
+          assert.deepEqual(Object.keys(game).sort(), ['kind', 'mode', 'power']);
+        }
+      } else assert.deepEqual(Object.keys(body).sort(), ['action', 'leave', 'token']);
       return;
     }
     requests.push(request.url());

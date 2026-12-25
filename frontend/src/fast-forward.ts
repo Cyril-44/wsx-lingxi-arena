@@ -1,5 +1,5 @@
 import './fast-forward.css';
-import { touchDevice } from './touch-settings';
+import { touchDevice } from './control-profile';
 
 const button = document.getElementById('fastHold')!;
 const mist = document.getElementById('timeMist')!;

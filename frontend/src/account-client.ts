@@ -20,6 +20,7 @@ type Replies = {
   follow: { ok: boolean };
   unfollow: { ok: boolean };
   direct: { ok: boolean };
+  controls: { ok: boolean };
   training: { progress: import('../../shared/training').Checkpoint[] };
   admit: { admission: string };
   publish: { revision: number };
