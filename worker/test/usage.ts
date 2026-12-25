@@ -141,6 +141,15 @@ try {
     await sample('pulse-' + n, () => profile('pulse', { token }));
     await sample('history-' + n, () => profile('history', { token }));
     await sample('admit-' + n, () => profile('admit', { token }));
+    if (n === 1000) {
+      const game = { kind: 'private', mode: 'tower', power: 6 };
+      await sample('activityStart', () => profile('pulse', { token, activity: { revision: 1, game } }));
+      await sample('adminActivity', () => call('/admin/api/players/live'));
+      await sample('activityStop', () => profile('pulse', { token, activity: { revision: 2, game: null } }));
+      const controls = { device: 'touch', layout: { move: { x: 1000, y: 6500, size: 105 } } };
+      await sample('saveControls', () => profile('controls', { token, controls }));
+      await sample('adminCredentials', () => call('/admin/api/players/1/details'));
+    }
     await sample('seat-' + n, () => call('/seat'));
     await sample('career-' + n, () => profile('career', { token, power: 1 }));
     for (const action of ['leaders', 'rivals', 'rewards'])
