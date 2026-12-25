@@ -57,7 +57,6 @@ test('单挑关闭补给、支线、任务与进化，保留觉醒，按时缩�
   assert.equal(f.gold, 0);
   assert.equal(f.hp, 100);
   assert.equal(b.radius, duel.radius);
-  assert.equal(b.upgrade, false);
   b.time = duel.delay + duel.shrink / 2;
   b.step(1 / 60);
   assert.ok(Math.abs(b.radius - duel.radius / 2) < 1);

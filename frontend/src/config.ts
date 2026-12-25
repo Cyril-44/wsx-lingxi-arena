@@ -5,6 +5,7 @@ export const statusPage = 'https://stats.uptimerobot.com/Fe71FWAEh6';
 
 const key = 'lx.backend.' + new URL('.', location.href).pathname;
 const normalize = (value: unknown) => backendOrigin(value, location.protocol === 'https:');
+export let credentialOrigin: string | undefined;
 async function recommendation() {
   if (location.protocol === 'file:') return '';
   if (import.meta.env.DEV) return location.origin;
@@ -15,7 +16,14 @@ async function recommendation() {
       credentials: 'omit',
       signal: AbortSignal.timeout(3000),
     });
-    if (response.ok) return normalize((await response.json()).backend);
+    if (response.ok) {
+      const config = await response.json();
+      if (!config.backend) return '';
+      const backend = normalize(config.backend);
+      // Only the trusted Pages configuration can opt into the original account namespace.
+      if (config.credentialOrigin && (!custom || custom === backend)) credentialOrigin = normalize(config.credentialOrigin);
+      return backend;
+    }
   } catch {
     // 静态配置不可用时，仍然允许自定义连接和单机对战。
   }

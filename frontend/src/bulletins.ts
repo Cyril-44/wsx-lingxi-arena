@@ -4,8 +4,10 @@ type Bulletin = {
   action?: 'group' | 'presence' | 'account' | 'changelog';
 };
 
-// 旧到新排序，启动时展示最后一则，序号由当前顺序生成。
-export function bulletins(interact: string): Bulletin[] {
+// 旧到新排序，启动时先展示群公告，再展示最后一则，序号由当前顺序生成。
+export function bulletins(now = Date.now()): Bulletin[] {
+  const weekend = now < Date.parse('2026-12-27T22:00:00+08:00');
+  const festival = now < Date.parse('2027-01-04T00:00:00+08:00');
   return [
     {
       title: '欢迎加入<br>内测 QQ 群',
@@ -19,48 +21,16 @@ export function bulletins(interact: string): Bulletin[] {
       action: 'presence',
     },
     {
-      title: '卧底模式<br>绝密快递',
-      body: '<p><strong>5–10 人匿名送件。你身边的护送者，也可能刚刚调换了包裹。</strong></p>' +
-        '<p>快递员要在 12 分钟内送够真件或淘汰全部卧底。卧底可以靠送够假件、人数追平或拖到超时获胜。</p>' +
-        '<p>按住 ' + interact + ' 取件、验货和救援，到中央站开会投票。倒地后只有 15 秒可以获救！</p>',
-    },
-    {
-      title: '亡命快递<br>双线争夺',
-      body: '<p><strong>4 名快递员、4 名盗贼、2 名灰色超市店员。</strong></p>' +
-        '<p>快递员沿箭头送货，盗贼从背后贴近，停火并长按 ' + interact + ' 偷盗。谁先送达或销赃 5 件，谁就赢。</p>' +
-        '<p>店员靠交易或采样集齐 3 份货样，守住运输车 30 秒就能撤离。</p>',
-    },
-    {
       title: '快速匹配',
       body: '<p><strong>游客不能进行快速匹配。</strong></p>',
       action: 'account',
     },
     {
-      title: '更新日志<br>上线了',
-      body: '<p>点主页面下方的「更新日志」，就能查看每次更新的内容。</p>',
+      title: festival ? '双旦更新<br>零点列车' : '版本更新<br>金币争夺战',
+      body: (festival ? '<p><strong>12 月 25 日至 1 月 3 日</strong>，来「零点列车」完成节日任务，收集星雪结晶，解锁永久装扮！</p>' : '') +
+        '<p>第七个模式「金币争夺战」上线了！和队友一起在雪夜钟城收集金币，运回己方车站得分。角色熟练度、排位和宿敌系统也已开放。</p>' +
+        (weekend ? '<p><strong>周末约战</strong>　12 月 25 日至 27 日，每晚 20:00–22:00（北京时间），一起来匹配吧！</p>' : ''),
       action: 'changelog',
-    },
-    {
-      title: '单挑模式<br>一对一决胜',
-      body: '<p><strong>第六个模式「单挑」上线了！双方各一条命，一局定胜负。</strong></p>' +
-        '<p>单挑去掉了随机补给、剧情奖励和升级，让胜负更取决于操作。</p>',
-    },
-    {
-      title: '夏萝可<br>君临百兽',
-      body: '<p><strong>圣诞节新角色夏萝可来了！</strong>她是第一个拥有专属被动的角色。</p>' +
-        '<p>用苍鹰猎眼标记对手，派狼王追击，再用万兽奔腾把对手撞向墙壁。欢迎大家体验！</p>',
-    },
-    {
-      title: 'AI 难度调整',
-      body: '<p><strong>单挑和乱斗的 AI 更容易打中了！</strong>我们降低了 AI 的躲避能力，同时加强了其他模式 AI 的战斗力。</p>' +
-        '<p>欢迎登录网站提交建议，也可以 QQ 私聊或在群里反馈。</p>',
-      action: 'changelog',
-    },
-    {
-      title: '周末约战<br>晚上八点见！',
-      body: '<p><strong>12 月 25 日至 27 日（周五、周六、周日），每天 20:00–22:00（北京时间），一起来匹配吧！</strong></p>' +
-        '<p>注册的朋友已经不少了，可大家上线的时间比较分散，常常凑不齐一局。咱们约个时间一起玩，就更容易匹配到彼此。</p>' +
-        '<p>这三晚挑一晚来打几局，天天来更好！赶不上八点也没关系，整个周末随时欢迎你来玩。</p>',
     },
   ];
 }

@@ -1,0 +1,133 @@
+import { chromium, type Browser, type Page } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { closeBulletin } from '../../frontend/test/bulletin';
+
+const openBrowser = () =>
+  chromium.launch(
+    process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: process.env.CHROME_CHANNEL || 'chrome' },
+  );
+const click = (page: Page, key: string) =>
+  page
+    .locator('[data-action=' + key + ']:visible')
+    .first()
+    .click();
+
+async function match(browser: Browser, origin: string, assisted: boolean, monitor: (p: Page) => void) {
+  const pages = await Promise.all(
+    ['蓝队', '红队'].map(async (team) => {
+      const p = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+      p.setDefaultTimeout(18000);
+      monitor(p);
+      // The local peers must be able to establish a channel using host candidates alone.
+      await p.addInitScript(() => localStorage.setItem('lx.stun', '0'));
+      await p.goto(origin);
+      await closeBulletin(p);
+      await click(p, 'accounts');
+      await p.fill('#gameName', (assisted ? '直连' : '') + team);
+      await p.fill('#gamePass', crypto.randomUUID().slice(0, 15));
+      await p.click('#accountForm [type=submit]');
+      await p.locator('#recoveryCode').waitFor();
+      await p.locator('#modal [data-action=back]').last().click();
+      await click(p, 'multi');
+      return p;
+    }),
+  );
+  const [a, b] = pages;
+  await click(a, 'host');
+  await a.click('[data-format=duel]');
+  await a.click('[data-policy=public]');
+  if (assisted) await a.check('#assistHost');
+  await click(a, 'create');
+  const code = await a.locator('.invite strong').innerText();
+  if (assisted) await b.check('#assistJoin');
+  await b.click('[data-code="' + code + '"]');
+  await a.locator('.seats .seat').nth(1).waitFor();
+  for (const [i, p] of pages.entries()) {
+    await p.click('[data-pick="' + i + '"]');
+    await click(p, 'lockRole');
+  }
+  await a.locator('#battleLine .playerFace').first().waitFor();
+  await b.locator('#game').waitFor();
+  return pages;
+}
+
+export async function testAssisted(origin: string) {
+  const browser = await openBrowser();
+  try {
+    const committed = new Set<Page>();
+    let transfers = 0;
+    const [a, b] = await match(browser, origin, true, (p) => {
+      p.on('websocket', (ws) =>
+        ws.on('framereceived', ({ payload }) => {
+          if (typeof payload !== 'string') return;
+          const notice = JSON.parse(payload);
+          if (notice.type === 'commitRTC') committed.add(p);
+          if (notice.type === 'transfer') transfers++;
+        }),
+      );
+    });
+    assert.equal(committed.size, 2);
+    assert.equal(transfers, 0);
+    // The DO closes both selection sockets on commit. Only the real WebRTC
+    // DataChannel can deliver this chat from the guest to the host.
+    await b.keyboard.press('Enter');
+    await b.fill('#chatInput', '直连收到');
+    await b.press('#chatInput', 'Enter');
+    await a
+      .locator('#chatLog')
+      .getByText('直连收到', { exact: false })
+      .first()
+      .waitFor({ state: 'attached' });
+  } finally {
+    await browser.close();
+  }
+}
+
+export async function testBrowser(
+  origin: string,
+  endpoint: string,
+  admin: string,
+  game: string,
+  secret: string,
+) {
+  const browser = await openBrowser();
+  try {
+    const panel = await browser.newPage();
+    panel.setDefaultTimeout(8000);
+    await panel.goto(endpoint + '/admin/');
+    await panel.fill('#token', admin);
+    await panel.click('#login button');
+    await panel.waitForSelector('#total');
+    await panel.locator('#uptime', {hasText: '游戏服在线'}).waitFor();
+    await panel.click('[data-tab=players]');
+    await panel.waitForSelector('#users tr');
+    await panel.close();
+    const passes: string[] = [];
+    const [, b] = await match(browser, origin, false, (p) => {
+      p.on('websocket', (ws) => {
+        if (ws.url() !== game) return;
+        ws.once('framesent', ({ payload }) => {
+          const message = JSON.parse(payload.toString());
+          assert.deepEqual(Object.keys(message).sort(), ['ticket', 'type']);
+          assert.equal(message.type, 'enter');
+          passes.push(message.ticket);
+        });
+      });
+    });
+    assert.equal(passes.length, 2);
+    const replay = await fetch(endpoint + '/internal/redeem', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + secret },
+      body: JSON.stringify({ ticket: passes[0] }),
+    });
+    assert.equal(replay.status, 403);
+    await b.reload();
+    await b.locator('#game').waitFor();
+    assert.equal(passes.length, 3);
+    assert.equal(new Set(passes).size, 3);
+  } finally {
+    await browser.close();
+  }
+}

@@ -1,6 +1,5 @@
 import { pref, save } from '../preferences';
 import { display } from './display';
-import { paintInterface } from './interface';
 import './theme.css';
 
 const root = document.documentElement;
@@ -21,46 +20,25 @@ let radius = desktop ? Math.min(200, Math.max(60, Number(pref('lensSize', 110)) 
 let toggleLens = desktop && pref('lensToggle', '0') === '1';
 let x = innerWidth / 2,
   y = innerHeight / 2;
-let overlay: HTMLCanvasElement | undefined;
-let refreshFrame = 0;
+let overlay: HTMLElement | undefined;
 let repaintField: () => void;
 let blackout: (hidden: boolean) => void;
 let events: AbortController | undefined;
 
-// Every UI root is masked in local coordinates, including native top-layer dialogs.
+// A single transparent filter keeps text, icons and native controls in the DOM.
+// Re-promote it when a dialog enters the top layer without touching focus or the held key.
+function raiseFilter() {
+  if (!overlay || !display.observing) return;
+  if (overlay.matches(':popover-open')) overlay.hidePopover();
+  overlay.showPopover();
+}
+const dialogs = new MutationObserver(raiseFilter);
+
 function positionLens() {
   if (!display.observing) return;
   root.style.setProperty('--lens-x', x + 'px');
   root.style.setProperty('--lens-y', y + 'px');
   root.style.setProperty('--lens-size', radius + 'px');
-  const nodes = document.querySelectorAll<HTMLElement>(
-    '#lobby,dialog[open],#screenNotice,#game > :not(#field,#detailField)',
-  );
-  const rects = Array.from(nodes, (node) => node.getBoundingClientRect());
-  nodes.forEach((node, i) => {
-    const r = rects[i];
-    if (
-      !r.width ||
-      !r.height ||
-      x + radius < r.left ||
-      x - radius > r.right ||
-      y + radius < r.top ||
-      y - radius > r.bottom
-    ) {
-      node.removeAttribute('data-aperture');
-      return;
-    }
-    const mask =
-      'radial-gradient(circle ' +
-      radius +
-      'px at ' +
-      (x - r.left) +
-      'px ' +
-      (y - r.top) +
-      'px,#000 99%,transparent 100%)';
-    node.style.setProperty('--aperture', mask);
-    node.toggleAttribute('data-aperture', true);
-  });
 }
 // A binding changed while previewing applies to the next press.
 let heldCode: string | undefined;
@@ -71,61 +49,10 @@ function observe(on: boolean) {
   if (on) {
     repaintField();
     positionLens();
-  }
+    raiseFilter();
+  } else if (overlay?.matches(':popover-open')) overlay.hidePopover();
   root.toggleAttribute('data-observe', on);
-  if (!on)
-    for (const node of document.querySelectorAll<HTMLElement>('[data-aperture]')) {
-      node.removeAttribute('data-aperture');
-      node.style.removeProperty('--aperture');
-    }
 }
-function paint() {
-  if (!overlay || display.black) return;
-  paintInterface(overlay);
-  positionLens();
-}
-function invalidate() {
-  if (refreshFrame || display.black || !overlay) return;
-  refreshFrame = requestAnimationFrame(() => {
-    refreshFrame = 0;
-    paint();
-  });
-}
-function hideTitles(container: Element) {
-  const hide = (node: Element) => {
-    const title = node.getAttribute('title');
-    if (!title) return;
-    node.setAttribute('data-wire-title', title);
-    if (
-      node.hasAttribute('data-wire-label') ||
-      (!node.hasAttribute('aria-label') && !node.hasAttribute('aria-labelledby') && !node.textContent?.trim())
-    ) {
-      node.setAttribute('aria-label', title);
-      node.setAttribute('data-wire-label', '');
-    }
-    node.removeAttribute('title');
-  };
-  hide(container);
-  container.querySelectorAll('[title]').forEach(hide);
-}
-const changes = new MutationObserver((records) => {
-  for (const record of records) {
-    if (record.type === 'childList')
-      for (const node of record.addedNodes) if (node instanceof Element) hideTitles(node);
-    if (record.attributeName === 'title' && record.target instanceof Element) {
-      hideTitles(record.target);
-      continue;
-    }
-    // Pixel coordinates of moving units and per-frame status counters belong to the field.
-    if (record.target instanceof Element && record.target.closest('#xpTrack, #fps, #ping')) continue;
-    if (
-      record.attributeName &&
-      record.oldValue === (record.target as Element).getAttribute(record.attributeName)
-    )
-      continue;
-    invalidate();
-  }
-});
 
 function block(e: Event) {
   e.preventDefault();
@@ -140,32 +67,24 @@ function keyboard(e: KeyboardEvent) {
     display.black = !display.black;
     root.toggleAttribute('data-black', display.black);
     blackout(display.black);
-    if (!display.black) {
-      repaintField();
-      paint();
-    }
+    if (!display.black) repaintField();
   } else if (display.black) block(e);
-  else if (e.code === (heldCode ?? keys[key][0]) && (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))) {
+  else if (
+    down &&
+    e.target instanceof Element &&
+    e.target.closest('textarea, input:not([type=range]), [contenteditable=true]')
+  )
+    return;
+  else if (
+    e.code === (heldCode ?? keys[key][0]) &&
+    (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))
+  ) {
     block(e);
     if (!e.repeat && (down || !toggleLens)) observe(toggleLens ? !display.observing : down);
-  } else if (e.target instanceof HTMLSelectElement && (e.altKey || [' ', 'Enter', 'F4'].includes(e.key)))
-    block(e);
+  }
 }
 function guard(e: Event) {
-  if (display.black) {
-    block(e);
-    return;
-  }
-  // Native option windows cannot be covered by the page. Cycle through short lists in place.
-  if (e.target instanceof HTMLSelectElement && (e.type === 'pointerdown' || e.type === 'click')) {
-    block(e);
-    if (e.type === 'pointerdown' && !e.target.disabled && e.target.options.length) {
-      e.target.focus();
-      e.target.selectedIndex = (e.target.selectedIndex + 1) % e.target.options.length;
-      e.target.dispatchEvent(new Event('change', { bubbles: true }));
-      invalidate();
-    }
-  }
+  if (display.black) block(e);
 }
 
 function enable(on: boolean) {
@@ -174,48 +93,26 @@ function enable(on: boolean) {
   root.toggleAttribute('data-wire', on);
   if (!on) {
     observe(false);
-    changes.disconnect();
+    dialogs.disconnect();
     events?.abort();
-    cancelAnimationFrame(refreshFrame);
-    refreshFrame = 0;
     overlay?.remove();
     overlay = undefined;
-    for (const node of document.querySelectorAll<HTMLElement>('[data-wire-title]')) {
-      node.title = node.dataset.wireTitle!;
-      node.removeAttribute('data-wire-title');
-      if (node.hasAttribute('data-wire-label')) {
-        node.removeAttribute('data-wire-label');
-        node.removeAttribute('aria-label');
-      }
-    }
     repaintField();
     return;
   }
-  overlay = document.createElement('canvas');
-  overlay.id = 'wireUI';
-  overlay.setAttribute('aria-hidden', 'true');
-  document.body.append(overlay);
-  hideTitles(document.body);
-  changes.observe(document.body, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeOldValue: true,
-    attributeFilter: [
-      'title',
-      'open',
-      'hidden',
-      'disabled',
-      'aria-pressed',
-      'aria-valuenow',
-      'class',
-      'data-players',
-      'data-capacity',
-      'data-lesson',
-      'value',
-      'max',
-    ],
-  });
+  if (
+    'showPopover' in HTMLElement.prototype &&
+    (CSS.supports('backdrop-filter', 'grayscale(1)') ||
+      CSS.supports('-webkit-backdrop-filter', 'grayscale(1)'))
+  ) {
+    overlay = document.createElement('div');
+    overlay.id = 'wireUI';
+    overlay.popover = 'manual';
+    overlay.setAttribute('aria-hidden', 'true');
+    document.body.append(overlay);
+    for (const dialog of document.querySelectorAll('dialog'))
+      dialogs.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+  }
   events = new AbortController();
   const options = { capture: true, signal: events.signal };
   window.addEventListener('keydown', keyboard, options);
@@ -241,20 +138,7 @@ function enable(on: boolean) {
   ]) {
     window.addEventListener(name, guard, { ...options, passive: false });
   }
-  for (const name of [
-    'focusin',
-    'focusout',
-    'scroll',
-    'resize',
-    'transitionend',
-    'pointerover',
-    'pointerout',
-    'input',
-    'change',
-    'toggle',
-  ]) {
-    window.addEventListener(name, invalidate, options);
-  }
+  document.addEventListener('fullscreenchange', raiseFilter, options);
   window.addEventListener(
     'pointermove',
     (e) => {
@@ -277,7 +161,6 @@ function enable(on: boolean) {
   );
   document.addEventListener('pointerleave', () => observe(false), boundary);
   repaintField();
-  paint();
 }
 
 export function installTheme(redraw: () => void, onBlack: (hidden: boolean) => void) {
@@ -331,7 +214,9 @@ export function bindTheme() {
   update();
 }
 
-export const themeBinding = desktop ? `<div class="settingRow">线稿 · 观察键<button type="button" id="themeKey"></button></div>` : '';
+export const themeBinding = desktop
+  ? `<div class="settingRow">线稿 · 观察键<button type="button" id="themeKey"></button></div>`
+  : '';
 export function bindThemeKey() {
   const change = document.querySelector<HTMLButtonElement>('#themeKey');
   if (!change) return;

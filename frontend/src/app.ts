@@ -3,6 +3,7 @@ import {touchDevice,touchSettings,bindPads} from './touch-settings';
 import {basics,modeGuide,faq} from './help';
 import { strikeVector, stop } from '../../shared/input';
 import './records.css';
+import { celebrate } from './render/victory';
 import { AttackSight, resolveAttack } from './attack';
 import { dress, stage } from './render/mastery';
 import { series } from './render/honors';
@@ -19,7 +20,7 @@ import { installTheme, themeSettings, bindTheme, themeBinding, bindThemeKey } fr
 import { display } from './render/display';
 import { Training, Lesson, canPractice } from './training';
 import { directory } from './directory';
-import { configReady } from './config';
+import { configReady, endpoints } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
@@ -28,7 +29,7 @@ import { bindTouch, toggleScreen } from './mobile';
 import { isHelp, settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
-import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
+import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide } from '../../shared/powers.ts';
 import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards, starCard } from './portraits.ts';
@@ -170,7 +171,7 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
   state = match ? 'paused' : 'help';
   let content: string;
   if (tab === 'advanced') content = serverSettings;
-  else if (tab === 'handbook') content = '';
+  else if (tab === 'handbook' || tab === 'accountSettings') content = '';
   else if (tab === 'help') content = basics(keyLabel,keyGroup);
   else if(tab==='modeHelp')content=modeGuide(keyLabel,match?.mode??format);
   else if(tab==='faq')content=faq;
@@ -188,6 +189,8 @@ function openSettings(tab: SettingsTab = 'settings', initialPower?: number) {
     if (touchDevice) bindPads();
     else { renderBindings(); bindThemeKey(); }
   }
+  if (tab === 'accountSettings')
+    stopSettings = gameProfiles.bindSettings($('#settingsPanel section'), !!match, () => openSettings('accountSettings'));
   if (tab === 'advanced') stopSettings = bindServerSettings(!!match);
   if (tab === 'settings') { showSound(); bindTheme(); bindPresence(); }
 }
@@ -432,7 +435,7 @@ function groupInvite() {
 }
 function showBulletin(request?: number | 'welcome') {
   state = 'help';
-  const pages = bulletins(keyLabel('f'));
+  const pages = bulletins();
   const last = pages.length - 1;
   const welcome = request === 'welcome';
   const page = welcome ? 0 : Math.max(0, Math.min(last, request ?? last));
@@ -695,7 +698,7 @@ function setupShop() {
   const bomb = match.mode === 'bomb';
   $('#belt').hidden = !bomb;
   $('#currencyName').textContent = bomb ? '赏金' : '金币';
-  shop = buildShop(match, renderer.touch, icon, keyLabel, i => {
+  shop = buildShop(match, renderer.touch, keyLabel, i => {
     if (state === 'battle' && !$('#store').hidden) queue.push('buy' + i);
   });
   $('#storeInfo').textContent = bomb
@@ -889,32 +892,6 @@ function resume() {
   lastTick = performance.now();
   resetMetrics();
 }
-function evolve() {
-  state = 'evolve';
-  beep('item');
-  show(
-    '超能力进化',
-    '<p>对战已暂停，选择本局强化效果。</p>' +
-      UPGRADES.map(
-        (u, i) =>
-          '<button class="choice" data-evolve="' +
-          i +
-          '"><b><kbd>' +
-          (i + 1) +
-          '</kbd>　' +
-          u.name +
-          '</b><small>' +
-          u.text +
-          '</small></button>',
-      ).join(''),
-  );
-}
-function pickUpgrade(i: number) {
-  if (!match) return;
-  match.evolve(match.me, i);
-  resume();
-  beep('start');
-}
 let previousRoute: 'single' | 'queue' | 'server' | 'direct' = 'single';
 function returnToMode() {
   if (!match) return;
@@ -976,12 +953,17 @@ function finish() {
     navigation.casual = !!room?.config?.casual;
     if (room?.config?.casual || (room?.config?.seats.filter(Boolean).length ?? 0)<2) closeRoom();
   }
-  if (match.caseFile) return finishCase(won, resultActions());
+  if (match.caseFile) {
+    finishCase(won, resultActions());
+    if (won) celebrate(modal);
+    return;
+  }
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   const draw = match.mode === 'duel' && match.winner === -1;
   const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.gifts ? '个人送达得分　'+match.me.objectives : match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
+    if (won && !draw) celebrate(modal);
     const recent = finished.news.filter(n => finished.time - n.time < 2.15);
     const last = recent.find(n => n.title || n.reversal);
     const shutdown = recent.find(n => n.shutdown);
@@ -1151,7 +1133,7 @@ function back() {
 document.addEventListener('click', async (e) => {
   const el = (e.target as HTMLElement).closest('button');
   if (!el) return;
-  const { action = '', power, level, evolve } = el.dataset;
+  const { action = '', power, level } = el.dataset;
   if (/^bulletin\d+$/.test(action)) return showBulletin(Number(action.slice(8)));
   if (el.dataset.bind !== undefined) {
     recording = keyOrder[Number(el.dataset.bind)];
@@ -1160,11 +1142,10 @@ document.addEventListener('click', async (e) => {
   }
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
-  if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
-  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
+  if (['accounts', 'profileHistory', 'accountSettings', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
-    if (action === 'suggestions' && !gameProfiles.loggedIn()) await restoring;
+    if (['suggestions','accountSettings','profileHistory','accounts'].includes(action) && !gameProfiles.loggedIn()) await restoring;
     if (state !== before) return;
   }
   switch (action) {
@@ -1216,11 +1197,17 @@ document.addEventListener('click', async (e) => {
     case 'signIn':
       gameProfiles.menu(false);
       break;
+    case 'profileHistory':
+      if (gameProfiles.loggedIn()) {
+        gameProfiles.menu();
+        break;
+      }
+      // Guests can always open their local matches, including offline.
     case 'localHistory':
       setState('help');
       show('本机战绩', button('back', icon('cross') + '<span class="sr">返回</span>', 'close') +
         '<div class="recordNav"><h3>单人游戏与好友直连</h3>' +
-        (gameProfiles.loggedIn() ? button('accounts','个人战绩','secondary') : '') +
+        (gameProfiles.loggedIn() ? button('accounts','个人战绩','secondary') : endpoints.profile ? button('accounts','注册 / 登录','secondary') : '') +
         '</div><div id="matchHistory"></div>');
       localHistory($('#matchHistory'));
       break;
@@ -1234,10 +1221,6 @@ document.addEventListener('click', async (e) => {
     case 'festival':
       await restoring;
       if(state==='lobby') gameProfiles.station(selected,enterTown);
-      break;
-    case 'career':
-      await restoring;
-      gameProfiles.career(selected, (name, code) => connectRoom(code, false, null, undefined, false, name));
       break;
     case 'suggestions':
       suggestionMenu();
@@ -1264,6 +1247,7 @@ document.addEventListener('click', async (e) => {
       toggleChat($('#chat').hidden);
       break;
     case 'settings':
+    case 'accountSettings':
     case 'advanced':
     case 'bindings':
     case 'modeHelp':
@@ -1567,7 +1551,6 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
-  if (state === 'evolve' && ['1', '2', '3'].includes(key)) pickUpgrade(+key - 1);
   if (state === 'lobby' && navigation.step === 'ready' && !navigation.multi && key === 'enter' && e.target === document.body) {
     start();
     return;
@@ -1854,7 +1837,7 @@ function frame(now: number) {
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       // Local time is controlled by the player. Network simulation owns its spectator policy.
-      match.tick(step, input, {}, !!previewKey);
+      match.tick(step, input, {});
       if (guide) {
         const event = guide.update();
         if (event === 'advance') course?.checkpoint(guide.stage);
@@ -1874,7 +1857,7 @@ function frame(now: number) {
       dt -= step;
       input.keys = queue = [];
       input.casts = casts = {};
-      if (match.rank || match.upgrade) break;
+      if (match.rank) break;
       if (match.mode === 'bomb' && round !== match.round) {
         clock = guide ? 0 : shoppingSeconds;
         clearInput();
@@ -1904,7 +1887,6 @@ function frame(now: number) {
   tutorialPractice?.spotlight(renderer, match);
   guidePanel?.draw(match, renderer, guide, clock);
   if (match.rank) finish();
-  else if (match.upgrade) evolve();
 }
 function boot() {
   const refresh = () => choose(selected, difficulty, true);
@@ -1974,6 +1956,10 @@ function boot() {
 }
 
 boot();
+export function challengePlayer(name?: string, code?: string) {
+  connectRoom(code, false, null, undefined, false, name);
+}
+
 export {
   $,
   button,

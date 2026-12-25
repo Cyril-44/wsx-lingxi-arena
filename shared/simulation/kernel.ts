@@ -2,7 +2,7 @@ import { Battle, shoppingSeconds } from '../battle.ts';
 import { CAST } from '../powers.ts';
 import type { Config, Input } from '../protocol.ts';
 
-export const rules = 5;
+export { rules } from './version.ts';
 export const hz = 60;
 export type Inputs = Record<number, Input>;
 

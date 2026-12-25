@@ -665,7 +665,7 @@ function showSeats() {
   lock.textContent = locked ? '✓ 已锁定' : '锁定角色';
   $('#netStatus').textContent = mine === null ? '请先选择可用角色。' : locked ? '' : '锁定前可更换角色。';
   updateQueue(r);
-  if (conf.opponent && count < 2) $('#netStatus').textContent = '等待 ' + conf.opponent + ' 在「角色与排位」中应战。';
+  if (conf.opponent && count < 2) $('#netStatus').textContent = '等待 ' + conf.opponent + ' 在「个人战绩」中应战。';
   const swap = $('[data-action=switchTeam]');
   if (swap) swap.disabled = locked || !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
 }

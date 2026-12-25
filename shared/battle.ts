@@ -263,7 +263,6 @@ class Battle extends combat.tacticalRules({
   play: (sound: string) => void;
   radius: number;
   rank: number | null;
-  upgrade: boolean;
   mode: Mode;
   size: number;
   screened=false;
@@ -349,7 +348,6 @@ class Battle extends combat.tacticalRules({
     this.play = play;
     this.radius = fullRadius;
     this.rank = null;
-    this.upgrade = false;
     this.blocks = [];
     this.items = [];
     this.shots = [];
@@ -2761,20 +2759,16 @@ class Battle extends combat.tacticalRules({
     if (this.mode !== 'duel' && distance(f, CENTER) > this.radius)
       this.hit(f, null, dt * (this.time > 175 ? 38 : 11));
   }
-  evolve(f: Fighter, i: number) {
+  private evolve(f: Fighter) {
+    const i = f.level;
     if (i === 0) f.dmg *= 1.16;
     if (i === 1) {
       f.max += 35;
       this.heal(f, 60);
     }
-    if (i === 2) {
-      f.cooling *= 0.82;
-      f.regen *= 1.3;
-    }
     f.level++;
     this.effect('rise', f, f.color, 48, 0.58, { subject: f.id });
     if (f === this.me) {
-      this.upgrade = false;
       this.hint('进化成功 · ' + UPGRADES[i].name);
     }
   }
@@ -2803,10 +2797,10 @@ class Battle extends combat.tacticalRules({
       if (index !== -1) this.cast(f, index, input.casts?.[key] || (direction != null ? this.autoAim(f) : f.aim));
     }
   }
-  step(dt: number, input: Partial<Input> = {}, remote: Record<number, Partial<Input>> = {}, aiming = false) {
+  step(dt: number, input: Partial<Input> = {}, remote: Record<number, Partial<Input>> = {}) {
     // 结算前仍按原步长处理碰撞和读条，不向后续子步重放玩家输入。
     const livingPlayer = () => this.fighters.some((f) => f.human && (!f.dead || this.caseFile?.down[f.id]));
-    this.tick(dt, input, remote, aiming);
+    this.tick(dt, input, remote);
     this.fastForward =
       !this.rank &&
       !this.pauseRound &&
@@ -2820,8 +2814,8 @@ class Battle extends combat.tacticalRules({
     }
     if (this.rank || this.pauseRound || livingPlayer()) this.fastForward = false;
   }
-  tick(dt: number, input: Partial<Input>, remote: Record<number, Partial<Input>>, aiming = false) {
-    if (this.rank || this.upgrade) return;
+  tick(dt: number, input: Partial<Input>, remote: Record<number, Partial<Input>>) {
+    if (this.rank) return;
     if (this.caseFile?.poll) return covert.meetingStep(this, dt, input, remote);
     for (const e of this.fx) e.life -= dt;
     this.fx = this.fx.filter((e) => e.life > 0);
@@ -2899,10 +2893,8 @@ class Battle extends combat.tacticalRules({
       return;
     }
     for (const f of this.fighters) {
-      if (!f.dead && f.level < 2 && f.total + f.xp + this.time * 2 >= [130, 370][f.level]) {
-        if (f.id || this.online) this.evolve(f, Math.floor(this.rng.next() * 3));
-        else if (!aiming && !f.windup && !(f.combo > 0) && !f.rapidAim &&
-          (f.ultTime == null || this.time - f.ultTime >= 0.55)) this.upgrade = true;
+      if (!f.dead && f.level < UPGRADES.length && f.total + f.xp + this.time * 2 >= [130, 370][f.level]) {
+        this.evolve(f);
       }
     }
   }

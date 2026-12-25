@@ -1,16 +1,21 @@
 # 开发与打包
 
+> 本地服务需要配置两份独立的密钥文件。参阅[Wrangler、D1、DO 与家庭游戏服联调说明](cloud-local.md)。
+
 在仓库根目录使用 Node.js 22.18+ 和 npm。首次拉取或锁文件变化后运行 `npm ci`。常规命令在 Windows 和 Linux 下使用相同的 npm 入口。
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run dev` | 同时启动 Vite 和后端，访问 http://localhost:5173 |
-| `npm run dev -w frontend` | 只启动前端，开发代理默认转到 127.0.0.1:8080 |
+| `npm run dev` | 并行启动本地 Worker、游戏服和 Vite，访问 http://localhost:5173 |
+| `npm run dev -w frontend` | 只启动前端，开发代理默认转到 127.0.0.1:8787 |
 | `npm run dev -w backend` | 监听后端变更，重启时清空运行中的房间 |
 | `npm run check` | 用 vue-tsc 严格检查前后端、Vue、共享模块、脚本和测试，不生成文件 |
-| `npm run build` | 运行类型检查，输出 `backend/dist/main.mjs`、管理台脚本 `backend/dist/panel.js` 和前端 `gh-pages/` |
+| `npm run build` | 类型检查并构建 `backend/dist/game.mjs`、`worker/dist/panel.txt` 和 `gh-pages/` |
 | `npm run build -w frontend` | 仅重新构建前端 |
-| `npm start` | 从构建产物启动常驻后端 |
+| `npm start` | 只启动已构建的家庭游戏服 |
+| `npm run cloud` | 应用本地 D1 迁移并启动 Wrangler |
+| `npm run test:cloud` | 隔离的 Wrangler、游戏服与浏览器回归，含迁移演练 |
+| `npm run budget` | 测量本地 D1 读写和 workerd 进程开销，见[额度样本](measurements/cloud.md) |
 | `npm test` | 测试战斗、账号、真实 WebSocket 连接和协议。测试会在内存中重新构建并比对发布页，先构建再测试 |
 | `npm run smoke` | 用本机 Chrome 和 Playwright 测试发布版。临时启动静态站和两个独立的测试后端，验证黑白线稿、观察圆边界、F8 恢复、教程分支解锁、跳章续学、清空本地缓存后的账号进度恢复、六种体验赛、公开房间加入、断线切换直连与恢复、手机双指移动与普攻、取消施法、触控中断、全屏降级、管理台、自定义地址、恢复默认服务器、账号隔离、延迟入场、注册和会话恢复、六种模式开局、刷新返房和建房者离开后的战局推进 |
 | `npx tsx frontend/test/auto-rtc.ts` | 用两个独立浏览器上下文验证休闲 RTC 自动建房和匹配、AI 补位、自建房协商失败回退、续局和双方战绩同步 |
@@ -57,15 +62,19 @@
 
 ## 源码与测试
 
-全仓使用 TypeScript 严格模式和 ESM，统一由根目录的 `tsconfig.json` 检查。构建脚本见 `backend/scripts/build.ts` 和 `frontend/vite.config.ts`。前端测试位于 `frontend/test/`，后端测试位于 `backend/test/`，战斗回归和平衡模拟位于 `shared/test/`。具体目录、依赖边界和界面文案规范见 [AGENTS.md](../AGENTS.md)。
+全仓使用 TypeScript 严格模式和 ESM，统一由根目录的 `tsconfig.json` 检查。构建脚本见 `backend/scripts/build.ts` 和 `frontend/vite.config.ts`。前端测试位于 `frontend/test/`，在线服务测试位于 `worker/test/` 和 `backend/test/`，战斗回归和平衡模拟位于 `shared/test/`。具体目录、依赖边界和界面文案规范见 [AGENTS.md](../AGENTS.md)。
 
 [架构与协议](architecture.md) · [部署与数据](deployment.md) · [返回文档库](README.md)
 
 [乌冬的单挑与五模式模拟记录](udon.md)
 
+## 开场、道具与战绩
+
+`node --import tsx frontend/test/lineup.ts` 验证七种模式和不同屏幕尺寸下的开场、头像与比分对应关系。装备图标映射由 `frontend/test/equipment.test.ts` 检查。完整冒烟测试覆盖线稿登录、战绩总览、设置账号与购买交互。运行时间受限时，可依次执行 `npm run smoke -- --ui` 和 `npm run smoke -- --games`，分别覆盖页面流程与七种在线对战。
+
 ## 生涯与再战回归
 
-构建后运行 `node --import tsx frontend/test/career.ts`。使用本地浏览器时可设置 `CHROME_PATH`。两个独立浏览器会话连接临时内存后端，检查所有角色皮肤预览、关注、真人单挑、双向累计比分、再战、重新选角、榜单和宿敌应战。可选的 `CAREER_PREVIEW` 指定测试截图的 PNG 路径。
+构建后运行 `node --import tsx frontend/test/career.ts`。使用本地浏览器时可设置 `CHROME_PATH`。两个独立浏览器会话连接隔离的本地 Worker 与游戏服，检查所有角色皮肤预览、关注、真人单挑、双向累计比分、再战、重新选角、榜单和宿敌应战。可选的 `CAREER_PREVIEW` 指定测试截图的 PNG 路径。
 
 ## 指令同步回归
 

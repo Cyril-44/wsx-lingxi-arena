@@ -40,7 +40,7 @@ async function pixels(page: Page, radius = 0) {
   );
 }
 
-export async function checkTheme(browser: Browser, url: string) {
+export async function checkTheme(browser: Browser, url: string, loginUrl?: string) {
   const page = await browser.newPage({ viewport: { width: 1120, height: 720 } });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -74,7 +74,11 @@ export async function checkTheme(browser: Browser, url: string) {
   await click('settings');
   await page.click('#themeToggle');
   await mono();
+  assert.equal(await page.locator('#themeToggle').innerText(), '黑白线稿');
+  assert.equal(await page.locator('#modal').evaluate((el) => getComputedStyle(el).opacity), '1');
   await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#lobby').evaluate((el) => getComputedStyle(el).opacity), '1');
+  assert.equal(await page.locator('#accountBtn').innerText(), '注册 / 登录');
   await lens('Backquote', 110);
   await click('settings');
   await page.keyboard.down('Backquote');
@@ -103,12 +107,12 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.click('#settingsPanel [data-action=settings]');
   await page.press('#themeRadius', 'End');
   await page.reload();
-  await page.waitForSelector('#wireUI');
+  await page.waitForSelector('#wireUI', { state: 'attached' });
   await page.waitForSelector('#modal.bulletin[open]');
   await page.locator('.betaPages[data-welcome] .groupInvite').waitFor();
   await lens('Backslash', 200);
   await page.keyboard.press('Escape');
-  await page.locator('.betaTitle', { hasText: '周末约战' }).waitFor();
+  await page.locator('.betaTitle', { hasText: /双旦更新|版本更新/ }).waitFor();
   await page.keyboard.press('Escape');
   await page.locator('#modal').waitFor({ state: 'hidden' });
   await mono();
@@ -171,8 +175,8 @@ export async function checkTheme(browser: Browser, url: string) {
   await page.click('[data-format=tower]');
   await click('start');
   await page.waitForSelector('#store:not([hidden])');
-  await page.waitForSelector('#store [data-buy] svg use',{state:'attached'});
-  assert.equal(await page.locator('#store').evaluate(el=>getComputedStyle(el).opacity),'1');
+  await page.waitForSelector('#store [data-buy] svg path', { state: 'attached' });
+  assert.equal(await page.locator('#store').evaluate((el) => getComputedStyle(el).opacity), '1');
   await mono();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -181,6 +185,26 @@ export async function checkTheme(browser: Browser, url: string) {
   assert.ok(!(await flag('wire')));
   assert.equal(await page.locator('#wireUI').count(), 0);
   assert.ok((await pixels(page)).outside > 1000);
+  if (loginUrl) {
+    await page.addInitScript(() => localStorage.setItem('lx.theme', 'wire'));
+    await page.goto(loginUrl);
+    await closeBulletin(page);
+    await page.click('#accountBtn');
+    await page.click('#accountTabs [data-action=login]');
+    assert.equal(await page.locator('#modal').evaluate((el) => getComputedStyle(el).opacity), '1');
+    assert.equal(await page.locator('label[for=gamePass]').innerText(), '游戏密码');
+    await page.fill('#gameName', '无色');
+    await page.focus('#gamePass');
+    await page.keyboard.type('test`pass');
+    assert.equal(await page.inputValue('#gamePass'), 'test`pass');
+    assert.ok(!(await flag('observe')));
+    await mono();
+    await page.keyboard.press('F8');
+    assert.equal((await pixels(page)).lit, 0);
+    await page.keyboard.press('F8');
+    await mono();
+    assert.equal(await page.inputValue('#gameName'), '无色');
+  }
   assert.deepEqual(errors, []);
   await page.close();
 
@@ -193,9 +217,9 @@ export async function checkTheme(browser: Browser, url: string) {
   assert.equal(await touch.evaluate(() => localStorage.getItem('lx.theme')), 'wire');
   await touch.tap('#settingsPanel [data-action=bindings]');
   await touch.waitForSelector('.padPreview');
-  await touch.press('#moveSize','Home');
-  assert.equal(await touch.evaluate(()=>localStorage.getItem('lx.moveSize')), '80');
+  await touch.press('#moveSize', 'Home');
+  assert.equal(await touch.evaluate(() => localStorage.getItem('lx.moveSize')), '80');
   await touch.tap('#resetPads');
-  assert.equal(await touch.evaluate(()=>localStorage.getItem('lx.moveSize')), '100');
+  assert.equal(await touch.evaluate(() => localStorage.getItem('lx.moveSize')), '100');
   await touch.close();
 }

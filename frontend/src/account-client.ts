@@ -1,5 +1,6 @@
+import type { Career } from '../../shared/career';
 import { routes } from '../../shared/routes';
-import { validKey, validName, type Action, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
+import { allowsSession, validKey, validName, type Action, type HistoryPage, type AdminReply, type InboxItem } from '../../shared/accounts.ts';
 type Credentials = Pick<Action, 'name' | 'key'>;
 type Entry = { name: string; pass: string };
 export type Account = Credentials & {
@@ -12,7 +13,10 @@ type Replies = {
   festival: import('../../shared/festival.ts').FestivalPage;
   buy: import('../../shared/festival.ts').FestivalPage;
   equip: import('../../shared/festival.ts').FestivalPage;
-  career: import('../../shared/career.ts').Career;
+  career: Career;
+  rewards: Pick<Career, 'current' | 'heroes' | 'last' | 'income'>;
+  leaders: Pick<Career, 'leaders' | 'looks'>;
+  rivals: Pick<Career, 'rivals' | 'looks'>;
   follow: { ok: boolean };
   unfollow: { ok: boolean };
   direct: { ok: boolean };
@@ -32,7 +36,10 @@ export function createAccountClient(
   endpoint: string,
   request: typeof fetch = fetch,
   wait = () => new Promise<void>((resolve) => setTimeout(resolve, 800)),
+  credentialOrigin?: string,
 ) {
+  // The short-lived session is scoped to this endpoint and credential, never persisted.
+  let active: (Credentials & { token: string }) | undefined;
   const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
   const hex = (bytes: Uint8Array) => Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
   function restoreAccount(saved: unknown): Account | null {
@@ -47,7 +54,7 @@ export function createAccountClient(
       await crypto.subtle.deriveBits(
         {
           name: 'PBKDF2',
-          salt: enc.encode('lx.game.v2/' + new URL(endpoint).origin + '/' + name.toLowerCase()),
+          salt: enc.encode('lx.game.v2/' + new URL(credentialOrigin || endpoint).origin + '/' + name.toLowerCase()),
           hash: 'SHA-256',
           iterations: 600000,
         },
@@ -68,15 +75,25 @@ export function createAccountClient(
     const controller = new AbortController(),
       timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const res = await request(target, {
+      const token = !data.login && allowsSession(action) && active?.name === u.name && active.key === u.key
+        ? active.token : undefined;
+      const send = (proof: { key: string } | { token: string }) => request(target, {
         method: 'POST',
         keepalive: action === 'direct',
         redirect: 'error',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
-        body: JSON.stringify({ action, name: u.name, key: u.key, ...data }),
+        body: JSON.stringify({ action, name: u.name, ...data, ...proof }),
         signal: controller.signal,
       });
+      let res = await send(token ? { token } : { key: u.key });
+      // Retry only an explicit pre-auth rejection. A network error may follow a committed write.
+      if (token && res.status === 401 && res.headers.get('content-type')?.includes('application/json')) {
+        const expired = await res.json();
+        if (!expired?.sessionExpired) throw Object.assign(Error(expired.error || '请重新登录'), { status: 401 });
+        if (active?.token === token) active = undefined;
+        res = await send({ key: u.key });
+      }
       if (res.status === 429) throw Object.assign(Error('请求过于频繁，请稍后再试。'), { status: 429 });
       if (res.status >= 500 || res.status === 408) throw Error();
       const result = await res.json();
@@ -87,6 +104,9 @@ export function createAccountClient(
         result.name?.toLowerCase() !== u.name.toLowerCase()
       )
         throw Error();
+      if (data.login && typeof result.session === 'string') {
+        active = { name: u.name, key: action === 'change' ? data.nextKey! : u.key, token: result.session };
+      }
       return result;
     } catch (caught) {
       const e = accountError(caught);

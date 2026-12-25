@@ -8,8 +8,14 @@ import './career.css';
 
 export type Challenge = (opponent?: string, code?: string) => void;
 type Load = (power: number, action?: 'follow'|'unfollow', name?: string) => Promise<Career>;
+type LoadBoard = (kind: 'leaders' | 'rivals', power: number) =>
+  Promise<Pick<Career,'leaders'|'looks'> | Pick<Career,'rivals'|'looks'>>;
 const hero = (p?: number) => players.find(c => c.p === p)?.alias || '暂无';
-const tabs = ['角色名片','好友排行','角色排行','宿敌','赛季'];
+const tabs = [
+  [5, '战绩总览'], [0, '角色熟练度'], [1, '好友排行'],
+  [2, '角色排行'], [3, '宿敌'], [4, '赛季'],
+] as const;
+const overviewTab = tabs[0][0];
 function escape(text: string) {
   const el = document.createElement('span');
   el.textContent = text;
@@ -18,28 +24,45 @@ function escape(text: string) {
 function gauge(value: number, max: number) {
   return '<div class="gauge"><i style="width:' + Math.min(100,value / max * 100) + '%"></i></div>';
 }
-export function openCareer(box: HTMLElement, me: string, initial: number, load: Load, challenge: Challenge) {
-  let p = initial, tab = 0, loaded = -1, sequence = 0;
-  let page: Career;
-  box.innerHTML = '<header></header><div class="duelInvites"></div><nav></nav><div class="careerDeck"><aside hidden><div class="careerHeading"><strong>角色阵容</strong><small></small></div><div class="heroPicker"></div></aside><div class="careerBody"></div></div><small role="status"></small>';
+export function openCareer(box: HTMLElement, me: string, initial: number, load: Load, loadBoard: LoadBoard, challenge: Challenge, overview: HTMLElement) {
+  let p = initial, tab: number = overviewTab, loaded = -1, sequence = 0;
+  let page: Career, loadedRivals = false;
+  box.innerHTML = '<header></header><div class="duelInvites"></div><nav aria-label="个人战绩"></nav><div class="careerDeck"><aside hidden><div class="careerHeading"><strong>角色阵容</strong><small></small></div><div class="heroPicker"></div></aside><div class="careerBody"></div></div><small role="status"></small>';
   const content = box.querySelector<HTMLElement>('.careerBody')!, message = box.querySelector<HTMLElement>('[role=status]')!;
   const aside = box.querySelector('aside')!;
-  const picker = heroPicker(aside.querySelector('.heroPicker')!, p, power => {
+  const deck = box.querySelector<HTMLElement>('.careerDeck')!;
+  deck.hidden = true;
+  deck.before(overview);
+  box.querySelector('header')!.textContent = me;
+  const nav = box.querySelector('nav')!;
+  nav.innerHTML = tabs.map(([i, label]) =>
+    `<button data-tab="${i}" aria-pressed="${i === tab}">${label}</button>`).join('');
+  let picker: ReturnType<typeof heroPicker> | undefined;
+  function chooseHero(power: number) {
     if (tab === 2) { sequence++; message.textContent = ''; }
     p = power;
     content.scrollTop = 0;
     render();
-  });
+  }
   async function refresh(action?: 'follow'|'unfollow', name?: string) {
     const request = ++sequence, which = p;
     message.textContent = '正在同步…';
     try {
-      const result = await load(which,action,name);
-      if (request !== sequence || !box.isConnected) return;
-      page = result;
-      loaded = which;
+      // Changing the selected leaderboard does not re-read the full career or rivalry history.
+      if (page && (tab === 2 || tab === 3)) {
+        const result = await loadBoard(tab === 2 ? 'leaders' : 'rivals',which);
+        if (request !== sequence || !box.isConnected) return;
+        if ('leaders' in result) loaded = which;
+        else loadedRivals = true;
+        page = { ...page, ...result, looks: { ...page.looks, ...result.looks } };
+      } else {
+        const result = await load(which,action,name);
+        if (request !== sequence || !box.isConnected) return;
+        page = result;
+        loaded = -1;
+        loadedRivals = false;
+      }
       aside.querySelector('small')!.textContent = '已获成就　' + page.heroes.filter(m => m.feat).length + ' / ' + players.length;
-      picker.levels(power => levelOf(page.heroes.find(m => m.power === power)?.xp ?? 0));
       message.textContent = '';
       render();
     } catch (e) {
@@ -92,12 +115,17 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
       ${gauge(s.points >= 600 ? 100 : s.points % 100,100)}</div>`;
     box.querySelector('.duelInvites')!.innerHTML = (page.invites ?? []).map((v,i) =>
       `<button data-accept="${i}">${escape(v.name)} 向你发起单挑　·　应战</button>`).join('');
-    box.querySelector('nav')!.innerHTML = tabs.map((label,i) =>
-      `<button data-tab="${i}" aria-pressed="${i === tab}">${label}</button>`).join('');
+    overview.hidden = tab !== overviewTab;
+    deck.hidden = !overview.hidden;
+    if (deck.hidden) return;
     const reveal = aside.hidden;
     aside.hidden = tab !== 0 && tab !== 2;
-    if (reveal && !aside.hidden) picker.reveal();
-    if (tab === 2 && loaded !== p) {
+    if (!aside.hidden) {
+      picker ??= heroPicker(aside.querySelector('.heroPicker')!, p, chooseHero);
+      picker.levels(power => levelOf(page.heroes.find(m => m.power === power)?.xp ?? 0));
+      if (reveal) picker.reveal();
+    }
+    if ((tab === 2 && loaded !== p) || (tab === 3 && !loadedRivals)) {
       content.replaceChildren();
       void refresh();
       return;
@@ -121,7 +149,22 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
   }
   box.onclick = e => {
     const el = (e.target as Element).closest('button');
-    if (!el || !page) return;
+    if (!el) return;
+    if (el.dataset.tab != null) {
+      const next = Number(el.dataset.tab);
+      if (next === tab && page) {
+        void refresh();
+        return;
+      }
+      if (tab === 2 || tab === 3) { sequence++; message.textContent = ''; }
+      tab = next;
+      nav.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === el)));
+      content.scrollTop = 0;
+      if (page) render();
+      else void refresh();
+      return;
+    }
+    if (!page) return;
     const d = el.dataset;
     if (d.preview) {
       const level = Number(d.preview);
@@ -152,15 +195,6 @@ export function openCareer(box: HTMLElement, me: string, initial: number, load: 
         if (!reduced && t < 1) requestAnimationFrame(paint);
       };
       requestAnimationFrame(paint);
-    }
-    if (d.tab != null) {
-      if (tab === +d.tab) void refresh();
-      else {
-        if (tab === 2) { sequence++; message.textContent = ''; }
-        tab = +d.tab;
-        content.scrollTop = 0;
-        render();
-      }
     }
     if (d.remove != null) void refresh('unfollow',page.friends[+d.remove].name);
     if (d.versus != null) challenge(page.rivals[+d.versus].name);

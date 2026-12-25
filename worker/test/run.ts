@@ -1,0 +1,50 @@
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { listen, startLocal } from './local';
+import { testProfile, testProfileTotals } from './profile';
+import { testLobby } from './lobby';
+import { testModes } from './modes';
+import { testBrowser, testAssisted } from './browser';
+import { testAdmin } from './admin';
+import { testBackup } from './backup';
+
+const dir = mkdtempSync(join(tmpdir(), 'lingxi-wrangler-'));
+
+const web = createServer((req, res) => {
+  res.setHeader('content-type', req.url === '/config.json' ? 'application/json' : 'text/html; charset=utf-8');
+  res.end(
+    req.url === '/config.json'
+      ? JSON.stringify({ backend: endpoint })
+      : readFileSync(new URL('../../gh-pages/index.html', import.meta.url)),
+  );
+});
+const origin = 'http://127.0.0.1:' + (await listen(web));
+const admin = crypto.randomUUID();
+let endpoint = '';
+let instance: Awaited<ReturnType<typeof startLocal>> | undefined;
+try {
+  testBackup(join(dir, 'backup.sqlite'));
+  console.log('SQLite backup to isolated Wrangler D1 OK');
+  instance = await startLocal({ origin, admin, adminId: '1', adminName: '测试管理员', deferGame: true });
+  endpoint = instance.endpoint;
+  const { secret, game } = instance;
+  await testProfile(endpoint, origin);
+  console.log('Wrangler account, session, career, cards, training and direct results OK');
+  await testLobby(endpoint, origin);
+  await testAssisted(origin);
+  console.log('Wrangler lobby and RTC signaling without home OK');
+  await testAdmin(endpoint, admin, secret);
+  await testProfileTotals(endpoint, origin);
+  console.log('Wrangler admin, grants and idempotent settlement OK');
+  await instance.startGame();
+  await testModes(endpoint, origin, game, admin);
+  console.log('Seven simultaneous lobby launches, game batches and interrupted archives OK');
+  await testBrowser(origin, endpoint, admin, game, secret);
+  console.log('Browser lobby, direct game socket, ticket replay rejection and resume OK');
+} finally {
+  web.close();
+  await instance?.stop();
+  rmSync(dir, { recursive: true, force: true });
+}

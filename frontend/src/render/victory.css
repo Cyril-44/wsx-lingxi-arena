@@ -1,0 +1,43 @@
+.records #menuTitle.winnerTitle { color:#ffe397; }
+.victorySeal {
+  position:fixed;
+  inset:0;
+  z-index:10;
+  display:grid;
+  align-content:center;
+  justify-items:center;
+  pointer-events:none;
+  user-select:none;
+  background:radial-gradient(ellipse at center,#081326f5 0%,#10172ac9 30%,transparent 72%);
+  animation:sealReveal 1.65s both;
+}
+.victorySeal svg { width:min(96vw,95vh,680px); filter:drop-shadow(0 0 18px #ffbc4859); }
+.victorySeal strong {
+  margin-top:-.55em;
+  color:#ffeaad;
+  font:italic 1000 clamp(32px,min(12vw,11vh),76px)/1.25 var(--headline);
+  text-shadow:0 3px #805323,0 0 30px #ffb64988;
+  animation:winWord .44s .22s both;
+}
+.victoryCup { animation:cupLift .54s cubic-bezier(.22,1.5,.38,1) both; }
+.victoryWings { animation:wingSpread .48s .12s both; }
+.victoryRing { animation:cupRipple .82s .28s both; }
+.victorySparks { animation:winStars .94s .28s both; }
+@keyframes sealReveal {
+  0%,100% {opacity:0}
+  13%,73% {opacity:1}
+}
+@keyframes cupLift { from {transform:translateY(26px) scale(.35); opacity:0} }
+@keyframes wingSpread { from {transform:scaleX(.12); opacity:0} }
+@keyframes cupRipple {
+  from {transform:scale(.5); opacity:0}
+  24% {opacity:1}
+  to {transform:scale(1.6); opacity:0}
+}
+@keyframes winWord { from {transform:translateY(14px); letter-spacing:.3em; opacity:0} }
+@keyframes winStars {
+  from {transform:scale(.48); opacity:0}
+  35% {opacity:1}
+  to {transform:scale(1.22); opacity:0}
+}
+@media (prefers-reduced-motion:reduce) { .victorySeal {display:none} }

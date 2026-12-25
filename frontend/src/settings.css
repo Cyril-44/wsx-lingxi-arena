@@ -99,7 +99,7 @@ dialog[open]:has(#settingsPanel) {
   }
   #settingsPanel nav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
   #settingsPanel nav button {
@@ -172,3 +172,41 @@ button:enabled:active {
   .entryLinks {flex-wrap:wrap;row-gap:0}
   .entryLinks :is(button,.statusLink) {min-height:32px}
 }
+
+.accountIdentity {
+  display: grid;
+  gap: 4px;
+  padding: clamp(12px, 2.4vh, 24px);
+  text-align: left;
+  border-left: 4px solid var(--lime);
+  background: linear-gradient(104deg, #caff6324, #b1beff09);
+}
+.accountIdentity small { font-size: 14px; color: #dcdfef; }
+.accountIdentity strong {
+  font: 900 clamp(20px, 3vw, 30px)/1.3 var(--headline);
+  overflow-wrap: anywhere;
+  color: white;
+}
+.accountOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+#settingsPanel .accountOptions button {
+  margin: 0;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #abbcee33;
+  border-radius: 7px;
+  background: #9caff418;
+  font: 700 16px/1.4 system-ui, sans-serif;
+}
+#settingsPanel .accountOptions button:only-child { grid-column: 1 / -1; }
+#settingsPanel .accountOptions button:is(:hover, :focus-visible) {
+  background: #9caff429;
+  border-color: currentColor;
+}
+.accountOptions :is(#settingsLogin, #managePlayers) { color: var(--lime); }
+.accountOptions [data-action=logout] { color: #ffb7b9; }
+.accountOptions + p { text-align: left; line-height: 1.6; }

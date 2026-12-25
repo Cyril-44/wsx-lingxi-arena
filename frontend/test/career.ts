@@ -1,24 +1,11 @@
 // Run against the local production build and two independent browser contexts.
-import { chromium, type Page } from 'playwright-core';
-import { createServer as staticServer } from 'node:http';
-import { once } from 'node:events';
-import { readFileSync } from 'node:fs';
+import type { Page } from 'playwright-core';
 import assert from 'node:assert/strict';
-import { createServer } from '../../backend/src/server.ts';
+import { startSite } from './site';
 import { closeBulletin } from './bulletin.ts';
 
-let backend: string;
-const web = staticServer((req,res) => {
-  const cfg = req.url === '/config.json';
-  res.setHeader('content-type',cfg ? 'application/json' : 'text/html; charset=utf-8');
-  res.end(cfg ? JSON.stringify({backend}) : readFileSync(new URL('../../gh-pages/index.html',import.meta.url)));
-});
-web.listen(0,'127.0.0.1');
-await once(web,'listening');
-const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
-const app = createServer({ file: ':memory:', origins: [url] });
-const browser = await chromium.launch(process.env.CHROME_PATH ?
-  { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+const site = await startSite();
+const { browser, url } = site;
 const click = (p: Page,a: string) => p.locator('[data-action='+a+']:visible').first().click();
 const errors: string[] = [];
 async function player(name: string) {
@@ -47,13 +34,17 @@ async function round(a: Page, b: Page) {
   await a.locator('.resultActions').waitFor({timeout:32000});
   await a.keyboard.up('j');
   await b.locator('.resultActions').waitFor();
+  await a.locator('#menuTitle.winnerTitle').waitFor();
+  assert.equal(await b.locator('.winnerTitle,.victorySeal').count(),0);
+  await a.locator('.victorySeal').waitFor({state:'detached'});
   await a.locator('#earned',{hasText:'熟练度'}).waitFor();
   console.log(await a.innerText('#earned'));
 }
 try {
-  backend = await app.listen({port:0,host:'127.0.0.1'});
   const a = await player('小满'), b = await player('白露');
-  await click(a,'career');
+  await click(a,'profileHistory');
+  await a.locator('#cloudStats .winCount').waitFor();
+  await a.click('#career [data-tab="0"]');
   await a.click('[data-character="23"]');
   assert.match(await a.innerText('.personalFeat'),/真假难辨/);
   assert.equal(await a.locator('#career select').count(),0);
@@ -132,11 +123,11 @@ try {
   await Promise.all([a,b].map(async p => {
     await p.reload();
     await closeBulletin(p);
-    await click(p,'career');
+    await click(p,'profileHistory');
     await p.locator('#career header h3').waitFor();
   }));
   await a.click('[data-tab="2"]');
-  assert.match(await a.innerText('#career'),/小满/);
+  await a.locator('.careerBody .standing', { hasText:'小满' }).waitFor();
   await a.click('[data-tab="4"]');
   if (process.env.CAREER_PREVIEW) {
     await a.waitForTimeout(700);
@@ -147,7 +138,7 @@ try {
   assert.match(await a.innerText('.rival'),/2 连胜/);
   await a.click('[data-versus="0"]');
   await a.locator('.invite strong').waitFor();
-  await b.click('[data-tab="0"]');
+  await b.getByRole('button', { name: '战绩总览' }).click();
   await b.click('[data-accept="0"]');
   await a.locator('.seats .seat').nth(1).waitFor();
   await a.click('[data-pick="6"]');
@@ -162,7 +153,5 @@ try {
     console.error((await p.locator('#modal').textContent())?.slice(0,260), errors);
   throw e;
 } finally {
-  await browser.close();
-  await app.close();
-  web.close();
+  await site.stop();
 }

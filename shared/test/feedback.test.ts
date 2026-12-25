@@ -14,21 +14,17 @@ function setup() {
 }
 const step = 1 / 60;
 
-test('单机瞄准和前摇跨越升级门槛，松手只释放一次，随后正常进化', () => {
+test('施法时自动进化不打断前摇，技能只释放一次', () => {
   const b = setup(), f = b.me;
   f.xp = 140;
-  for (let n = 0; n < 8; n++) b.step(step, {}, {}, true);
-  assert.ok(!b.upgrade);
   b.step(step, { keys: ['r'], casts: { r: { x: 1098, y: 1000 } } });
-  assert.ok(f.windup && !b.upgrade);
+  assert.ok(f.windup && f.level === 1);
   for (let n = 0; n < 34; n++) b.step(step);
-  assert.ok(!f.windup && f.ultTime && f.cd[2] > 0 && !b.upgrade);
+  assert.ok(!f.windup && f.ultTime && f.cd[2] > 0);
   assert.equal(b.fx.filter(e => e.type === 'sigil' && e.msg === 5).length, 1);
   for (let n = 0; n < 40; n++) b.step(step);
-  assert.ok(b.upgrade);
-  b.evolve(f, 0);
   assert.equal(f.level, 1);
-  assert.ok(!b.upgrade && f.cd[2] > 0);
+  assert.ok(f.cd[2] > 0);
 });
 test('引爆、拆除、终局均立刻停震，新回合购买期不继承余震', () => {
   for (const reason of ['引爆成功', '拆除成功', '攻方全灭']) {
@@ -164,9 +160,33 @@ test('连续回血合并为单个数字，升级与觉醒各触发一次上升�
   b.heal(b.me, 16);
   b.heal(b.me, 16);
   assert.deepEqual(b.fx.filter(e => e.type === 'text').map(e => e.msg), ['+32']);
-  b.evolve(b.me, 0);
+  b.me.xp = 140;
+  b.step(step);
   b.me.charge = 100;
   b.awaken(b.me);
   b.awaken(b.me);
   assert.equal(b.fx.filter(e => e.type === 'rise').length, 2);
+});
+
+test('乱斗单机、联机和 AI 均按强攻、生存顺序自动进化，满级不重复', () => {
+  for (const online of [false,true]) {
+    const b = new Battle(0, 1, undefined, null, {mode:'solo', online, seed:42});
+    const fighters = [b.me, b.fighters[1]];
+    const base = fighters.map(f => ({ dmg:f.dmg, max:f.max }));
+    for (const f of fighters) Object.assign(f,{xp:130,think:100,hp:f.max-80});
+    b.step(step);
+    fighters.forEach((f,i) => {
+      assert.equal(f.level,1);
+      assert.equal(f.dmg,base[i].dmg*1.16);
+      assert.equal(f.max,base[i].max);
+      f.xp=370;
+    });
+    b.step(step);
+    b.step(step);
+    fighters.forEach((f,i) => {
+      assert.equal(f.level,2);
+      assert.equal(f.max,base[i].max+35);
+      assert.equal(f.hp,base[i].max-20);
+    });
+  }
 });

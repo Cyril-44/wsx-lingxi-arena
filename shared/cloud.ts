@@ -1,0 +1,96 @@
+import type { Config, PublicRoom, Mode } from './protocol';
+import type { Look } from './festival';
+import type { Mastery } from './career';
+import type { Score } from './accounts';
+
+export type CloudPlayer = {
+  id: number;
+  name: string;
+  look: Look;
+  crystals: number;
+  points: number;
+  mastery: Mastery[];
+};
+export type Launch = {
+  config: Config;
+  quick: boolean;
+  listed: boolean;
+  matchId: string;
+  members: { player: CloudPlayer; slot: number; ticket: string }[];
+};
+export type GamePass = { code: string; player: CloudPlayer } & (
+  | { type: 'start'; launch: Launch }
+  | { type: 'resume'; ticket: string; since?: number }
+  | { type: 'join' }
+);
+export type GameHeartbeat = {
+  rules: number;
+  uptime: number;
+  rooms: {
+    code: string;
+    listed: boolean;
+    quick: boolean;
+    casual: boolean;
+    mode: Mode;
+    map: string;
+    status: string;
+    seconds: number;
+    online: number;
+    away: number;
+    capacity: number;
+    players: { slot: number; id?: number; name?: string; online: boolean }[];
+  }[];
+  directory: PublicRoom[];
+  incidents: {
+    player: number;
+    reason: string;
+    minute: number;
+    hits: number;
+    level: number;
+    banUntil?: number;
+  }[];
+  traffic?: {
+    recent: { up: number; down: number; rx: number; tx: number };
+    peak: number;
+    p95: number | null;
+    p99: number | null;
+    rtt: number | null;
+    buckets: {
+      hour: number;
+      kind: string;
+      mode: string;
+      room: string;
+      up: number;
+      down: number;
+      rx: number;
+      tx: number;
+    }[];
+  };
+};
+export type Settlement = {
+  uuid: string;
+  mode: string;
+  played: number;
+  participants: number;
+  seconds: number;
+  roster: {
+    source: string;
+    arena: number;
+    room: string;
+    capacity: number;
+    reason: string | null;
+    members: { slot: number; player: number; power: number | null; takeover: number }[];
+  };
+  duel?: { a: number; b: number; result: number };
+  rows: [number, Score][];
+  details: [
+    number,
+    {
+      journey?: { gifts: number; dodges: number; reversals: number };
+      team: number;
+      feat: boolean;
+      rated: boolean;
+      win: boolean;
+    },
+  ][];
+};
