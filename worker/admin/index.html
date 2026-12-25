@@ -78,19 +78,31 @@
         <section id="suggestions" hidden>
           <div class="bar">
             <h1>玩家建议</h1>
+            <select id="suggestionFilter" aria-label="按处理状态筛选">
+              <option value="">全部状态</option>
+            </select>
             <span id="suggestionStatus" role="status"></span>
             <button id="refreshSuggestions">刷新</button>
+            <button id="newSuggestion" aria-expanded="false" aria-controls="suggestionEditor">添加建议</button>
           </div>
+          <form id="suggestionEditor" hidden>
+            <select name="category" aria-label="建议分类"></select>
+            <input name="title" placeholder="建议标题（2–60 字）" aria-label="建议标题" required minlength="2" maxlength="60">
+            <select name="status" aria-label="初始处理状态"></select>
+            <textarea name="content" aria-label="建议内容" rows="3" placeholder="建议内容（5–1200 字）" required minlength="5" maxlength="1200"></textarea>
+            <button type="submit">保存建议</button>
+          </form>
           <div class="scroll">
             <table>
               <thead>
                 <tr>
                   <th>编号</th>
                   <th>提交时间（北京）</th>
-                  <th>玩家</th>
+                  <th>提交人</th>
                   <th>类型</th>
                   <th>标题与内容</th>
                   <th>提交位置</th>
+                  <th>处理状态</th>
                 </tr>
               </thead>
               <tbody id="suggestionRows"></tbody>

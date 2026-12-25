@@ -9,7 +9,7 @@ import type { PlayerRow as Player } from '../src/admin/players';
 import type { dailyActivity } from '../src/admin/activity';
 import type { GameHeartbeat } from '../../shared/cloud';
 import { renderRooms } from './rooms';
-import type { InboxItem } from '../../shared/accounts';
+import { suggestionPanel } from './suggestions';
 type Overview = Pick<GameHeartbeat,'rooms'> & {
   presence:number;
   accounts: number;
@@ -302,44 +302,7 @@ async function stats() {
   input('nextMonth').disabled = input('thisMonth').disabled = month === currentMonth;
 }
 input('hours').onchange = () => run(stats);
-const moreSuggestions = el('moreSuggestions') as HTMLButtonElement;
-let beforeSuggestion = 0;
-async function suggestions(append = false) {
-  const v = ++version;
-  const status = el('suggestionStatus');
-  const list = el('suggestionRows');
-  moreSuggestions.disabled = true;
-  status.textContent = '正在读取建议…';
-  try {
-    const data = await request<{suggestions:(Omit<InboxItem,'mode'|'arena'>&{context:string})[];more:boolean}>(
-      append ? 'suggestions?before=' + beforeSuggestion : 'suggestions',
-    );
-    if (v !== version) return;
-    if (!append) {
-      list.replaceChildren();
-      list.closest('.scroll')!.scrollTop = 0;
-    }
-    for (const item of data.suggestions) {
-      const tr = row(list, [
-        '#' + item.id, stamp(item.created), item.name + ' #' + item.player, item.category, '', item.context,
-      ]);
-      const title = document.createElement('strong');
-      title.textContent = item.title;
-      tr.cells[4].append(title, item.content);
-      beforeSuggestion = item.id;
-    }
-    status.textContent = list.childElementCount ? '已显示 ' + list.childElementCount + ' 条 · 最新在前' : '';
-    empty(list, '暂时还没有玩家建议', 6);
-    moreSuggestions.hidden = !data.more;
-  } catch {
-    if (v === version) status.textContent = '读取建议失败，请重试。';
-  } finally {
-    if (v === version) moreSuggestions.disabled = false;
-  }
-}
-el('refreshSuggestions').onclick = () => run(() => suggestions());
-moreSuggestions.onclick = () => run(() => suggestions(true));
-
+const suggestions = suggestionPanel(request, run);
 async function audit() {
   const v = ++version;
   const data = await request<{ incidents: (GameHeartbeat['incidents'][number]&{name:string})[] }>(
@@ -411,7 +374,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
     (b.onclick = () => {
       select(b.dataset.tab!);
       if (tab === 'history') return run(history);
-      if (tab === 'suggestions') return run(() => suggestions());
+      if (tab === 'suggestions') return run(suggestions);
       run(() =>
         tab === 'rooms'
           ? overview()

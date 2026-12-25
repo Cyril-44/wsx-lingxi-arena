@@ -18,8 +18,19 @@ export function testBackup(file: string) {
   db.prepare(
     "INSERT INTO matches(player,uuid,played,mode,arena,power,online,won,mvp,kills,deaths,assists,damage,rank,verified) VALUES(1,'demo',1,'solo',0,1,1,1,0,1,0,0,100,1,1)",
   ).run();
+  db.exec(`INSERT INTO suggestions(player,category,title,content,mode,arena,created,status)
+    VALUES(1,'玩法建议','保留记录','保留旧记录的状态','lobby',-1,1,'planned')`);
+  // Check the upgrade on populated tables before rehearsing the original backup.
+  db.exec('BEGIN');
+  db.exec(readFileSync(new URL('0020_suggestions.sql', dir), 'utf8'));
+  assert.deepEqual(db.prepare('SELECT id,player,status FROM suggestions').all().map(r => Object.values(r)),
+    [[1,1,'planned']]);
+  assert.equal(db.prepare(`INSERT INTO suggestions(category,title,content,mode,arena,created)
+    VALUES('其他','新增记录','由管理员创建','lobby',-1,2)`).run().lastInsertRowid, 2);
+  assert.equal(db.prepare('PRAGMA foreign_key_check').get(), undefined);
+  db.exec('ROLLBACK');
   db.close();
   const counts = rehearse(file);
-  for (const table of ['matches', 'players', 'game_history', 'game_members', 'character_cards'])
+  for (const table of ['suggestions', 'matches', 'players', 'game_history', 'game_members', 'character_cards'])
     assert.equal(counts[table], 1);
 }

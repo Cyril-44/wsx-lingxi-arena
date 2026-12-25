@@ -6,6 +6,7 @@ import {
   suggestionCategories,
   type Action,
   type Suggestion,
+  type SuggestionStatus,
   type InboxItem,
 } from '../../../shared/accounts';
 import { supportsMap } from '../../../shared/maps';
@@ -27,7 +28,7 @@ export { issueReset } from './auth';
 export { duelScore, playerInfo, seasonAt } from './career';
 export { balance } from './festival';
 
-function validSuggestion(s: Suggestion | undefined): s is Suggestion {
+export function validSuggestion(s: Suggestion | undefined): s is Suggestion {
   return (
     !!s &&
     suggestionCategories.some((category) => category === s.category) &&
@@ -40,13 +41,19 @@ function validSuggestion(s: Suggestion | undefined): s is Suggestion {
     (s.mode === 'lobby' ? s.arena === -1 : isMode(s.mode) && supportsMap(s.mode, s.arena))
   );
 }
-export function readSuggestions(db: D1Database, limit: number, before = Number.MAX_SAFE_INTEGER) {
+export function readSuggestions(
+  db: D1Database,
+  limit: number,
+  before = Number.MAX_SAFE_INTEGER,
+  status?: SuggestionStatus,
+) {
   return many<InboxItem>(
     db,
-    `SELECT s.id,s.player,p.name,s.category,s.title,s.content,s.mode,s.arena,s.created,s.status
-    FROM suggestions s JOIN players p ON p.id=s.player
-    WHERE s.id < ? ORDER BY s.id DESC LIMIT ?`,
+    `SELECT s.id,s.player,coalesce(p.name,'管理员') AS name,s.category,s.title,s.content,s.mode,s.arena,s.created,s.status
+    FROM suggestions s LEFT JOIN players p ON p.id=s.player
+    WHERE s.id < ? ${status ? 'AND s.status = ?' : ''} ORDER BY s.id DESC LIMIT ?`,
     before,
+    ...(status ? [status] : []),
     limit,
   );
 }

@@ -22,7 +22,23 @@ export type Suggestion = { category: string; title: string; content: string } & 
   | { mode: 'lobby'; arena: -1 }
   | { mode: Mode; arena: number }
 );
-export type InboxItem = Suggestion & { id: number; player: number; name: string; created: number; status: string };
+export const suggestionStatuses = {
+  new: '待处理',
+  ignored: '忽略',
+  planned: '计划中',
+  completed: '已完成',
+} as const;
+export type SuggestionStatus = keyof typeof suggestionStatuses;
+export function isSuggestionStatus(value: unknown): value is SuggestionStatus {
+  return typeof value === 'string' && Object.hasOwn(suggestionStatuses, value);
+}
+export type InboxItem = Suggestion & {
+  id: number;
+  player: number | null;
+  name: string;
+  created: number;
+  status: SuggestionStatus;
+};
 
 type Stat = 'kills' | 'deaths' | 'assists' | 'damage' | 'online' | 'won' | 'mvp';
 export type Score = Record<Stat, number> & {

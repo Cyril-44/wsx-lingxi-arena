@@ -26,6 +26,33 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
     'origins',
   ])
     await call(api + path);
+  const inbox = api + 'suggestions';
+  const [suggestion] = (await call(inbox + '?status=new')).suggestions;
+  assert.equal(suggestion.status, 'new');
+  const { id } = suggestion;
+  await call(inbox, { id, status: 'ignored' }, 401, secret);
+  await call(inbox, { id: 0, status: 'ignored' }, 400);
+  await call(inbox, { id: String(id), status: 'ignored' }, 400);
+  await call(inbox, { id: Number.MAX_SAFE_INTEGER, status: 'ignored' }, 404);
+  for (const status of ['bogus', '__proto__', '', null, ['ignored']]) {
+    await call(inbox, { id, status }, 400);
+  }
+  await call(inbox + '?status=constructor', undefined, 400);
+  assert.deepEqual((await call(inbox + '?status=new&before=' + id)).suggestions, []);
+  for (const status of ['planned', 'completed', 'ignored', 'new']) {
+    assert.deepEqual(await call(inbox, { id, status }), { id, status });
+    const page = await call(inbox + '?status=' + status + '&before=' + (id + 1));
+    assert.deepEqual(page.suggestions, [{ ...suggestion, status }]);
+    if (status !== 'new') assert.deepEqual((await call(inbox + '?status=new')).suggestions, []);
+  }
+  const draft = { category:'平衡性', title:' 调整奖励 ', content:'增加胜利奖励。', status:'planned', player:1 };
+  await call(inbox + '/create', draft, 401, secret);
+  await call(inbox + '/create', {...draft, status:'bad'}, 400);
+  await call(inbox + '/create', {...draft, title:'   '}, 400);
+  const added = await call(inbox + '/create', draft);
+  const [note] = (await call(inbox + '?status=planned')).suggestions;
+  assert.deepEqual([note.id,note.player,note.name,note.title,note.context],[added.id,null,'管理员','调整奖励','管理台']);
+  assert.equal((await call(inbox + '?before=' + added.id)).suggestions[0].id, id);
   assert.equal((await call(api + 'overview')).serverOnline, false);
   const now = Date.now();
   const beat = {

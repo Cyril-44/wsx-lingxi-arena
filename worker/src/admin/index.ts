@@ -1,13 +1,14 @@
 import html from '../../admin/index.html';
 import css from '../../admin/style.css';
 import js from '../../dist/panel.txt';
+import { isSuggestionStatus } from '../../../shared/accounts';
 import { arenas } from '../../../shared/maps';
 import { modeNames } from '../../../shared/modes';
 import type { GameHeartbeat } from '../../../shared/cloud';
 import type { Env } from '../env';
 import { lobby, defaults, origins } from '../control';
 import { fail, json } from '../profile/auth';
-import { readSuggestions } from '../profile';
+import { readSuggestions, validSuggestion } from '../profile';
 import { reader } from './db';
 import { gameHistory } from './history';
 import { modeStats } from './mode-stats';
@@ -32,6 +33,25 @@ async function api(req: Request, env: Env) {
     const body = await req.json();
     if (!body || typeof body !== 'object') return fail('无效请求');
     if (path === 'players') return operate(env, body);
+    if (path === 'suggestions/create') {
+      const { category, title, content, status } = body;
+      if (!isSuggestionStatus(status) || !validSuggestion({ category, title, content, mode: 'lobby', arena: -1 }))
+        return fail('请检查分类和状态，标题需 2–60 字，内容需 5–1200 字');
+      const added = await env.DB.prepare(
+        `INSERT INTO suggestions(player,category,title,content,mode,arena,created,status)
+         VALUES(NULL,?,?,?,'lobby',-1,?,?) RETURNING id,status`,
+      ).bind(category,title.trim(),content.trim(),Date.now(),status).first();
+      return added ? json(added) : fail('建议未保存', 500);
+    }
+    if (path === 'suggestions') {
+      const { id, status } = body;
+      if (!Number.isSafeInteger(id) || id < 1) return fail('无效的建议编号');
+      if (!isSuggestionStatus(status)) return fail('无效的处理状态');
+      const saved = await env.DB.prepare('UPDATE suggestions SET status=? WHERE id=? RETURNING id,status')
+        .bind(status, id)
+        .first();
+      return saved ? json(saved) : fail('找不到这条建议', 404);
+    }
     if (match) return wallet(env.DB, +match[1], Number.MAX_SAFE_INTEGER, body);
     if (path !== 'network' || !Number.isInteger(body.mb) || body.mb < 1 || body.mb > 100000000)
       return fail('无效请求');
@@ -118,14 +138,16 @@ async function api(req: Request, env: Env) {
     case 'suggestions': {
       if (q.before !== undefined && (!Number.isSafeInteger(+q.before) || +q.before < 1))
         return fail('无效的建议编号');
-      const rows = await readSuggestions(env.DB, 31, q.before ? +q.before : undefined);
+      const { status } = q;
+      if (status !== undefined && !isSuggestionStatus(status)) return fail('无效的处理状态');
+      const rows = await readSuggestions(env.DB, 31, q.before ? +q.before : undefined, status);
       return json({
         suggestions: rows
           .slice(0, 30)
           .map(({ mode, arena, ...item }) => ({
             ...item,
             context:
-              mode === 'lobby' ? '主页面' : modeNames[mode] + ' · ' + (arenas[arena]?.name ?? '未知地图'),
+              item.player === null ? '管理台' : mode === 'lobby' ? '主页面' : modeNames[mode] + ' · ' + (arenas[arena]?.name ?? '未知地图'),
           })),
         more: rows.length > 30,
       });
