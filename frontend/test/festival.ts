@@ -48,6 +48,18 @@ try {
   await p.click('[data-index="7"]');
   await p.click('[data-confirm]');
   await p.locator('#festival [role=status]',{hasText:'不足'}).waitFor();
+  await p.click('[data-tab="5"]');
+  const selector=p.locator('.festSkills select');
+  assert.equal(await selector.locator('option').count(),25);
+  const prints=new Set<string>();
+  for(let i=0;i<25;i++) {
+    await selector.selectOption(String(i));
+    const images=await p.locator('.festSkills canvas').evaluateAll(nodes=>nodes.map(el=>(el as HTMLCanvasElement).toDataURL()));
+    assert.equal(images.length,3);
+    for(const image of images)prints.add(image);
+  }
+  assert.equal(prints.size,75);
+  if(process.env.CAST_PREVIEW) await p.screenshot({path:process.env.CAST_PREVIEW});
   await p.click('[data-tab="4"]');
   const download=p.waitForEvent('download');
   await p.click('[data-save]');

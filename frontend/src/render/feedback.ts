@@ -1,3 +1,4 @@
+import {fireworks} from './solstice';
 import type { Battle, Entity, Fighter } from '../../../shared/battle';
 import { chainWindow, type KillNews } from '../../../shared/feedback';
 import { basic, circle, glow, INK, label, path, rect, WHITE } from './brush';
@@ -224,6 +225,7 @@ export function broadcast(c: Brush, b: Battle, width: number, y: number, reduced
   c.translate(width / 2, y);
   const scale = Math.min(1, width / 440) * (1 + 0.07 * Math.sin(enter * Math.PI));
   c.scale(scale, scale);
+  if(!reduced)fireworks(c,tier,!!stop,age);
   const h = chain ? 26 : 16;
   const span = (chain ? 126 + tier * 7 : 174) * (0.84 + 0.16 * enter);
   path(c, [-span-12,-h,span+12,-h,span-6,h,-span+6,h], '#101329f2', gold, 1.6);

@@ -92,7 +92,7 @@ function quickMenu() {
   if (!requireLogin()) return;
   setState('room');
   show(
-    navigation.casual ? '休闲匹配 · 不计战绩' : '竞技匹配',
+    format==='gift'?'钟城匹配 · 不计排位':navigation.casual ? '休闲匹配 · 不计战绩' : '竞技匹配',
     button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
       '<p><strong>' +
       modeTitle(format, size) +
@@ -102,7 +102,7 @@ function quickMenu() {
       waitPicker +
       '<p>优先接管同角色的存活 AI，沿用当前血量和装备。没有合适的对局时进入等待房，按最早到期的时间开战。</p>' +
       '<p>只有你也能开战，空位由普通 AI 补齐。掉线后 3 分钟内可返房。</p>' +
-      (navigation.casual ? '' : '<p>排位仅限全员真人开局。胜 +25，负 −15，乱斗前四加分。补位、再战均不计排位。</p>') +
+      (format==='gift'?'<p>4v4 运送争夺。接管 AI 席位不发放活动奖励。</p>':navigation.casual ? '' : '<p>排位仅限全员真人开局。胜 +25，负 −15，乱斗前四加分。补位、再战均不计排位。</p>') +
       button('match', '开始匹配') +
       button('back', '返回', 'secondary'),
   );
@@ -544,7 +544,7 @@ function buildPicker(r: ClientRoom) {
   if (!r.config) return;
   const conf = r.config;
   show(
-    r.direct ? '好友直连' : r.quick ? (conf.casual ? '休闲匹配 · 不计战绩' : '竞技匹配') : '服务器房间',
+    r.direct ? '好友直连' : r.quick ? (conf.mode==='gift'?'钟城匹配 · 不计排位':conf.casual ? '休闲匹配 · 不计战绩' : '竞技匹配') : '服务器房间',
     button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
       '<div class="roomPanel">' +
       (r.quick
@@ -650,7 +650,7 @@ function showSeats() {
   if (r.quick) {
     $('#netStatus').textContent = mine === null
       ? '首选已被占用，请改选。开战时未选将随机分配。'
-      : conf.casual ? '可改选，空位由普通 AI 补齐。' : '全员真人开局才计排位，AI 补位不计分。';
+      : conf.mode==='gift'?'本局不计排位。可改选，空位由普通 AI 补齐。':conf.casual ? '可改选，空位由普通 AI 补齐。' : '全员真人开局才计排位，AI 补位不计分。';
     updateQueue(r);
     return;
   }

@@ -501,7 +501,7 @@ try {
   await owner.close();
   console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
-  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel', 'gift']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
     let frames = 0,

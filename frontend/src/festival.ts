@@ -1,5 +1,8 @@
 import {challenges,collection,crystals,effects,emptyStats,midnight,missions,pass,phase,plain,shop,titles,unlocked,
   type FestivalPage,type Look,type Slot} from '../../shared/festival';
+import {festiveCast,winterStyles} from './render/solstice';
+import {spell} from './render/spells';
+import {POWERS} from '../../shared/powers';
 import {tier} from '../../shared/career';
 import {players,fillCanvas,paintPortrait} from './portraits';
 import {portraitRing,tint} from './render/regalia';
@@ -71,7 +74,7 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
   box.innerHTML='<div class="ticket"></div><nav></nav><div class="cargo"></div><small role="status"></small>';
   const head=box.querySelector<HTMLElement>('.ticket')!,nav=box.querySelector('nav')!,body=box.querySelector<HTMLElement>('.cargo')!,msg=box.querySelector<HTMLElement>('[role=status]')!;
   const hero=players.find(v=>v.p===power)||players[0];
-  const tabs=['零点之旅','节日任务','称号','金币商店','年度回忆'];
+  const tabs=['零点之旅','节日任务','称号','金币商店','年度回忆','招式预览'];
   function identity() {
     head.innerHTML=`${portraitRing(preview.frame)}<div><small>LINGXI　/　2027</small><strong></strong><em>${preview.title && titles[preview.title]||'零点列车'}</em>
       <div class="purse"><b>◉ ${page.coins} 金币</b><b>◆ ${page.diamonds} 钻石</b></div></div>
@@ -91,6 +94,7 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
   }
   function render() {
     identity();
+    if(box.closest('dialog'))box.closest('dialog')!.scrollTop=0;
     nav.innerHTML=tabs.map((s,i)=>`<button aria-pressed="${tab===i}" data-tab="${i}">${s}</button>`).join('');
     let html='';
     if(tab===0) html=`<p>12.25 – 01.03　北京时间　·　星雪结晶自动解锁永久外观，点击试穿</p><div class="crate">${pass.map(([v,k,i])=>
@@ -99,8 +103,10 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
     if(tab===2) html='<div class="crate">'+challenges(page.stats).map(([s,v,t],i)=>tile('title',i+1,s+' '+Math.min(v,t)+'/'+t)).join('')+'</div>';
     if(tab===3) html=`<p>常驻兑换　·　每局 20 金币，胜利再加 10，每份送达 +2（上限 20）。每日首局 5 钻石，此后每局 1 钻石。</p><div class="crate">${shop.map(([k,i,c,d],idx)=>tile(k,i,[c?c+' 金币':'',d?d+' 钻石':''].filter(Boolean).join(' + '),idx)).join('')}</div>`;
     if(tab===4) html='<canvas class="postcard" width="960" height="540"></canvas><button data-save>保存年度回忆 PNG</button>';
+    if(tab===5)html='<div class="festSkills"><select aria-label="节日角色"></select><div></div></div>';
     body.innerHTML=html+'<div class="defaults"><button data-clear="frame">默认头像框</button><button data-clear="ink">默认昵称</button><button data-clear="title">隐藏称号</button></div>';
     body.querySelectorAll<HTMLCanvasElement>('.medallion canvas').forEach(c=>fillCanvas(c,hero,true));
+    if(tab===5)gallery(body,power);
     if(tab===4) {
       const canvas=body.querySelector<HTMLCanvasElement>('.postcard')!;
       const draw=()=>memory(canvas,name,page);
@@ -142,4 +148,44 @@ export async function station(box:HTMLElement,name:string,power:number,load:Load
   };
   render();await request('festival');
   if(auto&&box.isConnected)celebration(box,name,power,page,()=>{});
+}
+
+function gallery(body:HTMLElement,power:number) {
+  const select=body.querySelector<HTMLSelectElement>('.festSkills select')!;
+  const list=body.querySelector<HTMLElement>('.festSkills div')!;
+  for(const hero of players)select.add(new Option(hero.alias+' · '+winterStyles[hero.p][0],String(hero.p)));
+  select.value=String(power);
+  const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let frame=0;
+  function pick() {
+    cancelAnimationFrame(frame);
+    const p=Number(select.value),card=players.find(v=>v.p===p)!;
+    list.replaceChildren();
+    const screens=POWERS[p].skills.map(([name],slot)=>{
+      const figure=document.createElement('figure');
+      const c=document.createElement('canvas');c.width=c.height=340;
+      const caption=document.createElement('figcaption');
+      caption.textContent='QER'[slot]+'  ·  '+name;
+      figure.append(c,caption);list.append(figure);
+      return c.getContext('2d')!;
+    });
+    const start=performance.now();
+    function loop(now:number) {
+      if(!list.isConnected||!list.closest('dialog[open]'))return;
+      const t=reduce ? .45 : ((now-start+540)%2050)/2050;
+      screens.forEach((c,i)=>{
+        c.save();c.clearRect(0,0,340,340);c.translate(170,170);
+        spell(c,{x:0,y:0,msg:p*3+i,r:79,color:card.color,dx:0,d:[.46,.58,1.05][i]},t);
+        festiveCast(c,p*3+i,t);
+        if(card.image.naturalWidth) {
+          c.beginPath();c.arc(0,0,24,0,Math.PI*2);c.clip();
+          paintPortrait(c,card,-24,-24,48,48,true);
+        }
+        c.restore();
+      });
+      if(!reduce)frame=requestAnimationFrame(loop);
+    }
+    loop(start);
+  }
+  select.onchange=pick;pick();
 }

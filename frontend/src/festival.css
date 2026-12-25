@@ -84,3 +84,17 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 @keyframes starFall{from{transform:translateY(-60%)}to{transform:translateY(60%);opacity:0}}
 @keyframes goldNova{from{transform:scale(.15) rotate(0)}to{transform:scale(2) rotate(30deg);opacity:0}}
 }
+
+.festSkills select{display:block;width:100%;background:#19294b;color:#ffe8aa;border:1px solid #ffdf9766;font-size:16px;padding:10px;border-radius:8px}
+.festSkills>div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px auto}
+.festSkills figure{margin:0;background:radial-gradient(circle,#273657,#070d20);border:1px solid #92c4ff40;border-radius:8px;overflow:hidden;text-align:center}
+.festSkills canvas{width:100%}
+.festSkills figcaption{font-weight:800;font-size:clamp(12px,1.5vw,17px);padding:4px 0 12px;color:#ffebba}
+@media(max-width:610px){#festival nav{display:grid;grid-template-columns:repeat(3,1fr)}}
+
+#festival .journey button,#festival .defaults button{width:auto;flex:1;margin:0}
+#festival .journey button+button{margin-left:6px}
+#festival nav button{width:auto;margin:0}
+#festival .journey{min-width:208px}
+#festival .ticket strong{overflow-wrap:anywhere}
+#festival .prize{margin:0}

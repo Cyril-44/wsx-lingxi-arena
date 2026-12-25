@@ -1,3 +1,4 @@
+import {solstice} from './render/solstice';
 import {outfit} from './render/mastery';
 import {pigments} from './render/regalia';
 import {winterFloor,town,treasures,giftHud} from './render/winter';
@@ -1572,6 +1573,8 @@ class View {
     for (const e of b.fx) if (e.type !== 'spell' && this.visibleEffect(e, b)) {
       if (e.type === 'elimination' && (e.personal || e.attacker === b.me.id) && !this.reduced.matches)
         finishStars(c,b,e.x,e.y,clamp(1-lifeLeft(e,now)/e.d,0,1));
+      if(!this.reduced.matches && (e.type==='sigil'||e.type==='perfect'||e.type==='elimination'||e.type==='reversal'))
+        solstice(c,b,e,clamp(1-lifeLeft(e,now)/e.d,0,1));
       effect(c, e, now);
     }
     if (preview >= 0 && countdown <= 0 && !b.pauseRound) previewSkill(c, b, preview, aim || b.autoAim(b.me));
