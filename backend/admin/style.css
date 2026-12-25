@@ -590,3 +590,16 @@ select {
 .trafficTables div {overflow:auto;max-height:440px}
 .trafficTables :is(td,th) {font-size:12px;padding:6px;text-align:right;font-variant-numeric:tabular-nums}
 .trafficTables :is(td,th):first-child {text-align:left}
+
+#wallet { width:min(860px,96vw); max-height:90dvh; color:#273856; }
+#wallet h2 { margin:0; font-size:19px; }
+#balance { background:#eef1ff; padding:12px; font-weight:700; }
+#wallet form:not([hidden]) { display:flex; gap:10px; flex-wrap:wrap; align-items:end; }
+#wallet label { flex:1 1 110px; }
+#wallet label:last-of-type { flex:3 1 220px; }
+#wallet input { display:block; margin-top:5px; width:100%; box-sizing:border-box; }
+#wallet output { display:block; margin-top:10px; }
+#wallet td:last-child { min-width:140px; white-space:normal; overflow-wrap:anywhere; }
+#wallet .scroll { max-height:36vh; }
+#wallet th { position:sticky; top:0; }
+#users td:nth-child(3) button { margin-left:10px; }
