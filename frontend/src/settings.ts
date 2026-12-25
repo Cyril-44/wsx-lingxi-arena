@@ -1,7 +1,7 @@
 import {touchDevice} from './touch-settings';
 import { watchEffect } from 'vue';
 import { checkServer, directory } from './directory';
-import { current, custom, recommended, selectBackend } from './config';
+import { current, custom, recommended, selectBackend, statusPage } from './config';
 import './settings.css';
 
 const settings = {settings:'常规',bindings:touchDevice?'摇杆设置':'键位设置',advanced:'高级设置'};
@@ -23,7 +23,9 @@ export const serverSettings = `
   <form id="backendForm">
     <div class="serverCheck"><strong id="backendStatus" role="status"></strong><button type="button" id="checkServer">重新检测</button></div>
     <p id="backendCurrent"></p>
-    <p id="backendRecommended"></p>
+    <div class="serverDefault"><p id="backendRecommended"></p>
+      <a class="statusLink" href="${statusPage}" target="_blank" rel="noopener noreferrer">默认服务器状态 ↗</a>
+    </div>
     <label for="backendAddress">游戏服务器</label>
     <input id="backendAddress" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required aria-describedby="backendHint">
     <p id="backendHint">仅连接你信任的服务器。切换后页面会刷新，账号和正式战绩按服务器独立保存。</p>

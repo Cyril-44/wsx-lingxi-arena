@@ -47,6 +47,7 @@ const actions = new Set([
   'tutorialPracticeStart', 'localHistory', 'notice', 'changelog', 'accounts',
 ]);
 function caption(el: HTMLElement) {
+  if (el.matches('.statusLink')) return '服务状态 ↗';
   if (el.id === 'accountBtn') return '账号';
   if (el.matches('.ruleSlider [role=slider]')) return el.getAttribute('aria-valuetext');
   if (!actions.has(el.dataset.action ?? '') &&

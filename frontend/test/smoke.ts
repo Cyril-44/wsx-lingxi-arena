@@ -305,6 +305,11 @@ try {
   await directory.close();
   console.log('server outage and recovery ok');
   const profile = await open(url);
+  const statusPage = 'https://stats.uptimerobot.com/Fe71FWAEh6';
+  const statusLink = profile.locator('.entryLinks .statusLink');
+  await statusLink.waitFor();
+  assert.equal(await statusLink.getAttribute('href'), statusPage);
+  assert.equal(await statusLink.getAttribute('target'), '_blank');
   await click(profile, 'suggestions');
   assert.equal(await profile.locator('#suggestionForm').count(), 0);
   await profile.locator('#modal [data-action=signIn]').waitFor();
@@ -420,6 +425,7 @@ try {
   await click(profile, 'advanced');
   await profile.locator('#backendStatus', { hasText: '服务器在线' }).waitFor();
   assert.equal(await profile.inputValue('#backendAddress'), backend);
+  assert.equal(await profile.locator('#backendForm .statusLink').getAttribute('href'),statusPage);
   assert.match(await profile.innerText('#backendRecommended'), /默认服务器/);
   assert.equal(await profile.innerText('#backendReset'), '恢复默认服务器');
   await profile.fill('#backendAddress', 'https://invalid.test/path');

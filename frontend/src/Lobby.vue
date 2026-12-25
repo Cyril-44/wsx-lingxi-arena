@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {phase} from '../../shared/festival';
 import RoomBrowser from './RoomBrowser.vue';
+import { statusPage } from './config';
 import { directory } from './directory';
 import { factions } from '../../shared/freight';
 import Horizon from './Horizon.vue';
@@ -86,6 +87,7 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
       <button data-action="suggestions" aria-haspopup="dialog">玩家建议</button>
       <button data-action="notice">公告</button>
       <button data-action="changelog">更新日志</button>
+      <a class="statusLink" :href="statusPage" target="_blank" rel="noopener noreferrer">服务状态 ↗</a>
     </footer>
   </section>
   <section class="poster" :hidden="nav.step !== 'ready'">

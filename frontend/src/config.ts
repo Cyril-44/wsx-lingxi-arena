@@ -1,6 +1,8 @@
 import { routes } from '../../shared/routes';
 import { backendOrigin } from './backend-address';
 
+export const statusPage = 'https://stats.uptimerobot.com/Fe71FWAEh6';
+
 const key = 'lx.backend.' + new URL('.', location.href).pathname;
 const normalize = (value: unknown) => backendOrigin(value, location.protocol === 'https:');
 async function recommendation() {
