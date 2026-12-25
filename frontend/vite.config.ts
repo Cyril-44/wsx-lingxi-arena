@@ -4,6 +4,7 @@ import vue from '@vitejs/plugin-vue';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { readFileSync } from 'node:fs';
 const license = readFileSync(new URL('OFL.txt', import.meta.url), 'utf8');
+const api = process.env.LINGXI_LOCAL_WORKER === '1' ? 'http://127.0.0.1:8787' : 'http://127.0.0.1:8080';
 export default defineConfig({
   base: './',
   plugins: [
@@ -27,9 +28,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      [routes.cards]: 'http://127.0.0.1:8080',
-      [routes.profile]: 'http://127.0.0.1:8080',
-      [routes.rooms]: { target: 'ws://127.0.0.1:8080', ws: true },
+      [routes.cards]: api,
+      [routes.profile]: api,
+      [routes.rooms]: { target: api.replace(/^http/, 'ws'), ws: true },
     },
   },
 });

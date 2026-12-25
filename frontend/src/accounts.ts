@@ -18,10 +18,10 @@ import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { portrait } from './render/lineup';
 import { cardLabel } from './portraits.ts';
-import { endpoints,configReady } from './config.ts';
+import { endpoints,configReady,credentialOrigin } from './config.ts';
 function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
-    createAccountClient(endpoints.profile);
+    createAccountClient(endpoints.profile,undefined,undefined,credentialOrigin);
   let look=plain();
   let session = '', timer = 0;
   let playerId: number | undefined;
