@@ -13,6 +13,7 @@ import type { suggestionPage } from '../src/suggestions';
 type Overview = ReturnType<ReturnType<typeof listenRooms>['overview']> & {
   accounts: number;
   uptime: number;
+  serverOnline?: boolean;
   today: number;
 };
 const el = (id: string) => document.getElementById(id)!;
@@ -88,7 +89,12 @@ async function overview() {
     el('accounts').textContent = String(data.accounts);
     el('presence').textContent = String(data.presence);
     el('time').textContent = new Date().toLocaleTimeString() + ' 更新';
-    el('uptime').textContent = '服务运行 ' + duration(data.uptime) + ' · 每 5 秒刷新';
+    const runtime = data.serverOnline === undefined
+      ? '服务运行 ' + duration(data.uptime)
+      : data.serverOnline
+        ? '大厅在线 · 游戏服在线 · 已运行 ' + duration(data.uptime)
+        : '大厅在线 · 游戏服离线 · 辅助直连仍可使用';
+    el('uptime').textContent = runtime + ' · 每 5 秒刷新';
   } finally {
     loading = false;
   }

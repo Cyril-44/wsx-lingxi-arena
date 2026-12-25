@@ -1,5 +1,9 @@
 import { reader } from './db';
 import type { Env } from '../env';
+import { validName } from '../../../shared/accounts';
+import { digest, fail, isManager, issueReset, json, newCode } from '../profile/auth';
+import { lobby } from '../control';
+
 export type PlayerRow = {
   id: number;
   name: string;
@@ -53,9 +57,6 @@ export async function listPlayers(a: Env, q: Record<string, string>) {
   return { players: rows.slice(0, 50), more: rows.length > 50 };
 }
 
-import { validName } from '../../../shared/accounts';
-import { digest, fail, isManager, issueReset, json, newCode } from '../profile/auth';
-import { lobby } from '../control';
 
 export async function operate(
   env: Env,
