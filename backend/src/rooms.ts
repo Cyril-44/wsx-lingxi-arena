@@ -4,6 +4,8 @@ import { roomDirectory } from './rooms/directory';
 export { Room, pickQueueRoom } from './rooms/host';
 import { rules } from '../../shared/simulation/kernel';
 import { capable } from './handoff';
+import {costume,progress} from './festival';
+import {crystals} from '../../shared/festival';
 import { allowsQueue } from '../../shared/modes';
 import { randomInt } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -14,6 +16,9 @@ import { valid, power, type RoomLink, type Seat } from '../../shared/room.ts';
 import type { Database } from './database';
 import { settle, writeScores } from './results';
 import { audit } from './security';
+import { validName } from '../../shared/accounts';
+import { levelOf } from '../../shared/career';
+import { mastery, duelScore, seasonAt } from './career';
 
 function code() {
   const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -65,16 +70,10 @@ export function listenRooms(
       try {
         const ended = !!r.finished;
         const keep = r.advance(now);
-        if (!ended && r.finished && r.game)
-          settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited);
-        if (!ended && r.finished && r.timeline?.relay)
-          writeScores(db, [], {
-            uuid: r.matchId,
-            mode: r.config.mode,
-            played: Date.now(),
-            seconds: Math.round(r.tick / 60),
-            participants: r.players.size,
-          });
+        if (!ended && r.finished && r.game) settle(db, r.game, r.players, r.matchId, r.tick / 60, r.config.casual, r.inherited, r.rated);
+        if(!ended && r.finished && r.timeline?.relay) writeScores(db,[],{
+          uuid:r.matchId,mode:r.config.mode,played:Date.now(),seconds:Math.round(r.tick/60),participants:r.players.size,
+        });
         if (keep) continue;
       } catch (e) {
         console.error('Room simulation failed', e);
@@ -234,6 +233,7 @@ export function listenRooms(
         if (m.type === 'join' || m.type === 'resume') {
           room = rooms.get(m.code);
           if (!room || room.handoff) throw Error('房间不存在或已关闭');
+          if (m.type === 'join' && room.opponent && room.opponent !== playerId) throw Error('房间不存在或已关闭');
           if (
             m.type === 'join' &&
             room.quick &&
@@ -271,7 +271,21 @@ export function listenRooms(
           room = new Room(key, o, m.type === 'queue');
           room.metrics = meter;
           if (assisted) room.config.assisted = true;
-          room.listed = m.type === 'create' && m.listed === true;
+          room.scores = (a,b) => duelScore(db,a,b);
+          room.outfit = id=>costume(db,id);
+          room.honors = (id,p) => {
+            const row = mastery(db,id).find(m => m.power === p);
+            const points = db.one<{points:number}>('SELECT points FROM seasons WHERE player=? AND season=?',id,seasonAt(Date.now()))?.points ?? 0;
+            return {mastery: levelOf(row?.xp ?? 0), points, feat: !!row?.feat, look:costume(db,id),crystals:crystals(progress(db,id))};
+          };
+          if (m.type === 'create' && m.opponent !== undefined) {
+            const target = o.mode === 'duel' && validName(m.opponent) &&
+              db.one<{id:number;name:string}>('SELECT id,name FROM players WHERE name=? AND disabled=0 AND id<>?',m.opponent,playerId);
+            if (!target) throw Error('房间不存在或已关闭');
+            room.challenge(target.id);
+            room.config.opponent = target.name;
+          }
+          room.listed = m.type === 'create' && m.listed === true && !room.opponent;
           rooms.set(key, room);
         }
         seat =
@@ -368,5 +382,10 @@ export function listenRooms(
         if (seat.playerId && seat.ws?.readyState === 1) ids.add(seat.playerId);
     return ids;
   }
-  return { overview, kick, clear: log.clear, stop, connectedIds, incidents: log.recent };
+  function invites(id: number) {
+    return [...rooms.values()].filter(r => r.opponent === id && !r.started &&
+      r.members.size === 1 && r.members.get(0)?.ws && r.members.get(0)?.playerId !== id)
+      .map(r => ({ name: r.config.seats[0]!.name!, code: r.code }));
+  }
+  return { overview, kick, clear: log.clear, stop, connectedIds, incidents: log.recent, invites };
 }

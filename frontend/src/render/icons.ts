@@ -24,6 +24,7 @@ export const outlines: Record<string, string> = {
   online: 'M4 4h16v6H4zM4 14h16v6H4zM7 7h2m-2 10h2',
   private: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   public: 'M12 2a10 10 0 1 0 .01 0M2 12h20M12 2q-9 10 0 20 9-10 0-20',
+  gift:'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C1 8 7-3 12 8C17-3 23 8 12 8',
   duel: 'M3 3l5 1 12 16m-6-2 4-4M21 3l-5 1L4 20m2-6 4 4',
   solo: 'M12 4a8 8 0 1 0 .01 0M12 1v6m0 10v6M1 12h6m10 0h6',
   tower: 'M5 21l2-9-3-2V4h4v3h2V4h4v3h2V4h4v6l-3 2 2 9zM11 21v-6h2v6',
@@ -43,6 +44,7 @@ export const outlines: Record<string, string> = {
   input: 'M5 5v14M2 5h6M2 19h6m2-7h12',
 };
 const aliases: Record<string, string> = {
+  career: 'tower',
   accounts: 'single',
   tutorialPracticeStart: 'help',
   courseTree: 'previous',
@@ -78,6 +80,7 @@ const aliases: Record<string, string> = {
   backendReset: 'refresh',
   themeToggle: 'theme',
   themeKey: 'peek',
+  themeMode: 'peek',
 };
 const cache = new Map<string, Path2D>();
 export function icon(c: CanvasRenderingContext2D, key: string, x: number, y: number, size: number) {

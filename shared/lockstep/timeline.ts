@@ -9,7 +9,7 @@ import { encodeBatch, decodeBatch, startID } from './batch.ts';
 import { load, save } from './checkpoint.ts';
 
 export function initialClock(b: Battle) {
-  return b.teamGame ? shoppingSeconds : 3;
+  return b.teamGame && !b.gifts ? shoppingSeconds : 3;
 }
 export function controls(game: Battle, mask: number) {
   for (const f of game.fighters) f.human = !!(mask & (1 << f.id));
@@ -43,6 +43,7 @@ export class Timeline {
       level: config.level,
       online: true,
       firstSide: config.firstSide,
+      rotation: config.rotation,
       seats: config.seats.map((s) => (s ? { p: s.p } : null)),
     };
     this.initial = config.seats.reduce((m, s, i) => (s && !s.away ? m | (1 << i) : m), 0);

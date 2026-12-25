@@ -132,6 +132,12 @@ export async function checkTheme(browser: Browser, url: string) {
   await mono();
   await click('start');
   await page.waitForSelector('#game');
+  await click('suggestions');
+  await page.locator('#modal[open] [data-action=resume]').first().waitFor();
+  await mono();
+  await page.keyboard.press('Escape');
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+  assert.ok(await page.isVisible('#game'));
   assert.equal(await page.isVisible('#storyHud'), false);
   await page.waitForTimeout(3300);
   await page.keyboard.press('q');

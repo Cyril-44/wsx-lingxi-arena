@@ -239,6 +239,30 @@ button:disabled {
   top: 0;
   background: #eef1fa;
 }
+#suggestions .scroll {
+  max-height: calc(100vh - 230px);
+  margin-top: 4px;
+}
+#suggestions th {
+  position: sticky;
+  top: 0;
+}
+#suggestionRows td:not([colspan]) {
+  vertical-align: top;
+  padding-block: 12px;
+}
+#suggestionRows td:nth-child(5) {
+  width: 100%;
+  min-width: 260px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+#suggestionRows strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #363eb4;
+}
 #players td,
 #players th {
   padding: 4px 10px;

@@ -1,0 +1,152 @@
+// Run against the local production build and two independent browser contexts.
+import { chromium, type Page } from 'playwright-core';
+import { createServer as staticServer } from 'node:http';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { createServer } from '../../backend/src/server.ts';
+import { closeBulletin } from './bulletin.ts';
+
+let backend: string;
+const web = staticServer((req,res) => {
+  const cfg = req.url === '/config.json';
+  res.setHeader('content-type',cfg ? 'application/json' : 'text/html; charset=utf-8');
+  res.end(cfg ? JSON.stringify({backend}) : readFileSync(new URL('../../gh-pages/index.html',import.meta.url)));
+});
+web.listen(0,'127.0.0.1');
+await once(web,'listening');
+const url = 'http://127.0.0.1:' + (web.address() as import('node:net').AddressInfo).port;
+const app = createServer({ file: ':memory:', origins: [url] });
+const browser = await chromium.launch(process.env.CHROME_PATH ?
+  { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+const click = (p: Page,a: string) => p.locator('[data-action='+a+']:visible').first().click();
+const errors: string[] = [];
+async function player(name: string) {
+  const p = await browser.newPage({viewport:{width:1360,height:860}});
+  p.setDefaultTimeout(13000);
+  p.on('pageerror',e => errors.push(e.message));
+  await p.goto(url);
+  await closeBulletin(p);
+  await click(p,'accounts');
+  await p.fill('#gameName',name);
+  await p.fill('#gamePass','test-career-123');
+  await p.click('#accountForm [type=submit]');
+  await p.locator('#recoveryCode').waitFor();
+  await p.locator('#modal [data-action=back]').last().click();
+  return p;
+}
+async function round(a: Page, b: Page) {
+  for (const p of [a,b]) await click(p,'lockRole');
+  await a.locator('#game').waitFor();
+  await b.locator('#game').waitFor();
+  await a.waitForTimeout(3200);
+  await a.keyboard.down('d');
+  await a.waitForTimeout(2150);
+  await a.keyboard.up('d');
+  await a.keyboard.down('j');
+  await a.locator('.resultActions').waitFor({timeout:32000});
+  await a.keyboard.up('j');
+  await b.locator('.resultActions').waitFor();
+  await a.locator('#earned',{hasText:'熟练度'}).waitFor();
+  console.log(await a.innerText('#earned'));
+}
+try {
+  backend = await app.listen({port:0,host:'127.0.0.1'});
+  const a = await player('小满'), b = await player('白露');
+  await click(a,'career');
+  await a.locator('#career select').selectOption('23');
+  assert.match(await a.innerText('.personalFeat'),/真假难辨/);
+  assert.equal(await a.locator('#career option').count(),25);
+  for (let power=0;power<25;power++) {
+    await a.locator('#career select').selectOption(String(power));
+    await a.click('[data-preview="10"]');
+    await a.locator('.passArt canvas[data-skin=star]').waitFor();
+  }
+  await a.locator('#career select').selectOption('23');
+  if (process.env.CAREER_PREVIEW) await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW});
+  await a.click('[data-preview="5"]');
+  await a.locator('.stars').waitFor();
+  await a.click('[data-preview="10"]');
+  await a.locator('.passArt.legend .featMark').waitFor();
+  if (process.env.CAREER_PREVIEW) {
+    await a.waitForTimeout(850);
+    await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW.replace('.png','-legend.png')});
+    await a.setViewportSize({width:390,height:844});
+    await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW.replace('.png','-phone.png')});
+    await a.setViewportSize({width:1360,height:860});
+  }
+  await a.click('[data-tab="1"]');
+  await a.fill('#career input','白露');
+  await a.click('#career form button');
+  await a.locator('[data-remove]').waitFor();
+  await a.click('#modal .close');
+  for (const p of [a,b]) {
+    await click(p,'multi');
+    await click(p,'browseQuick');
+    await p.click('#competitive');
+    await p.click('[data-format=duel]');
+    await click(p,'quick');
+  }
+  await click(a,'match');
+  await a.locator('#queueStatus').waitFor();
+  await click(b,'match');
+  await a.click('[data-pick="0"]');
+  await b.click('[data-pick="1"]');
+  await round(a,b);
+  assert.match(await a.innerText('#earned'),/\+25/);
+  assert.equal(await a.innerText('#medal .duelSeries b'),'1 ∶ 0');
+  assert.equal(await b.innerText('#medal .duelSeries b'),'0 ∶ 1');
+  if (process.env.CAREER_PREVIEW) {
+    await a.waitForTimeout(970);
+    await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW.replace('.png','-duel.png')});
+  }
+  await a.click('[data-action=rematch]');
+  await b.click('[data-action=rematch]');
+  await round(a,b);
+  assert.equal(await a.innerText('#battleLine .duelSeries b'),'1 ∶ 0');
+  assert.equal(await a.innerText('#medal .duelSeries b'),'2 ∶ 0');
+  assert.match(await a.innerText('#earned'),/不计排位/);
+  await b.click('[data-action=rematch]');
+  await a.click('[data-action=rematch]');
+  await a.click('[data-pick="0"]');
+  await b.click('[data-pick="23"]');
+  await a.locator('#myPick',{hasText:'HP'}).waitFor();
+  await a.locator('.picker [data-action=back]').click();
+  await b.locator('.picker [data-action=back]').click();
+  await Promise.all([a,b].map(async p => {
+    await p.reload();
+    await closeBulletin(p);
+    await click(p,'career');
+    await p.locator('#career header h3').waitFor();
+  }));
+  await a.click('[data-tab="2"]');
+  assert.match(await a.innerText('#career'),/小满/);
+  await a.click('[data-tab="4"]');
+  if (process.env.CAREER_PREVIEW) {
+    await a.waitForTimeout(700);
+    await a.locator('#modal').screenshot({path:process.env.CAREER_PREVIEW.replace('.png','-season.png')});
+  }
+  assert.match(await a.innerText('#career'),/25 分/);
+  await a.click('[data-tab="3"]');
+  assert.match(await a.innerText('.rival'),/2 连胜/);
+  await a.click('[data-versus="0"]');
+  await a.locator('.invite strong').waitFor();
+  await b.click('[data-tab="0"]');
+  await b.click('[data-accept="0"]');
+  await a.locator('.seats .seat').nth(1).waitFor();
+  await a.click('[data-pick="6"]');
+  await b.click('[data-pick="7"]');
+  for(const p of [a,b]) await click(p,'lockRole');
+  await b.locator('#game').waitFor();
+  await b.locator('#battleLine .duelSeries b',{hasText:'0 ∶ 2'}).waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('career, ranked duel, unranked rematch, draft, history and invitation ok');
+} catch (e) {
+  for (const p of browser.contexts().flatMap(ctx => ctx.pages()))
+    console.error((await p.locator('#modal').textContent())?.slice(0,260), errors);
+  throw e;
+} finally {
+  await browser.close();
+  await app.close();
+  web.close();
+}

@@ -15,6 +15,7 @@ import { InputStream } from '../network/input';
 class Host extends ArenaRoom {
   silent = false;
   protected override minimumPlayers = 2;
+  protected override resetResult() { super.resetResult(); this.silent = false; }
   protected override prepareLaunch() {
     if (this.members.size < 2) return;
     return super.prepareLaunch();

@@ -30,6 +30,8 @@ import {
   clock,
   aimPoint,
 } from './app.ts';
+import {tint as applyInk} from './render/regalia';
+import {validGifts} from '../../shared/gifts';
 import { factions, freightSide, validFreight } from '../../shared/freight.ts';
 import { modeTitle, preferences, navigation } from './lobby.ts';
 import { WHITE, TEAM_COLORS } from './draw.ts';
@@ -95,7 +97,7 @@ function quickMenu() {
   if (!requireLogin()) return;
   setState('room');
   show(
-    navigation.casual ? '休闲匹配 · 不计战绩' : '竞技匹配',
+    format==='gift'?'钟城匹配 · 不计排位':navigation.casual ? '休闲匹配 · 不计战绩' : '竞技匹配',
     button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
       '<p><strong>' +
       modeTitle(format, size) +
@@ -148,6 +150,7 @@ function startBattleChat(online: boolean) {
 }
 function localTip(mode: Mode) {
   return {
+    gift: '靠近拾取，送回己方基地得分。最后 30 秒双倍，平分加时。阵亡掉落，5 秒复活。',
     duel: '只有一条命。利用掩体躲避攻击，注意缩圈，留好体力再反击。',
     solo: '利用草丛避开交火，留好闪避，注意安全区。',
     bomb: '安放和拆除时站定并长按互动键，移动会中断。',
@@ -166,9 +169,14 @@ function displayChat(r: ClientRoom | LocalChat, slot: number, text: string, secr
   if (r.local) sender.textContent = slot === 0 ? '你' : '对战提示';
   const team =
     r.config.mode === 'freight'
-      ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide)
-      : slot % 2;
+      ? freightSide(slot, r.local ? preferences.firstSide : r.config.firstSide, r.local ? 0 : r.config.rotation)
+      : (slot + (r.local ? 0 : r.config.rotation ?? 0)) % 2;
   sender.style.color = ['solo', 'spy', 'duel'].includes(r.config.mode) ? WHITE : TEAM_COLORS[team];
+  const seat='seats' in r.config?r.config.seats[slot]:null;
+  if (!r.local && r.config.mode!=='spy' && seat?.name) {
+    sender.textContent=(slot===r.slot?'你 · ':'')+seat.name;
+    applyInk(sender,seat.look);
+  }
   row.append(sender, document.createTextNode(text));
   log.append(row);
   if (log.childElementCount > 40) log.firstChild?.remove();
@@ -288,6 +296,11 @@ function closeRoom() {
   updateChannel();
 }
 function netFail(msg: string) {
+  if (state === 'end') {
+    closeRoom();
+    for(const el of document.querySelectorAll<HTMLButtonElement>('.resultActions [data-action=rematch],.resultActions [data-action=rotate]')) el.disabled=true;
+    return;
+  }
   const direct = !!room?.direct;
   const quick = room?.quick;
   closeRoom();
@@ -328,6 +341,7 @@ function connectRoom(
   saved: ReturnType<typeof readReturn> = null,
   direct?: 'host' | 'guest',
   joinRTC = false,
+  opponent?: string,
 ) {
   if (!direct && !requireLogin()) return;
   const ice = direct ? readIceSettings() : null;
@@ -336,9 +350,9 @@ function connectRoom(
   closeRoom();
   if (direct) suspendPresence(true);
   const quick = saved?.quick ?? queueing;
-  const options: Options = { mode: format, size, level: !queueing ? difficulty : quickLevel, map: resolveMap() };
+  const options: Options = opponent ? {mode:"duel",size:2,map:0,level:quickLevel} : { mode: format, size, level: !queueing ? difficulty : quickLevel, map: resolveMap() };
   if (queueing) options.casual = navigation.casual;
-  if (format === 'freight') options.firstSide = preferences.firstSide;
+  if (options.mode === 'freight') options.firstSide = preferences.firstSide;
   if (location.hash.startsWith('#room=')) history.replaceState(null, '', location.pathname + location.search);
   setState('room');
   show(
@@ -438,7 +452,7 @@ function connectRoom(
           if (!button || state !== 'end') return;
           button.dataset.ready = String(m.mine);
           button.textContent = r.direct && m.total < 2 ? '好友已离开' :
-            (m.mine ? '取消准备' : '再来一局') + ' · ' + m.ready + ' / ' + m.total;
+            (m.mine ? '取消准备' : '再来一局') + (m.swap ? ' · 交换阵营' : '') + ' · ' + m.ready + ' / ' + m.total;
           button.disabled = !!r.direct && m.total < 2;
           return;
         }
@@ -461,7 +475,7 @@ function connectRoom(
     },
   };
   const allowRTC = saved ? saved.rtcOptIn === true : code ? joinRTC :
-    quick ? wantsQuickRTC() : format !== 'spy' && navigation.assisted;
+    quick ? wantsQuickRTC() : !opponent && format !== 'spy' && navigation.assisted;
   navigation.joinRTC = false;
   const server = ice ? new DirectSession(events, ice) : new Session(events, allowRTC);
   const r: ClientRoom = {
@@ -488,7 +502,7 @@ function connectRoom(
         ? { type: 'queue', options, p: selected }
         : code
           ? { type: 'join', code }
-          : { type: 'create', options, listed: navigation.hosting === 'public' },
+          : { type: 'create', options, opponent, listed: !opponent && navigation.hosting === 'public' },
   );
 }
 export function repeatQueue() {
@@ -540,7 +554,7 @@ function buildPicker(r: ClientRoom) {
   if (!r.config) return;
   const conf = r.config;
   show(
-    r.direct ? '好友直连' : r.quick ? (conf.casual ? '休闲匹配 · 不计战绩' : '竞技匹配') : '服务器房间',
+    r.direct ? '好友直连' : r.quick ? (conf.mode==='gift'?'钟城匹配 · 不计排位':conf.casual ? '休闲匹配 · 不计战绩' : '竞技匹配') : '服务器房间',
     button('back', icon('cross') + '<span class="sr">离开房间</span>', 'close') +
       '<div class="roomPanel">' +
       (r.quick
@@ -598,16 +612,16 @@ function showSeats() {
   const count = conf.seats.filter((s) => s && !s.away).length;
   const waiting = conf.seats.filter((s) => s && !s.locked).length;
   const mine = conf.seats[r.slot]!.p;
-  const team = (i: number) => (conf.mode === 'freight' ? freightSide(i, conf.firstSide) : i % 2);
+  const team = (i: number) => (conf.mode === 'freight' ? freightSide(i, conf.firstSide, conf.rotation) : (i + (conf.rotation ?? 0)) % 2);
   const seatName = (i: number) =>
-    (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : i % 2 ? '红 · ' : '蓝 · ') +
+    (solo ? '' : conf.mode === 'freight' ? factions[team(i)] + ' · ' : team(i) ? '红 · ' : '蓝 · ') +
     'P' +
     (i + 1);
   const seats = $('.seats');
   seats.replaceChildren();
   conf.seats.forEach((s,i) => {
     if (!s) return;
-    const face = portrait(s.p, s.name || seatName(i), solo ? undefined : TEAM_COLORS[team(i)]);
+    const face = portrait(s.p, s.name || seatName(i), solo ? undefined : TEAM_COLORS[team(i)],s.look);
     face.classList.add('seat');
     face.classList.toggle('current',i===r.slot);
     face.dataset.slot = s.away ? 'away' : s.locked ? 'ready' : s.p===null ? 'picking' : 'preview';
@@ -651,6 +665,7 @@ function showSeats() {
   lock.textContent = locked ? '✓ 已锁定' : '锁定角色';
   $('#netStatus').textContent = mine === null ? '请先选择可用角色。' : locked ? '' : '锁定前可更换角色。';
   updateQueue(r);
+  if (conf.opponent && count < 2) $('#netStatus').textContent = '等待 ' + conf.opponent + ' 在「角色与排位」中应战。';
   const swap = $('[data-action=switchTeam]');
   if (swap) swap.disabled = locked || !conf.seats.some((s, i) => !s && team(i) !== team(r.slot));
 }
@@ -682,6 +697,7 @@ function readWorld(m: Frame) {
     !Array.isArray(m.state.score)
   )
     throw Error();
+  if(b.mode==='gift' && !validGifts(m.state.gifts))throw Error();
   if (b.mode === 'freight' && (!validFreight(m.state.freight) || m.state.score.length !== 3)) throw Error();
   if (
     b.mode === 'bomb' &&
@@ -730,7 +746,7 @@ function readWorld(m: Frame) {
       f.story = m.stories[i];
     });
   }
-  if (b.freight || b.mode === 'duel') b.storyEnabled = false;
+  if (b.gifts || b.freight || b.mode === 'duel') b.storyEnabled = false;
   if (b.mode === 'spy') {
     if (!m.caseFile?.pack || !Array.isArray(m.personal?.partners) || !Array.isArray(m.personal.cds))
       throw Error();
@@ -814,7 +830,7 @@ function readWorld(m: Frame) {
   updateLineup(b,room.config);
   readDoubles(b, m.doubles, moving);
   readPack(b, m.beasts, m.hunts, moving);
-  b.shots = m.shots.map(([x, y, vx, vy, r, color]) => ({ x, y, vx, vy, r, color }));
+  b.shots = m.shots.map(([x, y, vx, vy, r, color, type]) => ({ x, y, vx, vy, r, color, type }));
   b.blocks = m.blocks.map(([x, y, w, h, type, hp, max, style, flash]) => ({
     x,
     y,
@@ -827,9 +843,7 @@ function readWorld(m: Frame) {
     flash,
   }));
   for (const k of ['fx', 'fields', 'items', 'news', 'towers', 'minions'] as const) Reflect.set(b, k, m[k]);
-  for (const e of b.fx) {
-    if (e.type === 'expire' || e.type === 'wall' || e.type === 'impact') e.received = now;
-  }
+  for (const e of b.fx) e.received = now;
   if (b.me.ultTime != null && oldUlt !== b.me.ultTime && b.me.profile)
     b.special = { profile: b.me.profile, title: b.me.profile.ability, time: b.time };
   if (b.me.hp < oldHP) beep('hit');

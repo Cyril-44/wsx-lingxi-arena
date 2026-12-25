@@ -2,13 +2,22 @@ import {unpackInput} from './lockstep/input-codec.ts';
 export {packInput,unpackInput} from './lockstep/input-codec.ts';
 export type {Input} from './input.ts';
 
-export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel';
+export type Mode = 'solo' | 'tower' | 'bomb' | 'spy' | 'freight' | 'duel' | 'gift';
 export type Options = { casual?: boolean; firstSide?: number; mode: Mode; size: number; map: number; level: number };
+export type DuelScore = { wins: [number, number]; draws: number; local?: boolean };
+export function afterDuel(score: DuelScore, winner: number | null): DuelScore {
+  return { ...score, wins: [score.wins[0] + +(winner === 0), score.wins[1] + +(winner === 1)],
+    draws: score.draws + +(winner === -1) };
+}
 export type Config = Options & {
+  duelScore?: DuelScore;
   online: true;
+  rotation?: number;
+  opponent?: string;
+  resultId?: string;
   directId?: string;
   assisted?: boolean;
-  seats: ({ p: number | null; name?: string; away?: boolean; locked?: boolean } | null)[];
+  seats: ({ p: number | null; name?: string; away?: boolean; locked?: boolean; look?: import('./festival').Look; crystals?: number; mastery?: number; points?: number; feat?: boolean } | null)[];
 };
 export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   code: string;
@@ -18,7 +27,7 @@ export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   rtc: boolean;
 };
 export type Hello =
-  | { type: 'create'; options: Options; listed?: boolean }
+  | { type: 'create'; options: Options; listed?: boolean; opponent?: string }
   | { type: 'queue'; options: Options; p: number }
   | { type: 'join'; code: string }
   | { type: 'resume'; code: string; ticket: string; since?: number }
@@ -28,7 +37,7 @@ export type Command =
   | (Hello & { admission?: string; rules?: number; rtcOptIn?: boolean })
   | ({ type:'rtc'; id:string } & ({ step:'ready'|'fail' } | { step:'signal'; to:number; data:string }))
   | { type:'summary'; tick:number; digest:number; available:(number|null)[]; end:boolean }
-  | { type: 'rematch'; ready: boolean }
+  | { type: 'rematch'; ready: boolean; swap?: boolean }
   | { type: 'pick'; p: number }
   | { type: 'takeover'; slot: number }
   | { type: 'watch' | 'lock' | 'swap' | 'leave' | 'resync' }
@@ -42,7 +51,7 @@ export type Notice =
   | { type: 'directoryDelta'; version:number; rooms:PublicRoom[]; removed:string[] }
   | { type: 'liveChoices'; available: (number | null)[]; remaining: number }
   | { type: 'roster'; lockRemaining: number; rematch?: boolean; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
-  | { type: 'votes'; ready: number; total: number; mine: boolean }
+  | { type: 'votes'; swap?: boolean; ready: number; total: number; mine: boolean }
   | { type: 'begin'; spectator?: boolean; rematch?: boolean; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
   | { type: 'error'; message: string }

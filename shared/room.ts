@@ -7,7 +7,7 @@ import type { Battle } from './battle.ts';
 import {createGame,stepGame} from './simulation/kernel.ts';
 import {Timeline,initialClock} from './lockstep/timeline.ts';
 import {
-  capacity, lockMs, startMs, quickLevel,
+  capacity, lockMs, startMs, quickLevel, afterDuel,
   chatText,
   holdMs,
   type Command,
@@ -53,6 +53,7 @@ export class ArenaRoom {
   next = 0;
   finished = 0;
   private votes = new Set<Seat>();
+  private swaps = new Set<Seat>();
   private restarting = false;
   readonly watchers = new Set<Seat>();
   protected minimumPlayers = 1;
@@ -61,7 +62,7 @@ export class ArenaRoom {
     const peers = [...this.members.values()].filter(s => s.ws?.readyState === 1);
     const ready = peers.filter(p => this.votes.has(p)).length;
     for (const peer of peers) send(peer.ws, {
-      type: 'votes', ready,
+      type: 'votes', ready, swap: this.swaps.size > 0 || undefined,
       total: peers.length, mine: this.votes.has(peer),
     });
     return peers;
@@ -71,13 +72,19 @@ export class ArenaRoom {
     if (this.config.directId) this.config.directId = crypto.randomUUID();
   }
 
-  private rematch(s: Seat, ready: boolean) {
-    if (!this.finished || this.quick || !s.ws || typeof ready !== 'boolean' || this.votes.has(s) === ready) return;
+  private rematch(s: Seat, ready: boolean, swap = false) {
+    if (!this.finished || (this.quick && this.config.casual) || !s.ws || this.members.get(s.slot)!==s || typeof ready !== 'boolean' || this.votes.has(s) === ready) return;
+    if (ready && swap === true && this.game?.teamGame) this.swaps.add(s);
+    else this.swaps.delete(s);
     if (ready) this.votes.add(s);
     else this.votes.delete(s);
     const peers = this.publishVotes();
     if (peers.length < this.minimumPlayers || !peers.every(p => this.votes.has(p))) return;
+    this.quick = false;
+    if (this.swaps.size) this.config.rotation = ((this.config.rotation ?? 0) + 1) % (this.config.mode === 'freight' ? 5 : 2);
     this.votes.clear();
+    this.swaps.clear();
+    if (this.game && this.config.duelScore?.local) this.config.duelScore = afterDuel(this.config.duelScore, this.game.winner);
     this.resetResult();
     for (const viewer of this.watchers) viewer.ws?.close(4004);
     this.watchers.clear();
@@ -104,19 +111,20 @@ export class ArenaRoom {
   constructor(
     readonly code: string,
     o: Options,
-    readonly quick: boolean,
+    public quick: boolean,
   ) {
     const { mode, size, map, level } = o;
     this.config = { mode, size, map, level: quick ? quickLevel : level, online: true, seats: Array(capacity(o)).fill(null) };
     if (quick && o.casual) this.config.casual = true;
     if (mode === 'freight') this.config.firstSide = quick ? randomInt(3) : (o.firstSide ?? 0);
   }
-  join(ws: RoomLink, p?: number, name?: string) {
+  join(ws: RoomLink, p?: number, name?: string, look?: import('./festival').Look) {
     const slot = this.config.seats.indexOf(null);
     if (slot < 0 || this.started) throw Error('房间已满或已开局');
     const seat = this.assign(ws, slot, p != null && !this.taken(p) ? p : null);
     if (name) this.config.seats[slot]!.name = name;
     this.deadline = 0;
+    if (look) this.config.seats[slot]!.look=look;
     this.roster();
     return seat;
   }
@@ -174,6 +182,8 @@ export class ArenaRoom {
   }
   launch() {
     if (!this.prepareLaunch()) return;
+    if (this.config.directId && this.config.mode === 'duel')
+      this.config.duelScore ??= { wins: [0,0], draws: 0, local: true };
     const seed = randomInt(4294967296);
     const relay = this.dedicated && this.quick && !!this.config.casual && this.config.mode!=='spy';
     this.timeline = new Timeline(this.config, seed, relay, this.dedicated);
@@ -221,6 +231,7 @@ export class ArenaRoom {
   drop(s: Seat, leave: boolean) {
     // Confirm again when the group changes, especially if only one voter remains.
     this.votes.clear();
+    this.swaps.clear();
     s.ws = undefined;
     s.delivery = undefined;
     s.input = undefined;
@@ -234,7 +245,7 @@ export class ArenaRoom {
     draft.away = true;
     if (leave) this.remove(s);
     else if (!this.started) this.roster();
-    if (this.finished && !this.quick) this.publishVotes();
+    if (this.finished && !this.config.casual) this.publishVotes();
   }
   remove(s: Seat) {
     this.members.delete(s.slot);
@@ -260,7 +271,7 @@ export class ArenaRoom {
     s.stamp = now;
   }
   command(s: Seat, m: Command, now: number) {
-    if (m.type === 'rematch') return this.rematch(s, m.ready);
+    if (m.type === 'rematch') return this.rematch(s, m.ready, m.swap);
     if (m.type === 'ping' && Number.isFinite(m.stamp)) send(s.ws, { type: 'pong', stamp: m.stamp });
     if (m.type === 'chat') {
       const text = chatText(m.text),
@@ -298,10 +309,10 @@ export class ArenaRoom {
       this.roster();
     }
     if (m.type === 'swap' && !this.quick && s.slot !== 0 && this.config.mode === 'freight') {
-      const current = freightSide(s.slot, this.config.firstSide);
+      const current = freightSide(s.slot, this.config.firstSide, this.config.rotation);
       for (const team of [(current + 1) % 3, (current + 2) % 3]) {
         const dest = this.config.seats.findIndex(
-          (v, i) => !v && freightSide(i, this.config.firstSide) === team,
+          (v, i) => !v && freightSide(i, this.config.firstSide, this.config.rotation) === team,
         );
         if (dest < 0) continue;
         this.move(s, dest);
@@ -309,7 +320,7 @@ export class ArenaRoom {
         return;
       }
     }
-    if (m.type === 'swap' && !this.quick && s.slot !== 0 && ['tower', 'bomb'].includes(this.config.mode)) {
+    if (m.type === 'swap' && !this.quick && s.slot !== 0 && ['tower', 'bomb', 'gift'].includes(this.config.mode)) {
       const dest = this.config.seats.findIndex((v, i) => !v && i % 2 !== s.slot % 2);
       if (dest >= 0) {
         this.move(s, dest);
@@ -329,7 +340,7 @@ export class ArenaRoom {
         link?.close(4000);
       }
     }
-    if (!this.members.size || (this.finished && now - this.finished > 30000)) return false;
+    if (!this.members.size || (this.finished && now - this.finished > 90000)) return false;
     if (!this.started && this.deadline && this.deadline <= now) this.launch();
     const game = this.game;
     if (!this.started) return true;

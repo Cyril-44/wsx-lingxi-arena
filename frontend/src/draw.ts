@@ -1,5 +1,12 @@
 import { HealthFeedback, healthBar, impact } from './render/health';
+import {solstice} from './render/solstice';
+import {outfit} from './render/mastery';
+import {pigments} from './render/regalia';
+import {winterFloor,town,treasures,giftHud} from './render/winter';
 import { drawSight, drawTerminal } from './render/attack';
+import { casting, spell, ultimateFrame } from './render/spells';
+import { aura, comet, fieldTexture, rise, sigil, skillEdge } from './render/power-effects';
+import { accent, afterimage, broadcast, chainMeter, elimination, floatingText, HitMotion, lifeLeft, strike } from './render/feedback';
 import type { Sight } from './attack';
 import { placementRange } from '../../shared/ballistics';
 import { basic, monoCaption, configure, standard, wire, paintPath, options } from './render/brush';
@@ -25,7 +32,8 @@ import {
   touchRect,
 } from '../../shared/battle.ts';
 import { undercover } from '../../shared/undercover.ts';
-import { paintPortrait, players } from './portraits.ts';
+import { paintPortrait, players, starCard } from './portraits.ts';
+import { finishStars, stage } from './render/mastery';
 import { windupSeconds, equipment } from '../../shared/tactics.ts';
 import { keyLabel, $, keyGroup } from './app.ts';
 import { POWERS, LEVELS } from '../../shared/powers.ts';
@@ -288,6 +296,7 @@ function paintFloor(c: CanvasRenderingContext2D, id: number, mode: Mode) {
     }
     return;
   }
+  if(id===9)return winterFloor(c);
   if (id) terrain(c, id);
   else city(c);
   if (mode === 'tower') {
@@ -517,7 +526,7 @@ function block(c: CanvasRenderingContext2D, b: Entity, id: number) {
   }
   c.restore();
 }
-function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle, feedback: HealthFeedback) {
+function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle, feedback: HealthFeedback, reduced: boolean) {
   const unit = f;
   const hunted = marked(b, f.id, b.me.team);
   if (hunted) prey(c, f);
@@ -539,6 +548,8 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle, fe
     fr = self ? LIME : team;
   c.save();
   c.translate(f.x, f.y);
+  casting(c, f, reduced);
+  aura(c, f, t);
   c.save();
   c.scale(1, 0.45);
   if (!basic(c)) circle(c, 0, 10, 29, '#070d2688');
@@ -583,8 +594,19 @@ function actor(c: CanvasRenderingContext2D, f: Fighter, t: number, b: Battle, fe
       circle(c, 0, 0, 20);
       c.clip();
       const portrait = players.find(card => card.p === f.profile.p);
-      if (portrait) paintPortrait(c, portrait, -20, -20, 40, 40, true);
+      const legend = !basic(c) && stage(b,f) >= 10;
+      const skin = legend && portrait?.image ? starCard(portrait!) : undefined;
+      if (portrait) paintPortrait(c, skin?.image.naturalWidth ? skin : portrait, -20, -20, 40, 40, true);
       c.restore();
+      if (legend) {
+        c.save();
+        c.rotate(reduced ? 0 : t * 0.9);
+        for (let i=0; i<3; i++) {
+          c.rotate(Math.PI*2/3);
+          path(c, [19,0,24,-3,29,0,24,3], '#ffec94', INK, 1);
+        }
+        c.restore();
+      }
       if (f.fury) circle(c, 0, 0, 30 + Math.sin(t * 10) * 3, null, color, 3);
     } else {
       circle(c, 0, 0, 18, INK);
@@ -749,18 +771,22 @@ function area(c: CanvasRenderingContext2D, z: Entity, t: number) {
           2,
         );
     }
-  } else {
-    for (let i = 0; i < 3; i++) circle(c, 0, 0, (z.r * ((i + t * 2) % 3)) / 3, null, color + 'aa', 2);
-  }
+  } else fieldTexture(c, z, t);
   c.restore();
 }
 function effect(c: CanvasRenderingContext2D, e: Entity, now: number) {
   if (basic(c) && ['shards', 'text', 'burst'].includes(e.type)) return;
-  const life = e.received == null ? e.life : e.life - Math.max(0, now - e.received) / 1000;
+  const life = lifeLeft(e, now);
   if (life <= 0) return;
   const p = 1 - life / e.d;
   c.save();
   c.globalAlpha = 1 - p * p;
+  if (e.type === 'sigil') sigil(c, e, p);
+  if (e.type === 'rise') rise(c, e, p);
+  if (e.type === 'elimination') elimination(c, e, p);
+  if (e.type === 'impact' || e.type === 'heavy') strike(c, e, p);
+  if (e.type === 'perfect' || (e.type === 'line' && e.r === 24)) afterimage(c, e, p);
+  if (e.type === 'interrupt' || e.type === 'reversal') accent(c, e, p);
   if (e.type === 'wall' || e.type === 'expire' || e.type === 'impact') drawTerminal(c, e, p);
   if (['sweep', 'punch', 'shoulder'].includes(e.type)) {
     c.translate(e.x, e.y);
@@ -777,7 +803,7 @@ function effect(c: CanvasRenderingContext2D, e: Entity, now: number) {
     }
   }
   if (e.type === 'ring') circle(c, e.x, e.y, e.r * Math.sqrt(p), null, e.color, 1 + 5 * (1 - p));
-  if (e.type === 'text') label(c, e.msg, e.x + e.dx, e.y - 48 - p * 52, 16, e.color, 'center', 4);
+  if (e.type === 'text') floatingText(c, e, p);
   if (e.type === 'eagle') eagle(c, e, p);
   if (e.type === 'stampede') chargeLane(c, e, e.dx, e.color, p);
   if (e.type === 'shards') {
@@ -796,7 +822,7 @@ function effect(c: CanvasRenderingContext2D, e: Entity, now: number) {
       const q = offset(e, i * 2.4, e.r * (0.5 + (i % 3) * 0.2) * Math.sqrt(p));
       rect(c, q.x, q.y, 7 - 4 * p, 7 - 4 * p, i % 2 ? WHITE : e.color);
     }
-  if (e.to) {
+  if (e.to && e.type !== 'perfect') {
     const points = [e.x, e.y];
     if (e.type === 'lightning') {
       for (let j = 1; j < 9; j++)
@@ -1105,7 +1131,7 @@ function teamHud(c: CanvasRenderingContext2D, b: Battle, mid: number, compact: b
     : '剩余建筑';
   label(c, role + ' · ' + status + ' · ' + live(0) + 'v' + live(1), mid, 64, compact ? 11 : 13, tint);
 }
-function teamHints(this: View, c: CanvasRenderingContext2D, b: Battle, w: number, h: number, ratio: number) {
+function teamHints(this: View, c: CanvasRenderingContext2D, b: Battle, w: number, h: number, ratio: number, top: number) {
   const m = b.me,
     task = b.bombAction(m);
   const pack = !m.dead && m.hp < 0.4 * m.max ? b.nearbyPack(m, 580) : null;
@@ -1123,7 +1149,7 @@ function teamHints(this: View, c: CanvasRenderingContext2D, b: Battle, w: number
       b.mode === 'tower'
         ? (b.fastForward ? spectatorSpeed + '× · ' : '') + Math.ceil(m.respawn) + ' 秒后复活'
         : b.fastForward
-          ? 'AI 观战 · ' + spectatorSpeed + '×'
+          ? '回合结算中'
           : '已阵亡 · 观战中';
   else if (b.mode === 'bomb') {
     const a = b.attacking === m.team,
@@ -1157,14 +1183,14 @@ function teamHints(this: View, c: CanvasRenderingContext2D, b: Battle, w: number
       ' 秒 · ' +
       (target?.core ? '摧毁敌方水晶' : first ? '可先打野' : '护送小兵拆塔');
   }
-  if (tip) label(c, tip, w / 2, ratio < 1 ? 122 : 112, 15, LIME, 'center', 4);
+  if (tip) label(c, tip, w / 2, top, 15, LIME, 'center', 4);
   if (b.pauseRound && b.roundSilver != null && b.fighters[b.roundSilver])
-    label(c, '败方 MVP · ' + b.fighters[b.roundSilver].name, w / 2, 171, 15, '#d5ddea', 'center', 4);
+    label(c, '败方 MVP · ' + b.fighters[b.roundSilver].name, w / 2, top + 46, 15, '#d5ddea', 'center', 4);
   if (b.pauseRound && b.roundMvp != null && b.fighters[b.roundMvp])
-    label(c, '胜方 MVP · ' + b.fighters[b.roundMvp].name, w / 2, 148, 16, '#ffdc72', 'center', 4);
+    label(c, '胜方 MVP · ' + b.fighters[b.roundMvp].name, w / 2, top + 23, 16, '#ffdc72', 'center', 4);
   if (task && m.action) {
-    rect(c, w / 2 - 82, 140, 164, 10, INK);
-    rect(c, w / 2 - 80, 142, (160 * m.action) / task.duration, 6, LIME);
+    rect(c, w / 2 - 82, top + 14, 164, 10, INK);
+    rect(c, w / 2 - 80, top + 16, (160 * m.action) / task.duration, 6, LIME);
   }
   if (m.dead || b.pauseRound) return;
   const goal = pack || b.guide(m);
@@ -1365,6 +1391,10 @@ class View {
   private health = new HealthFeedback();
   private floors = new Map<string, { key: string; canvas: HTMLCanvasElement }>();
   private lens?: CanvasRenderingContext2D;
+  private readonly motion = new HitMotion();
+
+  private actors: Fighter[] = [];
+  private readonly reduced = matchMedia('(prefers-reduced-motion:reduce)');
   touch: boolean;
   w!: number;
   h!: number;
@@ -1391,7 +1421,7 @@ class View {
     this.dpr = dpr;
     this.s = clamp(Math.max(w / viewWidth, h / viewHeight), 0.64, 2.5);
     const focus =
-      b.me.dead && !b.caseFile?.down[b.me.id]
+      b.me.dead && !b.rank && !b.fastForward && !b.caseFile?.down[b.me.id]
         ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || (!b.screened && b.fighters.find((f) => !f.dead)) || b.me
         : b.me;
     this.viewer = focus;
@@ -1408,10 +1438,17 @@ class View {
   draw(b: Battle, aim: Point | null, countdown: number, preview = -1, sight?: Sight) {
     if (display.black) return;
     this.camera(b);
-    const shake = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : b.shake;
-    const dx = shake * (Math.random() - 0.5), dy = shake * (Math.random() - 0.5);
     const now = performance.now();
     this.health.begin(now);
+    const enabled = !this.reduced.matches && !countdown && !b.rank && !b.pauseRound && !b.upgrade &&
+      !b.me.dead && !b.caseFile?.poll && !b.fastForward;
+    const hit = enabled ? b.fx.find(e => e.type === 'heavy' && this.visibleEffect(e, b) &&
+      e.d - lifeLeft(e, now) < 0.1 && (e.personal || e.attacker === b.me.id || e.subject === b.me.id)) : undefined;
+    const surface = [this.canvas.width, this.canvas.height, display.wire, display.observing, b.round].join('/');
+    const { hold, dx, dy } = this.motion.sample(b, now, surface, enabled, hit);
+    if (hold) return;
+    this.actors = b.combatants().filter(f => !f.dead && b.visible(f, this.viewer));
+    for(const f of this.actors) this.health.track(f);
     const field = this.c;
     configure(field, display.wire ? wire : standard);
     this.paint(b, aim, countdown, preview, dx, dy, now, sight);
@@ -1436,11 +1473,22 @@ class View {
       this.c = field;
     }
   }
+  private visibleEffect(e: Entity, b: Battle) {
+    if (e.subject == null || b.screened) return true;
+    const f = e.subject < 0 ? b.combatants().find(v => v.id === e.subject) : b.fighters[e.subject];
+    return !!f && b.visible(f, this.viewer);
+  }
   private paint(b: Battle, aim: Point | null, countdown: number, preview: number, dx: number, dy: number, now: number, sight?: Sight) {
     const { c, w, h, s, dpr, x, y } = this, t = b.time;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.lineJoin = 'round';
     rect(c, 0, 0, w, h, INK);
+    if (b.fastForward && (b.mode === 'bomb' || b.caseFile)) {
+      // 残局按固定子步结算，避免在镜头内高速播放多个 AI 的移动。
+      dial(c, w / 2, h / 2 - 32, 16, (now % 900) / 900);
+      label(c, b.caseFile ? '对局结算中' : '回合结算中', w / 2, h / 2 + 15, 18, WHITE);
+      return;
+    }
     c.save();
     c.translate(w / 2 + dx, h / 2 + dy);
     c.scale(s, s);
@@ -1463,6 +1511,7 @@ class View {
     }
     c.drawImage(ground.canvas, 0, 0, WORLD, WORLD);
     drawWilderness(c, b, t);
+    if(b.gifts)town(c,b,this.actors,this.reduced.matches);
     const q = b.delivery;
     if (!q.done) {
       const stop = b.stations[q.to];
@@ -1493,6 +1542,7 @@ class View {
       return;
     }
     if (b.caseFile) paintCase(c, b);
+    else if(b.gifts)treasures(c,b);
     else if (b.freight) paintFreight(c, b);
     else if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
@@ -1519,26 +1569,26 @@ class View {
         );
     }
     for (let z of b.fields) area(c, z, t);
+    // 招式铺在地面和角色之间，命中与文字最后绘制。
+    for (const e of b.fx) {
+      if (e.type !== 'spell' || !this.visibleEffect(e, b)) continue;
+      const life = lifeLeft(e, now);
+      if (life > 0) spell(c, e, clamp(1 - life / e.d, 0, 1));
+    }
     drawUtility(c, b);
-    for (let f of b.combatants()) if (!f.dead && b.visible(f, this.viewer)) {
-      this.health.track(f);
-      actor(c, f, t, b, this.health);
+    for (const f of this.actors) actor(c, f, t, b, this.health, this.reduced.matches);
+    for (const q of b.shots) comet(c, q);
+    for (const e of b.fx) if (e.type !== 'spell' && this.visibleEffect(e, b)) {
+      if (e.type === 'elimination' && (e.personal || e.attacker === b.me.id) && !this.reduced.matches)
+        finishStars(c,b,e.x,e.y,clamp(1-lifeLeft(e,now)/e.d,0,1));
+      if(!this.reduced.matches && (e.type==='sigil'||e.type==='perfect'||e.type==='elimination'||e.type==='reversal'))
+        solstice(c,e,clamp(1-lifeLeft(e,now)/e.d,0,1),outfit(b,e.attacker??(e.personal?b.me.id:-1))?.crystals);
+      effect(c, e, now);
     }
-    for (let q of b.shots) {
-      const tail = offset(q, Math.atan2(q.vy, q.vx), -20);
-      if (!basic(c)) {
-        path(c, [q.x, q.y, tail.x, tail.y], null, '#04071aca', q.r * 1.5 + 3);
-        circle(c, q.x, q.y, q.r + 2.8, '#04071a');
-      }
-      path(c, [q.x, q.y, tail.x, tail.y], null, q.color + 'ef', q.r * 1.4);
-      glow(c, q.x, q.y, q.r * 3.1, q.color);
-      circle(c, q.x, q.y, q.r, WHITE, q.color, 2);
-    }
-    for (let e of b.fx) effect(c, e, now);
     if (preview >= 0 && countdown <= 0 && !b.pauseRound) previewSkill(c, b, preview, aim || b.autoAim(b.me));
     else if (sight && preview < 0) drawSight(c, b, sight, s);
     c.restore();
-    if (!b.me.dead && (b.me.flash || distance(b.me, CENTER) > b.radius)) {
+    if (!b.pauseRound && !b.me.dead && (b.me.flash || distance(b.me, CENTER) > b.radius)) {
       if (basic(c)) {
         c.strokeStyle = '#fff';
         c.lineWidth = 5;
@@ -1574,7 +1624,9 @@ class View {
       c.restore();
       label(c, '致盲', w / 2, h / 2 + 62, 22, WHITE, 'center', 4);
     }
-    this.hud(b);
+    if (!b.rank && !b.pauseRound && !countdown && b.me.ultTime != null)
+      ultimateFrame(c, b.me, t - b.me.ultTime, w, h, this.reduced.matches);
+    this.hud(b, preview);
     if (countdown > 0 && (w >= 1150 || !b.teamGame || $('#store').hidden)) {
       if (basic(c)) {
         dial(c, w / 2, h / 2 - 99, 24, countdown % 1);
@@ -1596,6 +1648,7 @@ class View {
                 ' 安放或拆除'
             : b.mode === 'tower'
               ? '三路推进  ·  击败野怪获取增益  ·  ' + keyLabel('b') + ' 购买装备'
+              : b.gifts ? '携带物送回己方光圈得分 · 最后 30 秒双倍'
               : b.freight
                 ? '长按 ' + keyLabel('f') + ' 互动 · ' + keyGroup('12') + ' 阵营技能 · 按箭头行动'
               : b.caseFile
@@ -1637,7 +1690,7 @@ class View {
     c.strokeStyle = edge;
     c.stroke();
   };
-  hud(b: Battle) {
+  hud(b: Battle, preview: number) {
     const { c, w, h, touch } = this,
       m = b.me,
       p = POWERS[m.p],
@@ -1673,10 +1726,12 @@ class View {
       if (basic(c)) return meter(c, 30, y, 202, 14, v);
       rect(c, 30, y, 202, 17, '#c7daff36');
       rect(c, 30, y, 202 * clamp(v, 0, 1), 17, col);
+
       label(c, txt, 131, y + 9, 12, WHITE, 'center', 3);
     };
     healthBar(c, 30, 51, 202, 17, m, this.health, '#37df88');
     label(c, 'HP  ' + Math.ceil(m.hp) + ' / ' + m.max, 131, 60, 12, WHITE, 'center', 3);
+    chainMeter(c, b);
     bar(
       75,
       m.energy / 100,
@@ -1703,18 +1758,21 @@ class View {
     }
     const live = b.fighters.filter((f) => !f.dead);
     const mid = small ? 332 : width / 2;
+    // 顶部队列是独立 DOM，给窄屏和横屏的不同缩放比例留出空间。
+    const top = small ? 184 : short ? 166 : 152;
     if (b.caseFile) caseHud(c, b, small ? Math.min(mid, width / 2 + 60) : mid, this.glass);
+    else if (b.gifts) giftHud(c,b,mid);
     else if (b.freight) freightHud(c, b, width, this.glass);
     else if (b.teamGame) {
       teamHud(c, b, small ? Math.max(345, width * 0.57) : mid, small, this.glass);
-      teamHints.call(this, c, b, width, height, ratio);
+      teamHints.call(this, c, b, width, height, ratio, top);
     } else {
       if (m.dead)
         label(
           c,
-          b.fastForward ? 'AI 观战 · ' + spectatorSpeed + '×' : '已阵亡 · 观战中',
+          b.rank ? '对战结束' : '已阵亡 · 观战中',
           width / 2,
-          119,
+          top,
           16,
           LIME,
           'center',
@@ -1748,15 +1806,17 @@ class View {
       c.restore();
     }
     const bounty = b.towerNotice();
-    if (basic(c) && (danger || bounty || b.noticeTime > 0)) {
-      path(c, [width / 2 - 9, 98, width / 2, 82, width / 2 + 9, 98], INK, WHITE, 2);
+    const notice = !b.pauseRound && (danger || bounty || b.noticeTime > 0);
+    const noticeY = top + (b.teamGame || m.dead ? 34 : 0);
+    if (basic(c) && notice) {
+      path(c, [width / 2 - 9, noticeY + 8, width / 2, noticeY - 8, width / 2 + 9, noticeY + 8], INK, WHITE, 2);
     }
-    if (danger || bounty || b.noticeTime > 0)
+    if (notice)
       label(
         c,
         danger ? '离开风暴！跟随箭头' : bounty || b.notice,
         width / 2,
-        b.teamGame ? 174 : small ? 139 : 96,
+        noticeY,
         bounty && small ? 14 : 17,
         danger ? '#ff9fbb' : LIME,
         'center',
@@ -1764,7 +1824,16 @@ class View {
       );
     if (!(b.caseFile?.jam > b.time)) this.radar(b, width, small || short);
     if (!small && !short)
-      b.news.forEach((n, i) => label(c, n.label, width - 20, 252 + i * 23, 14, n.color, 'right', 4));
+      b.news.slice(0, 3).forEach((n, i) => {
+        if(b.time-n.time>=4)return;
+        const player=n.scorer===undefined||b.caseFile?undefined:outfit(b,n.scorer);
+        const colors=pigments[player?.look?.ink??0];
+        const shade=player?.look?.ink && colors ? colors[this.reduced.matches?0:Math.floor(b.time*2)%colors.length] : n.color;
+        const text=player?.name?player.name+n.label.slice(n.label.indexOf('  ×  ')):n.label;
+        label(c,text,width-20,252+i*23,14,shade,'right',4);
+      });
+    if (!b.caseFile && !b.rank)
+      broadcast(c, b, width, b.pauseRound ? top + 88 : noticeY + 43, this.reduced.matches);
     const row = height - (touch && !short ? 198 : 83);
     const skillWidth = small ? 106 : 118;
     const images = copies(b, m);
@@ -1784,6 +1853,8 @@ class View {
         const desc = !v[2] && unavailable(j) ? (j === 0 ? '分身已满' : '超距') : v[2] ? v[2].toFixed(1) : j === 4 && m.charge < 100 ? Math.floor(m.charge) + '%' : v[1];
         if (btns[i].textContent !== desc) btns[i].textContent = desc;
         btns[i].classList.toggle('cooling', !!v[2]);
+        btns[i].classList.toggle('charged', !m.dead && !v[2] &&
+          ((j === 2 && !m.over && m.energy >= v[3]) || (j === 4 && m.charge >= 100)));
         btns[i].style.color = v[2] ? '#c1c1cf' : v[4];
       }
     } else {
@@ -1804,6 +1875,9 @@ class View {
           return;
         }
         this.glass(x, row, skillWidth - 8, 62, locked ? '#d8e6ff44' : col);
+        if (!m.dead) skillEdge(c, x, row, skillWidth - 8, i === 3 ? WHITE : col, b.time,
+          i < 3 && i === preview, !locked && (i === 2 || i === 4),
+          i === 2 && m.windup ? 1 - m.windup.left / windupSeconds : 0, this.reduced.matches);
         label(c, key, x + 18, row + 20, key.length > 1 ? 11 : 16, col);
         label(c, name, x + skillWidth * 0.59, row + 20, 14, locked ? '#a1a7bb' : WHITE);
         let line =
@@ -1935,7 +2009,8 @@ class View {
         rect(c, px - 1, py - 3, 2, 6, '#6affb7');
       }
       for (const m of b.minions) circle(c, m.x * unit, m.y * unit, 1.5, TEAM_COLORS[m.team]);
-    } else if (b.freight) paintFreight(c, b, unit);
+    } else if(b.gifts)treasures(c,b,unit);
+    else if (b.freight) paintFreight(c, b, unit);
     else circle(c, HALF * unit, HALF * unit, b.radius * unit, null, '#ff859e', 2);
     if (b.caseFile) paintCase(c, b, unit);
     for (let f of b.combatants())

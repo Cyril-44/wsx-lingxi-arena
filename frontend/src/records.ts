@@ -71,7 +71,7 @@ export function performanceCharts(root: HTMLElement, rows: PerformanceRow[]) {
     }
     heroes.append(chart, avg);
   }
-  const filters = ['all', 'solo', 'bomb', 'tower', 'freight', 'duel'] as const;
+  const filters = ['all', 'solo', 'bomb', 'tower', 'freight', 'duel', 'gift'] as const;
   filters.forEach((key, i) => {
     const label = key === 'all' ? '全部模式' : modeNames[key];
     const subset = rows.filter((r) => key === 'all' || r.mode === key);
@@ -82,7 +82,7 @@ export function performanceCharts(root: HTMLElement, rows: PerformanceRow[]) {
     const track = node('span', '', 'rateTrack'),
       fill = node('i');
     fill.style.width = (games ? (wins / games) * 100 : 0) + '%';
-    fill.style.background = palette[i];
+    fill.style.background = palette[i] ?? '#ffda55';
     track.append(fill);
     b.append(
       node('strong', label),

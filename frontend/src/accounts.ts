@@ -1,5 +1,12 @@
 import {performanceCharts} from './records';
 import { uploads } from './rtc/uploads';
+import { station } from './festival';
+import { tint } from './render/regalia';
+import { plain } from '../../shared/festival';
+import { feats, levelOf, tier, titleOf, milestones } from '../../shared/career';
+import { crest, mark } from './render/honors';
+import { openCareer, type Challenge } from './career';
+import { cacheHeroes, cacheOutfit, localHero } from './render/mastery';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
 import { createAccountClient, accountError, type Account } from './account-client.ts';
@@ -15,6 +22,7 @@ import { endpoints,configReady } from './config.ts';
 function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile);
+  let look=plain();
   let session = '', timer = 0;
   let playerId: number | undefined;
   async function pulse(leave = false) {
@@ -36,7 +44,8 @@ function profiles() {
         session = '';
         queue?.stop();
         queue=undefined;
-        user = null;
+        user = null;cacheOutfit();
+        cacheHeroes();
         window.dispatchEvent(new Event('card-access'));
         update();
       }
@@ -58,6 +67,9 @@ function profiles() {
     if(session) timer=window.setInterval(()=>void pulse(),30000);
     u.manager = page.manager === true;
     user = u;
+    look=page.look??plain();
+    cacheOutfit(u.name,look,page.crystals);
+    cacheHeroes(page.heroes);
     if (playerId) queue = uploads(endpoints.profile + '/' + playerId + '/' + u.name.toLowerCase(), async direct =>
       user === u && (await call(u,'direct',{direct})).ok === true);
     window.dispatchEvent(new Event('card-access'));
@@ -125,6 +137,7 @@ function profiles() {
   }
   function update() {
     const btn = $('#accountBtn');
+    tint(btn,user?look:undefined);
     btn.textContent = user ? user.name : '注册 / 登录';
     btn.title = user ? '个人比赛记录' : '注册或登录当前服务器账号';
   }
@@ -302,7 +315,8 @@ function profiles() {
         const meta = document.createElement('small');
         const body = document.createElement('p');
         heading.textContent = '#' + item.id + ' · ' + item.category + ' · ' + item.title;
-        meta.textContent = item.name + ' · ' + modeNames[item.mode] + ' · ' + (arenas[item.arena]?.name || '未知地图') + ' · ' + new Date(item.created).toLocaleString('zh-CN') + ' · ' + item.status;
+        const context = item.mode === 'lobby' ? '主页面' : modeNames[item.mode] + ' · ' + (arenas[item.arena]?.name || '未知地图');
+        meta.textContent = item.name + ' · ' + context + ' · ' + new Date(item.created).toLocaleString('zh-CN');
         body.textContent = item.content;
         card.append(heading, meta, body);
         list.append(card);
@@ -543,6 +557,7 @@ function profiles() {
       '个人战绩',
       close() +
         '<h3 id="who"></h3><div id="cloudStats"></div><p id="syncState" role="status">正在同步…</p>' +
+        '<button data-action="career" class="primary">角色熟练度 · 排位 · 宿敌</button>' +
         '<div id="accountTools"><button id="managePlayers" hidden>账号管理</button><button id="changePass">修改密码</button>' +
         '<button id="newCode">生成找回码</button>' +
         button('logout', '退出登录，切换游客', 'secondary') + '</div>' +
@@ -571,6 +586,7 @@ function profiles() {
       }
     };
     function render(data: HistoryPage) {
+      if (data.heroes && u === user) cacheHeroes(data.heroes);
       if (!list.isConnected || user !== u) return;
       $('#managePlayers').hidden = !data.manager;
       $('#who').textContent = u.name + (data.manager ? ' · 管理员' : '');
@@ -650,6 +666,56 @@ function profiles() {
     menu,
     restore,
     loggedIn: () => !!user,
+    station(p:number,play:()=>void,auto=false) {
+      const current=user;
+      setState('help');
+      show('零点列车 · 双旦庆典',close()+'<div id="festival"></div>');
+      void station($('#festival'),current?.name||'旅行者',p,current?async(action,args)=>{
+        const data=await call(current,action,args);
+        if(user!==current) throw Error('请重新登录');
+        look=data.look;cacheOutfit(current.name,look,data.points);update();return data;
+      }:null,play,auto);
+    },
+    career(p: number, challenge: Challenge) {
+      const current = user;
+      if (!current) return menu();
+      setState('help');
+      show('角色与排位', close() + '<div id="career"></div>');
+      openCareer($('#career'),current.name,p,async (power,action,friend) => {
+        if (action) await call(current,action,{friend});
+        const data = await call(current,'career',{power});
+        if (current !== user) throw Error('请重新登录');
+        cacheHeroes(data.heroes);
+        return data;
+      },challenge);
+    },
+    async rewards(uuid: string, power: number, panel: HTMLElement) {
+      const u = user;
+      if (!u) return;
+      const old = localHero(power);
+      try {
+        const data = await call(u,'career',{power});
+        if (u !== user) return;
+        cacheHeroes(data.heroes);
+        if(data.income)cacheOutfit(u.name,look,data.income.points);
+        const last = data.last;
+        if (!panel.isConnected || !last || last.uuid !== uuid) return;
+        const level = levelOf(localHero(power)?.xp ?? 0);
+        const previous = levelOf(old?.xp ?? 0), points = data.current.points;
+        const reward = milestones.find(([l]) => l > previous && l <= level);
+        const promotion = last.rated && last.delta > 0 && tier(points) !== tier(points-last.delta);
+        panel.classList.toggle('promoted', !!(promotion || reward || (last.feat && !old?.feat)));
+        panel.innerHTML = crest(points) + '<div><strong></strong><small></small></div>' + mark(power);
+        panel.querySelector('strong')!.textContent = (promotion ? '晋级！' : '') + tier(points) + ' ' + points + ' 分　' +
+          (last.rated ? (last.delta > 0 ? '+' : '') + last.delta : '本局不计排位');
+        panel.querySelector('small')!.textContent = [
+          (level > previous ? '升级！' : '') + titleOf(level) + ' Lv.' + level + '　熟练度 +' + last.xp,
+          reward && '解锁' + reward[2],
+          data.income && '+'+data.income.coins+' 金币　+'+data.income.diamonds+' 钻石　✧ '+data.income.points+' 结晶',
+          last.feat && !old?.feat ? '解锁成就 · ' + feats[power][0] : '',
+        ].filter(Boolean).join('　·　');
+      } catch { panel.textContent = '结算同步暂不可用，可稍后在「角色与排位」查看。'; }
+    },
     uploadDirect(row: import('../../shared/direct-score').DirectScore) { queue?.add(row); },
     trainingAccount() {
       const current = user;
@@ -680,7 +746,8 @@ function profiles() {
     },
     logout() {
       stopTracking();
-      user = null;
+      cacheHeroes();
+      user = null;cacheOutfit();
       window.dispatchEvent(new Event('card-access'));
       try {
         sessionStorage.removeItem(sessionKey);

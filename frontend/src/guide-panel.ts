@@ -13,8 +13,9 @@ function advice(b: Battle, clock: number, use: string) {
       ? '复活前看小地图，规划下一次支援路线。'
       : '观察存活玩家的站位与走位。';
   if (b.pauseRound) return '下回合攻守互换，注意自己的阵营。';
-  if (clock && b.teamGame) return '打开商店购买装备，观察小地图上的目标位置。';
+  if (clock && b.teamGame && !b.gifts) return '打开商店购买装备，观察小地图上的目标位置。';
   switch (b.mode) {
+    case 'gift': return '靠近拾取，送回己方基地得分。';
     case 'solo':
     case 'duel':
       if (distance(f, CENTER) > b.radius - 100) return '安全区正在逼近，先向中心移动，避免圈外伤害。';

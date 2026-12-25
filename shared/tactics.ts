@@ -40,7 +40,7 @@ const canBuy = (mode: Mode, f: Fighter, i: number) => {
   return (
     Number.isInteger(i) &&
     !!item &&
-    mode !== 'solo' && mode !== 'duel' &&
+    mode !== 'solo' && mode !== 'duel' && mode !== 'gift' &&
     (!item.mode || mode === item.mode) &&
     !f.dead &&
     f.gold >= gearPrice(f, i) &&
@@ -175,7 +175,7 @@ function tacticalRules({
       f.cooling = 1 - 0.14 * gearPower(f, 3);
     }
     reward(this: Battle, f: Fighter, gold: number, xp = 0) {
-      if (!this.teamGame || !f || f.id == null) return;
+      if (!this.teamGame || this.gifts || !f || f.id == null) return;
       f.gold += gold;
       // 推塔的经验奖励在满级后依旧可以回血，阵亡期间只发金币和经验。
       if (this.mode === 'tower' && xp > 0) this.heal(f, xp * 0.1);
@@ -244,11 +244,13 @@ function tacticalRules({
       return true;
     }
     interrupt(this: Battle, f: Fighter) {
+      const ultimate = !!(f.windup || f.combo || f.rapidAim);
       const casting = f.windup || f.combo || f.rapidAim || f.action;
       f.windup = null;
       f.combo = f.rapidAim = f.action = 0;
       if (casting && !f.dead) {
-        this.text(f, '打断！', '#ffba65');
+        if (ultimate) this.effect('interrupt', f, '#ffac67', 44, 0.72, { subject: f.id, msg: '打断！' });
+        else this.text(f, '打断！', '#ffba65');
         f.interrupted = 0.55;
       }
     }

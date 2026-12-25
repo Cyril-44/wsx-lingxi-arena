@@ -33,7 +33,7 @@ test('席位离线后仍只按服务端结算一次，卧底和休闲仅统计�
       );
   }
   const stats = modeStats(db, 24);
-  assert.equal(stats.length, 6);
+  assert.equal(stats.length, 7);
   for (const mode of ['bomb', 'spy']) {
     assert.deepEqual(
       { ...stats.find((r) => r.mode === mode) },

@@ -19,8 +19,8 @@ test('第六种模式固定两席，八张地图中心对称，离线只补一�
   assert.equal(valid(options), true);
   for (const size of [0, 1, 3, 5, 10]) assert.equal(valid({ ...options, size }), false);
   for (const [map, arena] of arenas.entries()) {
-    assert.equal(valid({ ...options, map }), !arena.freightOnly);
-    if (arena.freightOnly) continue;
+    assert.equal(valid({ ...options, map }), !arena.freightOnly && map!==9);
+    if (arena.freightOnly || map===9) continue;
     const b = new Battle(5, 1, undefined, CAST, { ...options, map });
     assert.equal(b.teamGame, false);
     assert.deepEqual(b.fighters.map(f => f.human), [true, false]);

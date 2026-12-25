@@ -233,6 +233,7 @@ function finishCase(won: boolean, actions: string) {
       '<details class="caseReport" open><summary>作案与行动记录</summary><p></p></details>' +
       actions,
   );
+
   $('#caseOutcome').textContent = outcome + ' · ' + b.reason + '　真件 ' + b.score[0] + ' / 假件 ' + b.score[1];
   for (const f of b.fighters) {
     const row = document.createElement('div'),

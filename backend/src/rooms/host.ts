@@ -20,7 +20,7 @@ export class Room extends ArenaRoom {
     if (game) {
       input.keys = input.keys.filter((key) => {
         const scope = actionFor(key)?.scope;
-        if (this.clock > 0) return game.teamGame && scope === 'shop';
+        if (this.clock > 0) return game.teamGame && !game.gifts && scope === 'shop';
         return scope === 'battle' || scope === game.mode;
       });
     }
@@ -37,9 +37,19 @@ export class Room extends ArenaRoom {
   }
   readonly players = new Map<number, number>();
   matchId = crypto.randomUUID();
+  opponent?: number;
+  rated = false;
+  outfit?: (player:number)=>import('../../../shared/festival').Look;
+  honors?: (player:number,power:number)=>{mastery:number;points:number;feat:boolean};
+  scores?: (a:number,b:number)=>import('../../../shared/protocol').DuelScore;
+  challenge(id:number) {
+    this.opponent = id;
+    this.minimumPlayers = 2;
+  }
   protected override resetResult() {
     this.matchId = crypto.randomUUID();
     this.players.clear();
+    this.listed = this.rated = false;
     this.inherited.clear();
     this.witnesses.reset();
     // Keep the route already chosen for this room.
@@ -82,7 +92,7 @@ export class Room extends ArenaRoom {
   }
   admit(ws: RoomLink, playerId: number, p?: number, name?: string, slot?: number) {
     if (!this.started) {
-      const seat = this.join(ws, p, name);
+      const seat = this.join(ws, p, name, this.outfit?.(playerId));
       seat.playerId = playerId;
       return seat;
     }
@@ -92,6 +102,7 @@ export class Room extends ArenaRoom {
     const seat = this.assign(ws, f.id, f.p);
     seat.playerId = playerId;
     if (name) this.config.seats[f.id]!.name = name;
+    if(this.honors) Object.assign(this.config.seats[f.id]!,this.honors(playerId,f.p));
     this.players.set(f.id, playerId);
     if (this.game) {
       const actor = this.game.fighters[f.id];
@@ -139,8 +150,17 @@ export class Room extends ArenaRoom {
     );
   }
   override launch() {
-    if (this.started || this.handoff) return;
-    if (this.members.size >= 2 && this.allowsRTC && this.prepareLaunch()) {
+    if (this.started || this.handoff || (this.opponent && !this.members.get(1)?.ws) || !this.prepareLaunch()) return;
+    for (const s of this.members.values()) {
+      const pick = this.config.seats[s.slot]!;
+      if (this.honors && s.playerId) Object.assign(pick, this.honors(s.playerId, pick.p!));
+    }
+    this.config.resultId = this.matchId;
+    const a = this.members.get(0)?.playerId, b = this.members.get(1)?.playerId;
+    if (this.config.mode === 'duel') this.config.duelScore = a && b ? this.scores?.(a,b) : undefined;
+    this.rated = this.config.mode !== 'gift' && this.quick && !this.config.casual && this.members.size === capacity(this.config) &&
+      [...this.members.values()].every(s => s.playerId && s.ws?.readyState === 1);
+    if (this.members.size >= 2 && this.allowsRTC) {
       this.attempted = true;
       this.handoff = new Handoff(this.members, this.config, this.matchId);
       return;

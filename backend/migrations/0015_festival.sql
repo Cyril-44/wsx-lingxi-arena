@@ -1,0 +1,14 @@
+CREATE TABLE journeys (
+ player INTEGER NOT NULL REFERENCES players(id), uuid TEXT NOT NULL, played INTEGER NOT NULL,
+ power INTEGER NOT NULL, won INTEGER NOT NULL, kills INTEGER NOT NULL, mvp INTEGER NOT NULL,
+ snow INTEGER NOT NULL, gifts INTEGER NOT NULL, dodges INTEGER NOT NULL, reversals INTEGER NOT NULL,
+ coins INTEGER NOT NULL, diamonds INTEGER NOT NULL, PRIMARY KEY(player,uuid)
+);
+CREATE INDEX journey_dates ON journeys(player,played);
+CREATE TABLE purchases (
+ player INTEGER NOT NULL REFERENCES players(id), item INTEGER NOT NULL, bought INTEGER NOT NULL,
+ coins INTEGER NOT NULL, diamonds INTEGER NOT NULL, PRIMARY KEY(player,item)
+);
+CREATE TABLE costumes (
+ player INTEGER PRIMARY KEY REFERENCES players(id), frame INTEGER NOT NULL, ink INTEGER NOT NULL, title INTEGER NOT NULL
+);

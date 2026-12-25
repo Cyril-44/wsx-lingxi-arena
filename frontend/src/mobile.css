@@ -151,6 +151,19 @@
   background: #10132ad9;
   border-color: #777d95;
 }
+#touch #pad button.charged {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 3px #181936, 0 0 10px currentColor;
+}
+#touch #pad button.charged::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  transform: rotate(45deg);
+}
 #touch #pad button.aiming,
 #touch #pad button:active {
   border-color: #fff;

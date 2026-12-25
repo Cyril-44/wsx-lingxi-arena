@@ -40,6 +40,7 @@ export function createServer(options: {
   );
   const online = trackOnline(db, live.connectedIds);
   const accounts = {
+    invites: live.invites,
     online,
     db,
     kick: live.kick,

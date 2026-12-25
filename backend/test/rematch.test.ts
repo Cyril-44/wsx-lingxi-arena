@@ -56,10 +56,14 @@ test('a departing host invalidates votes and the remaining player can start agai
   assert.equal(room.config.seats[1],null);
 });
 
-test('quick matches cannot bypass the queue with rematch commands', () => {
+test('unanimous competitive rematches return to draft without ranked queue privileges', () => {
   const {room,a,b,vote} = duel(true);
   room.finished = 1;
   vote(a);
   vote(b);
-  assert.equal(room.finished,1);
+  assert.equal(room.finished,0);
+  assert.equal(room.started,false);
+  assert.equal(room.quick,false);
+  assert.equal(room.rated,false);
+  assert.equal(room.listed,false);
 });

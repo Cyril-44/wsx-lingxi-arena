@@ -111,7 +111,7 @@ async function handshake(a: Page, b: Page) {
   await a.waitForSelector('#exchange', { state: 'detached' });
 }
 try {
-  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel', 'gift']) {
     const a = await open(mode, true),
       b = await open(mode);
     await click(a, 'rtcHost');

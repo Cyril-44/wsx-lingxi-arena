@@ -241,7 +241,7 @@ try {
   await offline.click('#settingsPanel [data-action=help]');
   await offline.locator('.help-grid').waitFor();
   await click(offline,'modeHelp');
-  assert.equal(await offline.locator('.modeBook input').count(),6);
+  assert.equal(await offline.locator('.modeBook input').count(),7);
   await click(offline,'faq');
   await offline.locator('.playerHelp details').first().click();
   await offline.keyboard.press('Escape');
@@ -305,11 +305,16 @@ try {
   await directory.close();
   console.log('server outage and recovery ok');
   const profile = await open(url);
+  await click(profile, 'suggestions');
+  assert.equal(await profile.locator('#suggestionForm').count(), 0);
+  await profile.locator('#modal [data-action=signIn]').waitFor();
+  await click(profile, 'back');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
   for (const casual of [true, false]) {
     await profile.locator('.queueTypes button').nth(Number(casual)).click();
-    assert.equal(await profile.locator('#formats button:visible').count(), 5);
+    assert.equal(await profile.locator('#formats button:visible').count(), casual ? 5 : 6);
+    assert.equal(await profile.locator('[data-format=gift]').isVisible(),!casual);
     assert.equal(await profile.locator('[data-format=spy]').isVisible(), casual);
     assert.equal(await profile.locator('[data-format=duel]').isVisible(), !casual);
   }
@@ -350,6 +355,27 @@ try {
   assert.equal(await profile.locator('.pickRow b').first().textContent(),'75%');
   await profile.locator('#performanceCharts button').nth(2).click();
   assert.equal(await profile.locator('.pickRow b').textContent(),'100%');
+  await profile.click('#modal .close');
+  await click(profile, 'suggestions');
+  await profile.selectOption('#suggestionCategory', { label: '玩法建议' });
+  await profile.fill('#suggestionTitle', '改进大厅');
+  await profile.fill('#suggestionContent', '     ');
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '去掉首尾空白' }).waitFor();
+  const suggestionText = '希望能直接查看地图。\n保留 <b>原文</b>';
+  await profile.fill('#suggestionContent', suggestionText);
+  assert.equal(await profile.innerText('#suggestionCount'), suggestionText.length + ' / 1200');
+  await profile.route('**/profile', route =>
+    route.request().postDataJSON()?.action === 'suggestion' ? route.abort() : route.continue(),
+  );
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '内容已保留' }).waitFor();
+  assert.equal(await profile.inputValue('#suggestionContent'), suggestionText);
+  await profile.unroute('**/profile');
+  await profile.click('#suggestionForm [type=submit]');
+  await profile.locator('#suggestionStatus', { hasText: '提交成功' }).waitFor();
+  assert.equal(await profile.inputValue('#suggestionContent'), '');
+  assert.equal(await profile.innerText('#suggestionCount'), '0 / 1200');
   await profile.click('#modal .close');
   await click(profile, 'multi');
   await click(profile, 'browseQuick');
@@ -504,7 +530,7 @@ try {
   await owner.close();
   console.log('editor, guest sync, reset and logout ok');
   console.log('registration and restore ok');
-  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel']) {
+  for (const mode of ['solo', 'bomb', 'tower', 'spy', 'freight', 'duel', 'gift']) {
     const a = await open(url + '?debug=1'),
       b = await open(url);
     let frames = 0,

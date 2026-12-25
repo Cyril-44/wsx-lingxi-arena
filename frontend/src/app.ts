@@ -4,6 +4,8 @@ import {basics,modeGuide,faq} from './help';
 import { strikeVector, stop } from '../../shared/input';
 import './records.css';
 import { AttackSight, resolveAttack } from './attack';
+import { dress, stage } from './render/mastery';
+import { series } from './render/honors';
 import { buildShop } from './shop';
 import { resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
@@ -21,6 +23,7 @@ import { configReady } from './config';
 import { recordLocal, localHistory } from './practice';
 import { pref, save } from './preferences';
 import { modeNames } from '../../shared/modes';
+import { suggestionCategories } from '../../shared/accounts';
 import { bindTouch, toggleScreen } from './mobile';
 import { isHelp, settingsView, bindServerSettings, serverSettings, type SettingsTab } from './settings';
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
@@ -28,12 +31,14 @@ import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide, UPGRADES } from '../../shared/powers.ts';
 import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
-import { players, fillCanvas, syncCards } from './portraits.ts';
+import { players, fillCanvas, syncCards, starCard } from './portraits.ts';
+import { headline } from './render/feedback';
 import { mapPreview, View, timeText, LIME, TEAM_COLORS, WHITE } from './draw.ts';
 import {
   toggleChat,directMenu,inviteFriend,
   room,
   startBattleChat,
+
   closeRoom,
   quickMenu, repeatQueue,
   connectRoom,
@@ -56,6 +61,10 @@ import {
 import { setupFreight, refreshFreight, freightSummary, freightStats } from './freight-ui.ts';
 import { factions } from '../../shared/freight.ts';
 import { setupCase, finishCase, refreshCase } from './case-ui.ts';
+import {outfit} from './render/mastery';
+import {tint as applyInk} from './render/regalia';
+import { remaining } from './festival';
+import { midnight, closing } from '../../shared/festival';
 import { gameProfiles } from './accounts.ts';
 import { presenceSettings, bindPresence, initPresence } from './presence-ui.ts';
 import { navigation, preferences } from './lobby.ts';
@@ -216,7 +225,7 @@ function recordKey(e: KeyboardEvent) {
 
 const savedMap = Number(pref('map', -1));
 let chosenMap = Number.isInteger(savedMap) && arenas[savedMap] ? savedMap : -1;
-const mapLabel = () => supportsMap(format, chosenMap) ? arenas[chosenMap].name : '随机地图';
+const mapLabel = () => format==='gift' ? '雪夜钟城' : supportsMap(format, chosenMap) ? arenas[chosenMap].name : '随机地图';
 const mapChoices = () => arenas.map((_, id) => id).filter((id) => supportsMap(format, id));
 function resolveMap() {
   if (supportsMap(format, chosenMap)) return chosenMap;
@@ -252,7 +261,7 @@ function selectFormat() {
   showStats();
   save('format', format);
   if (format === 'freight') save('firstSide', preferences.firstSide);
-  else if (format !== 'duel') save(format === 'spy' ? 'spySize' : 'size', size);
+  else if (format !== 'duel' && format!=='gift') save(format === 'spy' ? 'spySize' : 'size', size);
 }
 selectFormat();
 let state = 'lobby',
@@ -535,63 +544,76 @@ function moves(p: number) {
   );
 }
 function suggestionMenu() {
-  state = 'help';
+  const close = match ? 'resume' : 'back';
+  const dismiss = button(close, icon('cross') + '<span class="sr">关闭建议栏</span>', 'close');
+  if (match) {
+    toggleChat(false);
+    showShop(false);
+    state = 'paused';
+  } else state = 'help';
   if (!gameProfiles.loggedIn()) {
     show(
       '玩家建议',
-      button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-        '<p>提交建议需要先登录游戏账号，以便我们减少重复和恶意提交。</p>' +
-        button('signIn', '登录 / 注册账号') +
-        button('back', '稍后再说', 'secondary'),
+      dismiss + (match
+        ? '<p>请在对局结束后返回主页面，登录游戏账号再提交建议。</p>' + button('resume', '继续对战')
+        : '<p>登录游戏账号后就可以提交建议。</p>' + button('signIn', '登录 / 注册账号') +
+          button('back', '稍后再说', 'secondary')),
     );
     return;
   }
-  const mode = match?.mode || format;
-  const map = match ? arenas[match.map] : arenas[resolveMap()];
-  const context = modeNames[mode] + ' · ' + map.name + (match?.online ? ' · 联机' : '');
+  const context = match ? { mode: match.mode, arena: match.map } : { mode: 'lobby', arena: -1 } as const;
   show(
     '玩家建议',
-    button('back', icon('cross') + '<span class="sr">关闭</span>', 'close') +
-      '<p>告诉我们你希望灵犀竞技场如何改进。提交后会进入开发者建议箱。</p>' +
+    dismiss + '<p>建议会连同你的昵称发给管理员，不会公开。请勿填写密码或找回码。</p>' +
       '<form id="suggestionForm" class="suggestionForm">' +
       '<label for="suggestionCategory">建议类型</label><select id="suggestionCategory" required>' +
-      '<option>玩法建议</option><option>平衡性</option><option>Bug 反馈</option><option>其他</option></select>' +
-      '<label for="suggestionTitle">标题</label><input id="suggestionTitle" maxlength="60" minlength="2" required placeholder="用一句话概括你的建议">' +
-      '<label for="suggestionContent">详细说明</label><textarea id="suggestionContent" maxlength="1200" minlength="5" required rows="6" placeholder="尽量描述具体场景、复现步骤或你期待的改动。请勿填写密码等隐私信息。"></textarea>' +
-      '<p class="suggestionContext">自动附带当前环境：' + context + '</p>' +
+      suggestionCategories.map((category) => '<option>' + category + '</option>').join('') + '</select>' +
+      '<label for="suggestionTitle">标题（2–60 字）</label><input id="suggestionTitle" maxlength="60" minlength="2" required placeholder="用一句话概括你的建议">' +
+      '<label for="suggestionContent">详细说明（至少 5 字）<span id="suggestionCount">0 / 1200</span></label>' +
+      '<textarea id="suggestionContent" maxlength="1200" minlength="5" required rows="5" placeholder="遇到了什么问题？你希望怎样改进？"></textarea>' +
+      (match ? '<p class="suggestionContext">随建议附上 ' + modeNames[match.mode] + ' · ' +
+        arenas[match.map].name + (match.online ? '。联机对战仍在进行。' : '') + '</p>' : '') +
       '<p id="suggestionStatus" role="status"></p><button class="primary" type="submit">提交建议</button></form>',
   );
   const form = $('#suggestionForm') as HTMLFormElement;
   const status = $('#suggestionStatus');
+  const category = $('#suggestionCategory') as HTMLSelectElement;
+  const title = $('#suggestionTitle') as HTMLInputElement;
+  const content = $('#suggestionContent') as HTMLTextAreaElement;
+  const count = $('#suggestionCount');
+  const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const updateCount = () => { count.textContent = content.value.length + ' / ' + content.maxLength; };
+  form.oninput = () => {
+    updateCount();
+    status.textContent = '';
+  };
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
     if (submit.disabled) return;
-    const category = ($('#suggestionCategory') as HTMLSelectElement).value;
-    const title = ($('#suggestionTitle') as HTMLInputElement).value.trim();
-    const content = ($('#suggestionContent') as HTMLTextAreaElement).value.trim();
-    if (title.length < 2 || content.length < 5) {
-      status.textContent = '请填写标题和至少 5 个字的详细说明。';
+    const suggestion = { category: category.value, title: title.value.trim(), content: content.value.trim(), ...context };
+    if (suggestion.title.length < title.minLength || suggestion.content.length < content.minLength) {
+      status.textContent = '去掉首尾空白后，标题至少 2 个字，详细说明至少 5 个字。';
       return;
     }
-    submit.disabled = true;
+    submit.disabled = category.disabled = title.readOnly = content.readOnly = true;
     status.textContent = '正在提交…';
     try {
-      const result = await gameProfiles.submitSuggestion({ category, title, content, mode, arena: match?.map ?? arenas.indexOf(map) });
+      const result = await gameProfiles.submitSuggestion(suggestion);
       if (!form.isConnected) return;
       status.textContent = '提交成功！建议编号 #' + result.id + '，感谢你的反馈。';
-      ($('#suggestionTitle') as HTMLInputElement).value = '';
-      ($('#suggestionContent') as HTMLTextAreaElement).value = '';
+      form.reset();
+      updateCount();
     } catch (error) {
       if (form.isConnected) status.textContent = error instanceof Error ? error.message : '提交失败，请稍后重试。';
     } finally {
-      if (form.isConnected) submit.disabled = false;
+      submit.disabled = category.disabled = title.readOnly = content.readOnly = false;
     }
   };
 }
 function mapMenu() {
   state = 'help';
   const rule = {
+    gift:'4v4 · 靠近自动拾取，送回己方基地得分。最后 30 秒双倍，平分加时。',
     freight: '亡命快递 · 双线取件，北线和南线各有独立签收站，黑市与撤离点在中部。',
     spy: '绝密快递 · 金色取件，中央验货，青色签收',
     duel: '1v1 单挑 · 双方各一条命，开战 ' + duel.delay + ' 秒后开始缩圈',
@@ -642,7 +664,7 @@ function mapMenu() {
 }
 let shop: ReturnType<typeof buildShop> | undefined;
 function showShop(open: boolean) {
-  if (open && (!match?.teamGame || state !== 'battle')) return;
+  if (open && (!match?.teamGame || match.gifts || state !== 'battle')) return;
   const lesson = tutorialPractice;
   if (open && lesson && lesson.step < Lesson.Shop) return;
   if (lesson?.step === Lesson.Shop && !lesson.complete) {
@@ -668,8 +690,8 @@ function setupShop() {
   shoppingRound = 0;
   $('#readyButton').hidden = true;
   showShop(false);
-  $('#gearHud').hidden = !match.teamGame;
-  if (!match.teamGame) return;
+  $('#gearHud').hidden = !match.teamGame || !!match.gifts;
+  if (!match.teamGame || match.gifts) return;
   const bomb = match.mode === 'bomb';
   $('#belt').hidden = !bomb;
   $('#currencyName').textContent = bomb ? '赏金' : '金币';
@@ -684,7 +706,7 @@ function setupShop() {
 }
 function refreshShop() {
   if (!match) return;
-  if (!match.teamGame || room?.spectator) return;
+  if (!match.teamGame || match.gifts || room?.spectator) return;
   const m = match.me;
   const put = (node: HTMLElement, s: string) => {
     if (node.textContent !== s) node.textContent = s;
@@ -743,7 +765,7 @@ function storySummary(b: Battle) {
 }
 function refreshStory(reset = false) {
   if (!match) return;
-  if (match.caseFile || match.freight || match.mode === 'duel') return;
+  if (match.caseFile || match.gifts || match.freight || match.mode === 'duel') return;
   const b = match,
     f = b.me,
     hud = $('#storyHud'),
@@ -820,17 +842,18 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   // Keep DOM images out of the host simulation and its checkpoints.
   if (hosted) hosted.play = beep;
   if (config) match.me = match.fighters[room!.slot];
+  dress(match, config ?? undefined);
   if (trial) $('#game').dataset.trial = trial;
   if (checkpoint !== undefined) guide = new Scenario(match, checkpoint);
   $('#game').classList.toggle('spectating', !!room?.spectator);
   startBattleChat(!!config);
   resetLineup();
   if (!practice && (!config || hosted)) updateLineup(match,config || undefined);
-  clock = practice ? 0 : match.teamGame ? shoppingSeconds : 3;
+  clock = practice ? 0 : match.teamGame && !match.gifts ? shoppingSeconds : 3;
   setupShop();
   setupCase();
   setupFreight(match);
-  if (match.mode === 'duel') $('#storyHud').hidden = true;
+  if (match.gifts || match.mode === 'duel') $('#storyHud').hidden = true;
   refreshStory(true);
   resetMetrics();
   $('#interact').hidden = opts.mode !== 'bomb';
@@ -908,7 +931,10 @@ function returnToMode() {
   choose(me.p, difficulty);
 }
 function resultActions() {
-  const again = button('rematch', '再来一局');
+  const group = room && match?.online && !room.config?.casual && (room.config?.seats.filter(Boolean).length ?? 0) > 1;
+  const again = button('rematch', '再来一局') +
+    (group && room?.quick ? button('requeue','重新匹配','secondary') : '') +
+    (group && match?.teamGame ? button('rotate','交换阵营再战','secondary') : '');
   const leave = trial ? button('courseTree', '返回教程章节', 'secondary') :
     button('returnMode', '返回' + modeNames[match!.mode] + '准备页', 'secondary') +
     button('home', '返回主页面', 'secondary');
@@ -948,24 +974,48 @@ function finish() {
   previousRoute = room?.direct ? 'direct' : room?.quick ? 'queue' : room ? 'server' : 'single';
   if (previousRoute === 'queue') {
     navigation.casual = !!room?.config?.casual;
-    closeRoom();
+    if (room?.config?.casual || (room?.config?.seats.filter(Boolean).length ?? 0)<2) closeRoom();
   }
   if (match.caseFile) return finishCase(won, resultActions());
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   const draw = match.mode === 'duel' && match.winner === -1;
-  const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
+  const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.gifts ? '个人送达得分　'+match.me.objectives : match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
+    const recent = finished.news.filter(n => finished.time - n.time < 2.15);
+    const last = recent.find(n => n.title || n.reversal);
+    const shutdown = recent.find(n => n.shutdown);
+    if (last || shutdown) {
+      const recap = document.createElement('div');
+      recap.className = 'finalCall';
+      recap.textContent = [last && last.by + ' · ' + headline(last), shutdown?.shutdown].filter(Boolean).join('　');
+      $('#medal').append(recap);
+    }
     for (const star of [gold, silver]) {
       if (!star) continue;
       const first = star === gold;
       const card = document.createElement('section');
       card.className = first ? 'gold' : 'silver';
       card.innerHTML = '<b>MVP</b><span></span><small></small>';
+      if (first) {
+        const portrait = players.find(p => p.p === star.p);
+        if (portrait) {
+          const art = document.createElement('canvas');
+          art.width = 330;
+          art.height = 300;
+          art.setAttribute('aria-hidden', 'true');
+          fillCanvas(art, stage(finished,star) >= 10 ? starCard(portrait) : portrait, true);
+          card.prepend(art);
+          card.style.setProperty('--hero', portrait.color);
+        }
+      }
+      const costume=outfit(finished,star.id);
+      applyInk(card.querySelector('span')!,costume?.look);
+      if(first&&costume?.look?.frame===6)card.classList.add('mythMvp');
       card.querySelector('span')!.textContent =
         (finished.teamGame ? (first ? '胜方' : '败方') : first ? '冠军' : '银牌') +
         ' · ' +
-        star.name +
+        (costume?.name||star.name) +
         (star === f ? ' · 你' : '');
       card.querySelector('small')!.textContent =
         star.kills +
@@ -985,13 +1035,13 @@ function finish() {
   if (match.mode === 'duel' || match.teamGame || match.online || trial) {
     const m = match;
     const result = m.mode === 'duel' ? (draw ? '单挑平局' : won ? '单挑胜利' : '单挑失利') : m.teamGame ? (won ? '团队胜利' : '团队失利') : won ? '对战胜利' : '本局第 ' + m.rank + ' 名';
-    const summary = m.mode === 'duel' ? (draw ? '同时出局 · 不计正式战绩' : '1v1 单挑 · ' + arenas[m.map].name) : m.freight ? m.reason + '　' + freightSummary(m) :
+    const summary = m.gifts ? '雪夜钟城 · '+m.reason : m.mode === 'duel' ? (draw ? '同时出局 · 不计正式战绩' : '1v1 单挑 · ' + arenas[m.map].name) : m.freight ? m.reason + '　' + freightSummary(m) :
       m.mode === 'bomb'
         ? m.score[0] + ' ∶ ' + m.score[1] + '　' + m.reason
         : m.mode === 'tower'
           ? '敌我核心攻防 · ' + m.reason
-          : m.fastForward
-            ? '个人乱斗 · AI 残局已快进'
+          : m.reason === '真人全部出局'
+            ? '个人乱斗 · 存活 AI 按战绩排名'
             : '个人乱斗';
     const order = m.fighters
       .slice()
@@ -1013,9 +1063,10 @@ function finish() {
           '</span></div>',
       )
       .join('');
+    const online = m.online;
     show(
       result,
-      medal +
+      medal + (online ? '<div id="earned" role="status"></div>' : '') +
         '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
         '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' +
@@ -1025,6 +1076,23 @@ function finish() {
         resultActions(),
     );
     showMedal();
+    if(m.gifts) {
+      const train=document.createElement('div');train.className='victoryExpress';
+      for(const winner of order.filter(v=>v.team===m.winner)) {
+        const image=document.createElement('canvas');image.width=image.height=110;
+        const profile=players.find(v=>v.p===winner.p);
+        if(profile)fillCanvas(image,profile,true);
+        image.title=winner.name;train.append(image);
+      }
+      $('#medal').after(train);
+    }
+    if (online) {
+
+      const conf = room?.config;
+      if (m.mode === 'duel' && conf?.duelScore) $('#medal').prepend(series(conf,f.id,m.winner));
+      if (!draw && !room?.direct && !conf?.casual && conf?.resultId)
+        void gameProfiles.rewards(conf.resultId, f.p, $('#earned'));
+    }
     $('#summary').textContent =
       summary +
       (m.mode === 'bomb' && m.fighters[m.roundMvp ?? -1]
@@ -1032,9 +1100,10 @@ function finish() {
           m.fighters[m.roundMvp ?? -1].name +
           (m.fighters[m.roundSilver ?? -1] ? ' · 银牌 ' + m.fighters[m.roundSilver ?? -1].name : '')
         : '');
+    document.querySelectorAll<HTMLElement>('.scoreRow b').forEach((el,i)=>applyInk(el,outfit(m,order[i].id)?.look));
     document
       .querySelectorAll('.scoreRow b')
-      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + order[i].name));
+      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + (outfit(m,order[i].id)?.name||order[i].name)));
     return;
   }
   const k = 'bestCast' + difficulty,
@@ -1092,9 +1161,10 @@ document.addEventListener('click', async (e) => {
   if (action !== 'sound' && action !== 'start') beep('pick');
   if (power !== undefined || level !== undefined) choose(+(power ?? selected), +(level ?? difficulty));
   if (evolve !== undefined && state === 'evolve') pickUpgrade(+evolve);
-  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence'].includes(action)) {
+  if (['accounts', 'signIn', 'register', 'advanced', 'quick', 'online', 'presence', 'suggestions'].includes(action)) {
     const before = state;
     await configReady;
+    if (action === 'suggestions' && !gameProfiles.loggedIn()) await restoring;
     if (state !== before) return;
   }
   switch (action) {
@@ -1160,6 +1230,14 @@ document.addEventListener('click', async (e) => {
       break;
     case 'logout':
       gameProfiles.logout();
+      break;
+    case 'festival':
+      await restoring;
+      if(state==='lobby') gameProfiles.station(selected,enterTown);
+      break;
+    case 'career':
+      await restoring;
+      gameProfiles.career(selected, (name, code) => connectRoom(code, false, null, undefined, false, name));
       break;
     case 'suggestions':
       suggestionMenu();
@@ -1270,10 +1348,16 @@ document.addEventListener('click', async (e) => {
       if (v) editor(v);
       break;
     }
+    case 'requeue':
+      if (state === 'end') { returnToMode(); repeatQueue(); }
+      break;
+    case 'rotate':
+      if (state === 'end') room?.server.send({type:'rematch',ready:true,swap:true});
+      break;
     case 'rematch':
       if (state !== 'end') break;
       if (previousRoute === 'single') start();
-      else if (previousRoute === 'queue') {
+      else if (previousRoute === 'queue' && !room) {
         returnToMode();
         repeatQueue();
       } else room?.server.send({ type: 'rematch', ready: el.dataset.ready !== 'true' });
@@ -1399,7 +1483,7 @@ function refreshBoard() {
     tower = b.mode === 'tower',
     bomb = b.mode === 'bomb';
   const kills = (team: number) => b.fighters.reduce((sum, f) => sum + (f.team === team ? f.kills : 0), 0);
-  $('#liveScore').textContent = b.freight ? freightSummary(b) : b.teamGame
+  $('#liveScore').textContent = b.gifts ? '送达　蓝 '+b.score.join(' ∶ ')+' 红' : b.freight ? freightSummary(b) : b.teamGame
     ? (bomb ? '局分 ' : '击败 ') +
       '蓝 ' +
       (bomb ? b.score[0] : kills(0)) +
@@ -1409,7 +1493,7 @@ function refreshBoard() {
     : b.caseFile
       ? '真件 ' + b.score[0] + ' / 假件 ' + b.score[1]
       : '存活 ' + b.fighters.filter((f) => !f.dead).length + ' / ' + b.fighters.length;
-  $('#liveExtra').textContent = tower ? '攻城伤害' : bomb || b.freight ? '目标分' : '状态';
+  $('#liveExtra').textContent = tower ? '攻城伤害' : bomb || b.gifts || b.freight ? '目标分' : '状态';
   const rows = $('#liveRows');
   rows.replaceChildren();
   const order = b.fighters.slice();
@@ -1427,7 +1511,7 @@ function refreshBoard() {
     row.insertCell().textContent = String(Math.round(f.total));
     row.insertCell().textContent = tower
       ? String(Math.round(f.siegeDamage))
-      : bomb || b.freight
+      : bomb || b.gifts || b.freight
         ? String(f.objectives)
         : b.caseFile?.down[f.id]
           ? '倒地'
@@ -1589,7 +1673,7 @@ function resetMetrics() {
   pingNode.classList.remove('slow');
 }
 function updateMetrics(now: number) {
-  // 只数实际绘制帧，10 倍速观战的模拟子步不计入帧率。
+  // 加速结算的模拟子步不计入帧率。
   const elapsed = now - sampleStart;
   frameCount++;
   if (elapsed < 500) return;
@@ -1628,6 +1712,25 @@ function practiceField() {
 let course: Course | null = null;
 let trial: Mode | null = null;
 let restoring = Promise.resolve(false);
+function enterTown(){
+  back();
+  navigation.enter(gameProfiles.loggedIn() && directory.status!=='offline');
+  if(navigation.multi) navigation.configure('quick');
+  navigation.casual=false;
+  preferences.mode='gift';
+  navigation.step='ready';
+}
+let celebrated = false;
+window.setInterval(()=>{
+  const now=Date.now(),el=document.getElementById('festTime');
+  if(el) el.textContent=remaining(now);
+  if (!celebrated && now>=midnight && now<closing && state==='lobby' && !modal.open && navigation.step==='home') {
+    celebrated=true;
+    if(pref('midnight2027','')==='seen') return;
+    save('midnight2027','seen');
+    gameProfiles.station(selected,enterTown,true);
+  }
+},1000);
 async function openCourse() {
   if (room || match) return;
   await configReady;
@@ -1742,7 +1845,7 @@ function frame(now: number) {
     else smoothGuests(now, input);
   } else if (clock > 0) {
     const prev = Math.ceil(clock);
-    clock = match.teamGame ? match.shoppingStep(clock, elapsed * speed, input, {}) : Math.max(0, clock - dt);
+    clock = match.teamGame && !match.gifts ? match.shoppingStep(clock, elapsed * speed, input, {}) : Math.max(0, clock - dt);
     queue = [];
     casts = {};
     if (Math.ceil(clock) < prev && clock <= 3) beep(clock ? 'pick' : 'start');
@@ -1751,7 +1854,7 @@ function frame(now: number) {
     while (dt > 0) {
       const step = Math.min(1 / 60, dt);
       // Local time is controlled by the player. Network simulation owns its spectator policy.
-      match.tick(step, input, {});
+      match.tick(step, input, {}, !!previewKey);
       if (guide) {
         const event = guide.update();
         if (event === 'advance') course?.checkpoint(guide.stage);

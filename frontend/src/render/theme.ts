@@ -18,6 +18,7 @@ let key = desktop
     )
   : 0;
 let radius = desktop ? Math.min(200, Math.max(60, Number(pref('lensSize', 110)) || 110)) : 110;
+let toggleLens = desktop && pref('lensToggle', '0') === '1';
 let x = innerWidth / 2,
   y = innerHeight / 2;
 let overlay: HTMLCanvasElement | undefined;
@@ -146,7 +147,7 @@ function keyboard(e: KeyboardEvent) {
   } else if (display.black) block(e);
   else if (e.code === (heldCode ?? keys[key][0]) && (!down || (!e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing))) {
     block(e);
-    if (!e.repeat) observe(down);
+    if (!e.repeat && (down || !toggleLens)) observe(toggleLens ? !display.observing : down);
   } else if (e.target instanceof HTMLSelectElement && (e.altKey || [' ', 'Enter', 'F4'].includes(e.key)))
     block(e);
 }
@@ -289,6 +290,7 @@ export function themeSettings() {
   if (!desktop) return '';
   return `<div id="themeControls">
     <div class="settingRow">画面主题<button type="button" id="themeToggle"></button></div>
+    <div class="settingRow">观察方式<button type="button" id="themeMode"></button></div>
     <label class="settingRow" for="themeRadius"><span>观察半径 <output>${radius}</output> px</span>
     <input type="range" min="60" max="200" step="5" value="${radius}" id="themeRadius"></label>
   </div>`;
@@ -297,10 +299,19 @@ export function bindTheme() {
   const controls = document.getElementById('themeControls');
   if (!controls) return;
   const toggle = controls.querySelector<HTMLButtonElement>('#themeToggle')!;
+  const mode = controls.querySelector<HTMLButtonElement>('#themeMode')!;
   const slider = controls.querySelector<HTMLInputElement>('#themeRadius')!;
   const update = () => {
     toggle.textContent = display.wire ? '黑白线稿' : '普通';
     toggle.setAttribute('aria-pressed', String(display.wire));
+    mode.textContent = toggleLens ? '持续观察' : '按住观察';
+    mode.setAttribute('aria-pressed', String(toggleLens));
+  };
+  mode.onclick = () => {
+    observe(false);
+    toggleLens = !toggleLens;
+    save('lensToggle', toggleLens ? '1' : '0');
+    update();
   };
   toggle.onclick = (e) => {
     if (e.detail) {
@@ -320,7 +331,7 @@ export function bindTheme() {
   update();
 }
 
-export const themeBinding = desktop ? `<div class="settingRow">线稿 · 按住观察<button type="button" id="themeKey"></button></div>` : '';
+export const themeBinding = desktop ? `<div class="settingRow">线稿 · 观察键<button type="button" id="themeKey"></button></div>` : '';
 export function bindThemeKey() {
   const change = document.querySelector<HTMLButtonElement>('#themeKey');
   if (!change) return;
