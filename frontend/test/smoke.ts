@@ -414,7 +414,15 @@ async function checkPages() {
   const other = await site.alternative();
   const requests: string[] = [];
   profile.on('request', request => {
-    if (request.url().endsWith('/profile')) requests.push(request.url());
+    if (!request.url().endsWith('/profile')) return;
+    // A renewal or pagehide may reach the original server during navigation.
+    // Still fail if any session or credential goes to the new server before signup.
+    const body = request.postDataJSON();
+    if (request.url() === backend + '/profile' && body?.action === 'pulse') {
+      assert.deepEqual(Object.keys(body).sort(), ['action', 'leave', 'token']);
+      return;
+    }
+    requests.push(request.url());
   });
   await click(profile, 'settings');
   await click(profile, 'advanced');
