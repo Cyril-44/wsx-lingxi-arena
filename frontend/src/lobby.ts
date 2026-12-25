@@ -39,11 +39,18 @@ export const navigation = reactive({
   rtcOptIn: false,
   assisted: false,
   joinRTC: false,
+  get backToRooms(): boolean {
+    return this.step === 'manual' || (this.step === 'modes' && this.multi && this.intent === 'host');
+  },
   enter(multi: boolean) {
     this.multi = multi;
+    this.intent = 'host';
+    this.casual = false;
     this.step = multi ? 'servers' : 'modes';
   },
-  configure(intent: 'host' | 'quick') {
+  configure(intent: 'host' | 'quick', casual = false) {
+    this.multi = true;
+    this.casual = intent === 'quick' && casual;
     this.intent = intent;
     this.rtcOptIn = false;
     this.assisted = false;
@@ -52,8 +59,11 @@ export const navigation = reactive({
   },
   back() {
     if (this.step === 'ready') this.step = 'modes';
-    else if (this.multi && (this.step === 'manual' || this.step === 'modes')) this.step = 'servers';
-    else this.step = 'home';
+    else if (this.backToRooms) this.step = 'servers';
+    else {
+      this.step = 'home';
+      this.casual = this.rtcOptIn = false;
+    }
   },
 });
 watch(

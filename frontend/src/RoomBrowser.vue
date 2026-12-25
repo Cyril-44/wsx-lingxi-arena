@@ -70,7 +70,7 @@ const filtered = computed(() => directory.rooms.filter(r =>
             ? kind || route ? '没有符合筛选条件的房间' : '暂无可加入的公开房间'
             : directory.status === 'checking'
               ? '正在查找房间…'
-              : '好友直连可用'
+              : nav.intent === 'quick' ? '匹配暂不可用，可使用好友直连' : '好友直连可用'
         }}</strong>
         <span>{{
           directory.online
@@ -79,16 +79,8 @@ const filtered = computed(() => directory.rooms.filter(r =>
         }}</span>
       </div>
       <div class="roomActions">
-        <button
-          class="primary"
-          data-action="browseQuick"
-          :disabled="!directory.online"
-          @click="nav.configure('quick')"
-        >
-          快速匹配
-        </button>
         <button class="secondary" data-action="manual" @click="nav.step = 'manual'">手动连接</button>
-        <button class="secondary" data-action="host" @click="nav.configure('host')">创建服务器</button>
+        <button class="primary" data-action="host" @click="nav.configure('host')">创建服务器</button>
       </div>
     </template>
   </section>

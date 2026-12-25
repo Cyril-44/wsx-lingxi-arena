@@ -61,7 +61,6 @@ dialog:has(#festival) h2{text-align:left;color:#ffedc4;margin:0 0 10px;font-size
 .castRow canvas{width:6%;margin:0 -1%;height:auto}
 @keyframes arrival{from{opacity:0;transform:scale(.88)}}
 @media(max-width:610px){.ticket{flex-wrap:wrap;gap:3px;padding:6px}.ticket strong{font-size:18px}.journey{width:100%;display:flex;gap:4px;align-items:center;justify-content:center}.journey progress{display:none}#festival button{font-size:12px;padding:6px}.purse{font-size:11px}.crate{grid-template-columns:repeat(2,1fr)}#festival nav{gap:3px}.ticket small{font-size:10px}}
-@media(max-aspect-ratio:4/5){#lobby .startMenu h1{margin-bottom:21svh}}
 @media(prefers-reduced-motion:reduce){.trainShow *,.trainShow,.regalia *,.ename,.gilt,.ticket em{animation:none!important}}
 
 .victoryExpress{display:flex;justify-content:center;gap:7px;background:linear-gradient(#12254a,#391e42);border-block:2px solid #dbb775;overflow:hidden;margin:10px 0;position:relative}

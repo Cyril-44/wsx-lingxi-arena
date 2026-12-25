@@ -69,8 +69,8 @@
   display: block;
   width: 2.95em;
   white-space: nowrap;
-  margin: 0 0 0.68em 0.12em;
-  font-size: clamp(74px, min(7.45vw, 12vh), 139px);
+  margin: 0 0 0.4em 0.12em;
+  font-size: clamp(48px, min(7.45vw, 10vh), 139px);
 }
 .gateway,
 #formats button {
@@ -153,6 +153,28 @@
 #lobby .launch button:not([hidden]) {
   flex: 1;
 }
+.gateway.ranked {
+  color: var(--ink);
+  background: var(--lime);
+}
+#lobby .roomsLink {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 0 6%;
+  height: clamp(36px, 5.5vh, 56px);
+  border: 1px solid #aca3ee77;
+  background: #161535d9;
+  border-radius: 6px;
+  transform: skew(-8deg);
+  font-size: clamp(15px, 1.25vw, 22px);
+}
+.roomsLink small { margin-left: auto; opacity: .82; }
+.roomsLink:is(:hover,:focus-visible) { color: var(--lime); }
+#accountBtn .medallion { width: 3em; vertical-align: middle; margin: 0 .2em 0 -.5em; }
+.gateway small { font-size: clamp(12px, .55em, 16px); }
 @media (max-aspect-ratio: 4/3) {
   .entry {
     padding-left: 7vw;
@@ -195,7 +217,7 @@
   }
   #lobby .startMenu h1 {
     font-size: min(15vw, 8svh);
-    margin: 0 0 30svh 0;
+    margin: 0 0 min(18svh, max(20px, 50svh - 245px)) 0;
   }
   .entry .horizon {
     width: 164%;
@@ -221,20 +243,28 @@
   }
   .gateway {
     font-size: 20px;
-    height: 56px;
+    height: clamp(42px, 7svh, 56px);
+  }
+  .gateway + .gateway {
+    margin-top: 8px;
   }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   .entry {
     padding-block: 62px;
   }
+  .entry:has(.startMenu:not([hidden])) { padding-block: min(58px, 15vh) min(48px, 13vh); }
   #lobby .startMenu h1 {
-    font-size: 12vh;
-    margin-bottom: 0.55em;
+    font-size: 8.5vh;
+    margin-bottom: .52em;
+    width: fit-content;
+    transform: rotate(-3deg) skewX(-12deg);
   }
+  #lobby .startMenu h1 span { display: inline; }
+  #lobby .roomsLink, #lobby .startMenu .festLink { height: max(30px, 8vh); margin-top: 5px; }
   .gateway,
   #formats button {
-    height: 11vh;
+    height: 10vh;
     font-size: 18px;
     margin: 5px 0;
   }
@@ -245,7 +275,7 @@
     height: clamp(32px, 9.8vh, 50px);
   }
   .gateway + .gateway {
-    margin-top: 7px;
+    margin-top: 5px;
   }
   .entryLinks {
     bottom: 2vh;

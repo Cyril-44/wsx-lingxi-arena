@@ -88,9 +88,7 @@ try {
   await a.locator('[data-remove]').waitFor();
   await a.click('#modal .close');
   for (const p of [a,b]) {
-    await click(p,'multi');
-    await click(p,'browseQuick');
-    await p.click('#competitive');
+    await click(p,'competitive');
     await p.click('[data-format=duel]');
     await click(p,'quick');
   }

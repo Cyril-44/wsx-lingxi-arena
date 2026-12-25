@@ -25,7 +25,7 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
       <svg><use href="#mark" /></svg>灵犀宇宙
     </div>
     <button v-else class="previous" data-action="previous" @click="nav.back()">
-      <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : nav.multi && nav.step !== 'servers' ? '公开房间' : '返回主页面' }}
+      <svg><use href="#arrow" /></svg>{{ nav.step === 'ready' ? '重选模式' : nav.backToRooms ? '公开房间' : '返回主页面' }}
     </button>
     <div class="entryTools">
 
@@ -45,24 +45,30 @@ const hints = { gift:'4v4 · 不计排位', solo: '八人混战', bomb: '攻防�
     <RoomBrowser v-if="nav.step === 'servers' || nav.step === 'manual'" />
     <div class="startMenu" :hidden="nav.step !== 'home'">
       <h1><span>超能力</span><span>大作战</span></h1>
+      <button class="gateway ranked" data-action="competitive" @click="nav.configure('quick')">
+        <svg><use href="#swords" /></svg>竞技<small>快速匹配 · 计入战绩</small><svg><use href="#arrow" /></svg>
+      </button>
+      <button class="gateway" data-action="casual" @click="nav.configure('quick', true)">
+        <svg><use href="#people" /></svg>休闲<small>快速匹配 · 不计战绩</small><svg><use href="#arrow" /></svg>
+      </button>
       <button class="gateway" data-action="single" @click="nav.enter(false)">
         <svg viewBox="0 0 24 24">
           <circle cx="12" cy="7" r="4" />
           <path d="M4 21v-2a8 6 0 0 1 16 0v2z" />
         </svg>
-        单人游戏<small>SINGLE PLAYER</small><svg><use href="#arrow" /></svg>
+        练习<small>单人 · 对战 AI</small><svg><use href="#arrow" /></svg>
       </button>
-      <button class="gateway" data-action="multi" @click="nav.enter(true)">
-        <svg><use href="#people" /></svg>多人游戏<small>MULTIPLAYER</small><svg><use href="#arrow" /></svg>
+      <button class="roomsLink" data-action="multi" @click="nav.enter(true)">
+        <b>联机房间</b><small>浏览 · 创建 · 好友直连</small><svg><use href="#arrow" /></svg>
       </button>
       <button class="festLink" data-action="festival" aria-haspopup="dialog"><b>✦ 零点列车 · 商店</b><small id="festTime">双旦限定</small></button>
     </div>
     <div class="modeMenu" :hidden="nav.step !== 'modes'">
       <div class="queueTypes" v-if="nav.multi && nav.intent==='quick'" role="group" aria-label="匹配类型">
-        <button id="competitive" :aria-pressed="!nav.casual" @click="nav.casual=false">竞技匹配<small>计入战绩</small></button>
-        <button id="casual" :aria-pressed="nav.casual" @click="nav.casual=true">休闲匹配<small>不计战绩</small></button>
+        <button id="competitive" :aria-pressed="!nav.casual" @click="nav.configure('quick')">竞技匹配<small>计入战绩</small></button>
+        <button id="casual" :aria-pressed="nav.casual" @click="nav.configure('quick', true)">休闲匹配<small>不计战绩</small></button>
       </div>
-      <strong v-else>{{ !nav.multi ? '单人游戏' : '创建服务器' }}</strong>
+      <strong v-else>{{ !nav.multi ? '单人练习' : '创建服务器' }}</strong>
       <div id="formats" role="group" aria-label="对战模式">
         <button
           v-for="(label, id, i) in modeNames"

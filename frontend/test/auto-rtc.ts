@@ -39,9 +39,7 @@ try {
     await page.click('#accountForm [type=submit]');
     await page.locator('#recoveryCode').waitFor();
     await page.locator('#modal [data-action=back]').last().click();
-    await click(page,'multi');
-    await click(page,'browseQuick');
-    await page.click('#casual');
+    await click(page,'casual');
     await page.click('[data-format=solo]');
     const consent = page.getByRole('checkbox',{name:'允许创建/加入 RTC 直连房间'});
     assert.equal(await consent.isChecked(),false);
@@ -201,8 +199,7 @@ try {
   await player.click('#accountForm [type=submit]');
   await player.locator('#recoveryCode').waitFor();
   await player.locator('#modal [data-action=back]').last().click();
-  await click(player,'multi');
-  await click(player,'browseQuick');
+  await click(player,'competitive');
   await player.click('[data-format=duel]');
   await click(player,'quick');
 

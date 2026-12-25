@@ -31,7 +31,7 @@ async function open(mode: string, host = false) {
   await p.goto(url);
   await closeBulletin(p);
   await click(p, 'multi');
-  assert.ok(await p.isDisabled('[data-action=browseQuick]'));
+  await p.locator('.roomStatus', {hasText: '服务器不可用'}).waitFor();
   if (host) {
     await click(p, 'host');
     await p.click('[data-format=' + mode + ']');

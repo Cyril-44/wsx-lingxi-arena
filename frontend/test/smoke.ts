@@ -133,6 +133,9 @@ async function checkPages() {
   await release.locator('summary').press('Enter');
   assert.ok(await release.locator('ol').isVisible());
   await offline.getByRole('button', { name: '关闭更新日志' }).click();
+  await click(offline, 'competitive');
+  await offline.locator('.emptyRooms', {hasText:'匹配暂不可用'}).waitFor();
+  await click(offline, 'previous');
   await click(offline, 'multi');
   await click(offline, 'previous');
   await click(offline, 'profileHistory');
@@ -150,7 +153,7 @@ async function checkPages() {
   assert.equal(await offline.locator('.portrait[data-power]').count(), 25);
   await click(offline, 'accounts');
   const offlineHelp = await offline.locator('#modal').innerText();
-  assert.match(offlineHelp, /单人游戏/);
+  assert.match(offlineHelp, /练习/);
   assert.match(offlineHelp, /好友直连/);
   assert.doesNotMatch(offlineHelp, /HTTPS|服务器|后端|config\.json/);
   await offline.locator('#modal [data-action=back]').last().click();
@@ -272,7 +275,7 @@ async function checkPages() {
     disconnect = () => socket.close().then(() => upstream.close());
   });
   await click(directory, 'multi');
-  await directory.locator('[data-action=browseQuick]:enabled').waitFor();
+  await directory.locator('.roomStatus.available').waitFor();
   await click(directory, 'host');
   await directory.click('[data-format=tower]');
   await directory.click('[data-policy=public]');
@@ -303,8 +306,11 @@ async function checkPages() {
   assert.equal(await profile.locator('#suggestionForm').count(), 0);
   await profile.locator('#modal [data-action=signIn]').waitFor();
   await click(profile, 'back');
-  await click(profile, 'multi');
-  await click(profile, 'browseQuick');
+  await click(profile, 'casual');
+  assert.equal(await profile.getAttribute('#casual','aria-pressed'), 'true');
+  await click(profile, 'previous');
+  await click(profile, 'competitive');
+  assert.equal(await profile.getAttribute('#competitive','aria-pressed'), 'true');
   for (const casual of [true, false]) {
     await profile.locator('.queueTypes button').nth(Number(casual)).click();
     assert.equal(await profile.locator('#formats button:visible').count(), casual ? 5 : 6);
@@ -377,8 +383,7 @@ async function checkPages() {
   assert.equal(await profile.inputValue('#suggestionContent'), '');
   assert.equal(await profile.innerText('#suggestionCount'), '0 / 1200');
   await profile.click('#modal .close');
-  await click(profile, 'multi');
-  await click(profile, 'browseQuick');
+  await click(profile, 'competitive');
   await profile.click('[data-format=solo]');
   await click(profile, 'quick');
   assert.ok(await profile.locator('#levels').isHidden());
