@@ -394,6 +394,7 @@ export class Lobby {
     } else this.startHome(r, plan);
   }
   private startHome(r: Draft, plan: Launch) {
+    console.info('lobby.transfer', { match: plan.matchId, expected: plan.members.length });
     if (this.leases.home && this.env.GAME_URL) this.leases.launch(r.code, plan);
     for (const { player } of r.members) {
       const ws = this.seats.get(player.id);

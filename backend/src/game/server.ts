@@ -152,8 +152,9 @@ export function createGameServer(options: GameOptions) {
       try {
         const ended = !!room.finished;
         const before = room.members.size;
+        const assembling = room.assembling;
         const keep = room.advance(now);
-        if (before !== room.members.size) changed();
+        if (before !== room.members.size || assembling !== room.assembling) changed();
         if (!ended && (room.finished || !keep)) {
           save(room);
           changed();
