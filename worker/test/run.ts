@@ -9,6 +9,7 @@ import { testModes } from './modes';
 import { testBrowser, testAssisted } from './browser';
 import { testAdmin } from './admin';
 import { testBackup } from './backup';
+import { testPages } from './pages';
 
 const dir = mkdtempSync(join(tmpdir(), 'lingxi-wrangler-'));
 
@@ -25,6 +26,8 @@ const admin = crypto.randomUUID();
 let endpoint = '';
 let instance: Awaited<ReturnType<typeof startLocal>> | undefined;
 try {
+  await testPages();
+  console.log('Pages service binding and route isolation OK');
   testBackup(join(dir, 'backup.sqlite'));
   console.log('SQLite backup to isolated Wrangler D1 OK');
   instance = await startLocal({ origin, admin, adminId: '1', adminName: '测试管理员', deferGame: true });

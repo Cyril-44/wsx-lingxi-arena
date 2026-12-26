@@ -1,0 +1,7 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "lingxi-arena",
+  "pages_build_output_dir": "../dist/pages",
+  "compatibility_date": "2026-06-01",
+  "services": [{ "binding": "CONTROL", "service": "lingxi" }]
+}
