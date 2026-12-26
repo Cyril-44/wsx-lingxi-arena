@@ -35,6 +35,12 @@ Pages ↔ 游戏服 /rooms + 可选的点对点 DataChannel    游戏服 → Wor
 | 服务器管理台 | `worker/admin/`、`worker/src/admin/` | 通过同源 `/admin/api/` 访问账号操作、房间摘要和来源策略，独立于游戏账号登录 |
 | 部署配置 | `frontend/public/config.json`、`backend/.env.example` | `worker/.dev.vars.example`、`worker/wrangler.jsonc` |
 
+## 公告与更新日志
+
+管理入口是 `/admin/api/publications`，沿用管理密钥。D1 的 `publications` 保存各条目的当前版本，插入和更新触发器将完整快照写入 `publication_history`。修改时比对当前版本号，冲突返回 409。恢复会按当前版本号再次提交选中快照，历史记录按版本倒序每页 30 条，无自动清理。
+
+玩家端启动及重新打开公告时请求 `GET /profile?publications=notice`，打开更新日志时请求 `GET /profile?publications=release`。Worker 按公开状态和服务器时间过滤，不返回管理元数据、草稿或历史版本。客户端只解析限定的关联操作和文本格式。公开内容按服务器与栏目缓存，请求失败时读取缓存。单文件离线版和无缓存时使用构建时从 0024 迁移生成的初始副本，构建不读取实际数据库。迁移中的活动公告分成三段不重叠的时间窗口。
+
 ## 角色成长、排位和连续对局
 
 - `shared/career.ts` 定义等级、称号、段位和逐角色成就。模拟按即时技能、弹道和区域来源记成就；换位诱饵、分身拦截、返还、复制和兽群均以实际事件判定。解锁信息由服务端读取并通过席位配置提供。前端用 `WeakMap` 将展示等级关联到战局，分身沿用主人的外观，装饰不参与战斗逻辑。

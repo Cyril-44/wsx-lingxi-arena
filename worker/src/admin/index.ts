@@ -9,6 +9,7 @@ import type { Env } from '../env';
 import { lobby, defaults, origins } from '../control';
 import { fail, json } from '../profile/auth';
 import { readSuggestions, validSuggestion } from '../profile';
+import { publications } from './publications';
 import { reader } from './db';
 import { accountDetails } from './ip-audit';
 import { auditCredential } from '../profile/ip-audit';
@@ -23,6 +24,7 @@ import { wallet, grantWallet } from './wallet';
 async function api(req: Request, env: Env) {
   const url = new URL(req.url),
     path = url.pathname.slice('/admin/api/'.length);
+  if (path === 'publications') return publications(req, env.DB);
   const q = Object.fromEntries(url.searchParams);
   const db = reader(env.DB);
   const now = Date.now();

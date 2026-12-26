@@ -10,6 +10,7 @@ import type { PlayerRow as Player } from '../src/admin/players';
 import type { dailyActivity } from '../src/admin/activity';
 import type { GameHeartbeat } from '../../shared/cloud';
 import { renderRooms } from './rooms';
+import { publicationPanel } from './publications';
 import { suggestionPanel } from './suggestions';
 type Overview = Pick<GameHeartbeat,'rooms'> & {
   presence:number;
@@ -327,6 +328,7 @@ async function stats() {
   input('nextMonth').disabled = input('thisMonth').disabled = month === currentMonth;
 }
 input('hours').onchange = () => run(stats);
+const publications = publicationPanel(request, run);
 const suggestions = suggestionPanel(request, run);
 async function audit() {
   const v = ++version;
@@ -399,6 +401,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(
     (b.onclick = () => {
       select(b.dataset.tab!);
       if (tab === 'history') return run(history);
+      if (tab === 'publications') return run(publications);
       if (tab === 'suggestions') return run(suggestions);
       run(() =>
         tab === 'rooms'

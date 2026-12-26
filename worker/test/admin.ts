@@ -26,6 +26,32 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
     'origins',
   ])
     await call(api + path);
+  const articles = api + 'publications';
+  await call(articles+'?kind=notice',undefined,401,secret);
+  for (const kind of ['notice','release']) {
+    const view = () => call('/profile?publications='+kind);
+    const original = await view();
+    assert.equal(original.length,kind==='notice'?4:7);
+    const content = { title: '首版', body: '原文', ...(kind==='notice'?{action:'none'}:{}) };
+    const draft = {kind,content,visible:false};
+    await call(articles,draft,401,secret);
+    await call(articles,{...draft,content:{...content,body:''}},400);
+    const first = await call(articles,draft);
+    assert.deepEqual(await view(),original);
+    const edit = { ...draft, ...first, visible:true, content:{...content,title:'新标题'} };
+    await call(articles,edit);
+    await call(articles,edit,409);
+    assert.deepEqual((await view())[0],edit.content);
+    const path = articles+'?id='+first.id;
+    await call(path+'&history',undefined,401,secret);
+    assert.deepEqual((await call(path+'&revision=1')).content,content);
+    await call(articles,{...draft,id:first.id,revision:2});
+    assert.deepEqual(await view(),original);
+    const history = await call(path+'&history');
+    assert.deepEqual(history.entries.map((e:{revision:number}) => e.revision),[3,2,1]);
+    assert.deepEqual((await call(path+'&revision=2')).content,edit.content);
+    assert.equal((await call(path+'&history&before=2')).entries.length,1);
+  }
   const inbox = api + 'suggestions';
   const [suggestion] = (await call(inbox + '?status=new')).suggestions;
   assert.equal(suggestion.status, 'new');
