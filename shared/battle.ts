@@ -2803,7 +2803,9 @@ class Battle extends combat.tacticalRules({
     // 结算前仍按原步长处理碰撞和读条，不向后续子步重放玩家输入。
     const livingPlayer = () => this.fighters.some((f) => f.human && (!f.dead || this.caseFile?.down[f.id]));
     this.tick(dt, input, remote);
+    // 钟城的掉落、争夺和复活都按比赛时钟推进，即使真人同时阵亡也不跳帧。
     this.fastForward =
+      !this.gifts &&
       !this.rank &&
       !this.pauseRound &&
       !livingPlayer() &&

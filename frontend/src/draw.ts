@@ -298,8 +298,8 @@ function paintFloor(c: CanvasRenderingContext2D, id: number, mode: Mode, simple 
     }
     return;
   }
+  if (id === 9) return winterFloor(c, simple);
   if (simple) rect(c, 0, 0, WORLD, WORLD, arenas[id].floor);
-  else if (id === 9) return winterFloor(c);
   else if (id) terrain(c, id);
   else city(c);
   if (mode === 'tower') {
@@ -1495,6 +1495,10 @@ class View {
       this.c = field;
     }
   }
+  // Use the current spectator camera and leave room for hit shake. Never cull the minimap.
+  private readonly inView = (x: number, y: number, radius: number) =>
+    Math.abs(x - this.x) <= this.w / (2 * this.s) + radius + 8 &&
+    Math.abs(y - this.y) <= this.h / (2 * this.s) + radius + 8;
   private visibleEffect(e: Entity, b: Battle) {
     if (e.subject == null || b.screened) return true;
     const f = e.subject < 0 ? b.combatants().find(v => v.id === e.subject) : b.fighters[e.subject];
@@ -1517,7 +1521,7 @@ class View {
     c.translate(-x, -y);
     this.surfaces.ground(c, b.map, b.mode, this.touch, now, paintFloor);
     drawWilderness(c, b, t);
-    if(b.gifts)town(c,b,this.actors,this.reduced.matches);
+    if (b.gifts) town(c, b, this.actors, this.reduced.matches || this.surfaces.limited, this.inView);
     const q = b.delivery;
     if (!q.done) {
       const stop = b.stations[q.to];
@@ -1548,7 +1552,7 @@ class View {
       return;
     }
     if (b.caseFile) paintCase(c, b);
-    else if(b.gifts)treasures(c,b);
+    else if (b.gifts) treasures(c, b, 1, this.inView);
     else if (b.freight) paintFreight(c, b);
     else if (b.teamGame) drawObjectives(c, b, this.viewer);
     else {
