@@ -8,6 +8,7 @@ import { closeBulletin } from './bulletin.ts';
 import { checkTraining } from './training.ts';
 import { checkRuleSlider } from './rule-slider.ts';
 import { checkTouch } from './touch.ts';
+import { checkTerrain } from './terrain';
 import { checkPanel } from '../../worker/test/panel';
 import { fighterFields, isWorldFrame } from '../../shared/snapshot.ts';
 import { CAST, CHARLOTTE, POWERS } from '../../shared/powers.ts';
@@ -854,6 +855,7 @@ const checks: Record<PageGroup, () => Promise<void>> = {
   training: () => checkTraining(browser, html.href),
   slider: () => checkRuleSlider(browser, url),
   touch: () => checkTouch(browser, url),
+  terrain: () => checkTerrain(browser, url),
   offline: checkOffline,
   links: checkLinks,
   rooms: checkRooms,

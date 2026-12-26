@@ -177,6 +177,7 @@ function setState(value: string) {
   state = value;
 }
 function clearMatch() {
+  renderer?.release();
   gameProfiles.reportGame(null);
   match = null;
 }
@@ -768,7 +769,11 @@ function start(config: (Config & { openingCarrier?: number }) | null = null, pra
   $('#lobby').hidden = true;
   $('#game').hidden = false;
   window.scrollTo(0, 0);
-  if (!renderer) renderer = new View(canvas);
+  if (!renderer) renderer = new View(canvas, () => {
+    // Live battles repaint in frame(). A paused local game has no active drawing loop.
+    if (match && !$('#game').hidden && state !== 'battle' && !(state === 'paused' && match.online))
+      renderer.draw(match, aimPoint(), clock);
+  });
   const opts = config ? { ...config, client: true }
     : trial ? { mode: trial, size: trial === 'duel' ? 2 : trial === 'spy' ? 6 : 3, map: trial === 'freight' ? 8 : 0, firstSide: 0 }
     : practice ? { mode: practice, size: practice==='spy'?6:3, map: practice==='freight'?8:0,firstSide:0,openingCarrier:0 }
