@@ -5,7 +5,8 @@ export const statusPage = 'https://stats.uptimerobot.com/Fe71FWAEh6';
 
 // The Pages build owns the default. The old account origin is only a password
 // derivation namespace, never a fallback when Worker requests fail.
-const worker: string = import.meta.env.ARENA_BACKEND;
+const primary: string = import.meta.env.ARENA_BACKEND;
+const workerOrigin: string = import.meta.env.ARENA_WORKER_ORIGIN;
 const migratedOrigin: string = import.meta.env.ARENA_CREDENTIAL_ORIGIN;
 const path = new URL('.', location.href).pathname;
 const key = 'lx.control.' + path;
@@ -15,7 +16,7 @@ const normalize = (value: unknown) => backendOrigin(value, location.protocol ===
 async function defaultServer() {
   if (location.protocol === 'file:') return '';
   if (import.meta.env.DEV) return location.origin;
-  if (location.protocol !== 'http:' || !loopback(location.hostname)) return worker;
+  if (location.protocol !== 'http:' || !loopback(location.hostname)) return primary;
 
   // The local Wrangler test site chooses a fresh loopback port on each run.
   try {
@@ -45,7 +46,7 @@ function readSelection(fallback: string) {
     const origin = normalize(value);
     // Old versions could persist the former default as an override. Keep other
     // custom servers and distinguish a deliberate new choice from that residue.
-    const custom = origin === fallback || (legacy && origin === migratedOrigin) ? '' : origin;
+    const custom = origin === fallback || (legacy && [migratedOrigin, workerOrigin].includes(origin)) ? '' : origin;
     if (legacy) {
       if (custom) localStorage.setItem(key, custom);
       localStorage.removeItem(legacyKey);
@@ -64,16 +65,24 @@ export const configReady = defaultServer().then((origin) => {
   recommended = origin;
   custom = readSelection(origin);
   current = custom || recommended;
-  if (current === worker && migratedOrigin) credentialOrigin = migratedOrigin;
+  if (current && (current === primary || current === workerOrigin) && migratedOrigin)
+    credentialOrigin = migratedOrigin;
 });
-export const endpoints = {
-  get profile() {
-    return current ? current + routes.profile : '';
-  },
-  get rooms() {
-    return current ? current.replace(/^http/, 'ws') + routes.rooms : '';
-  },
-};
+
+function addresses(origin: () => string) {
+  return {
+    get profile() {
+      return origin() ? origin() + routes.profile : '';
+    },
+    get rooms() {
+      return origin() ? origin().replace(/^http/, 'ws') + routes.rooms : '';
+    },
+  };
+}
+export const endpoints = addresses(() => current);
+// Pages and its bound Worker share one account database. Keep existing browser
+// keys on the original site, without sending traffic to the old hostname.
+export const storageScope = addresses(() => current && current === primary && workerOrigin ? workerOrigin : current);
 
 export function selectBackend(value: string | null) {
   const next = value === null ? '' : normalize(value);

@@ -16,7 +16,7 @@ import {
   type Hello,
 } from '../../shared/protocol';
 import { routes } from '../../shared/routes';
-import { endpoints } from './config';
+import { endpoints, storageScope } from './config';
 
 type Ticket = { code: string; ticket: string; expires: number; quick: boolean; rtcOptIn: boolean };
 // Auto-resume is local to this tab and account. A different tab requires explicit confirmation.
@@ -31,7 +31,7 @@ export function rememberRoom(code='') {
   const button=document.getElementById('returnGame');
   if(button) button.hidden=!heldRoom && !readReturn();
 }
-const ticketKey = () => 'lx.room.' + endpoints.rooms + '.' + accountId;
+const ticketKey = () => 'lx.room.' + storageScope.rooms + '.' + accountId;
 export function readReturn(): Ticket | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(ticketKey()) || 'null');

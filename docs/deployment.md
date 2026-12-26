@@ -7,7 +7,7 @@
 | 组件 | 配置与职责 |
 | --- | --- |
 | Cloudflare Pages | `lingxi-arena.pages.dev` 提供网页，并通过 `CONTROL` 服务绑定把公开接口和管理台请求交给同账号的 `lingxi` Worker。部署配置见 `worker/pages/wrangler.jsonc`。 |
-| Pages | 静态目录 `gh-pages/`。修改 `frontend/public/config.json` 后构建。公开字段 `backend` 只填 Worker 的 HTTPS 来源，留空时可单机、手动直连或在高级设置指定服务 |
+| GitHub Pages | 静态目录 `gh-pages/`。修改 `frontend/public/config.json` 后构建。公开字段 `backend` 填写 Pages 或 Worker 的 HTTPS 来源，留空时可单机、手动直连或在高级设置指定服务 |
 | Worker | `worker/wrangler.jsonc` 的 DB 绑定 D1，LOBBY 和 AUTH 分别绑定 SQLite Durable Object。入口负责账号、角色资料、管理台与内部接口。大厅连接使用 `/rooms` |
 | 家庭服 | Node.js 22.18+，从根目录 `npm start` 启动 `backend/dist/game.mjs`。工作目录为 backend。提供游戏 WebRTC、WebSocket `/rooms` 和 HTTP `/healthz` |
 | 花生壳 | 映射到游戏服监听的 8080 端口，保留 WebSocket Upgrade 和浏览器 Origin。Worker 的 GAME_URL 填实际 WSS 地址，含 `/rooms`。账号和管理接口不经过这条隧道 |

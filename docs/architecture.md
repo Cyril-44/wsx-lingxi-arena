@@ -7,9 +7,9 @@
 开发验证和切换边界见[本地联调](cloud-local.md)。
 
 ```text
-Pages → Worker /profile、/cards、/admin/ → D1
-Pages ↔ Worker /rooms ↔ Lobby DO ↔ 其他浏览器
-Pages ↔ 游戏服 /rooms + 可选的点对点 DataChannel    游戏服 → Worker /internal/* → DO 与 D1
+浏览器 → Cloudflare Pages → CONTROL 服务绑定 → Worker /profile、/cards、/admin/ → D1
+浏览器 ↔ Cloudflare Pages ↔ CONTROL 服务绑定 ↔ Worker /rooms ↔ Lobby DO ↔ 其他浏览器
+浏览器 ↔ 游戏服 /rooms + 可选的点对点 DataChannel    游戏服 → Worker /internal/* → DO 与 D1
 浏览器 ↔ WebRTC DataChannel ↔ 房主浏览器
 ```
 
@@ -67,7 +67,7 @@ Pages ↔ 游戏服 /rooms + 可选的点对点 DataChannel    游戏服 → Wor
 
 移动端需要用户点击全屏按钮。进入全屏后尝试锁定横屏，浏览器、系统设置及内嵌网页可能限制其中一项或两项。系统手势可以中断指针捕获，此时清除对应输入，未松手的技能不会施放。手机与桌面使用同一套战斗规则。双指可以同时移动和瞄准，普攻与技能分别记录方向和落点，技能预览优先。首次按下普攻等待 70 毫秒，8 个 CSS 像素以上的拖动立即切到手动方向。提前松手触发一次点射。自动选敌只在已有可见战局数据上计算，未收到首帧、目标不可见或无可用目标时不请求自动攻击。触控布局固定，竖屏视野和按键间距更有限。浏览器模拟测试不能覆盖实体屏幕边缘手势、发热和多点触控硬件差异。
 
-Vite 构建时从 `frontend/public/config.json` 读取默认 Worker 地址并嵌入网页，避免 HTML 和配置分开缓存。仅本机 HTTP 回环测试站点运行时读取回环配置。玩家手动选择保存在按站点路径区分的 `lx.control.` 项中。`frontend/src/config.ts` 首次读取旧版 `lx.backend.` 时清除旧账号来源和重复的默认值，保留其他手动选择。恢复默认会清除两项。旧账号来源只用于识别旧地址及维持默认 Worker 上的原密码派生，不参与连接回退。玩家从高级设置切换服务，账号、角色、房间和在线人数使用同一个来源。Worker 从 D1 按需读取账号、角色、建议和战绩，不在进程中维护用户集合。短期票据和活跃战局可以使用内存。
+Vite 构建时从 `frontend/public/config.json` 读取默认 Pages 服务地址并嵌入网页，避免 HTML 和配置分开缓存。仅本机 HTTP 回环测试站点运行时读取回环配置。玩家手动选择保存在按站点路径区分的 `lx.control.` 项中。`frontend/src/config.ts` 首次读取旧版 `lx.backend.` 时清除旧账号来源和重复的默认值，保留其他手动选择。恢复默认会清除两项。仅受信的构建配置能声明同一服务的两个入口。默认 Pages 和显式选择的原 Worker 通过 `workerOrigin` 共用原站点内的账号、待上报记录和返房票据存储键，通过 `credentialOrigin` 保持原密码派生。其他自定义服务独立存储，不会自动改走其他线路。不同网页来源之间不复制本机数据。玩家从高级设置切换服务，账号、角色、房间和在线人数使用同一个来源。Worker 从 D1 按需读取账号、角色、建议和战绩，不在进程中维护用户集合。短期票据和活跃战局可以使用内存。
 
 前端运行在浏览器中，可以独立托管。账号、匹配和常驻服房间依赖游戏后端。直接打开本地 HTML 时可单人练习或好友直连。登录需要浏览器可用的 Web Crypto，线上使用 HTTPS，开发时可使用 localhost。站点来源和后端连接地址的设置见 [部署说明](deployment.md)。
 
