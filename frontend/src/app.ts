@@ -14,7 +14,7 @@ import { series } from './render/honors';
 import { buildShop } from './shop';
 import { dismissLineup, resetLineup, updateLineup } from './render/lineup';
 import { bindHandbook, rosterStats } from './handbook';
-import { bulletins } from './bulletins';
+import { bulletins, loadPublications, noticeBody, noticeText } from './bulletins';
 import { Course } from './course';
 import { Scenario } from './scenarios';
 import { GuidePanel } from './guide-panel';
@@ -359,8 +359,8 @@ function clearInput() {
 }
 const button = (action: string, txt: string, css = 'primary') =>
   '<button class="' + css + '" data-action="' + action + '">' + txt + '</button>';
-const betaGroup = '1141011120';
-function groupInvite() {
+function groupInvite(betaGroup = bulletins().find(a => a.action === 'group')?.group) {
+  if (!betaGroup) return '';
   return (
     '<div class="groupInvite"><div><span>内测 QQ 群</span><strong>' +
     betaGroup +
@@ -368,11 +368,14 @@ function groupInvite() {
   );
 }
 function showBulletin(request?: number | 'welcome') {
-  state = 'help';
   const pages = bulletins();
+  if (!pages.length && request === 'welcome') return;
+  state = 'help';
+  if (!pages.length) return show('公告', '<p>暂无公告</p>' + button('back', '返回'));
   const last = pages.length - 1;
-  const welcome = request === 'welcome';
-  const page = welcome ? 0 : Math.max(0, Math.min(last, request ?? last));
+  const group = pages.findIndex(a => a.action === 'group');
+  const welcome = request === 'welcome' && group >= 0 && group !== last;
+  const page = welcome ? group : Math.max(0, Math.min(last, typeof request === 'number' ? request : last));
   const { title, body, action } = pages[page];
   let links = '';
   if (action === 'presence') links = button('presence', '在线人数', 'secondary');
@@ -380,8 +383,8 @@ function showBulletin(request?: number | 'welcome') {
   if (action === 'account' && !gameProfiles.loggedIn())
     links = button('register', '注册账号', 'betaRegister') + button('signIn', '已有账号，登录');
   const notice = '<div class="betaNotice"><div class="betaHero"><div class="betaTag">灵犀宇宙　/　公告 ' +
-    (page + 1) + ' / ' + pages.length + '</div><div class="betaTitle">' + title + '</div></div>' +
-    (action === 'group' ? groupInvite() : '') + body +
+    (page + 1) + ' / ' + pages.length + '</div><div class="betaTitle">' + noticeText(title) + '</div></div>' +
+    (action === 'group' ? groupInvite(pages[page].group) : '') + noticeBody(body) +
     (links ? '<div class="betaActions">' + links + '</div>' : '') + '</div>';
   const prev = page > 0 ? button('bulletin' + (page - 1), '上一则', 'secondary') : '';
   const next =
@@ -401,7 +404,7 @@ function showBulletin(request?: number | 'welcome') {
 }
 async function copyGroup(btn: HTMLElement) {
   try {
-    await navigator.clipboard.writeText(betaGroup);
+    await navigator.clipboard.writeText(btn.closest('.groupInvite')!.querySelector('strong')!.textContent!);
     btn.textContent = '已复制';
   } catch {
     const range = document.createRange();
@@ -1120,15 +1123,27 @@ document.addEventListener('click', async (e) => {
     case 'moves':
       openSettings('handbook', selected);
       break;
-    case 'notice':
-      showBulletin();
+    case 'notice': {
+      if (modal.open && modal.querySelector('.betaPages[data-welcome]')) return showBulletin();
+      setState('help');
+      show('公告', '<p id="loadingNotice">正在读取公告…</p>'+button('back','返回'));
+      const pending = $('#loadingNotice');
+      await configReady;
+      await loadPublications('notice');
+      if (pending.isConnected && modal.open) showBulletin();
       break;
-    case 'changelog':
+    }
+    case 'changelog': {
       setState('help');
       show('更新日志', button('back', icon('cross') + '<span class="sr">关闭更新日志</span>', 'close') +
         '<div class="releaseLog"></div>');
-      renderChangelog($('.releaseLog'));
+      const log = $('.releaseLog');
+      log.textContent = '正在读取更新日志…';
+      await configReady;
+      await loadPublications('release');
+      if (log.isConnected && modal.open) renderChangelog(log);
       break;
+    }
     case 'copyGroup':
       copyGroup(el);
       break;
@@ -1857,6 +1872,7 @@ function boot() {
     void configReady.then(() => {
       if (state !== 'lobby') return;
       syncLobby();
+      const notices = loadPublications('notice');
       restoring = gameProfiles.restore().catch(() => false);
       if (location.hash === '#register' || location.hash === '#login') {
         gameProfiles.menu(location.hash === '#register');
@@ -1867,7 +1883,9 @@ function boot() {
         void restoring.then(() => {
           if (!untouched || state !== 'lobby' || modal.open || offerReturn()) return;
           if (/^#room=[A-Z0-9]{8}$/.test(location.hash)) onlineMenu(location.hash.slice(6));
-          else if (navigation.step === 'home') showBulletin('welcome');
+          else if (navigation.step === 'home') void notices.then(() => {
+            if (untouched && state === 'lobby' && !modal.open && navigation.step === 'home') showBulletin('welcome');
+          });
         });
       }
     });

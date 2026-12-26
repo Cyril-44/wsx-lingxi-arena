@@ -535,7 +535,16 @@ async function checkPages() {
   await owner.locator('#recoveryCode').waitFor();
   await owner.locator('#modal [data-action=back]').last().click();
   await checkPanel(browser,backend,adminToken);
-  console.log('admin panel ok');
+  await click(owner,'notice');
+  await owner.locator('.betaTitle',{hasText:'本地发布notice'}).waitFor();
+  assert.equal(await owner.innerText('.betaNotice p'),'回归测试<em>纯文本</em>');
+  assert.equal(await owner.locator('.betaNotice em').count(),0);
+  await owner.keyboard.press('Escape');
+  await click(owner,'changelog');
+  await owner.locator('.releaseLog details[open] summary',{hasText:'本地发布release'}).waitFor();
+  assert.equal(await owner.locator('.releaseLog em').count(),0);
+  await owner.keyboard.press('Escape');
+  console.log('admin panel and publication history ok');
   await click(owner, 'single');
   await owner.click('[data-format=solo]');
   await owner.click('[data-power="0"]');
