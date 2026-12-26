@@ -845,8 +845,13 @@ function returnToMode() {
   navigation.step = 'ready';
   choose(me.p, difficulty);
 }
+function hasRematchGroup() {
+  // A reserved fighter without a player is AI until the owner actually joins.
+  const config = room?.config;
+  return !!config && !config.casual && config.seats.filter(s => s && (!s.away || s.name)).length > 1;
+}
 function resultActions() {
-  const group = room && match?.online && !room.config?.casual && (room.config?.seats.filter(Boolean).length ?? 0) > 1;
+  const group = match?.online && hasRematchGroup();
   const again = button('rematch', '再来一局') +
     (group && room?.quick ? button('requeue','重新匹配','secondary') : '') +
     (group && match?.teamGame ? button('rotate','交换阵营再战','secondary') : '');
@@ -896,7 +901,7 @@ function finish() {
   previousRoute = room?.direct ? 'direct' : room?.quick ? 'queue' : room ? 'server' : 'single';
   if (previousRoute === 'queue') {
     navigation.casual = !!room?.config?.casual;
-    if (room?.config?.casual || (room?.config?.seats.filter(Boolean).length ?? 0)<2) closeRoom();
+    if (!hasRematchGroup()) closeRoom();
   }
   if (match.caseFile) {
     finishCase(won, resultActions());
