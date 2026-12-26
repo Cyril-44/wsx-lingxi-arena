@@ -1,6 +1,6 @@
 # 灵犀宇宙 · 超能力大作战
 
-> 在线服务由 Cloudflare Worker（含 Durable Objects 和 D1）与家庭游戏服组成。发布页的默认 Worker 地址来自[构建配置](frontend/public/config.json)。[本地联调](docs/cloud-local.md)使用独立的 Wrangler 环境。
+> [Cloudflare Pages](https://lingxi-arena.pages.dev/) 和 [GitHub Pages](https://tpbl543.github.io/lingxi-arena/) 共用同一个账号和大厅服务。网页通过 [Pages 服务绑定](docs/deployment.md#发布-pages-入口)访问 Cloudflare Worker，开战后连接家庭游戏服。[本地联调](docs/cloud-local.md)使用独立的 Wrangler 环境。
 
 支持个人乱斗、爆破、推塔、卧底、亡命快递、单挑与金币争夺战。游客可离线练习或手动直连。账号、公开房间、辅助直连和快速匹配由 Worker 提供。
 

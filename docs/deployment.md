@@ -6,7 +6,8 @@
 
 | 组件 | 配置与职责 |
 | --- | --- |
-| Pages | 静态目录 `gh-pages/`。修改 `frontend/public/config.json` 后构建。公开字段 `backend` 只填 Worker 的 HTTPS 来源，留空时可单机、手动直连或在高级设置指定服务 |
+| Cloudflare Pages | `lingxi-arena.pages.dev` 提供网页，并通过 `CONTROL` 服务绑定把公开接口和管理台请求交给同账号的 `lingxi` Worker。部署配置见 `worker/pages/wrangler.jsonc`。 |
+| GitHub Pages | 静态目录 `gh-pages/`。修改 `frontend/public/config.json` 后构建。公开字段 `backend` 填写 Pages 或 Worker 的 HTTPS 来源，留空时可单机、手动直连或在高级设置指定服务 |
 | Worker | `worker/wrangler.jsonc` 的 DB 绑定 D1，LOBBY 和 AUTH 分别绑定 SQLite Durable Object。入口负责账号、角色资料、管理台与内部接口。大厅连接使用 `/rooms` |
 | 家庭服 | Node.js 22.18+，从根目录 `npm start` 启动 `backend/dist/game.mjs`。工作目录为 backend。提供游戏 WebRTC、WebSocket `/rooms` 和 HTTP `/healthz` |
 | 花生壳 | 映射到游戏服监听的 8080 端口，保留 WebSocket Upgrade 和浏览器 Origin。Worker 的 GAME_URL 填实际 WSS 地址，含 `/rooms`。账号和管理接口不经过这条隧道 |
@@ -14,6 +15,12 @@
 Worker 的 FRONTEND_ORIGINS 是逗号分隔的前端来源，例如 `https://tpbl543.github.io`，不含项目路径。游戏服的 CONTROL_URL 是 Worker 的 HTTPS 来源。只有本机联调可使用回环 HTTP。GAME_SECRET 在 Worker 与家庭服各配置一份，使用同一个随机值。ADMIN_TOKEN 只在 Worker 配置，必须与 GAME_SECRET 不同。建议独立生成两个 32 字节随机值。不要将任何密钥、数据库或本地配置上传到 Git、静态站点或日志。
 
 游戏服启动后主动向 Worker 上报，首次取得非空来源列表后健康检查返回成功。心跳约 30 秒一次，房间状态变化也会上报，失联后大厅约 90 秒停止新分配。控制服务不可用时已开战的游戏服对局可继续，重新验票和新开房需要恢复连接。辅助直连依赖 Worker 进行信令交换。手动直连不需要游戏服或 Worker。
+
+## 发布 Pages 入口
+
+在仓库根目录运行 `npm run build` 和测试，再执行 `npm run deploy:pages -w worker`。此命令将当前发布页和单独构建的 Pages 入口上传到已有的 `lingxi-arena` 项目生产分支。GitHub Pages 和 Cloudflare Pages 各自独立发布，前端变更后需同步两处。仅更新控制服务时按原流程发布 Worker，服务绑定会调用生产版本。
+
+Worker 的有效来源需同时包含 `https://tpbl543.github.io` 和 `https://lingxi-arena.pages.dev`。若管理台已有来源覆盖值，保留原列表并追加新来源。家庭服在下次心跳后生效。发布后从两个站点检查注册、房间列表和 WebSocket。Pages 只接受正式域名，请勿使用预览域名登录。管理台入口为 `https://lingxi-arena.pages.dev/admin/`。内部结算与心跳沿用家庭服的 CONTROL_URL，Pages 不开放 /internal/，不持有密钥或 D1 绑定。
 
 ## 服务器管理台
 

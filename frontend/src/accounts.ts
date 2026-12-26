@@ -22,7 +22,7 @@ import { arenas } from '../../shared/maps.ts';
 import type { Card } from '../../shared/cards.ts';
 import { portrait } from './render/lineup';
 import { cardLabel, players, fillCanvas } from './portraits.ts';
-import { endpoints,configReady,credentialOrigin } from './config.ts';
+import { endpoints,configReady,credentialOrigin,storageScope } from './config.ts';
 function profiles() {
   const { credential, restoreAccount, nickname, call, enterAccount, registerBatch, batchEntries, random, hex } =
     createAccountClient(endpoints.profile,undefined,undefined,credentialOrigin);
@@ -94,13 +94,13 @@ function profiles() {
     look=page.look??plain();
     cacheOutfit(u.name,look,page.crystals);
     cacheHeroes(page.heroes);
-    if (playerId) queue = uploads(endpoints.profile + '/' + playerId + '/' + u.name.toLowerCase(), async direct =>
+    if (playerId) queue = uploads(storageScope.profile + '/' + playerId + '/' + u.name.toLowerCase(), async direct =>
       user === u && (await call(u,'direct',{direct})).ok === true);
     window.dispatchEvent(new Event('card-access'));
   }
   let user: Account | null=null;
-  const sessionKey = 'lx.account.v3.' + endpoints.profile;
-  const knownAccount = 'hasAccount.' + endpoints.profile;
+  const sessionKey = 'lx.account.v3.' + storageScope.profile;
+  const knownAccount = 'hasAccount.' + storageScope.profile;
   function remember(u: Account) {
     const session = JSON.stringify({ name: u.name, key: u.key });
     try { localStorage.setItem(sessionKey, session); } catch {}
@@ -785,7 +785,7 @@ function profiles() {
       const current = user;
       if (!current) return null;
       return {
-        scope: endpoints.profile + '/' + (playerId ? '#' + playerId : current.name.toLowerCase()),
+        scope: storageScope.profile + '/' + (playerId ? '#' + playerId : current.name.toLowerCase()),
         async sync(progress: import('../../shared/training').Checkpoint[]) {
           if (current !== user) throw Error('请重新登录');
           return (await call(current, 'training', { progress })).progress;

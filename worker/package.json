@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "tsx scripts/prepare.ts",
+    "build:pages": "tsx scripts/pages.ts",
+    "deploy:pages": "npm run build:pages && cd pages && wrangler pages deploy --branch main",
     "migrate": "npm run build && wrangler d1 migrations apply DB --local",
     "dev": "wrangler dev --local --ip 127.0.0.1",
     "preview": "npm run build && wrangler deploy --dry-run --outdir dist/bundle",
