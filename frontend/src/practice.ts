@@ -1,3 +1,4 @@
+import { giftSummary } from './gift-score';
 import type { Battle } from '../../shared/battle';
 import { modeNames } from '../../shared/modes';
 import { arenas } from '../../shared/maps';
@@ -31,7 +32,7 @@ export function recordLocal(game: Battle, direct: boolean) {
     modeNames[game.mode],
     arenas[game.map].name,
     result,
-    me.kills + ' 击败 / ' + me.deaths + ' 阵亡 / ' + me.assists + ' 助攻　' + Math.round(me.total) + ' 伤害',
+    game.gifts ? giftSummary(game, me) : me.kills + ' 击败 / ' + me.deaths + ' 阵亡 / ' + me.assists + ' 助攻　' + Math.round(me.total) + ' 伤害',
     me.p,
     medal,
   ].join(' · ');

@@ -132,6 +132,8 @@ export function load(data: Uint8Array) {
     !!game.secret !== (game.mode === 'spy') ||
     !Array.isArray(game.fighters) ||
     game.fighters.length > 10 ||
+    (game.giftDrops !== undefined && (!Array.isArray(game.giftDrops) || game.giftDrops.length !== game.fighters.length ||
+      game.giftDrops.some(n => !Number.isSafeInteger(n) || n < 0))) ||
     game.fighters[0] !== game.me ||
     game.fighters.some((f, i) => f.id !== i || !Number.isFinite(f.x) || !Number.isFinite(f.y))
   )

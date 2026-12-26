@@ -46,6 +46,7 @@ export type WorldFrame = Frame &
     mvp: number | null;
     silver: number | null;
     towerTakes?: number[];
+    giftTotals?: { delivered: number; dropped: number }[];
   };
 export function isWorldFrame(frame: Frame): frame is WorldFrame {
   return (
@@ -117,6 +118,7 @@ export function worldView(b: import('./battle.ts').Battle, clock: number, slot?:
       minions: b.minions?.map(m=>({...m})),
       mvp: b.rank ? b.bestPlayer()?.id : null,
       silver: b.rank ? b.bestPlayer(false, true)?.id : null,
+      giftTotals: b.gifts ? b.fighters.map(f => ({ delivered: f.delivered ?? 0, dropped: b.giftDrops?.[f.id] ?? 0 })) : undefined,
       towerTakes: b.rank && b.mode === 'tower' ? b.fighters.map((f) => f.towerTakes) : undefined,
       result: b.rank ? b.fighters.map((f) => (b.teamGame ? (b.winner === f.team ? 1 : 2) : f.rank)) : null,
   } as unknown as WorldFrame;
