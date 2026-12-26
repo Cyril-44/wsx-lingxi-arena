@@ -90,8 +90,23 @@ async function checkPages() {
   assert.match(await offline.locator('.betaNotice').innerText(), /金币争夺战.*雪夜钟城/);
   await offline.locator('.betaNotice [data-action=changelog]').click();
   const latest = offline.locator('.releaseLog details[open]');
-  assert.equal(await latest.locator('summary').textContent(), '更新公告 6 [12.25 更新 / 1]');
-  const currentNotes = await latest.locator('li').allTextContents();
+  assert.equal(await latest.locator('summary').textContent(), '更新公告 7 [12.26 更新 / 1]');
+  assert.match(await latest.locator('summary + p').innerText(), /大家好，昨天晚上/);
+  const seventhNotes = await latest.locator('li').allTextContents();
+  assert.equal(seventhNotes.length, 38);
+  assert.match(seventhNotes[0], /重新设计了游戏主页面/);
+  assert.match(seventhNotes[11], /25 分提升至 30 分/);
+  assert.match(seventhNotes[22], /操作设置云端同步/);
+  assert.match(seventhNotes[33], /跨页面、跨设备重新加入/);
+  assert.match(seventhNotes[37], /数据保存机制/);
+  assert.deepEqual(await latest.locator('ol ~ p').allTextContents(), [
+    '最后，现在大家已经可以直接看到哪个模式有人正在等了。',
+    '如果看到有人孤零零地在等匹配，记得进去陪他打一局。',
+    '最后仍然希望大家多多贡献日活，记得多玩。',
+  ]);
+  const sixth = offline.locator('.releaseLog details').filter({ hasText: '更新公告 6 [12.25 更新 / 1]' });
+  await sixth.locator('summary').click();
+  const currentNotes = await sixth.locator('li').allTextContents();
   assert.equal(currentNotes.length, 34);
   assert.match(currentNotes[2], /金币争夺战/);
   assert.match(currentNotes[12], /头像选择/);
