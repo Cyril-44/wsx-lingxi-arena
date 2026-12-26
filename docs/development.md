@@ -31,7 +31,7 @@
 
 卧底与亡命快递模拟使用联机规则、每秒 60 步、全 AI 和轮换地图。用相同人数、难度和局号对比修改前后，每局只给获胜阵营记一次。模拟结果不能代替真人对局统计。
 
-`frontend/index.html` 是开发入口。Vite 将脚本、样式、字体和字体许可嵌入 `gh-pages/index.html`。运行时配置来自同目录的 `config.json`，其源文件为 `frontend/public/config.json`。发布前检查这两个文件的变更。不要直接修改生成的游戏 HTML。
+`frontend/index.html` 是开发入口。Vite 将脚本、样式、字体和字体许可嵌入 `gh-pages/index.html`。构建时从 `frontend/public/config.json` 读取默认 Worker 地址和账号迁移来源，一起写入 HTML。Pages 刷新时不再单独请求配置。发布前检查这两个文件的变更。不要直接修改生成的游戏 HTML。
 
 修改协议时同步更新客户端和服务端。为新增动作补充输入编码测试，为新增字段验证开局、指令批次、检查点和重连后的结果，卧底还需要对照不同席位。
 

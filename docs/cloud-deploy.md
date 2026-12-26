@@ -159,7 +159,7 @@ curl -i https://13xd40rk12307.vicp.fun/healthz
 
 1. 先通过同版本测试页的「设置 → 高级设置」手动指定 Worker 来源，确保测试页来源已获允许。验证注册、重新登录、创建房间和加入。若导入了旧账号，验证旧密码必须用下述可信静态配置。
 2. 在浏览器网络面板确认等待阶段连接 Worker 的 `/rooms`，常驻服开战后切到花生壳的 `/rooms`。验证重连、战斗、对局归档和正式战绩各写入一次。另试一局辅助直连，确认交换信令后由房主主持。
-3. 确认可切换后，修改 [frontend/public/config.json](../frontend/public/config.json) 为 `{"backend":"https://lingxi-control.example.workers.dev"}`，换成真实来源。**仅导入旧账号时**增加 `credentialOrigin`，写原账号服务的 HTTPS 来源以保持原密码派生。切勿把密钥放入这个公开文件。
+3. 确认可切换后，修改 [frontend/public/config.json](../frontend/public/config.json) 为 `{"backend":"https://lingxi-control.example.workers.dev"}`，换成真实来源。**仅导入旧账号时**增加 `credentialOrigin`，写原账号服务的 HTTPS 来源以保持原密码派生。切勿把密钥放入这个公开文件。构建时会把默认入口和账号迁移来源写入 HTML。仅更新线上 `config.json` 不会改变新版网页的默认值。
 4. 在根目录执行 `npm run build`、`npm test` 和 `npm run smoke`。核对 `gh-pages/config.json` 和 `gh-pages/index.html`，按[GitHub Pages 发布流程](GITHUB.md)上线。推送包含 `gh-pages/**` 的改动到 main 会触发工作流。上线后用新浏览器配置或恢复默认服务器复测，避免手动地址掩盖默认配置错误。
 
 ## 常见故障与回退

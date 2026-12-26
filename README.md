@@ -1,6 +1,6 @@
 # 灵犀宇宙 · 超能力大作战
 
-> 在线服务由 Cloudflare Worker（含 Durable Objects 和 D1）与家庭游戏服组成。当前仅供[本地联调](docs/cloud-local.md)，没有配置生产入口。
+> 在线服务由 Cloudflare Worker（含 Durable Objects 和 D1）与家庭游戏服组成。发布页的默认 Worker 地址来自[构建配置](frontend/public/config.json)。[本地联调](docs/cloud-local.md)使用独立的 Wrangler 环境。
 
 支持个人乱斗、爆破、推塔、卧底、亡命快递、单挑与金币争夺战。游客可离线练习或手动直连。账号、公开房间、辅助直连和快速匹配由 Worker 提供。
 

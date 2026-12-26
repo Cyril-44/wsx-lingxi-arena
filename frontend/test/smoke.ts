@@ -1,5 +1,6 @@
 import { isProbe } from '../../shared/protocol.ts';
 import { basicReach } from '../../shared/ballistics';
+import { checkDefaultServer } from './default-server';
 import { checkMatchActivity } from './match-activity';
 import { checkTheme } from './theme.ts';
 import { closeBulletin } from './bulletin.ts';
@@ -35,6 +36,8 @@ async function open(address: string) {
   return page;
 }
 async function checkPages() {
+  await checkDefaultServer(browser);
+  console.log('Pages Worker default, custom server and reset ok');
   const startup = await browser.newPage();
   await startup.goto(url);
   await startup.locator('#modal[open] .betaPages[data-welcome] .groupInvite').waitFor();

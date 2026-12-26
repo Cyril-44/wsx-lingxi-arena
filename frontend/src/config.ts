@@ -1,14 +1,23 @@
 import { routes } from '../../shared/routes';
-import { backendOrigin } from './backend-address';
+import { backendOrigin, loopback } from './backend-address';
 
 export const statusPage = 'https://stats.uptimerobot.com/Fe71FWAEh6';
 
-const key = 'lx.backend.' + new URL('.', location.href).pathname;
+// The Pages build owns the default. The old account origin is only a password
+// derivation namespace, never a fallback when Worker requests fail.
+const worker: string = import.meta.env.ARENA_BACKEND;
+const migratedOrigin: string = import.meta.env.ARENA_CREDENTIAL_ORIGIN;
+const path = new URL('.', location.href).pathname;
+const key = 'lx.control.' + path;
+const legacyKey = 'lx.backend.' + path;
 const normalize = (value: unknown) => backendOrigin(value, location.protocol === 'https:');
-export let credentialOrigin: string | undefined;
-async function recommendation() {
+
+async function defaultServer() {
   if (location.protocol === 'file:') return '';
   if (import.meta.env.DEV) return location.origin;
+  if (location.protocol !== 'http:' || !loopback(location.hostname)) return worker;
+
+  // The local Wrangler test site chooses a fresh loopback port on each run.
   try {
     const response = await fetch('./config.json', {
       cache: 'no-store',
@@ -17,33 +26,45 @@ async function recommendation() {
       signal: AbortSignal.timeout(3000),
     });
     if (response.ok) {
-      const config = await response.json();
-      if (!config.backend) return '';
-      const backend = normalize(config.backend);
-      // Only the trusted Pages configuration can opt into the original account namespace.
-      if (config.credentialOrigin && (!custom || custom === backend)) credentialOrigin = normalize(config.credentialOrigin);
-      return backend;
+      const origin = normalize((await response.json()).backend);
+      if (loopback(new URL(origin).hostname)) return origin;
     }
   } catch {
-    // 静态配置不可用时，仍然允许自定义连接和单机对战。
+    // A local test must never fall through to the public service.
   }
   return '';
 }
-function override() {
+
+function readSelection(fallback: string) {
   if (location.protocol === 'file:') return '';
   try {
-    const saved = localStorage.getItem(key);
-    return saved ? normalize(saved) : '';
+    const selected = localStorage.getItem(key);
+    const legacy = selected === null ? localStorage.getItem(legacyKey) : null;
+    const value = selected ?? legacy;
+    if (!value) return '';
+    const origin = normalize(value);
+    // Old versions could persist the former default as an override. Keep other
+    // custom servers and distinguish a deliberate new choice from that residue.
+    const custom = origin === fallback || (legacy && origin === migratedOrigin) ? '' : origin;
+    if (legacy) {
+      if (custom) localStorage.setItem(key, custom);
+      localStorage.removeItem(legacyKey);
+    }
+    return custom;
   } catch {
     return '';
   }
 }
+
 export let recommended = '';
-export const custom = override();
-export let current = custom;
-export const configReady = recommendation().then((value) => {
-  recommended = value;
+export let custom = '';
+export let current = '';
+export let credentialOrigin: string | undefined;
+export const configReady = defaultServer().then((origin) => {
+  recommended = origin;
+  custom = readSelection(origin);
   current = custom || recommended;
+  if (current === worker && migratedOrigin) credentialOrigin = migratedOrigin;
 });
 export const endpoints = {
   get profile() {
@@ -57,7 +78,8 @@ export const endpoints = {
 export function selectBackend(value: string | null) {
   const next = value === null ? '' : normalize(value);
   try {
-    if (next) localStorage.setItem(key, next);
+    localStorage.removeItem(legacyKey);
+    if (next && next !== recommended) localStorage.setItem(key, next);
     else localStorage.removeItem(key);
   } catch {
     throw Error('浏览器无法保存设置，请允许本站保存数据。');
