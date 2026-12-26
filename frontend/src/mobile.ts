@@ -5,12 +5,14 @@ type Drag = { id: number; x: number; y: number; startX: number; startY: number; 
 
 export function bindTouch(actions: {
   playing: () => boolean;
+  blocked: () => boolean;
   activate: () => void;
   prepare: (key: string) => boolean;
   release: (key: string) => void;
   cancel: () => void;
   press: (key: string) => void;
 }) {
+  const panel = document.querySelector<HTMLElement>('#touch')!;
   const stick = document.querySelector<HTMLElement>('#stick')!;
   const knob = stick.querySelector('i')!;
   const cancel = document.querySelector<HTMLElement>('#cancelCast')!;
@@ -42,7 +44,7 @@ export function bindTouch(actions: {
     knob.style.transform = 'translate(' + radius * move.x + 'px,' + radius * move.y + 'px)';
   }
   stick.onpointerdown = (e) => {
-    if (walking !== null || !actions.playing() || e.button !== 0) return;
+    if (walking !== null || !actions.playing() || actions.blocked() || e.button !== 0) return;
     e.preventDefault();
     walking = e.pointerId;
     stick.setPointerCapture(walking);
@@ -79,7 +81,7 @@ export function bindTouch(actions: {
   for (const el of document.querySelectorAll<HTMLElement>('[data-input]')) {
     const key = el.dataset.input!;
     el.onpointerdown = (e) => {
-      if (!actions.playing() || e.button !== 0) return;
+      if (!actions.playing() || actions.blocked() || e.button !== 0) return;
       e.preventDefault();
       actions.activate();
       const drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: 0, y: 0, element: el };
@@ -137,6 +139,15 @@ export function bindTouch(actions: {
       return interacting !== null;
     },
     attack,
+    sync() {
+      const blocked = actions.blocked();
+      if (panel.hidden === blocked) return;
+      panel.hidden = blocked;
+      if (blocked) {
+        actions.cancel();
+        this.reset();
+      }
+    },
     reset() {
       resetStick();
       resetCast();

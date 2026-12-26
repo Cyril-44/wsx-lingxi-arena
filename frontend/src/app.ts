@@ -1,3 +1,4 @@
+import { spectatorFocus } from './render/spectate';
 import {localSpeed,resetSpeed} from './fast-forward';
 import {keyLabel,keyGroup,physicalKey,keySettings,bindKeyboard} from './key-settings';
 import {initPads} from './pad-layout';
@@ -1539,6 +1540,10 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && state === 'battle' && match?.teamGame && match.me.dead && !room?.spectator) {
+    renderer.viewer = spectatorFocus(match, renderer.viewer, true);
+    return;
+  }
   if (e.pointerType === 'touch' || e.button !== 0) return;
   mouse = { x: e.clientX, y: e.clientY };
   clickPending = shooting = true;
@@ -1554,6 +1559,7 @@ initPads();
 const touch = bindTouch({
   activate: () => { mouse = null; },
   playing: () => !!match && state === 'battle',
+  blocked: () => !!(match?.me.dead || match?.pauseRound || room?.spectator),
   prepare(key) {
     if (!match || previewKey) return false;
     if (utilityKeys.includes(key) ? !prepareThrow(key, true) : clock || match.me.dead || match.pauseRound) return false;
@@ -1708,6 +1714,7 @@ function frame(now: number) {
   lastTick = now;
   const speed = localSpeed(now, !room && !tutorialPractice && !guide && !trial, held.has('arrowright'));
   dt *= speed;
+  touch.sync();
   const aim = aimPoint();
   if (tutorialPractice) {
     if (tutorialPractice.step < Lesson.Move) {
@@ -1792,10 +1799,7 @@ function frame(now: number) {
   }
   if (!clock) dismissLineup();
   if (practiceBefore) tutorialPractice?.track(match, input, practiceBefore, practiceKeys, renderer.touch);
-  if (match.me.dead || match.pauseRound) {
-    previewKey = '';
-    touch.resetCast();
-  }
+  touch.sync();
   if (match.mode === 'bomb') {
     const task = match.bombAction(match.me);
     $('#interact').hidden = !task;
