@@ -1,3 +1,5 @@
+import { giftSummary, giftCounts } from './gift-score';
+import { spectatorFocus } from './render/spectate';
 import {localSpeed,resetSpeed} from './fast-forward';
 import {keyLabel,keyGroup,physicalKey,keySettings,bindKeyboard} from './key-settings';
 import {initPads} from './pad-layout';
@@ -911,13 +913,17 @@ function finish() {
   const gold = match.fighters[match.mvpId ?? -1] || match.bestPlayer();
   const silver = match.fighters[match.silverId ?? -1] || match.bestPlayer(false, true);
   const draw = match.mode === 'duel' && match.winner === -1;
-  const medal = match.mode === 'duel' ? '<div id="medal"></div>' : '<div id="medal"></div><p class="storyResult">' + (match.gifts ? '个人送达得分　'+match.me.objectives : match.freight ? freightStats(match) : storySummary(match)) + '</p>';
+  const awards = '<div id="medal"></div>';
+  const medal = match.gifts
+    ? '<p class="storyResult">本局个人　' + giftSummary(match, match.me) + '</p>' + awards
+    : match.mode === 'duel' ? awards
+    : awards + '<p class="storyResult">' + (match.freight ? freightStats(match) : storySummary(match)) + '</p>';
   function showMedal() {
     if (won && !draw) celebrate(modal);
     const recent = finished.news.filter(n => finished.time - n.time < 2.15);
     const last = recent.find(n => n.title || n.reversal);
     const shutdown = recent.find(n => n.shutdown);
-    if (last || shutdown) {
+    if (!finished.gifts && (last || shutdown)) {
       const recap = document.createElement('div');
       recap.className = 'finalCall';
       recap.textContent = [last && last.by + ' · ' + headline(last), shutdown?.shutdown].filter(Boolean).join('　');
@@ -949,7 +955,7 @@ function finish() {
         ' · ' +
         resultName(star) +
         (star === f ? ' · 你' : '');
-      card.querySelector('small')!.textContent =
+      card.querySelector('small')!.textContent = finished.gifts ? giftSummary(finished, star) :
         star.kills +
         ' 击败 · ' +
         star.assists +
@@ -977,20 +983,16 @@ function finish() {
             : '个人乱斗';
     const order = m.fighters
       .slice()
-      .sort((a, b) => (m.teamGame ? a.team - b.team || m.performance(b) - m.performance(a) : a.rank - b.rank));
+      .sort((a, b) => (m.teamGame ? a.team - b.team || m.performance(b) - m.performance(a) || (m.gifts ? (b.delivered ?? 0) - (a.delivered ?? 0) : 0) : a.rank - b.rank));
     const rows = order
       .map(
         (v) =>
           '<div class="scoreRow"><b style="color:' +
           (v === f ? LIME : m.teamGame ? TEAM_COLORS[v.team] : WHITE) +
           '"></b><span>' +
-          v.kills +
-          ' / ' +
-          v.deaths +
-          ' / ' +
-          v.assists +
+          (m.gifts ? giftCounts(m, v) : [v.kills, v.deaths, v.assists].join(' / ')) +
           '</span><span>' +
-          Math.round(v.total) +
+          (m.gifts ? v.objectives : Math.round(v.total)) +
           (m.mode === 'tower' ? ' / ' + Math.round(v.siegeDamage) : '') +
           '</span></div>',
       )
@@ -1001,8 +1003,9 @@ function finish() {
       medal + (online ? '<div id="earned" role="status"></div>' : '') +
         '<p><strong id="summary"></strong>　' +
         timeText(m.time) +
-        '</p><div class="scoreRow"><span>选手</span><span>击败 / 阵亡 / 助攻</span><span>' +
-        (m.mode === 'tower' ? '英雄 / 攻城' : '伤害') +
+        '</p><div class="scoreRow"><span>选手</span><span>' +
+        (m.gifts ? '拾取 / 送回 / 掉落' : '击败 / 阵亡 / 助攻') + '</span><span>' +
+        (m.gifts ? '送达分' : m.mode === 'tower' ? '英雄 / 攻城' : '伤害') +
         '</span></div>' +
         rows +
         resultActions(),
@@ -1421,7 +1424,9 @@ function refreshBoard() {
     : b.caseFile
       ? '真件 ' + b.score[0] + ' / 假件 ' + b.score[1]
       : '存活 ' + b.fighters.filter((f) => !f.dead).length + ' / ' + b.fighters.length;
-  $('#liveExtra').textContent = tower ? '攻城伤害' : bomb || b.gifts || b.freight ? '目标分' : '状态';
+  $('#liveStats').textContent = b.gifts ? '拾取 / 送回 / 掉落' : '击败 / 阵亡 / 助攻';
+  $('#liveAmount').textContent = b.gifts ? '携带' : '伤害';
+  $('#liveExtra').textContent = b.gifts ? '送达分' : tower ? '攻城伤害' : bomb || b.freight ? '目标分' : '状态';
   const rows = $('#liveRows');
   rows.replaceChildren();
   const order = b.fighters.slice();
@@ -1438,11 +1443,18 @@ function refreshBoard() {
       ? 'P' + (f.id + 1) + (nickname ? ' · ' + nickname : '')
       : nickname || (f.name === '你' ? POWERS[f.p].name : f.name);
     row.insertCell().textContent = (mine ? '你 · ' : '') + (b.freight ? factions[f.team] + ' · ' : '') + name;
+    if (b.gifts) {
+      const masked = !b.rank && f.team !== b.me.team && !room?.spectator;
+      row.insertCell().textContent = masked ? '—' : giftCounts(b, f);
+      row.insertCell().textContent = masked ? '—' : String(b.gifts.counts[f.id]);
+      row.insertCell().textContent = masked ? '—' : String(f.objectives);
+      continue;
+    }
     row.insertCell().textContent = [f.kills, f.deaths, f.assists].join(' / ');
     row.insertCell().textContent = String(Math.round(f.total));
     row.insertCell().textContent = tower
       ? String(Math.round(f.siegeDamage))
-      : bomb || b.gifts || b.freight
+      : bomb || b.freight
         ? String(f.objectives)
         : b.caseFile?.down[f.id]
           ? '倒地'
@@ -1559,6 +1571,10 @@ canvas.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'touch') mouse = { x: e.clientX, y: e.clientY };
 });
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && state === 'battle' && match?.teamGame && match.me.dead && !room?.spectator) {
+    renderer.viewer = spectatorFocus(match, renderer.viewer, true);
+    return;
+  }
   if (e.pointerType === 'touch' || e.button !== 0) return;
   mouse = { x: e.clientX, y: e.clientY };
   clickPending = shooting = true;
@@ -1574,6 +1590,7 @@ initPads();
 const touch = bindTouch({
   activate: () => { mouse = null; },
   playing: () => !!match && state === 'battle',
+  blocked: () => !!(match?.me.dead || match?.pauseRound || room?.spectator),
   prepare(key) {
     if (!match || previewKey) return false;
     if (utilityKeys.includes(key) ? !prepareThrow(key, true) : clock || match.me.dead || match.pauseRound) return false;
@@ -1728,6 +1745,7 @@ function frame(now: number) {
   lastTick = now;
   const speed = localSpeed(now, !room && !tutorialPractice && !guide && !trial, held.has('arrowright'));
   dt *= speed;
+  touch.sync();
   const aim = aimPoint();
   if (tutorialPractice) {
     if (tutorialPractice.step < Lesson.Move) {
@@ -1812,10 +1830,7 @@ function frame(now: number) {
   }
   if (!clock) dismissLineup();
   if (practiceBefore) tutorialPractice?.track(match, input, practiceBefore, practiceKeys, renderer.touch);
-  if (match.me.dead || match.pauseRound) {
-    previewKey = '';
-    touch.resetCast();
-  }
+  touch.sync();
   if (match.mode === 'bomb') {
     const task = match.bombAction(match.me);
     $('#interact').hidden = !task;

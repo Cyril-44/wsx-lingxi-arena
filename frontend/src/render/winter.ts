@@ -1,8 +1,9 @@
+import {giftStats} from '../gift-score';
 import type {Battle,Fighter} from '../../../shared/battle';
 import {HALF as H,WORLD} from '../../../shared/maps';
 import {phase} from '../../../shared/festival';
 import {depot} from '../../../shared/gifts';
-import {basic,circle,glow,label,path,rect} from './brush';
+import {basic,monoCaption,circle,glow,label,path,rect} from './brush';
 
 type C=CanvasRenderingContext2D;
 const gold='#ffe399',ice='#92edff',blue='#59afff',red='#ff647d',ink='#0a152c';
@@ -174,6 +175,10 @@ export function giftHud(c:C,b:Battle,x:number) {
   label(c,b.score[0],x-94,35,25,blue);
   label(c,b.score[1],x+94,35,25,red);
   label(c,n?Math.floor(n/60)+' : '+String(n%60).padStart(2,'0'):'加时',x,35,22,n<=30?gold:'#fff');
-  label(c,m.dead?'复活 '+Math.ceil(m.respawn)+' 秒':(n<=30?'双倍 · ':'')+'携带 '+b.gifts!.bags[m.id]+'　送达 '+m.objectives+' 分',x,64,15,gold);
+  const {picked,carried}=giftStats(b,m);
+  const line = m.dead ? '复活 '+Math.ceil(m.respawn)+' 秒　拾取 '+picked+' 枚' :
+    (n<=30?'双倍　':'')+'拾取 '+picked+'　携带 '+carried+' 枚 / '+b.gifts!.bags[m.id]+' 分　送达 '+m.objectives+' 分';
+  if (basic(c)) monoCaption(c,line,x,64,13,260);
+  else label(c,line,x,64,13,gold);
   if(n>0&&n<=10){burst(c,x,159,1-b.timer%1,gold,55);label(c,n,x,159,34,gold,'center',5)}
 }

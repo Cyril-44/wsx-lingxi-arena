@@ -88,6 +88,7 @@ export function visibleFrame(game: Battle, clock: number, slot: number): WorldFr
     }
   }
   if(state.gifts) {
+    frame.giftTotals = frame.giftTotals?.map((v,i) => seen[i] ? v : { delivered: 0, dropped: 0 });
     state.gifts={...state.gifts,bags:state.gifts.bags.map((v,i)=>seen[i]?v:0),counts:state.gifts.counts.map((v,i)=>seen[i]?v:0)};
   }
   if (state.freight) {

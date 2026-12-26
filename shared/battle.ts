@@ -313,6 +313,7 @@ class Battle extends combat.tacticalRules({
   personal?: DynamicEntity;
   storyEnabled?: boolean;
   gifts?: Gifts;
+  giftDrops?: number[]; // 本局累计掉落枚数，只供统计，随检查点恢复。
   freight?: Freight;
   caseFile?: DynamicEntity;
   secret?: DynamicEntity & { spies: number[] };
@@ -570,6 +571,7 @@ class Battle extends combat.tacticalRules({
     return this.mode === 'bomb' && this.score.every((n) => n >= bombRules.wins - 1);
   }
   performance(f: Fighter) {
+    if (this.gifts) return f.objectives;
     // MVP 重视直接击败与团队贡献，伤害只作辅助，避免刷伤害压过关键贡献。
     return (
       f.kills * 125 +
@@ -596,7 +598,7 @@ class Battle extends combat.tacticalRules({
         value > bestScore ||
         (value === bestScore &&
           best &&
-          (f.kills > best.kills ||
+          (this.gifts ? (f.delivered ?? 0) > (best.delivered ?? 0) : f.kills > best.kills ||
             (f.kills === best.kills && f.assists > best.assists) ||
             (f.kills === best.kills && f.assists === best.assists && f.deaths < best.deaths)))
       ) {

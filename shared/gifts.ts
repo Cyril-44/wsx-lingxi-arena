@@ -16,10 +16,13 @@ export function initGifts(b:Battle) {
   const g:Gifts={ground:[],bags:b.fighters.map(()=>0),counts:b.fighters.map(()=>0),next:4,wave:0};
   for(let i=0;i<nodes.length;i++) spawn(g,i);
   b.gifts=g;
+  b.giftDrops=b.fighters.map(()=>0);
 }
 export function dropGifts(b:Battle,f:Fighter) {
   const g=b.gifts!;
   if(!g.bags[f.id])return;
+  const dropped = b.giftDrops ??= b.fighters.map(()=>0);
+  dropped[f.id] += g.counts[f.id];
   g.ground.push({x:f.x,y:f.y,value:g.bags[f.id],count:g.counts[f.id]});
   g.bags[f.id]=g.counts[f.id]=0;
 }

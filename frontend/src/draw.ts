@@ -1,3 +1,4 @@
+import { spectatorFocus } from './render/spectate';
 import { HealthFeedback, healthBar, impact } from './render/health';
 import {solstice} from './render/solstice';
 import {outfit} from './render/mastery';
@@ -1420,10 +1421,7 @@ class View {
     }
     this.dpr = dpr;
     this.s = clamp(Math.max(w / viewWidth, h / viewHeight), 0.64, 2.5);
-    const focus =
-      b.me.dead && !b.rank && !b.fastForward && !b.caseFile?.down[b.me.id]
-        ? b.fighters.find((f) => !f.dead && f.team === b.me.team) || (!b.screened && b.fighters.find((f) => !f.dead)) || b.me
-        : b.me;
+    const focus = spectatorFocus(b, this.viewer);
     this.viewer = focus;
     this.x = clamp(focus.x, w / 2 / this.s, WORLD - w / 2 / this.s);
     this.y = clamp(focus.y, h / 2 / this.s, WORLD - h / 2 / this.s);
@@ -1795,6 +1793,13 @@ class View {
         12,
         LIME,
       );
+    }
+    if (m.dead && b.teamGame && this.viewer !== m && !b.pauseRound) {
+      const canSwitch = live.some(f => f.team === m.team && f !== this.viewer && !f.hidden);
+      const caption = '观战 P' + (this.viewer.id + 1) + ' · ' + POWERS[this.viewer.p].name + (canSwitch ? '　点击切换' : '');
+      const y = height * 0.7;
+      if (basic(c)) monoCaption(c, caption, width / 2, y, 15, 280);
+      else label(c, caption, width / 2, y, 15, LIME, 'center', 4);
     }
     const danger = !m.dead && b.radius > 0 && distance(m, CENTER) > b.radius;
     if (danger) {

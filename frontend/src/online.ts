@@ -795,7 +795,13 @@ function readWorld(m: Frame) {
     !Array.isArray(m.state.score)
   )
     throw Error();
-  if(b.mode==='gift' && !validGifts(m.state.gifts))throw Error();
+  if (b.mode === 'gift') {
+    const totals = m.giftTotals;
+    if (!validGifts(m.state.gifts) || !Array.isArray(totals) || totals.length !== b.fighters.length ||
+      !totals.every(v => v && [v.delivered, v.dropped].every(n => Number.isSafeInteger(n) && n >= 0))) throw Error();
+    b.giftDrops = totals.map(v => v.dropped);
+    b.fighters.forEach((f, i) => { f.delivered = totals[i].delivered; });
+  }
   if (b.mode === 'freight' && (!validFreight(m.state.freight) || m.state.score.length !== 3)) throw Error();
   if (
     b.mode === 'bomb' &&
