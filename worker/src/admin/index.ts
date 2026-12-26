@@ -4,6 +4,7 @@ import js from '../../dist/panel.txt';
 import { isSuggestionStatus } from '../../../shared/accounts';
 import { arenas } from '../../../shared/maps';
 import { modeNames } from '../../../shared/modes';
+import type { MonitorReport } from '../../../shared/monitor';
 import type { GameHeartbeat } from '../../../shared/cloud';
 import type { Env } from '../env';
 import { lobby, defaults, origins } from '../control';
@@ -99,6 +100,11 @@ async function api(req: Request, env: Env) {
       return json(await listPlayers(env, q));
     case 'history':
       return json(await gameHistory(db, q));
+    case 'monitor': {
+      // The DO response has immutable headers. The admin handler adds its own.
+      const report = await lobby(env, '/monitor');
+      return json(await report.json<MonitorReport>(), report.status);
+    }
     case 'live':
       return json(await overview());
     case 'overview':
