@@ -34,7 +34,7 @@ import { isHelp, settingsView, bindServerSettings, serverSettings, type Settings
 import { arenas, supportsMap, duel } from '../../shared/maps.ts';
 import { UDON } from '../../shared/doubles.ts';
 import { CHARLOTTE, POWERS, LEVELS, skillNotes, schoolGuide } from '../../shared/powers.ts';
-import { Battle, shoppingSeconds, offset } from '../../shared/battle.ts';
+import { Battle, type Fighter, shoppingSeconds, offset } from '../../shared/battle.ts';
 import { editor } from './card-editor.ts';
 import { players, fillCanvas, syncCards, starCard } from './portraits.ts';
 import { headline } from './render/feedback';
@@ -862,6 +862,12 @@ function finish() {
     return show('旁观结束',button('home','返回主页面'));
   }
   const finished = match;
+  const seats = room?.config?.seats;
+  const takeover = room && seats?.[room.slot]?.takeover;
+  const resultName = (player: Fighter) => {
+    const name = outfit(finished, player.id)?.name || player.name;
+    return seats?.[player.id]?.takeover ? 'AI → ' + name : name;
+  };
   state = 'end';
   let f = match.me,
     won = match.rank === 1;
@@ -933,7 +939,7 @@ function finish() {
       card.querySelector('span')!.textContent =
         (finished.teamGame ? (first ? '胜方' : '败方') : first ? '冠军' : '银牌') +
         ' · ' +
-        (costume?.name||star.name) +
+        resultName(star) +
         (star === f ? ' · 你' : '');
       card.querySelector('small')!.textContent =
         star.kills +
@@ -1007,8 +1013,9 @@ function finish() {
     if (online) {
 
       const conf = room?.config;
-      if (m.mode === 'duel' && conf?.duelScore) $('#medal').prepend(series(conf,f.id,m.winner));
-      if (!draw && !room?.direct && !conf?.casual && conf?.resultId)
+      if (m.mode === 'duel' && conf?.duelScore && !seats?.some((seat) => seat?.takeover)) $('#medal').prepend(series(conf,f.id,m.winner));
+      if (takeover) $('#earned').textContent = '中途接管 AI，数据为席位全局累计，本局不计个人战绩。';
+      else if (!draw && !room?.direct && !conf?.casual && conf?.resultId)
         void gameProfiles.rewards(conf.resultId, f.p, $('#earned'));
     }
     $('#summary').textContent =
@@ -1021,7 +1028,7 @@ function finish() {
     document.querySelectorAll<HTMLElement>('.scoreRow b').forEach((el,i)=>applyInk(el,outfit(m,order[i].id)?.look));
     document
       .querySelectorAll('.scoreRow b')
-      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + (outfit(m,order[i].id)?.name||order[i].name)));
+      .forEach((el, i) => (el.textContent = (order[i] === f ? '你 · ' : '') + (m.freight ? factions[order[i].team] + ' · ' : '') + resultName(order[i])));
     return;
   }
   const k = 'bestCast' + difficulty,
@@ -1402,11 +1409,14 @@ function refreshBoard() {
   else if (!b.caseFile) order.sort((a, z) => z.kills - a.kills || z.total - a.total);
   for (const f of order) {
     const row = rows.insertRow();
-    const mine = f === b.me;
+    const mine = f === b.me && !room?.spectator;
     if (mine) row.className = 'mine';
     row.classList.toggle('out', !!f.dead);
     if (b.teamGame) row.dataset.team = String(f.team);
-    const name = b.caseFile ? 'P' + (f.id + 1) : f.name === '你' ? POWERS[f.p].name : f.name;
+    const nickname = room ? room.config?.seats[f.id]?.name : outfit(b, f.id)?.name;
+    const name = b.caseFile
+      ? 'P' + (f.id + 1) + (nickname ? ' · ' + nickname : '')
+      : nickname || (f.name === '你' ? POWERS[f.p].name : f.name);
     row.insertCell().textContent = (mine ? '你 · ' : '') + (b.freight ? factions[f.team] + ' · ' : '') + name;
     row.insertCell().textContent = [f.kills, f.deaths, f.assists].join(' / ');
     row.insertCell().textContent = String(Math.round(f.total));

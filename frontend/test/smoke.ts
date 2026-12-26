@@ -746,8 +746,17 @@ async function checkGames() {
       } else {
         await extra.locator('[data-takeover]').first().click();
         await extra.locator('#game').waitFor();
+        async function checkBoard(page: typeof b, mine: number) {
+          await page.keyboard.down('Tab');
+          await page.locator('#liveRows .mine td', { hasText: '你 · tower' + mine }).waitFor();
+          for (const nickname of ['tower0', 'tower1', 'tower2'])
+            await page.locator('#liveRows td', { hasText: nickname }).waitFor();
+          await page.keyboard.up('Tab');
+        }
+        await checkBoard(b, 1);
         await extra.reload();
         await extra.locator('#game').waitFor();
+        await checkBoard(extra, 2);
       }
       await extra.close();
     }
