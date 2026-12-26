@@ -9,6 +9,13 @@ export async function checkPanel(browser: Browser, address: string, token: strin
     await page.click('#login button');
     await page.waitForSelector('#total');
     assert.ok(Number(await page.innerText('#dau')) >= 1);
+    await page.click('[data-tab=monitor]');
+    await page.locator('#healthCards article',{hasText:'整机内存'}).waitFor();
+    assert.equal(await page.locator('#healthCards progress').count(),4);
+    await page.locator('#healthPoint',{hasText:'事件循环'}).waitFor();
+    assert.match(await page.innerText('#healthDetails'),/进程常驻内存/);
+    assert.match(await page.innerText('#healthTime'),/最近心跳/);
+    await page.click('#healthRefresh');
     await page.click('[data-tab=history]');
     await page.waitForSelector('#historyFilters');
     await page.selectOption('#historyFilters [name=mode]', 'duel');

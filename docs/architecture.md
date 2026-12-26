@@ -35,6 +35,12 @@ Pages ↔ 游戏服 /rooms + 可选的点对点 DataChannel    游戏服 → Wor
 | 服务器管理台 | `worker/admin/`、`worker/src/admin/` | 通过同源 `/admin/api/` 访问账号操作、房间摘要和来源策略，独立于游戏账号登录 |
 | 部署配置 | `frontend/public/config.json`、`backend/.env.example` | `worker/.dev.vars.example`、`worker/wrangler.jsonc` |
 
+## 家庭游戏服监控
+
+`backend/src/game/resources.ts` 在游戏服发送已有心跳时采样。游戏循环仅用已有时间戳记录定时器偏差。进程和系统读数从 Node 与操作系统获取，采样异常时继续心跳。资源指标不参与房间目录、玩家协议或模拟，公开健康检查只返回服务是否可用。
+
+Worker 对随心跳收到的资源字段做范围校验，忽略缺失或无效的资源读数。Lobby DO 按接收时间维护最新心跳，并按 30 秒分段在自身存储中循环使用 60 个键，每段记录整机 CPU、内存占用和事件循环利用率。管理台通过 `GET /admin/api/monitor` 读取，超出 30 分钟的点不再显示。没有额外的 D1 写入。离线后可查看趋势，实时卡片清空。
+
 ## 公告与更新日志
 
 管理入口是 `/admin/api/publications`，沿用管理密钥。D1 的 `publications` 保存各条目的当前版本，插入和更新触发器将完整快照写入 `publication_history`。修改时比对当前版本号，冲突返回 409。恢复会按当前版本号再次提交选中快照，历史记录按版本倒序每页 30 条，无自动清理。

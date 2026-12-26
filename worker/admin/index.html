@@ -22,6 +22,7 @@
       <div hidden id="panel">
         <nav>
           <button data-tab="rooms">在线对局</button>
+          <button data-tab="monitor">服务器监控</button>
           <button data-tab="history">历史对局</button>
           <button data-tab="players">账号管理</button>
           <button data-tab="publications">内容管理</button>
@@ -45,6 +46,30 @@
 
           <div id="games"></div>
           <p id="uptime"></p>
+        </section>
+        <section id="monitor" hidden>
+          <div class="bar">
+            <h1>家庭游戏服</h1>
+            <strong id="healthState" role="status">正在读取</strong>
+            <span id="healthTime"></span>
+            <button id="healthRefresh">刷新</button>
+          </div>
+          <div id="healthCards"></div>
+          <div class="healthGrid">
+            <article>
+              <div class="bar"><h2>最近 30 分钟</h2>
+                <span class="healthKey"><i>整机 CPU</i><i>内存占用</i><i>事件循环</i></span>
+              </div>
+              <canvas id="healthChart" tabindex="0" aria-label="服务器资源使用率趋势，左右键逐点查看"></canvas>
+              <output id="healthPoint"></output>
+            </article>
+            <article>
+              <h2>运行详情</h2>
+              <dl id="healthDetails"></dl>
+            </article>
+          </div>
+          <p id="healthNote"></p>
+          <p>游戏服通常每 30 秒上报，页面每 15 秒检查。进程 CPU 以一个逻辑核为 100%，多线程可超过 100%。卡顿取采样周期内游戏循环定时器的最大额外延迟。</p>
         </section>
         <section id="history" hidden>
           <div class="bar">
