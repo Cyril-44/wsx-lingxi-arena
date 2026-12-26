@@ -100,6 +100,7 @@ export class ArenaRoom {
       seat.delivery = undefined;
       seat.ticket = crypto.randomUUID();
       delete this.config.seats[i]!.locked;
+      delete this.config.seats[i]!.takeover;
       seat.lockUntil = performance.now() + lockMs;
       seat.resyncAt = -Infinity;
     }
@@ -201,6 +202,11 @@ export class ArenaRoom {
   }
   carrier(_s: Seat): number | undefined {
     return this.game?.bomb?.owner;
+  }
+  protected announceSubstitute(seat: Seat, name: string) {
+    const notice: Notice = { type: 'substitute', slot: seat.slot, name };
+    for (const peer of this.members.values()) if (peer !== seat) send(peer.ws, notice);
+    for (const viewer of this.watchers) send(viewer.ws, notice);
   }
   begin(s: Seat, since = 0) {
     send(s.ws, { type: 'begin', privateRoom: this.dedicated && !this.quick && !this.listed ? true : undefined, spectator: this.watchers.has(s) || undefined, rematch: this.restarting || undefined, code: this.code, ticket: s.ticket, quick: this.quick, config: this.config, slot: s.slot, openingCarrier: this.carrier(s) });

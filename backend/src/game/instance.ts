@@ -87,7 +87,7 @@ export class Instance extends BattleRoom {
     let score = this.config.duelScore;
     this.scores = () => score ?? { wins: [0, 0], draws: 0 };
     this.nextScore = () => {
-      if (this.game && this.config.mode === 'duel' && !this.inherited.size && this.players.size === 2)
+      if (this.game && this.config.mode === 'duel' && !this.config.seats.some((s) => s?.takeover) && this.players.size === 2)
         score = afterDuel(this.config.duelScore ?? { wins: [0, 0], draws: 0 }, this.game.winner);
     };
   }
@@ -176,7 +176,7 @@ export class Instance extends BattleRoom {
         slot,
         player,
         power: this.config.seats[slot]?.p ?? null,
-        takeover: +this.inherited.has(slot),
+        takeover: this.config.seats[slot]?.takeover ? 1 : 0,
       })),
     };
   }
@@ -191,7 +191,7 @@ export class Instance extends BattleRoom {
         this.matchId,
         this.tick / 60,
         this.config.casual,
-        this.inherited,
+        new Set(roster.members.filter((m) => m.takeover).map((m) => m.slot)),
         this.rated,
       );
       if (!scores) return;

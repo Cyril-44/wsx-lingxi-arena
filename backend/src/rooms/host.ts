@@ -1,7 +1,6 @@
 import { actionFor } from '../../../shared/actions.ts';
 import type { Input } from '../../../shared/input.ts';
 import { Witnesses } from './relay';
-import { counters } from '../game/calculate';
 import { capacity, type Command } from '../../../shared/protocol.ts';
 import { ArenaRoom, type RoomLink, type Seat } from '../../../shared/room.ts';
 
@@ -41,10 +40,8 @@ export class BattleRoom extends ArenaRoom {
     this.matchId = crypto.randomUUID();
     this.players.clear();
     this.listed = this.rated = false;
-    this.inherited.clear();
     this.witnesses.reset();
   }
-  readonly inherited = new Map<number, ReturnType<typeof counters>>();
 
   // Only original AI seats are empty in config. A disconnected player's fighter
   // can also be AI-controlled, but its ticket and settlement must stay intact.
@@ -61,17 +58,18 @@ export class BattleRoom extends ArenaRoom {
     if (choice == null) throw Error('暂无可接管的 AI 席位');
     const seat = this.assign(ws, slot, choice);
     seat.playerId = playerId;
+    this.config.seats[slot]!.takeover = true;
     if (name) this.config.seats[slot]!.name = name;
     if (this.honors) Object.assign(this.config.seats[slot]!, this.honors(playerId, choice));
     this.players.set(slot, playerId);
     if (this.game) {
       const actor = this.game.fighters[slot];
-      this.inherited.set(slot, counters(actor));
       actor.human = true;
       actor.name = actor.name.replace(/^AI·/, 'P' + (slot + 1) + '·');
     }
     this.witnesses.reset();
     this.begin(seat);
+    if (name) this.announceSubstitute(seat, name);
     return seat;
   }
 
