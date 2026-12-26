@@ -1,12 +1,22 @@
+import { backendOrigin } from './src/backend-address';
 import { routes } from '../shared/routes.ts';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { readFileSync } from 'node:fs';
 const license = readFileSync(new URL('OFL.txt', import.meta.url), 'utf8');
+// Ship the public control endpoint with the HTML, so the two cannot be cached independently.
+const config = JSON.parse(readFileSync(new URL('public/config.json', import.meta.url), 'utf8'));
+const backend = config.backend === '' ? '' : backendOrigin(config.backend, true);
+const credentialOrigin = config.credentialOrigin ? backendOrigin(config.credentialOrigin, true) : '';
+if (backend && backend === credentialOrigin) throw Error('账号迁移来源不能用作默认控制服务');
 const api = 'http://127.0.0.1:8787';
 export default defineConfig({
   base: './',
+  define: {
+    'import.meta.env.ARENA_BACKEND': JSON.stringify(backend),
+    'import.meta.env.ARENA_CREDENTIAL_ORIGIN': JSON.stringify(credentialOrigin),
+  },
   plugins: [
     vue(),
     viteSingleFile(),

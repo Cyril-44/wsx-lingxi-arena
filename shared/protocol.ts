@@ -17,7 +17,7 @@ export type Config = Options & {
   resultId?: string;
   directId?: string;
   assisted?: boolean;
-  seats: ({ p: number | null; name?: string; away?: boolean; locked?: boolean; look?: import('./festival').Look; crystals?: number; mastery?: number; points?: number; feat?: boolean } | null)[];
+  seats: ({ p: number | null; name?: string; takeover?: true; away?: boolean; locked?: boolean; look?: import('./festival').Look; crystals?: number; mastery?: number; points?: number; feat?: boolean } | null)[];
 };
 export type PublicRoom = Pick<Options, 'mode' | 'size' | 'level' | 'map'> & {
   code: string;
@@ -56,6 +56,7 @@ export type Notice =
   | { type: 'liveChoices'; available: (number | null)[]; remaining: number }
   | { type: 'roster'; lockRemaining: number; rematch?: boolean; quick: boolean; code: string; ticket: string; slot: number; config: Config; remaining: number }
   | { type: 'votes'; swap?: boolean; ready: number; total: number; mine: boolean }
+  | { type: 'substitute'; slot: number; name: string }
   | { type: 'begin'; privateRoom?: true; spectator?: boolean; rematch?: boolean; code: string; ticket: string; quick: boolean; config: Config; slot: number; openingCarrier?: number }
   | { type: 'chat'; slot: number; text: string; secret: boolean }
   | { type: 'error'; message: string; retryQueue?: true }

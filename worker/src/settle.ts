@@ -31,7 +31,9 @@ function valid(s: Settlement) {
     !Array.isArray(s.details) ||
     s.details.length !== s.rows.length ||
     (s.rows.length &&
-      (s.rows.length !== s.participants || s.mode === 'spy' || ['aborted', 'casual'].includes(r.source)))
+      (s.rows.length !== r.members.filter((m) => !m.takeover).length ||
+        s.mode === 'spy' ||
+        ['aborted', 'casual'].includes(r.source)))
   )
     return false;
   const members = new Map(r.members.map((m) => [m.player, m]));
@@ -52,6 +54,7 @@ function valid(s: Settlement) {
   if (
     s.duel &&
     (s.mode !== 'duel' ||
+      r.members.some((m) => m.takeover) ||
       !members.has(s.duel.a) ||
       !members.has(s.duel.b) ||
       s.duel.a >= s.duel.b ||
@@ -68,6 +71,7 @@ function valid(s: Settlement) {
       return (
         d &&
         m &&
+        !m.takeover &&
         row.uuid === s.uuid &&
         row.mode === s.mode &&
         row.played === s.played &&
@@ -87,8 +91,7 @@ function valid(s: Settlement) {
             s.participants === r.capacity &&
             !r.members.some((p) => p.takeover))) &&
         (!d.journey ||
-          (!m.takeover &&
-            s.seconds >= 45 &&
+          (s.seconds >= 45 &&
             [d.journey.gifts, d.journey.dodges, d.journey.reversals].every(natural)))
       );
     })

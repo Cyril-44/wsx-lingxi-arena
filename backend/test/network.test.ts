@@ -130,7 +130,8 @@ test('锁定后不能换角，加入打断倒计时，超时者移除后重新�
 for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight', 'gift'] as const) {
   test(mode + ' 锁定后开战，手动接管 AI，保留进度并按本人视野返房', () => {
     const r = new Room('ABCDEFGH', { ...options, level: 3, mode, map:mode==='gift'?9:0, size: mode === 'duel' ? 2 : mode === 'gift' ? 4 : 5 }, true);
-    const host = r.join(fake().ws, 0);
+    const opening = fake();
+    const host = r.join(opening.ws, 0);
     host.playerId = 1;
     r.command(host,{type:"lock"},performance.now());
     r.advance(r.deadline - 1);
@@ -147,7 +148,8 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight', 'gift'] a
     assert.equal(r.choices()[ai.id], null);
     ai.dead = false;
     const client = fake();
-    const newcomer = r.takeSlot(client.ws, 2, ai.id);
+    const newcomer = r.takeSlot(client.ws, 2, ai.id, '新队员');
+    assert.deepEqual(JSON.parse(String(opening.sent.at(-1))), { type: 'substitute', slot: ai.id, name: '新队员' });
     assert.equal(newcomer.slot, ai.id);
     assert.equal(ai.hp, hp);
     assert.equal(ai.human, true);
@@ -155,6 +157,7 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight', 'gift'] a
     const begin = JSON.parse(String(client.sent[0]));
     assert.equal(begin.type, 'begin');
     assert.equal(begin.ticket, newcomer.ticket);
+    assert.equal(begin.config.seats[1].takeover, true);
     assert.equal(begin.config.seats[1].p, ai.p);
     const decoder = new Receiver();
     r.advance(r.next+(3-r.tick%4)*1000/60+0.01);
@@ -165,6 +168,7 @@ for (const mode of ['solo', 'duel', 'bomb', 'tower', 'spy', 'freight', 'gift'] a
     assert.equal(r.choices()[ai.id], null);
     const back = fake();
     r.resume(back.ws, newcomer.ticket, 2);
+    assert.equal(JSON.parse(String(back.sent[0])).config.seats[ai.id].takeover, true);
     assert.equal((back.sent[1] as Uint8Array)[0], startID);
     r.drop(host, true);
     assert.equal(r.choices()[0], null);

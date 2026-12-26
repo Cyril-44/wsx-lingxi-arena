@@ -34,7 +34,7 @@ export const serverSettings = `
     </div>
     <label for="backendAddress">游戏服务器</label>
     <input id="backendAddress" type="url" inputmode="url" autocomplete="off" placeholder="https://…" required aria-describedby="backendHint">
-    <p id="backendHint">仅连接你信任的服务器。切换后页面会刷新，账号和正式战绩按服务器独立保存。</p>
+    <p id="backendHint">仅连接你信任的服务器。自定义地址保存在本机，切换后页面会刷新。恢复默认会清除自定义地址。</p>
     <p role="alert" id="backendError"></p>
     <button class="primary" type="submit">保存并切换</button>
     <button class="secondary" type="button" id="backendReset">恢复默认服务器</button>
@@ -57,7 +57,7 @@ export function bindServerSettings(inGame: boolean) {
   };
   form.querySelector('#backendCurrent')!.textContent = '当前 · ' + (current || '单人游戏与好友直连');
   form.querySelector('#backendRecommended')!.textContent = '默认服务器 · ' + (recommended || '暂不可用');
-  address.value = custom || recommended;
+  address.value = current;
   reset.disabled = !custom || inGame || local;
   address.disabled = inGame || local;
   form.querySelector<HTMLButtonElement>('[type=submit]')!.disabled = address.disabled;

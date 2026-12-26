@@ -1,3 +1,5 @@
+import { validName } from '../../shared/accounts';
+import { dress } from './render/mastery';
 import { portrait, updateLineup } from './render/lineup';
 import { rosterStats } from './handbook';
 import './draft.css';
@@ -260,7 +262,7 @@ function onlineMenu(invite = '') {
     button('back', icon('cross'), 'close') +
       '<label class="autoRoute"><input type="checkbox" id="codeRTC"> 使用服务器辅助 RTC 直连</label>' +
       '<div class="joinRow"><input id="roomCode" maxlength="8" placeholder="输入 8 位房间码" aria-label="房间码" autocomplete="off"><button data-action="join">加入</button></div>' +
-      '<p>仅与信任的朋友分享房间码。已开战时将直接接管存活的 AI，沿用其角色和当前状态。</p><p id="netStatus" role="status"></p>',
+      '<p>仅与信任的朋友分享房间码。开战后可旁观或接管 AI，中途加入不计个人战绩。</p><p id="netStatus" role="status"></p>',
   );
   $('#roomCode').value = code;
   $('#roomCode').onpaste = (e) => {
@@ -489,6 +491,14 @@ function connectRoom(
           button.disabled = !!r.direct && m.total < 2;
           return;
         }
+        case 'substitute': {
+          const { slot, name } = m;
+          if (r.direct || !r.active || !match || !r.config || !validName(name) ||
+              !Number.isInteger(slot) || r.config.seats[slot] !== null) return;
+          r.config.seats[slot] = { p: match.fighters[slot].p, name, takeover: true };
+          dress(match, r.config);
+          break;
+        }
         case 'begin':
           if(!r.direct)rememberRoom();
           r.spectator = !!m.spectator;
@@ -498,7 +508,7 @@ function connectRoom(
           if (!r.active) {
             r.active = true;
             start({ ...m.config, openingCarrier: m.openingCarrier });
-          }
+          } else if (match) dress(match, m.config);
           break;
         case 'taken':
           $('#netStatus').textContent = m.message;
@@ -583,7 +593,7 @@ function showLiveChoices(r: ClientRoom, available: (number|null)[], remaining: n
   const end = performance.now() + remaining;
   if (!$('#liveChoices')) {
     show('对战进行中', button('back',icon('cross'),'close') +
-      '<p>选择存活的 AI 接管当前角色，或仅旁观。旁观期间不能发言或操作。</p>' +
+      '<p>接管存活的 AI 会沿用其当前状态，本局不计个人战绩。旁观期间不能发言或操作。</p>' +
       '<div id="liveChoices"></div><p id="netStatus"></p>' + button('watch','仅旁观','secondary'));
     modal.querySelector<HTMLButtonElement>('[data-action=watch]')!.onclick = () => r.server.send({type:'watch'});
     r.countdown = window.setInterval(() => {

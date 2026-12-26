@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counters, calculate } from '../src/game/calculate';
+import { calculate } from '../src/game/calculate';
 import { Battle } from '../../shared/battle';
 import { CAST } from '../../shared/powers';
 
@@ -35,7 +35,7 @@ test('席位离线后保留战绩，卧底和休闲仅统计游玩量', () => {
   }
 });
 
-test('中途补位仅记录接管后的个人数据', () => {
+test('中途接管计入参与人数，获胜也不生成个人战绩或奖励', () => {
   const b = new Battle(0, 1, () => {}, CAST, {
     map: 1,
     mode: 'solo',
@@ -46,16 +46,15 @@ test('中途补位仅记录接管后的个人数据', () => {
   const ai = b.fighters[1];
   ai.kills = 3;
   ai.total = 200;
-  const inherited = new Map([[1, counters(ai)]]);
-  ai.kills++;
-  ai.total += 25;
+  ai.human = true;
+  ai.feat = true;
   ai.rank = 1;
   b.rank = 2;
-  const result = calculate(b, new Map([[1, 1]]), 'replacement', 90, false, inherited)!;
-  const row = result.rows[0][1];
-  assert.deepEqual({ kills: row.kills, damage: row.damage }, { kills: 1, damage: 25 });
-  assert(!result.details.get(1)!.rated);
-  assert(!result.details.get(1)!.journey);
+  const result = calculate(b, pair, 'replacement', 90, false, new Set([1]), true)!;
+  assert.equal(result.session.participants, 2);
+  assert.deepEqual(result.rows.map(([id]) => id), [1]);
+  assert.deepEqual([...result.details.keys()], [1]);
+  assert.equal(result.details.get(1)!.rated, false);
 });
 
 test('分项违规等级独立衰减，解除后清零', async () => {
@@ -109,13 +108,14 @@ test('单挑根据账号确定胜负，真人不足、补位、非竞技及平�
     'b',
   )!;
   assert.deepEqual(swapped.session.duel, official.session.duel);
+  assert.equal(calculate(duel(1), pair, 'replacement', 12, false, new Set([1]))!.session.duel, undefined);
   const draw = calculate(duel(-1), pair, 'd', 12, false, undefined, true)!;
   assert.equal(draw.session.duel?.result, 0);
   assert.equal(draw.rows.length, 0);
   for (const result of [
     calculate(duel(0), new Map([[0, 1]]), 'ai', 12, false, undefined, true),
     calculate(duel(0), pair, 'custom'),
-    calculate(duel(0), pair, 'replacement', 12, false, new Map([[1, counters(win.fighters[1])]]), true),
+    calculate(duel(0), pair, 'replacement', 12, false, new Set([1]), true),
     calculate(duel(0), pair, 'casual', 12, true, undefined, true),
   ]) {
     assert(result);

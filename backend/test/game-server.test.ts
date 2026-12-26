@@ -39,6 +39,32 @@ test('家庭服只受理大厅预留的席位，全部到齐才启动，临时�
   assert(result.details.every(([, d]) => d.rated));
 });
 
+test('接管者只进对局档案，再来一局从开局参战恢复结算', () => {
+  const plan = launch(1);
+  const r = new Instance(code, plan);
+  const link = { readyState: 1, bufferedAmount: 0, send() {}, close() {}, terminate() {} };
+  const first = r.enter(link, { type: 'start', code, player: plan.members[0].player, launch: plan });
+  const late = r.takeover({ ...link }, profile(2), 1);
+  const end = () => {
+    assert(r.game);
+    r.game.rank = 2;
+    r.game.fighters[1].rank = 1;
+    r.finished = performance.now();
+    return r.result()!;
+  };
+  const result = end();
+  assert.deepEqual(result.roster.members.map((m) => m.takeover), [0, 1]);
+  assert.deepEqual(result.rows.map(([id]) => id), [1]);
+  assert.deepEqual(result.details.map(([id]) => id), [1]);
+  for (const seat of [first, late]) r.command(seat, { type: 'rematch', ready: true }, performance.now());
+  for (const seat of [first, late]) r.command(seat, { type: 'lock' }, performance.now());
+  r.advance(r.deadline);
+  const next = end();
+  assert.notEqual(next.uuid, result.uuid);
+  assert.deepEqual(next.roster.members.map((m) => m.takeover), [0, 0]);
+  assert.deepEqual(next.rows.map(([id]) => id), [1, 2]);
+});
+
 test('家庭服仅开放游戏连接，真实 WebSocket 验票、重连、断开控制端继续对局、落盘重试', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'lingxi-game-'));
   const outbox = join(dir, 'retry.sqlite');

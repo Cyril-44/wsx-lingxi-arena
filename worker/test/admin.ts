@@ -195,4 +195,25 @@ export async function testAdmin(endpoint: string, admin: string, secret: string)
     games[0].members.map((m: { delta: number }) => m.delta),
     [40, 0],
   );
+
+  // Account 1 takes over a winning AI. Its profile totals are checked next.
+  const late = structuredClone(result);
+  late.uuid = crypto.randomUUID();
+  late.roster.members[0].takeover = 1;
+  for (const [, row] of late.rows) row.uuid = late.uuid;
+  for (const [, detail] of late.details) detail.rated = false;
+  const { duel } = late;
+  delete late.duel;
+  const settle = (body: Settlement, status: number) => call('/internal/settle', body, status, secret);
+  await settle(late, 400);
+  await settle({ ...late, rows: [late.rows[0]], details: [late.details[0]] }, 400);
+  late.rows.shift();
+  late.details.shift();
+  await settle({ ...late, duel }, 400);
+  await settle(late, 200);
+  const [archive] = (await call(api + 'history?q=' + late.uuid)).games;
+  assert.equal(archive.participants, 2);
+  assert.deepEqual(archive.members.map((m: { takeover: number; rank: number | null }) => [m.takeover, m.rank]), [
+    [1, null], [0, 2],
+  ]);
 }
